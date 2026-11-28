@@ -1,6 +1,6 @@
 # Roadmap
 
-The order in which to build the parts of Indaba, written on 2026-10-11 and updated after 0.2.0-alpha.0 (2026-11-18).
+The order in which to build the parts of Indaba, written on 2026-10-11 and updated after 0.3.0-alpha.0 (2026-11-28).
 It is a plan, not a promise: the order is the part that matters, and a phase may change after we use what the one
 before it built. What Indaba is for, and which parts exist today, is in [positioning.md](positioning.md).
 
@@ -24,16 +24,18 @@ before it built. What Indaba is for, and which parts exist today, is in [positio
 | 3 | Safe to leave running | `specs/step-budgets`, `specs/step-verdicts` | A cap stops a step and asks whether to resume; costs show in their own currency and a chosen one; a review loop stops after its limit and ends `escalated` |
 | 4 | Not only code | `specs/workspace-without-git`, `specs/workflow-inputs` | A workflow runs on a folder that is not a git repository with `isolation: copy`; the result is applied only after you see the change list; `--input` and the prompt for missing inputs work |
 | 5 | Safe on the machine | `specs/agent-sandbox` | `sandbox: container` runs a step in a container that Indaba set up itself (image, agent, cleanup); a step never falls back to the host; `indaba sandbox doctor` says what to do when it cannot; tried on the maintainer's Windows machine |
-| 6 | The web view | `specs/web-app`, `specs/workflow-registry`, `specs/web-app-actions`, `specs/web-app-editing-core`, `specs/web-app-editing-forms`, `specs/web-app-editing-graph`, `specs/web-app-registry`, `specs/workflow-editor`; later `specs/single-step-run` | `indaba ui` serves a page on the local machine, with a token. **Built** (0.1.0-alpha.3), used from a checkout until `@indaba/server` installs from npm: Runs, Run (live graph, step panel, cost, a debate's discussion), Run and Stop, Workflows (the registry), editing as Form, Graph and Source, and Settings. **Not built**: health, run one step, answers, resume, apply or discard a change list |
+| 6 | The web view | `specs/web-app`, `specs/workflow-registry`, `specs/web-app-actions`, `specs/web-app-editing-core`, `specs/web-app-editing-forms`, `specs/web-app-editing-graph`, `specs/web-app-registry`, `specs/workflow-editor`; later `specs/single-step-run` | `indaba ui` serves a page on the local machine, with a token. **Built** (0.1.0-alpha.3), installable from npm since 0.1.0-alpha.4: Runs, Run (live graph, step panel, cost, a debate's discussion), Run and Stop, Workflows (the registry), editing as Form, Graph and Source, and Settings. **Not built**: health, run one step, answers, resume, apply or discard a change list |
 
-Phases 1 to 5 are specified and not built.
+Phase 1 is built (`specs/run-blackboard`). Of phase 4, workflow inputs are partly built (0.3.0-alpha.0: the command
+line, the terminal questions and the `run --tui` form); `workspace-without-git` is not. Phases 2, 3 and 5 are
+specified and not built.
 
 **Built outside the phases** (0.1.0-alpha.3): logging, `indaba report` and `settings` (`specs/logging`); permission
 levels for agents (`specs/agent-permissions`); a debate arbiter and the decision ledger (`specs/debate-arbiter`); the
 OpenCode runner (`specs/opencode`).
 
 **Specified, not built**: `step-fanout`, `review-gate`, `question-contract`, `debate-findings`,
-`path-ownership`, `mcp-support`, `workflow-assistant`.
+`path-ownership`, `workflow-assistant`.
 
 Later and only if asked for: the debate prompt library, the asset helper for downloading skills and prompts, and downloading agents (`specs/acp-agent-install`).
 
