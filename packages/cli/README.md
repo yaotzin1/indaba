@@ -6,7 +6,7 @@ they agree, a step can run in its own git worktree, and every step, token and co
 
 This package is the command line, and the way to embed Indaba in your own code.
 
-> **Preview.** The newest version is under the `next` tag. Plain `npx indaba` still resolves to an older preview.
+> **Preview.** The newest preview is under the `next` tag. Versions `0.2.0-alpha.0` and older are deprecated: upgrade.
 
 ## Try it
 

@@ -19,12 +19,12 @@ npx indaba@next plan workflow.ai.yml
 npx indaba@next run workflow.ai.yml
 ```
 
-> **Status.** A preview: `0.3.0-alpha.0` (2026-11-28) is the newest published version (`npx indaba@next` runs it;
-> `latest` is still `0.1.0-alpha.0`). The API is not stable below 1.0. To work on Indaba, run from a checkout (see
+> **Status.** A preview: `0.3.0-alpha.0` (2026-11-28) is the newest published version, under both the `next` and the
+> `latest` tag. The API is not stable below 1.0. To work on Indaba, run from a checkout (see
 > [Development](#development)).
 >
-> **Upgrade from `0.2.0-alpha.0` or older**, which plain `npx indaba` still installs: in those versions the text of a
-> prompt could run as commands on your machine. See "Security" under `0.3.0-alpha.0` in the [CHANGELOG](CHANGELOG.md).
+> **Upgrade from `0.2.0-alpha.0` or older** (deprecated on npm): in those versions the text of a prompt could run as
+> commands on your machine. See "Security" under `0.3.0-alpha.0` in the [CHANGELOG](CHANGELOG.md).
 
 **Documentation:** [yaotzin1.github.io/indaba](https://yaotzin1.github.io/indaba/), built from [`docs/`](docs/README.md).
 
