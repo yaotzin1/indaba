@@ -9,8 +9,6 @@
 > [`specs/agent-permissions`](../agent-permissions/spec.md) (the capability of each runner for each level),
 > [`specs/host-process-containment`](../host-process-containment/spec.md) (the environment a runner gets),
 > [`specs/acp-agent-install`](../acp-agent-install/spec.md) (the presets and the installer).
-> **Origin**: a comparison with Cezar (2026-11-19), which added runners for Gemini CLI, GitHub Copilot CLI, Cursor Agent,
-> Junie, Kimi Code, Antigravity and omp on top of Claude Code, Codex and OpenCode.
 
 ---
 

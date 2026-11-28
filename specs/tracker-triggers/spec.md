@@ -9,8 +9,6 @@
 > terminal), [`specs/step-budgets`](../step-budgets/spec.md) (a ceiling on spend), [`specs/logging`](../logging/spec.md) (the
 > redaction), [`specs/host-process-containment`](../host-process-containment/spec.md). `workflow-inputs` is not implemented;
 > this spec is implemented after it.
-> **Origin**: a comparison with Cezar (2026-11-19), which integrates Jira and Linear: issues can be browsed and the tool reacts
-> to tracker events.
 
 ---
 
