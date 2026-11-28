@@ -15,6 +15,19 @@ port". The PHP prototype that preceded them was never published.
 
 ## [Unreleased]
 
+## [0.3.0-alpha.0] - 2026-11-28
+
+The seventh preview, published under the `next` tag. **It fixes two ways in which the text of a prompt could run as
+commands on your machine** (the two entries under "Security"): a prompt could reach the shell runner, on any system, and
+on Windows, with `node-pty` loaded, a runner pointed at a `.cmd` or `.bat` file passed it through the command
+interpreter. Both affect `0.1.0-alpha.0` to `0.2.0-alpha.0`; upgrade from any of them. **Breaking, hence the minor:**
+a workflow file that sends a prompt to the shell runner is now refused, such a batch file is no longer started on
+Windows, and a literal `${{ inputs.x }}` in a goal, `input_artifacts` or `outputs` is now a reference. New: workflow
+inputs, given on the command line or asked for at a terminal and in the `run --tui` form; a readiness report before a
+run; `indaba plan --explain` and `--json`; and an OpenClaw runner, not yet run against a live Gateway. `indaba`'s
+optional peer range for `@indaba/server` is now `>=0.3.0-alpha.0`, because a range written against `0.2.0` prereleases does
+not match `0.3.0-alpha.0`.
+
 ### Security
 
 - **On Windows, a `.cmd` or `.bat` program is no longer started** (**breaking** for a runner pointed at one; track `fix`; affects `0.1.0-alpha.0` to `0.2.0-alpha.0` on Windows). Windows runs such a file through its command interpreter, which reads the arguments as commands, and an agent CLI runner passes the prompt as an argument. With the optional `node-pty` loaded, a runner whose program named such a file with its `.cmd` or `.bat` extension, as a path or as a name on `PATH` (for example through `INDABA_CODEX_CMD`), started it, so characters in the prompt, which can quote text a model wrote, could run commands. Both process spawners of `@indaba/runners` now refuse the file, with or without a pseudo-terminal, also when the path ends in dots, spaces or `.` and `..` segments, and the error asks for a native executable, as the documentation already did. Over plain pipes, a name ending in the extension already failed to start. `indaba plan` reports such a program as missing. **If you pointed a runner at a `.cmd` or `.bat` file on Windows, treat the text of its prompts as possibly run on your machine.** Do not wrap such a file in `cmd /c`: the command interpreter would read the prompt again. The `shell` runner and its `commands` are unchanged.
@@ -769,3 +782,6 @@ published, so nothing below was ever released.
   `npm stage publish`; the maintainer approves each staged version with 2FA, prereleases under `next`.
 - Development governance: `workflow.ai.yml` (the *development* workflow, not the format Indaba
   executes), the agent instruction set, skills, rules, hooks and CI.
+
+[Unreleased]: https://github.com/yaotzin1/indaba/compare/v0.3.0-alpha.0...HEAD
+[0.3.0-alpha.0]: https://github.com/yaotzin1/indaba/compare/v0.2.0-alpha.0...v0.3.0-alpha.0
