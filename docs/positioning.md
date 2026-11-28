@@ -62,6 +62,7 @@ agent; who makes each decision is still the person's choice.
 | :--- | :--- |
 | Workflow files: steps in a graph, quality gates, guards, retries, artifacts | Works (alpha) |
 | Runners: API (OpenRouter and compatible), ACP agents, agent command lines (Claude Code, Codex, Cursor, Antigravity, OpenCode) with fallback between them | Works (alpha) |
+| The OpenClaw runner (`openclaw`) | Built from the documentation of its ACP bridge, not yet run against a live Gateway |
 | Debate between roles to consensus, a human arbiter, a committed decision ledger | Works (alpha) |
 | Isolation in a git worktree, traces with cost, a live event stream, `watch`, and a terminal dashboard | Works (alpha) |
 | Logs of every command, `indaba settings` and `indaba report` | Works (alpha) |
@@ -70,13 +71,16 @@ agent; who makes each decision is still the person's choice.
 | A role that owns part of the project (a core, a shared model); other agents ask it for changes instead of making them | Specified: `path-ownership` |
 | One step template run once per item the plan produces (one agent per module); plugins that add steps to a run | Specified: `step-fanout` |
 | Budgets and currencies, resume after a stop | Specified: `step-budgets` |
-| Review loops with a verdict, shared run notes (blackboard) | Specified: `step-verdicts`, `run-blackboard` |
+| Shared run notes (the run board) | Works (alpha) |
+| Review loops with a verdict | Specified: `step-verdicts` |
 | Folders that are not git repositories | Specified: `workspace-without-git` |
-| Talk to the models, choose who decides, shared skills and prompts, workflow inputs | Specified: `agent-conversation`, `workflow-inputs` |
+| Workflow inputs, given on the command line, asked for at a terminal or in the `run --tui` form | Works (alpha); not yet asked for on the home screen or in the web view |
+| A readiness report before a run, and `indaba plan --explain` | Works (alpha); the report does not yet list missing inputs |
+| Talk to the models, choose who decides, shared skills and prompts | Specified: `agent-conversation` |
 | Editing a workflow file without losing its text, `indaba schema` and `indaba catalog` | Works (alpha) |
 | Ruling channel for other front ends | Specified: `ruling-channel` |
 | The workflow registry: `indaba workflows` and the Workflows screen of the web view | Works (alpha) |
-| Local web view (`indaba ui`): the runs, one run live as a graph with each step's details, tries, output and cost; Run and Stop; editing a workflow as a form, a graph or text; logging settings | Works (alpha), in `0.1.0-alpha.3`; `@indaba/server` cannot be installed from npm yet, so from a checkout, or `pnpm try:ui` for a demo ([web-view.md](web-view.md)) |
+| Local web view (`indaba ui`): the runs, one run live as a graph with each step's details, tries, output and cost; Run and Stop; editing a workflow as a form, a graph or text; logging settings | Works (alpha); install `@indaba/server` next to `indaba`, or `pnpm try:ui` in a checkout for a demo ([web-view.md](web-view.md)) |
 | The rest of the web view: health, the inspector, running one step, answering an agent, applying or discarding a run's changes | Specified: `web-app`, `single-step-run` |
 | Running agents in a container, set up by Indaba itself | Specified: `agent-sandbox` |
 | Running agents in a virtual machine | Not part of this repository: a plugin on the `agent-sandbox` contract |

@@ -10,14 +10,17 @@ Indaba is a preview. What npm has today, and what only a checkout of the reposit
 
 | | npm | A checkout of `main` |
 | :--- | :--- | :--- |
-| Version | `next`: `0.2.0-alpha.0` (2026-11-18). `latest`: `0.1.0-alpha.0` | everything merged since `0.2.0-alpha.0` (the CHANGELOG's Unreleased section) |
+| Version | `next`: `0.3.0-alpha.0` (2026-11-28). `latest`: `0.1.0-alpha.0` | everything merged since `0.3.0-alpha.0` (the CHANGELOG's Unreleased section) |
 | `indaba validate`, `plan`, `run` | yes | yes |
 | `indaba watch`, `report`, `settings`, `schema`, `catalog`, `workflows` | yes | yes |
 | `indaba ui` (the web view) | yes, with `@indaba/server` next to `indaba` (`npx -p indaba@next -p @indaba/server@next indaba ui`) | yes |
 | `--log-level`, `--log-dir`, `--tui`, `--permissions`, `--allow-full-access` | yes | yes |
+| Workflow inputs (`--input`, `--input-file`), the readiness report, `plan --explain` and `--json` | yes, since `0.3.0-alpha.0` | yes |
 | `@indaba/tui` (the terminal dashboard) | yes, it comes with `indaba` | yes |
 
-Always write `npx indaba@next`. Plain `npx indaba` resolves to `latest`, the older `0.1.0-alpha.0`. The rest of
+Always write `npx indaba@next`. Plain `npx indaba` resolves to `latest`, the older `0.1.0-alpha.0`. In
+`0.2.0-alpha.0` and older the text of a prompt could run as commands on your machine, so upgrade from any of them
+(the CHANGELOG, "Security" under `0.3.0-alpha.0`). The rest of
 this page writes `npx indaba` for short; from a checkout, write `pnpm indaba` (see
 [Running from a checkout](#running-from-a-checkout)). The [CHANGELOG](../CHANGELOG.md) lists what `main` has gained.
 
