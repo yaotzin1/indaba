@@ -15,6 +15,10 @@ port". The PHP prototype that preceded them was never published.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`@indaba/server` carries the licence** (patch; track `fix`). Its tarball held the licences of the libraries bundled into the page, but not Indaba's own `LICENSE`, in the published versions up to `0.3.0-alpha.0`. The packed-install smoke test and the release audit now refuse any package without one.
+
 ## [0.3.0-alpha.0] - 2026-11-28
 
 The seventh preview, published under the `next` tag. **It fixes two ways in which the text of a prompt could run as

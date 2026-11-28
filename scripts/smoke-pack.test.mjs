@@ -47,14 +47,14 @@ test('the audit names what leaks: sources, tests, specs, build info and secrets'
 });
 
 test('@indaba/server must carry its page, its script and the licences of what it bundles', () => {
-    const base = ['package.json', 'README.md', 'dist/index.js', 'dist/index.d.ts'];
+    const base = ['package.json', 'README.md', 'LICENSE', 'dist/index.js', 'dist/index.d.ts'];
     assert.deepEqual(auditFiles('@indaba/server', base).missing, ['page/index.html', 'page/THIRD-PARTY-LICENSES.txt', 'page/assets/*.js']);
     const page = [...base, 'page/index.html', 'page/THIRD-PARTY-LICENSES.txt', 'page/assets/index-x1.js', 'page/assets/a.woff2'];
     assert.deepEqual(auditFiles('@indaba/server', page), { leaks: [], missing: [] });
 });
 
 test('indaba must carry its bin', () => {
-    assert.deepEqual(auditFiles('indaba', ['package.json', 'README.md', 'dist/index.js']).missing, ['dist/bin.js']);
+    assert.deepEqual(auditFiles('indaba', ['package.json', 'README.md', 'LICENSE', 'dist/index.js']).missing, ['dist/bin.js']);
 });
 
 /** A tarball on disk with these files under package/. */
@@ -66,7 +66,7 @@ function tarball(files) {
 }
 
 const library = (name, dependencies = {}) =>
-    tarball({ 'package.json': JSON.stringify({ name, version: '1.2.3', dependencies }), 'README.md': '', 'dist/index.js': '', 'dist/index.d.ts': '' });
+    tarball({ 'package.json': JSON.stringify({ name, version: '1.2.3', dependencies }), 'README.md': '', LICENSE: '', 'dist/index.js': '', 'dist/index.d.ts': '' });
 
 test('the manifest a tarball would publish is read from it', () => {
     assert.equal(tarballManifest(library('@indaba/core')).name, '@indaba/core');
@@ -104,5 +104,16 @@ test('a complete release set with real ranges passes', () => {
 });
 
 test('every published package must carry a README: it is the package page on npm', () => {
-    assert.deepEqual(auditFiles('@indaba/core', ['package.json', 'dist/index.js', 'dist/index.d.ts']).missing, ['README.md']);
+    assert.deepEqual(auditFiles('@indaba/core', ['package.json', 'LICENSE', 'dist/index.js', 'dist/index.d.ts']).missing, ['README.md']);
+});
+
+test('every published package must carry its own licence: bundled notices are not it', () => {
+    const files = ['package.json', 'README.md', 'dist/index.js', 'dist/index.d.ts', 'page/index.html', 'page/THIRD-PARTY-LICENSES.txt', 'page/assets/index-x1.js'];
+    assert.deepEqual(auditFiles('@indaba/server', files).missing, ['LICENSE']);
+});
+
+test('the licence beside @indaba/server is the same as the root one', () => {
+    const root = new URL('../LICENSE', import.meta.url);
+    const server = new URL('../packages/server/LICENSE', import.meta.url);
+    assert.equal(fs.readFileSync(server, 'utf8'), fs.readFileSync(root, 'utf8'));
 });
