@@ -9,8 +9,6 @@
 > and failed", span events), [`specs/step-budgets`](../step-budgets/spec.md) (money ceilings, the resume question),
 > [`specs/ruling-channel`](../ruling-channel/spec.md) (asking a person), [`specs/git-workspace`](../git-workspace/spec.md)
 > (the worktree a step works in).
-> **Origin**: a comparison with Sol-83 (2026-11-12), whose main promise is that a project continues on another
-> model when the first one's subscription limit is reached.
 
 ---
 
