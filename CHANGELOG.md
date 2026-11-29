@@ -15,6 +15,10 @@ port". The PHP prototype that preceded them was never published.
 
 ## [Unreleased]
 
+### Added
+
+- **Specification for a quick run** (specification only, no code; track `feature`). `specs/quick-run` specifies `indaba quick`: a goal and one agent, or several for a debate, each optionally with its model, run without a workflow file, with a preview before anything is sent and the option to save the run as a workflow file. Its decisions are open and nothing is built.
+
 ## [0.3.0-alpha.0] - 2026-11-28
 
 The seventh preview, published under the `next` tag. **It fixes two ways in which the text of a prompt could run as
