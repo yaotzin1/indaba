@@ -9,8 +9,8 @@
 > [`specs/review-gate`](../review-gate/spec.md) (who may stop work before it goes on),
 > [`specs/ruling-channel`](../ruling-channel/spec.md) (asking a person), [`specs/step-budgets`](../step-budgets/spec.md)
 > (the spend of a resolution), [`specs/workspace-without-git`](../workspace-without-git/spec.md) (the `copy` isolation).
-> **Origin**: a comparison with Cezar (2026-11-19) and the maintainer's request that the result of a run can be merged on
-> its own, with the conflicts resolved, as an option.
+> **Origin**: the maintainer's request that the result of a run can be merged on its own, with the conflicts resolved, as
+> an option (2026-11-19).
 
 ---
 
