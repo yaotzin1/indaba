@@ -2,6 +2,7 @@ import { type ChildProcess, execFile, spawn } from 'node:child_process';
 import { RunnerUnavailableError } from '@indaba/core';
 import { refuseBatchFile } from './batch-file.js';
 import { buildRunnerEnvironment } from './env.js';
+import { ptyCarries, refuseNul } from './pty-arguments.js';
 
 /** How the child ran: in a pseudo-terminal (stdout and stderr merged) or on plain pipes. */
 export type ProcessMode = 'pty' | 'piped';
@@ -322,7 +323,7 @@ export interface NodeProcessSpawnerOptions {
   readonly loadPty?: () => Promise<PtyModule | undefined>;
 }
 
-/** The real thing: a PTY when `node-pty` loads and the request asks for one, pipes otherwise. */
+/** The real thing: a PTY when `node-pty` loads, the request asks for one and it can carry the arguments, else pipes. */
 export class NodeProcessSpawner implements ProcessSpawner {
   private readonly loadPty: () => Promise<PtyModule | undefined>;
 
@@ -336,7 +337,8 @@ export class NodeProcessSpawner implements ProcessSpawner {
     if (file !== undefined) {
       refuseBatchFile(file);
     }
-    if (spec.usePty) {
+    refuseNul(spec.command);
+    if (spec.usePty && ptyCarries(spec.command)) {
       const pty = await this.loadPty();
       if (pty !== undefined) {
         const result = await runPty(pty, spec, signal);

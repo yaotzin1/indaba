@@ -304,6 +304,9 @@ could not run: a fallback list moves on to the next runner.
 Agent CLIs behave better when they see a terminal. If the optional `node-pty` package is installed and
 loads on your platform, the CLI runners run the agent in a pseudo-terminal. If it is missing or its
 native part does not load, they use plain pipes instead; nothing crashes. In a pseudo-terminal, stdout and stderr arrive merged.
+A run also uses pipes when `node-pty` would not carry the command as written: on Windows, an argument that starts and ends
+with a double quote and holds a space or a tab, or that is a single space or tab. A command holding a NUL character is
+refused, with or without `node-pty`.
 
 ### Windows: use a native executable
 
