@@ -1,0 +1,38 @@
+# Tasks: quick run
+
+> Stage 4. Test first in every task. Not to be started before C-09 to C-11 are confirmed.
+
+## Slice 1: read means read (first pull request)
+
+- [ ] **T-01** `@indaba/engine`: a level written on a debate step reaches every participant's runner request; role and
+  `defaults` blocks still do not. Recorded on the participant's span. (AC-14)
+- [ ] **T-02** `@indaba/engine`: `checkPermissions`, the full-access list and the run bounds cover a debate step with a
+  written level; a runner that cannot hold it is refused before anything starts. (AC-14)
+- [ ] **T-03** `@indaba/core`: `plan --explain` shows the level of a debate step; the parity test covers it.
+- [ ] **T-04** `@indaba/engine`: the fingerprint of the working tree, with its bound; a step at `read` fails only for a
+  change made during it; a declared guard is unchanged. (AC-15)
+- [ ] **T-05** `@indaba/engine`, `indaba`: outside a git repository a `read` step runs, and `plan` and the start of the run
+  say nothing checks the result. (AC-15)
+- [ ] **T-06** documents (`workflow-format`, both playbooks), `CHANGELOG.md` with the breaking label.
+
+## Slice 2: the builder (second pull request)
+
+- [ ] **T-07** `@indaba/core`: `parseQuickAgent` and `quickWorkflow` with their structured problems. (AC-01, AC-02, AC-09,
+  AC-10, AC-11, AC-16)
+- [ ] **T-08** `@indaba/core`, `@indaba/runners`: the optional marker of a runner that passes no model on; `acp` and
+  `openclaw` set it. (AC-09)
+- [ ] **T-09** `@indaba/engine`: `quickWorkflowText`; its output parses and round-trips for hostile goals, models and
+  paths. (AC-04, AC-07)
+
+## Slice 3: the command (third pull request)
+
+- [ ] **T-10** `indaba`: `indaba quick`, its options, usage errors and exit codes; no file is read. (AC-01, AC-03, AC-08,
+  AC-09, AC-11)
+- [ ] **T-11** `indaba`: the preview with the goal, the models, the folder, the commit and the uncommitted changes;
+  `--plan` starts nothing. (AC-06, AC-12)
+- [ ] **T-12** `indaba`: `--save`, which refuses an existing file and writes what runs. (AC-07)
+- [ ] **T-13** `indaba`: the run itself through the path of `run`, with `--tui`, and the transcript path afterwards.
+  (AC-04, AC-05, AC-13)
+- [ ] **T-14** an end-to-end test of the built command with a shell-free fake runner plugin.
+- [ ] **T-15** documents, `CHANGELOG.md`, `specs/DEPENDENCY_MAP.md`, `review.md`.
+- [ ] **T-16** by hand, with the maintainer's agreement: one debate with the real command-line agents at `read`.

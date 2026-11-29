@@ -15,6 +15,10 @@ port". The PHP prototype that preceded them was never published.
 
 ## [Unreleased]
 
+### Added
+
+- **Specification for a quick run** (specification only, no code; track `feature`). `specs/quick-run` specifies `indaba quick`: a goal and one agent, or several for a debate, each optionally with its model, run without a workflow file, with a preview before anything is sent and the option to save the run as a workflow file. It comes with its plan and tasks, which include one breaking change to come: a permission level written on a debate step will reach the participants. Some decisions are open and nothing is built.
+
 ### Fixed
 
 - **`@indaba/server` carries the licence** (patch; track `fix`). Its tarball held the licences of the libraries bundled into the page, but not Indaba's own `LICENSE`, in the published versions up to `0.3.0-alpha.0`. The packed-install smoke test and the release audit now refuse any package without one.
