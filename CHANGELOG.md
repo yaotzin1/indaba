@@ -17,7 +17,7 @@ port". The PHP prototype that preceded them was never published.
 
 ### Added
 
-- **Specification for a quick run** (specification only, no code; track `feature`). `specs/quick-run` specifies `indaba quick`: a goal and one agent, or several for a debate, each optionally with its model, run without a workflow file, with a preview before anything is sent and the option to save the run as a workflow file. Its decisions are open and nothing is built.
+- **Specification for a quick run** (specification only, no code; track `feature`). `specs/quick-run` specifies `indaba quick`: a goal and one agent, or several for a debate, each optionally with its model, run without a workflow file, with a preview before anything is sent and the option to save the run as a workflow file. It comes with its plan and tasks, which include one breaking change to come: a permission level written on a debate step will reach the participants. Some decisions are open and nothing is built.
 
 ## [0.3.0-alpha.0] - 2026-11-28
 

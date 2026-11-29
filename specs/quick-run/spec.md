@@ -1,8 +1,8 @@
 # Specification: quick run (Indaba without writing a workflow file)
 
-> **Status**: Draft, specification only: nothing here is implemented; stage 2 open (section 8)
+> **Status**: Draft, nothing implemented. Stages 1 to 5 written; C-01 to C-08 confirmed, C-09 to C-11 open (section 8)
 > **Stage entry**: 1
-> **Semver impact**: minor (provisional; confirmed in api-surface.md)
+> **Semver impact**: minor, with a **breaking** change to what a level on a debate step does (api-surface.md)
 > **Builds on**: [`specs/workflow-engine`](../workflow-engine/spec.md) (the steps and the debate),
 > [`specs/debate-arbiter`](../debate-arbiter/spec.md) (the person's ruling),
 > [`specs/agent-permissions`](../agent-permissions/spec.md) (what agents may do),
@@ -54,6 +54,11 @@ every such debate needs (what agreement means, how to answer first, not to chang
 - [ ] AC-12 The preview names the folder and, in a git repository, the commit the agents will read, and says when there
   are uncommitted changes, so nobody discovers afterwards that an old copy was discussed.
 - [ ] AC-13 After a debate, the run prints where the transcript is, and a later quick run does not overwrite it.
+- [ ] AC-14 A level written on a debate step holds every participant to it: it reaches their runners, and a runner that
+  cannot hold it is refused before anything starts (C-03).
+- [ ] AC-15 A step at `read` fails only for what changed during it, so earlier uncommitted changes do not fail it.
+  Where there is no git repository, the run says before it starts that nothing checks the result (C-09).
+- [ ] AC-16 Changing files is asked for explicitly, for one agent only, and names what may be changed (C-11).
 
 ## 4. Non-goals
 
@@ -89,7 +94,7 @@ Building the workflow from the options is a pure function in `@indaba/core`, so 
 
 ## 8. Clarifications
 
-Open. Each has a recommended answer, not yet confirmed.
+C-01 to C-08: **confirmed by the maintainer on 2026-11-29** as recommended. C-09 to C-11: open, found while planning.
 
 - **C-01. The command.** Recommended: a command of its own, so `run <file>` keeps its meaning:
 
@@ -100,9 +105,9 @@ Open. Each has a recommended answer, not yet confirmed.
   ```
 
 - **C-02. Defaults.** Recommended: `--agent` is required in the first version. A default set in `indaba.config` can follow.
-- **C-03. What agents may do.** Recommended: `read` by default, `--permissions edit` to allow changes. To resolve at stage
-  3: the participants of a debate receive no permission level today, so a debate of command-line agents is not held to
-  `read`. Either quick run gives them the level, which changes how debates work, or the person is told before the run.
+- **C-03. What agents may do.** `read` by default, `--permissions edit` to allow changes. The participants of a debate
+  receive no permission level today; this feature gives them the level written on the debate step, so that `read` is true
+  for a debate. Role and `defaults` blocks are still not inherited by a debate.
 - **C-04. Shapes.** Recommended: one agent or a debate only, nothing like "build, then review" yet.
 - **C-05. `--model <role>=<model>` on `indaba run`.** Chosen on 2026-11-29 before "quick run" was explained. Recommended:
   a separate, later feature.
@@ -112,6 +117,15 @@ Open. Each has a recommended answer, not yet confirmed.
 - **C-08. A file from words.** Should a person be able to describe a workflow and get a file from it on the command
   line? Recommended: not in this feature. `workflow-assistant` owns turning words into a workflow; a command-line form of
   it would be its own addition there, using the same checks on what a model proposes.
+- **C-09. How `read` is checked.** Open. The check added to a `read` step looks at the whole `git status`, so it fails
+  after the run in a project that already had uncommitted changes, and in a folder without git. Recommended: judge the
+  step by what changed during it, for every workflow, and without git rely on the runner's read mode and say so. The
+  alternatives: refuse a quick run unless the git repository is clean, which keeps the check as it is but excludes work in
+  progress; or run in a worktree of the last commit, where the agents do not see uncommitted work.
+- **C-10. Runners that pass no model on.** Open. Recommended: `openclaw` works without a model and is refused with one;
+  `acp` is refused in a quick run, because it also needs the name of an agent, which `<runner>:<model>` cannot say.
+- **C-11. Changing files.** Open. Recommended: `--permissions edit` needs `--write <glob>`; `edit` and `full` are for
+  one agent only, and a debate always reads.
 
 ## Found while specifying
 
@@ -120,8 +134,6 @@ passed to the runner.
 
 ## Artifacts not written
 
-- `plan.md`: stage 3, after the clarifications.
-- `tasks.md`: stage 4.
 - `data-model.md`: no workflow field is added.
 - `research.md`: no external fact is relied on.
-- `events.md`: whether the run record or a span says a run was a quick run is decided at stage 3.
+- `events.md`: no event and no attribute name is added (api-surface.md).
