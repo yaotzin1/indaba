@@ -8,7 +8,6 @@
 > [`specs/parallel-steps`](../parallel-steps/spec.md) (a finished step's worktree, reviewed before landing),
 > [`specs/host-process-containment`](../host-process-containment/spec.md) (the environment and process tree of a child),
 > [`specs/run-integration`](../run-integration/spec.md) (what happens after a person has looked).
-> **Origin**: a comparison with Cezar (2026-11-19), whose Preview starts the application of a task by itself.
 
 ---
 

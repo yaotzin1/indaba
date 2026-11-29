@@ -198,12 +198,12 @@ graph LR
 
 Every feature of the epic carries a parity table (web view, TUI, `--plain`/CLI), per the epic's rule R-01. The cut line is in the epic's section 3: release 1 is `TUI-1` + `TUI-2` + slice 3a.
 
-### Specs from the comparison with Cezar (2026-11-19)
+### Specs of 2026-11-19
 
 Five specifications, all drafts with no code. Solid arrows are "needs before it can ship"; a dashed arrow is a dependency on a
-spec that is not implemented yet. Other points of that comparison were already covered: `limit-handoff` (continue on another
-agent when a limit is reached), `review-gate` (who decides at a stage), `web-app-editing-graph` (the node editor) and the Cursor
-and Antigravity runners.
+spec that is not implemented yet. Related points are covered elsewhere: `limit-handoff` (continue on another agent when a
+limit is reached), `review-gate` (who decides at a stage), `web-app-editing-graph` (the node editor) and the Cursor and
+Antigravity runners.
 
 ```mermaid
 graph LR

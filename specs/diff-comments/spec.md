@@ -10,7 +10,6 @@
 > review before landing sees the step's own diff), [`specs/web-app`](../web-app/spec.md) and [`specs/tui-epic`](../tui-epic/spec.md)
 > (where a person reads a change).
 > None of `review-gate`, `step-verdicts` and `run-blackboard`'s consumers is complete; this spec is implemented after them.
-> **Origin**: a comparison with Cezar (2026-11-19), which lets a person comment on the lines of a diff.
 
 ---
 
