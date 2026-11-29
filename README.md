@@ -200,7 +200,7 @@ endpoint unreachable). A runner that started and failed is a failed task, never 
 [docs/workflow-format.md](docs/workflow-format.md#transports-and-fallback) for the rules.
 
 The agent CLIs run in a pseudo-terminal when the optional `node-pty` package is available, and over
-plain pipes otherwise. The prompt is always a single argument, never composed into a shell string. On
+plain pipes otherwise, or when the pseudo-terminal could not carry an argument as written. The prompt is always a single argument, never composed into a shell string. On
 Windows a CLI that is only a `.cmd` shim cannot be started; use a native executable.
 
 ## Extension
