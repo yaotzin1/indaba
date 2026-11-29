@@ -15,6 +15,10 @@ port". The PHP prototype that preceded them was never published.
 
 ## [Unreleased]
 
+### Added
+
+- **Specification for a quick run** (specification only, no code; track `feature`). `specs/quick-run` specifies `indaba quick`: a goal and one agent, or several for a debate, each optionally with its model, run without a workflow file, with a preview before anything is sent and the option to save the run as a workflow file. It comes with its plan and tasks, which include one breaking change to come: a permission level written on a debate step will reach the participants. Some decisions are open and nothing is built.
+
 ### Fixed
 
 - **The pseudo-terminal no longer changes a runner's command** (patch; track `fix`; affects the published versions up to `0.3.0-alpha.0`, with the optional `node-pty` loaded). Some commands did not reach the program as written. On Windows, an argument that starts and ends with a double quote and holds a space or a tab was split at every space or tab, so the program could read the pieces as options, and an argument that is a single space or tab disappeared. On any system, a NUL character cut an argument short, and on Windows also dropped the arguments after it; an empty program name started a shell. Those Windows arguments now go over plain pipes, which pass them whole. A command holding a NUL is refused with `RunnerUnavailableError`, whose message carries nothing of the command, and an empty program name fails to start. The prompts Indaba composes start with fixed text, so its own steps did not meet the quoting cases; a program that calls the runners of `@indaba/runners` with its own arguments could. A NUL could arrive through text a model wrote.

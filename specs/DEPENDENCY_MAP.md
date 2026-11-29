@@ -145,6 +145,7 @@ gantt
     tracker-triggers         :active, 2026-11-19, 1d
     run-preview              :active, 2026-11-19, 1d
     run-integration          :active, 2026-11-19, 1d
+    quick-run                :active, 2026-11-29, 1d
 ```
 
 `desktop-app` was dropped and is left out of the chart.
@@ -342,6 +343,7 @@ Both features carry a parity table, per the epic's rule R-04.
 | `workflow-supervisor` | Not started (specified; draft; decisions confirmed 2026-11-22; builds on `plan-explain` (implemented: its `--json` contract is the supervisor's input) and `workflow-assistant` (not implemented); shares `ProposedEdit` and `classifyEdit` with the assistant, whichever is built first adds them) | `@indaba/core` (`supervisor/` model and checks), `@indaba/engine` (repo facts, failure digest, `superviseOnce`), `indaba` (`supervise`). No dependency added |
 | `arbiter-send-back` | Not started (specified; draft; builds on `debate-arbiter` (implemented), `review-gate` and `step-verdicts` (neither implemented); implemented after them) | `@indaba/core` (`Ruling.label`, `RulingOptions`), `@indaba/engine` (ledger `label`), `indaba` (terminal arbiter). No dependency added |
 | `landing-recheck` | Not started (specified; draft; builds on `parallel-steps` and, for AC-07 only, `run-integration`; overlaps AC-22a of `parallel-steps`, to be reconciled) | `@indaba/core` (`WorkflowDefinition.landCheck`), `@indaba/engine` (landing), `indaba`. No dependency added |
+| `quick-run` | Not started (specified and planned; draft; C-09 to C-11 open; builds on `workflow-engine`, `debate-arbiter`, `agent-permissions`, `run-readiness` and `plan-explain`): a run of one agent or a debate from the command line, without a workflow file, and saving it as a file | `@indaba/core` (building the workflow from the options, `ModelIgnoring`), `@indaba/engine` (the text, the level of a debate, the `read` check), `@indaba/runners`, `indaba` (`quick`). No dependency added |
 | `desktop-app` | Dropped | kept for history |
 
 ## What breaks what
