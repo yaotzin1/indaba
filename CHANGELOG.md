@@ -21,6 +21,7 @@ port". The PHP prototype that preceded them was never published.
 
 ### Fixed
 
+- **`@indaba/server` carries the licence** (patch; track `fix`). Its tarball held the licences of the libraries bundled into the page, but not Indaba's own `LICENSE`, in the published versions up to `0.3.0-alpha.0`. The packed-install smoke test and the release audit now refuse any package without one.
 - **The pseudo-terminal no longer changes a runner's command** (patch; track `fix`; affects the published versions up to `0.3.0-alpha.0`, with the optional `node-pty` loaded). Some commands did not reach the program as written. On Windows, an argument that starts and ends with a double quote and holds a space or a tab was split at every space or tab, so the program could read the pieces as options, and an argument that is a single space or tab disappeared. On any system, a NUL character cut an argument short, and on Windows also dropped the arguments after it; an empty program name started a shell. Those Windows arguments now go over plain pipes, which pass them whole. A command holding a NUL is refused with `RunnerUnavailableError`, whose message carries nothing of the command, and an empty program name fails to start. The prompts Indaba composes start with fixed text, so its own steps did not meet the quoting cases; a program that calls the runners of `@indaba/runners` with its own arguments could. A NUL could arrive through text a model wrote.
 
 ## [0.3.0-alpha.0] - 2026-11-28
