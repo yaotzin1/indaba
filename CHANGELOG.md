@@ -15,6 +15,19 @@ port". The PHP prototype that preceded them was never published.
 
 ## [Unreleased]
 
+## [0.4.0-alpha.0] - 2026-11-30
+
+The eighth preview, published under the `next` tag. **It fixes a way in which a file in your project could run in place
+of a program Indaba starts** (see "Security"); upgrade from any of `0.1.0-alpha.0` to `0.3.0-alpha.0`. **Breaking, hence the
+minor:** a program installed in the project is no longer found by name, an agent no longer finds the project's package
+binaries by name, and the `claude` and `codex` presets of `acp` no longer use the project's own copy of an agent or its
+`.npmrc`. Also fixed: `@indaba/server` carries the licence, and the pseudo-terminal keeps a command as written.
+`indaba`'s optional peer range for `@indaba/server` is now `>=0.4.0-alpha.0`.
+
+### Security
+
+- **A file in the project folder could run in place of git, an agent or the command interpreter** (high, [GHSA-jr4h-2hj5-vwwx](https://github.com/yaotzin1/indaba/security/advisories/GHSA-jr4h-2hj5-vwwx); affects `0.1.0-alpha.0` to `0.3.0-alpha.0`; the changes are under "Changed"). Indaba named the programs it started without a folder and started them in the project folder or a task worktree. On Windows, where `NoDefaultCurrentDirectoryInExePath` is not set (the default), Windows looks in that folder first: a `git.exe`, an agent program, `cmd.exe`, `taskkill` or `rundll32.exe` placed there ran instead of the installed one, with your rights and outside the limits of a step's `permissions`. Such a file could come with a cloned repository, or be written by an agent during a run. On any system the same could follow from an empty, relative or project folder in `PATH`, such as the `node_modules/.bin` that `npx` and `pnpm` add, and the `claude` and `codex` presets of `acp` ran a copy of the agent found in the project and read the project's `.npmrc`. **Still yours to guard:** the command lines of a `shell` step follow the shell's own rules, so on Windows set `NoDefaultCurrentDirectoryInExePath` to `1` to keep `cmd.exe` from looking in the current folder (it is now passed on); a folder of the project that you put in `PATH` yourself still reaches agents; and the program that opens a browser on Linux and macOS is whatever `PATH` gives.
+
 ### Changed
 
 - **Breaking: which program a name means** (minor below 1.0; track `feature`, `specs/program-lookup`). A program named without a folder (git, an agent program, a runner's `command`) is now looked up in the folders `PATH` names in full, outside the project: an empty or relative entry, an entry inside the project (also one that leads there through a link) and on Windows one without a drive or server are passed over. The project is the outermost repository around the folder the program starts in, for a task worktree the project that holds it, and without a repository the folder itself; the home folder, what contains it and a whole drive are never one. **Before:** a program in `node_modules/.bin` of the project, or in a folder of it that `PATH` named, could be started by name. **After:** write its path. `cmd.exe` and the other programs of Windows are taken from its system folder, and the readiness report counts what a start would find. A name written with a folder is used as written, and a program that is not found is reported as before. On Linux and macOS a program now receives the path it was found at as its own name, not the bare name. The command lines of `shell` steps are unchanged.
@@ -799,5 +812,6 @@ published, so nothing below was ever released.
 - Development governance: `workflow.ai.yml` (the *development* workflow, not the format Indaba
   executes), the agent instruction set, skills, rules, hooks and CI.
 
-[Unreleased]: https://github.com/yaotzin1/indaba/compare/v0.3.0-alpha.0...HEAD
+[Unreleased]: https://github.com/yaotzin1/indaba/compare/v0.4.0-alpha.0...HEAD
+[0.4.0-alpha.0]: https://github.com/yaotzin1/indaba/compare/v0.3.0-alpha.0...v0.4.0-alpha.0
 [0.3.0-alpha.0]: https://github.com/yaotzin1/indaba/compare/v0.2.0-alpha.0...v0.3.0-alpha.0
