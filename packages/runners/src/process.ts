@@ -2,6 +2,7 @@ import { type ChildProcess, execFile, spawn } from 'node:child_process';
 import { RunnerUnavailableError } from '@indaba/core';
 import { refuseBatchFile } from './batch-file.js';
 import { buildRunnerEnvironment } from './env.js';
+import { resolveProgram, windowsSystemProgram } from './program.js';
 import { ptyCarries, refuseNul } from './pty-arguments.js';
 
 /** How the child ran: in a pseudo-terminal (stdout and stderr merged) or on plain pipes. */
@@ -104,7 +105,8 @@ export function killTree(pid: number | undefined, force: boolean): void {
   }
   if (process.platform === 'win32') {
     // Argument array, no shell. A failure means the tree is already gone.
-    execFile('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true }, () => undefined);
+    const taskkill = windowsSystemProgram('taskkill.exe');
+    execFile(taskkill, ['/pid', String(pid), '/T', '/F'], { windowsHide: true }, () => undefined);
     return;
   }
   try {
@@ -182,6 +184,11 @@ function errorCode(error: unknown): string {
     : 'unknown error';
 }
 
+/** What the system says when it holds no such program. */
+function notFound(): Error {
+  return Object.assign(new Error('not found on PATH'), { code: 'ENOENT' });
+}
+
 function startFailure(file: string, error: unknown): RunnerUnavailableError {
   // Only the program name and the error code: the arguments carry the prompt, the environment secrets.
   return new RunnerUnavailableError(`Cannot start "${file}": ${errorCode(error)}.`, { cause: error });
@@ -199,11 +206,19 @@ function runPiped(spec: ProcessSpec, signal: AbortSignal | undefined): Promise<P
       return;
     }
 
+    const env = hostEnvironment(spec);
+    const program = resolveProgram(file, env, process.env);
+    if (program === undefined) {
+      reject(startFailure(file, notFound()));
+      return;
+    }
+
     let child: ChildProcess;
     try {
-      child = spawn(file, args, {
+      child = spawn(program, args, {
+        argv0: file,
         cwd: spec.cwd,
-        env: hostEnvironment(spec),
+        env,
         stdio: ['ignore', 'pipe', 'pipe'],
         // Own process group on POSIX so the whole tree can be signalled.
         detached: process.platform !== 'win32',
@@ -271,14 +286,20 @@ function runPty(
   if (file === undefined) {
     return Promise.resolve(undefined);
   }
+  const env = hostEnvironment(spec);
+  const program = resolveProgram(file, env, process.env);
+  if (program === undefined) {
+    // Plain pipes say that it cannot be started.
+    return Promise.resolve(undefined);
+  }
   let term: PtyProcess;
   try {
-    term = pty.spawn(file, args, {
+    term = pty.spawn(program, args, {
       name: 'xterm-256color',
       cols: 200,
       rows: 50,
       cwd: spec.cwd,
-      env: hostEnvironment(spec),
+      env,
     });
   } catch {
     return Promise.resolve(undefined);

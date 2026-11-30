@@ -46,9 +46,10 @@ const code = await main(process.argv.slice(2), {
     treeKiller(process.platform, {
       spawn: (command, args, options) => spawn(command, [...args], options),
       kill: (pid, signal) => process.kill(pid, signal),
+      systemRoot: process.env.SystemRoot,
     }),
   ),
-  openBrowser: createBrowserOpener(process.platform),
+  openBrowser: createBrowserOpener(process.platform, spawn, process.env.SystemRoot),
   // Only a person at a terminal can be asked how an agent should log in, or to rule on a debate.
   ...(process.stdin.isTTY && process.stdout.isTTY
     ? {

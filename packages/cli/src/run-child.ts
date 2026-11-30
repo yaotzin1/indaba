@@ -1,4 +1,5 @@
 import { type SpawnOptions, spawn } from 'node:child_process';
+import { windowsSystemProgram } from './windows-program.js';
 
 /** A run started as a program of its own, so that closing a terminal view never decides whether the run lives. */
 export interface RunChild {
@@ -41,6 +42,8 @@ export interface TreeKillerDeps {
     options: SpawnOptions,
   ) => { on(event: 'error', listener: (error: Error) => void): unknown };
   readonly kill: (pid: number, signal: NodeJS.Signals) => void;
+  /** Where Windows is installed. */
+  readonly systemRoot?: string | undefined;
 }
 
 /**
@@ -52,7 +55,8 @@ export interface TreeKillerDeps {
 export function treeKiller(platform: NodeJS.Platform, deps: TreeKillerDeps): TreeKiller {
   if (platform === 'win32') {
     return (pid) => {
-      const killer = deps.spawn('taskkill', ['/PID', String(pid), '/T', '/F'], {
+      const taskkill = windowsSystemProgram('taskkill.exe', deps.systemRoot);
+      const killer = deps.spawn(taskkill, ['/PID', String(pid), '/T', '/F'], {
         stdio: 'ignore',
         windowsHide: true,
       });

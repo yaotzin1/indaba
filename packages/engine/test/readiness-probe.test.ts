@@ -72,6 +72,14 @@ describe('createReadinessProbe', () => {
     expect(probe.hasExecutable('../tool')).toBe(false);
   });
 
+  it('looks in no relative PATH entry, as the start of a program does', () => {
+    // `node_modules/.bin` is there, relative to the repository the tests run in.
+    const probe = createReadinessProbe(root, { PATH: 'node_modules/.bin' }, registry(), {
+      platform: 'linux',
+    });
+    expect(probe.hasExecutable('biome')).toBe(false);
+  });
+
   it('on Windows finds an .exe but not a .cmd shim', () => {
     writeFileSync(join(bin, 'real.exe'), '');
     writeFileSync(join(bin, 'shim.cmd'), '');

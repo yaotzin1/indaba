@@ -77,13 +77,15 @@ export function createReadinessProbe(
     }
     const dirs = (envValue(env, 'PATH', insensitive) ?? '')
       .split(windows ? ';' : delimiter)
-      .filter((d) => d !== '');
+      .map((d) => d.replace(/^"(.*)"$/, '$1'))
+      // A program is started from an absolute entry only (`workspace/program.ts`), so no other one counts.
+      .filter((d) => isAbsolute(d));
     for (const dir of dirs) {
       const carriesExtension =
         windows && executableSuffixes().some((ext) => name.toLowerCase().endsWith(ext));
       const candidates = carriesExtension ? [name] : executableSuffixes().map((suffix) => `${name}${suffix}`);
       for (const file of candidates) {
-        const candidate = join(dir.replace(/^"(.*)"$/, '$1'), file);
+        const candidate = join(dir, file);
         try {
           const info = statSync(candidate);
           // Windows has no execute bit (the suffix says what runs); a POSIX file system does.

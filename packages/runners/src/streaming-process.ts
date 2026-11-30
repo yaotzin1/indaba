@@ -2,6 +2,7 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import { RunnerError, RunnerUnavailableError } from '@indaba/core';
 import { refuseBatchFile } from './batch-file.js';
 import { killTree } from './process.js';
+import { resolveProgram } from './program.js';
 
 export interface StreamingProcessSpec {
   /** The program followed by its arguments; handed to the OS as an argument vector, never to a shell. */
@@ -47,10 +48,15 @@ export class NodeStreamingProcessSpawner implements StreamingProcessSpawner {
       throw new RunnerUnavailableError('Aborted before the agent started.');
     }
     refuseBatchFile(file);
+    const program = resolveProgram(file, spec.env, process.env);
+    if (program === undefined) {
+      throw startFailure(file, { code: 'ENOENT' });
+    }
 
     let child: ChildProcess;
     try {
-      child = spawn(file, args, {
+      child = spawn(program, args, {
+        argv0: file,
         cwd: spec.cwd,
         env: { ...spec.env },
         stdio: ['pipe', 'pipe', 'pipe'],

@@ -1,4 +1,4 @@
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { RunnerUnavailableError } from '@indaba/core';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -79,14 +79,18 @@ const BATCH = [
 ];
 
 const OTHERS = [
-  'agent',
-  'agent.exe',
   'C:\\tools\\agent.cmd.exe',
   'C:\\tools.cmd\\agent.exe',
   'C:\\tools\\agent.cmd\\..\\agent.exe',
   'C:\\tools\\cmd',
-  'agent.cmdlet',
 ];
+
+// Bare names, and the file `PATH` gives for each.
+const ON_PATH = [
+  ['agent', 'agent.exe'],
+  ['agent.exe', 'agent.exe'],
+  ['agent.cmdlet', 'agent.cmdlet'],
+] as const;
 
 describe('a batch file is never started on Windows', () => {
   for (const program of BATCH) {
@@ -116,12 +120,23 @@ describe('a batch file is never started on Windows', () => {
     });
   }
 
+  it.each(ON_PATH)('starts %j from PATH', async (program, file) => {
+    const dir = mkdtempSync(join(TMP, 'path-'));
+    writeFileSync(join(dir, file), '', { mode: 0o755 });
+    pretendToBe('win32');
+    const pty = recordingPty();
+    const spawner = new NodeProcessSpawner({ loadPty: async () => pty.module });
+
+    await expect(spawner.run(spec(program, { env: { PATH: dir } }))).resolves.toMatchObject({ exitCode: 0 });
+    expect(pty.started).toEqual([join(dir, file)]);
+  });
+
   it('leaves the names alone on another system, where they mean nothing', async () => {
     pretendToBe('linux');
     const pty = recordingPty();
     const spawner = new NodeProcessSpawner({ loadPty: async () => pty.module });
-    await expect(spawner.run(spec('agent.cmd'))).resolves.toMatchObject({ exitCode: 0 });
-    expect(pty.started).toEqual(['agent.cmd']);
+    await expect(spawner.run(spec('./agent.cmd'))).resolves.toMatchObject({ exitCode: 0 });
+    expect(pty.started).toEqual(['./agent.cmd']);
   });
 
   // The real thing, with whatever pseudo-terminal this machine has: the file must not run at all.

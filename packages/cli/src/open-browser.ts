@@ -1,4 +1,5 @@
 import { type ChildProcess, type SpawnOptions, spawn } from 'node:child_process';
+import { windowsSystemProgram } from './windows-program.js';
 
 /** Opens an address in the person's browser. It resolves true if the opener started, false if it could not. */
 export type BrowserOpener = (url: string) => Promise<boolean>;
@@ -24,12 +25,24 @@ export function openerCommand(
 /** The part of `spawn` the opener uses, so a test starts no browser. */
 export type Starter = (file: string, args: string[], options: SpawnOptions) => ChildProcess;
 
-export function createBrowserOpener(platform: string, start: Starter = spawn): BrowserOpener {
+export function createBrowserOpener(
+  platform: string,
+  start: Starter = spawn,
+  /** Where Windows is installed. */
+  systemRoot?: string,
+): BrowserOpener {
   return (url) =>
     new Promise((resolve) => {
       const { file, args } = openerCommand(platform, url);
       try {
-        const child = start(file, args, { stdio: 'ignore', detached: true, windowsHide: true });
+        const program = platform === 'win32' ? windowsSystemProgram(file, systemRoot) : file;
+        const child = start(program, args, {
+          stdio: 'ignore',
+          detached: true,
+          windowsHide: true,
+          // There a bare name is looked up in `PATH`, where a relative entry must not reach into the project.
+          ...(platform === 'win32' ? {} : { cwd: '/' }),
+        });
         child.once('error', () => resolve(false));
         child.once('spawn', () => {
           child.unref();
