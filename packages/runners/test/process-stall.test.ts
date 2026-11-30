@@ -43,7 +43,7 @@ function fakeTerm() {
 
 function spec(overrides: Partial<ProcessSpec> = {}): ProcessSpec {
   return {
-    command: ['agent', 'go'],
+    command: ['./agent', 'go'],
     cwd: TMP,
     env: {},
     usePty: true,

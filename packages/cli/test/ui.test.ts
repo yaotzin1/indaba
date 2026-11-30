@@ -328,6 +328,28 @@ describe('opening the browser', () => {
     };
     expect(await createBrowserOpener('linux', throws)(ADDRESS)).toBe(false);
   });
+
+  it('starts the opener of another system in the root folder, not in the project', async () => {
+    const folders: unknown[] = [];
+    const ok: Starter = (_file, _args, options) => {
+      folders.push(options.cwd);
+      return fakeChild('spawn');
+    };
+    await createBrowserOpener('linux', ok)(ADDRESS);
+    await createBrowserOpener('darwin', ok)(ADDRESS);
+    await createBrowserOpener('win32', ok)(ADDRESS);
+    expect(folders).toEqual(['/', '/', undefined]);
+  });
+
+  it('names the program of Windows by its full path', async () => {
+    const seen: string[] = [];
+    const ok: Starter = (file) => {
+      seen.push(file);
+      return fakeChild('spawn');
+    };
+    await createBrowserOpener('win32', ok)(ADDRESS);
+    expect(seen).toEqual([expect.stringMatching(/^[A-Za-z]:\\.*\\System32\\rundll32\.exe$/i)]);
+  });
 });
 
 describe('the folder of kept debate messages on run', () => {

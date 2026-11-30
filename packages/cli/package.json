@@ -1,6 +1,6 @@
 {
   "name": "indaba",
-  "version": "0.3.0-alpha.0",
+  "version": "0.4.0-alpha.0",
   "description": "Deterministic orchestration, debate and observability engine for multi-agent AI workflows.",
   "license": "MIT",
   "repository": {
@@ -38,7 +38,7 @@
     "@indaba/tui": "workspace:*"
   },
   "peerDependencies": {
-    "@indaba/server": ">=0.3.0-alpha.0"
+    "@indaba/server": ">=0.4.0-alpha.0"
   },
   "peerDependenciesMeta": {
     "@indaba/server": {

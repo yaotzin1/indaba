@@ -193,7 +193,7 @@ describe('treeKiller', () => {
     kill(4242);
     expect(spawned).toEqual([
       {
-        command: 'taskkill',
+        command: expect.stringMatching(/^[A-Za-z]:\\.*\\System32\\taskkill\.exe$/i),
         args: ['/PID', '4242', '/T', '/F'],
         options: { stdio: 'ignore', windowsHide: true },
       },

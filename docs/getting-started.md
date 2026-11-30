@@ -226,8 +226,8 @@ runner of the step's chain cannot hold. A step with no level keeps its runner's 
 itself, which then holds every participant.
 
 A step at `read` fails if anything in the working tree changes while it runs; changes you had before do not count. Outside a git
-repository nothing can check that, and `plan` and `run` say so. Both of these are on `main` and not in `0.3.0-alpha.0`, where
-a debate's level does not reach its participants and a `read` step fails when the tree already has changes.
+repository nothing can check that, and `plan` and `run` say so. Both of these are on `main` and not in `0.4.0-alpha.0` or
+earlier, where a debate's level does not reach its participants and a `read` step fails when the tree already has changes.
 
 Steps at `full` are acknowledged once per run: at a terminal `indaba run` lists them and asks; without one it refuses to
 start unless you pass `--allow-full-access`. `indaba run --permissions [<step>=]<level>` lowers levels for one run and
@@ -272,6 +272,10 @@ so there is no terminal to scrape. The role or step names the agent:
 
 Things to know:
 
+- The `claude` and `codex` presets start in an empty folder made for the call under `.indaba` in your home folder, with
+  the project's folders taken out of their `PATH`, so a copy of the agent in the project, the project's `.npmrc` and a
+  Node version the project pins are not used; the agent still works in the step's working directory. To use a pinned or
+  local copy, write `command`.
 - The `npx` presets download code when they run, and on Windows `npx` is a `.cmd` shim that Indaba does
   not start (see below): use `{ command: [...] }` with a native executable there, or install the agent
   and name it. A start failure is a runner that could not run, so a fallback list moves on.

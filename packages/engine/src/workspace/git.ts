@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { WorkspaceError } from '@indaba/core';
+import { resolveProgram } from './program.js';
 
 export interface GitOptions {
   /** Per-command deadline. */
@@ -45,7 +46,14 @@ export class Git {
       new WorkspaceError(`git ${args.join(' ')} failed in ${cwd}: ${detail.trim()}`);
 
     return await new Promise<string>((resolve, reject) => {
-      const child = spawn('git', [...args], {
+      const program = resolveProgram('git', env, process.env, process.platform, cwd);
+      if (program === undefined) {
+        reject(describe('spawn git ENOENT'));
+        return;
+      }
+      const child = spawn(program, [...args], {
+        // Windows keeps the name as written on the command line; elsewhere the program gets the path found.
+        ...(process.platform === 'win32' ? { argv0: 'git' } : {}),
         cwd,
         env,
         shell: false,
