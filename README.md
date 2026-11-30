@@ -4,6 +4,12 @@
 
 # Indaba
 
+[![npm next](https://img.shields.io/npm/v/indaba/next?label=npm%20next)](https://www.npmjs.com/package/indaba)
+[![npm latest](https://img.shields.io/npm/v/indaba?label=npm%20latest)](https://www.npmjs.com/package/indaba)
+[![CI](https://github.com/yaotzin1/indaba/actions/workflows/ci.yml/badge.svg)](https://github.com/yaotzin1/indaba/actions/workflows/ci.yml)
+[![MIT license](https://img.shields.io/npm/l/indaba)](LICENSE)
+[![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/yaotzin1)
+
 <p align="center">
   <img src="docs/assets/indaba-council.svg" alt="Six agents seated around a fire, reaching consensus" width="720">
 </p>
@@ -19,14 +25,24 @@ npx indaba@next plan workflow.ai.yml
 npx indaba@next run workflow.ai.yml
 ```
 
-> **Status.** A preview: `0.3.0-alpha.0` (2026-11-28) is the newest published version, under both the `next` and the
-> `latest` tag. The API is not stable below 1.0. To work on Indaba, run from a checkout (see
-> [Development](#development)).
+> **Status.** A preview: `0.4.0-alpha.0` (2026-11-30) is the newest published version, under the `next` tag. The
+> `latest` tag is moved after a release is checked, so `npm view indaba dist-tags` says where each one points. The API
+> is not stable below 1.0. To work on Indaba, run from a checkout (see [Development](#development)).
 >
-> **Upgrade from `0.2.0-alpha.0` or older** (deprecated on npm): in those versions the text of a prompt could run as
-> commands on your machine. See "Security" under `0.3.0-alpha.0` in the [CHANGELOG](CHANGELOG.md).
+> **Upgrade from `0.3.0-alpha.0` or older.** `0.4.0-alpha.0` fixes a way in which a file in your project could run in
+> place of git or of an agent, and `0.3.0-alpha.0` fixed two ways in which the text of a prompt could run as commands
+> on your machine (`0.2.0-alpha.0` and older are deprecated on npm). `0.4.0-alpha.0` is a breaking minor: a program is no
+> longer found by name inside the project. See "Security" and "Changed" under `0.4.0-alpha.0` in the
+> [CHANGELOG](CHANGELOG.md).
 
-**Documentation:** [yaotzin1.github.io/indaba](https://yaotzin1.github.io/indaba/), built from [`docs/`](docs/README.md).
+**[Documentation](https://yaotzin1.github.io/indaba/)** ·
+**[Getting started](https://yaotzin1.github.io/indaba/getting-started.html)** ·
+[Cookbook: idea to app](https://yaotzin1.github.io/indaba/cookbook-quick-start.html) ·
+[CHANGELOG](CHANGELOG.md) ·
+[Roadmap](docs/roadmap.md) ·
+[Support on Ko-fi](https://ko-fi.com/yaotzin1)
+
+The site is built from [`docs/`](docs/README.md).
 
 - **Deterministic pipelines.** A declarative workflow file is a DAG of steps with quality gates,
   filesystem guards and artifact handoffs. The engine, not a model, decides what runs next.
@@ -59,6 +75,15 @@ npx indaba@next run workflow.ai.yml
   and `indaba run --input specs=specs/billing` or a plain-words question at the terminal supplies them. A folder that
   does not exist or lies outside the project is refused before anything starts, and a typed value never reaches a shell
   command ([docs/workflow-format.md](docs/workflow-format.md#what-a-run-asks-of-the-person-inputs)).
+- **Steps at the same time.** With a limit above 1 (`--parallel`, `INDABA_PARALLEL` or `max_parallel`), steps that work in
+  a worktree each run in a fork, say what they intend to change, agree a contract between them and land one at a time;
+  agents resolve a landing that collides. The default limit is 1, so a workflow that does not ask for it runs as before
+  ([docs/workflow-format.md](docs/workflow-format.md)).
+- **A home in the terminal.** Bare `indaba` on a terminal opens Home: your runs, start, stop and detach, a pane for each
+  running step with the agent's reasoning, and a readiness check before a run starts.
+- **Contained host processes.** An agent or shell command receives a short list of environment variables, not all of
+  `process.env`, and a program named without a folder is looked up outside the project (see `0.2.0-alpha.0` and
+  `0.4.0-alpha.0` in the [CHANGELOG](CHANGELOG.md)).
 - **Not only for code.** A step is an agent, an API call or a command, so a workflow can drive any
   tool reachable by `shell` or an MCP server: for example a media pipeline. Indaba ships no integration
   with any particular application.

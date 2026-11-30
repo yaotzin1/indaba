@@ -1,6 +1,6 @@
 # Roadmap
 
-The order in which to build the parts of Indaba, written on 2026-10-11 and updated after 0.3.0-alpha.0 (2026-11-28).
+The order in which to build the parts of Indaba, written on 2026-10-11 and updated after 0.4.0-alpha.0 (2026-11-30).
 It is a plan, not a promise: the order is the part that matters, and a phase may change after we use what the one
 before it built. What Indaba is for, and which parts exist today, is in [positioning.md](positioning.md).
 
@@ -30,12 +30,29 @@ Phase 1 is built (`specs/run-blackboard`). Of phase 4, workflow inputs are partl
 line, the terminal questions and the `run --tui` form); `workspace-without-git` is not. Phases 2, 3 and 5 are
 specified and not built.
 
+## What shipped, release by release
+
+All previews are on npm under the `next` tag. The CHANGELOG has the detail and the semver class of every change.
+
+| Release | Date | What it delivered |
+| :--- | :--- | :--- |
+| `0.1.0-alpha.0` to `0.1.0-alpha.4` | October 2026 (`alpha.4`: 2026-10-28) | The engine, mesh, runners, git worktrees and traces; the terminal dashboard; logging; permission levels; the debate arbiter and decision ledger; the OpenCode runner; the web view with Runs, Run, Workflows, Settings, Run and Stop, and the editor as a form, a graph and text; the workflow registry; a README for every package |
+| `0.1.0-alpha.5` | 2026-10-31 | The run board: notes between steps, a board pane, `watch --plain`, the playbooks for people and agents, `llms.txt` |
+| `0.2.0-alpha.0` | 2026-11-18 | Parallel steps (forks, intents, contracts, landing one at a time, conflicts resolved by agents); host processes contained; bare `indaba` opens Home, with run control, a pane for each running step and the reasoning view; `timeout_seconds` and `stall` on a step; tokens and cost from the `claude-code` runner; the dashboard installed with `indaba` |
+| `0.3.0-alpha.0` | 2026-11-28 | Workflow inputs (`--input`, `--input-file`, terminal questions, the `run --tui` form); the readiness report; `indaba plan --explain` and `--json`; the OpenClaw runner; two security fixes: a prompt no longer reaches the shell runner, and a `.cmd` or `.bat` file is never started on Windows |
+| `0.4.0-alpha.0` | 2026-11-30 | Programs are looked up outside the project (a file in the project could run in place of git or an agent); a narrower `PATH` for agents; the pseudo-terminal keeps a command as written; `@indaba/server` carries the licence |
+
+Merged since `0.4.0-alpha.0`: see the CHANGELOG's Unreleased section.
+
 **Built outside the phases** (0.1.0-alpha.3): logging, `indaba report` and `settings` (`specs/logging`); permission
 levels for agents (`specs/agent-permissions`); a debate arbiter and the decision ledger (`specs/debate-arbiter`); the
 OpenCode runner (`specs/opencode`).
 
 **Specified, not built**: `step-fanout`, `review-gate`, `question-contract`, `debate-findings`,
-`path-ownership`, `workflow-assistant`.
+`path-ownership`, `workflow-assistant`, `quick-run` (a run without a workflow file), `workflow-supervisor` (an advisory
+model for a workflow), `run-handover`, `landing-recheck`, `arbiter-send-back`, `limit-handoff`, `diff-comments`,
+`tracker-triggers`, `run-preview`, `run-integration`, `agent-cli-runners` and `runner-env-passthrough`. The order in which
+they depend on each other is in [specs/DEPENDENCY_MAP.md](../specs/DEPENDENCY_MAP.md).
 
 Later and only if asked for: the debate prompt library, the asset helper for downloading skills and prompts, and downloading agents (`specs/acp-agent-install`).
 

@@ -94,3 +94,8 @@ review answers. We use **GitHub flow**: branch from `main` (`feat/`, `fix/`, `ch
 protected: no direct pushes, for anyone, administrators included.
 
 Nothing is published to npm and no tag is pushed except by the maintainer.
+
+## Supporting the project
+
+Indaba is MIT licensed and free to use. If it saves you time, you can support its upkeep on
+[Ko-fi](https://ko-fi.com/yaotzin1). It is not expected, and it buys no influence over the roadmap.

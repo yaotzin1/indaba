@@ -15,6 +15,10 @@ port". The PHP prototype that preceded them was never published.
 
 ## [Unreleased]
 
+### Changed
+
+- **The documentation matches 0.4.0-alpha.0** (patch; track `chore`; `README.md`, `docs/`, `packages/cli/README.md`, `specs/DEPENDENCY_MAP.md`). The pages still named `0.3.0-alpha.0` as the newest version. They now give `0.4.0-alpha.0`, `getting-started` says what to change when upgrading to it, the roadmap lists what each release carried and which specifications are still unbuilt, and the dependency map is checked against `main` of 2026-11-30 (the finished steps of `parallel-steps`, `openclaw`, and the slices of `workflow-inputs`). The README gains badges (npm `next` and `latest`, CI, licence), a row of links and two feature lines, and a Ko-fi link; `.github/FUNDING.yml` adds the Sponsor button. Nothing a consumer installs changes.
+
 ## [0.4.0-alpha.0] - 2026-11-30
 
 The eighth preview, published under the `next` tag. **It fixes a way in which a file in your project could run in place
