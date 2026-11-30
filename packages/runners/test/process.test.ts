@@ -89,7 +89,7 @@ describe('pseudo-terminal mode', () => {
       },
     };
     const spawner = new NodeProcessSpawner({ loadPty: async () => fake });
-    const result = await new CommandRunner('t', ['agent', '{prompt}'], { spawner }).run({
+    const result = await new CommandRunner('t', ['./agent', '{prompt}'], { spawner }).run({
       prompt: 'p q',
       workdir: TMP,
     });
@@ -97,7 +97,7 @@ describe('pseudo-terminal mode', () => {
     expect(result.mode).toBe('pty');
     expect(result.exitCode).toBe(2);
     expect(result.output).toBe('green\n');
-    expect(received).toEqual({ file: 'agent', args: ['p q'] });
+    expect(received).toEqual({ file: './agent', args: ['p q'] });
   });
 
   it.skipIf(real === undefined)('runs a real child in a real pty when node-pty loads', async () => {

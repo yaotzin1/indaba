@@ -74,6 +74,7 @@ export class ShellRunner implements Runner {
       command: invocation.command,
       request,
       usePty: false,
+      keepPath: true,
       verbatimArguments: invocation.verbatimArguments,
       signal,
       environment: this.environment,

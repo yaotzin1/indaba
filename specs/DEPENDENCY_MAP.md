@@ -109,6 +109,7 @@ gantt
     tui-pane-focus (TUI-3.7) :done, 2026-11-15, 1d
     host-process-containment :done, 2026-11-12, 1d
     plan-explain           :done, 2026-11-22, 2026-11-27
+    program-lookup         :done, 2026-11-30, 1d
     section Implemented in part
     web-app                :active, 2026-10-04, 2026-10-16
     parallel-steps (slices 1 to 4 on main) :active, 2026-10-27, 2026-11-07
@@ -217,6 +218,9 @@ graph LR
     ACR --> TP["transport-priority (implemented)"]
     ACR --> AP["agent-permissions (implemented)"]
     ACR --> HPC["host-process-containment (implemented)"]
+    PL["program-lookup"] --> HPC
+    PL --> RA
+    PL --> GW["git-workspace (implemented)"]
     ACR -.-> LH["limit-handoff (T-01 gathers each CLI's limit signal)"]
     DC -.-> RG["review-gate (not started)"]
     DC -.-> SV["step-verdicts (not started)"]
@@ -344,6 +348,7 @@ Both features carry a parity table, per the epic's rule R-04.
 | `arbiter-send-back` | Not started (specified; draft; builds on `debate-arbiter` (implemented), `review-gate` and `step-verdicts` (neither implemented); implemented after them) | `@indaba/core` (`Ruling.label`, `RulingOptions`), `@indaba/engine` (ledger `label`), `indaba` (terminal arbiter). No dependency added |
 | `landing-recheck` | Not started (specified; draft; builds on `parallel-steps` and, for AC-07 only, `run-integration`; overlaps AC-22a of `parallel-steps`, to be reconciled) | `@indaba/core` (`WorkflowDefinition.landCheck`), `@indaba/engine` (landing), `indaba`. No dependency added |
 | `quick-run` | Not started (specified and planned; draft; C-09 to C-11 open; builds on `workflow-engine`, `debate-arbiter`, `agent-permissions`, `run-readiness` and `plan-explain`): a run of one agent or a debate from the command line, without a workflow file, and saving it as a file | `@indaba/core` (building the workflow from the options, `ModelIgnoring`), `@indaba/engine` (the text, the level of a debate, the `read` check), `@indaba/runners`, `indaba` (`quick`). No dependency added |
+| `program-lookup` | Implemented (specified; C-01 to C-04 confirmed 2026-11-30; builds on `host-process-containment`, `runner-adapters` and `git-workspace`): which program a name means: `PATH` folders written in full and outside the project, the programs of Windows from its system folder, the empty folder of the `npx` presets of `acp` | `@indaba/engine`, `@indaba/runners`, `indaba`. No dependency added |
 | `desktop-app` | Dropped | kept for history |
 
 ## What breaks what

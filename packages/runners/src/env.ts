@@ -21,6 +21,8 @@ export const BASELINE_ENV_NAMES: ReadonlySet<string> = new Set([
   'SYSTEMDRIVE',
   'COMSPEC',
   'PATHEXT',
+  // Set by a person to keep Windows from looking for programs in the current folder: it holds for a child too.
+  'NODEFAULTCURRENTDIRECTORYINEXEPATH',
   'LANG',
   'LANGUAGE',
   'LC_ALL',

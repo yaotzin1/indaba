@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { RunnerUnavailableError } from '@indaba/core';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   BASELINE_ENV_NAMES,
   buildRunnerEnvironment,
@@ -16,6 +16,8 @@ import {
 import { FakeSpawner, nodeScript } from './support.js';
 
 const dirs: string[] = [];
+/** A folder `PATH` names in full on this system: an agent is handed no other kind. */
+const BIN = join(tmpdir(), 'bin');
 
 afterEach(async () => {
   for (const dir of dirs.splice(0)) {
@@ -97,12 +99,13 @@ describe('the environment of a CLI runner (AC-04, AC-05)', () => {
   it('strips unrelated secrets and keeps the provider prefixes and passEnv', async () => {
     const spawner = new FakeSpawner();
     const dir = await workdir();
-    await new ClaudeRunner({ spawner, env: HOST, passEnv: ['MY_EXTRA'] }).run({ prompt: 'p', workdir: dir });
+    const host = { ...HOST, PATH: BIN };
+    await new ClaudeRunner({ spawner, env: host, passEnv: ['MY_EXTRA'] }).run({ prompt: 'p', workdir: dir });
     const env = spawner.last.env;
     expect(env.ANTHROPIC_API_KEY).toBe('anthropic-key-value');
     expect(env.CLAUDE_CONFIG_DIR).toBe('/claude');
     expect(env.MY_EXTRA).toBe('extra');
-    expect(env.PATH).toBe('/bin');
+    expect(env.PATH).toBe(BIN);
     for (const name of [
       'AWS_SECRET_ACCESS_KEY',
       'GITHUB_TOKEN',
@@ -137,8 +140,10 @@ describe('the environment of a CLI runner (AC-04, AC-05)', () => {
   it('takes the variables of this process when no environment is given', async () => {
     const spawner = new FakeSpawner();
     const dir = await workdir();
+    vi.stubEnv('PATH', BIN);
     await new CommandRunner('x', ['x'], { spawner }).run({ prompt: 'p', workdir: dir });
-    expect(spawner.last.env.PATH ?? spawner.last.env.Path).toBe(process.env.PATH ?? process.env.Path);
+    expect(spawner.last.env.PATH ?? spawner.last.env.Path).toBe(BIN);
+    vi.unstubAllEnvs();
   });
 });
 

@@ -1,4 +1,6 @@
-import { resolve } from 'node:path';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
 import type {
   AgentSpec,
   McpCapable,
@@ -27,6 +29,7 @@ import {
 } from './acp-connection.js';
 import { AcpFileServer, decidePermission, parseOptions, selectOption } from './acp-policy.js';
 import { buildRunnerEnvironment, withConfinedTemp } from './env.js';
+import { withoutProjectBins, withoutProjectPath } from './program.js';
 import {
   NodeStreamingProcessSpawner,
   type ProcessSession,
@@ -163,15 +166,30 @@ export class AcpRunner implements Runner, McpCapable, PermissionCapable {
 
   run(request: RunRequest, signal?: AbortSignal): Promise<RunResult> {
     // The agent's TEMP, TMP and TMPDIR are a directory inside its working directory, removed when the call ends.
-    return withConfinedTemp(request.workdir, (tempDir) => this.runAgent(request, signal, tempDir));
+    return withConfinedTemp(request.workdir, async (tempDir) => {
+      const agent = this.resolveAgent(request.agent);
+      // `npx` takes a package and its own settings from the folder it starts in, so a preset that starts through it
+      // starts in an empty one. The agent is told the working directory when its session opens.
+      const own = startsThroughNpx(request.agent, agent)
+        ? await emptyFolder(join(homedir(), '.indaba'))
+        : undefined;
+      try {
+        return await this.runAgent(agent, own, request, signal, tempDir);
+      } finally {
+        if (own !== undefined) {
+          await removeFolder(own);
+        }
+      }
+    });
   }
 
   private async runAgent(
+    agent: AcpAgentPreset,
+    startFolder: string | undefined,
     request: RunRequest,
     signal: AbortSignal | undefined,
     tempDir: string,
   ): Promise<RunResult> {
-    const agent = this.resolveAgent(request.agent);
     const workdir = resolve(request.workdir);
     const permissions = request.permissions;
     const emit = (name: string, attributes?: SpanAttributes): void => request.onEvent?.(name, attributes);
@@ -189,7 +207,14 @@ export class AcpRunner implements Runner, McpCapable, PermissionCapable {
     const redact = redactor(env);
     const started = performance.now();
     const session: ProcessSession = await this.spawner.start(
-      { command: agent.command, cwd: workdir, env },
+      {
+        command: agent.command,
+        cwd: startFolder ?? workdir,
+        env:
+          startFolder === undefined
+            ? withoutProjectBins(env, workdir, process.env)
+            : withoutProjectPath(env, workdir, process.env),
+      },
       signal,
     );
 
@@ -506,6 +531,35 @@ export class AcpRunner implements Runner, McpCapable, PermissionCapable {
       tempDir,
     });
   }
+}
+
+/** Whether this is a preset, not a command the author wrote, and it starts through `npx`. */
+function startsThroughNpx(spec: AgentSpec | undefined, agent: AcpAgentPreset): boolean {
+  return (spec?.command?.length ?? 0) === 0 && agent.command[0] === 'npx';
+}
+
+/**
+ * An empty folder with a manifest of its own, so that `npx` looks no further than it. It is made under the person's own
+ * `.indaba`: `npm` also reads the folders above, and others can write above a shared temporary directory.
+ */
+async function emptyFolder(parent: string): Promise<string> {
+  let folder: string | undefined;
+  try {
+    await mkdir(parent, { recursive: true });
+    folder = await mkdtemp(join(parent, 'npx-'));
+    await writeFile(join(folder, 'package.json'), '{ "private": true }\n');
+    return folder;
+  } catch (error) {
+    if (folder !== undefined) {
+      await removeFolder(folder);
+    }
+    throw new RunnerUnavailableError('Cannot make the folder the agent starts in.', { cause: error });
+  }
+}
+
+/** Never masks the outcome of a call: a folder a dying process still holds is left behind. */
+async function removeFolder(folder: string): Promise<void> {
+  await rm(folder, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }).catch(() => undefined);
 }
 
 /** The agent's list of login methods, read defensively; anything malformed is dropped. */

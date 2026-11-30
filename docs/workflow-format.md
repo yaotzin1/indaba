@@ -342,7 +342,7 @@ directory must be a git repository.
 ### What a step's process inherits
 
 Whatever the isolation, a process Indaba starts for a step (an agent CLI, a `shell` command, an `acp` agent) runs as you, so
-Indaba narrows what it is handed. Until `agent-sandbox` can contain it, these four defaults hold:
+Indaba narrows what it is handed. Until `agent-sandbox` can contain it, these five defaults hold:
 
 - **A confined temporary directory.** `TEMP`, `TMP` and `TMPDIR` point at `<working directory>/.indaba/tmp`, which is created
   before the process starts and removed when it ends (success, failure, timeout, stall or abort). A build or test that honours
@@ -354,6 +354,20 @@ Indaba narrows what it is handed. Until `agent-sandbox` can contain it, these fo
   a cloud key or a repository token in your shell is not visible to the agent. The `shell` runner gets the basics and the
   toolchains' own settings (`CI`, `NODE_OPTIONS`, `PNPM_HOME`, `NPM_CONFIG_*`, `CARGO_HOME`, `GOPATH`, `VIRTUAL_ENV`, ...), and
   never a provider key, so a verification command cannot send your model key anywhere.
+- **The installed program.** A program named without a folder (`git`, `claude`, a runner's `command`) is looked up in the
+  folders `PATH` names in full, outside the project: the outermost repository around the working directory (for a task
+  worktree the project that holds it, without a repository the folder itself). An empty or relative entry, an entry inside the project
+  (such as `node_modules/.bin`, which `npx` and `pnpm` add) and on Windows an entry without a drive or server are passed
+  over. The home folder, what contains it and a whole drive are never the project. To use a program of the project, write
+  its path. On Windows `cmd.exe` is the one in the system folder, and `NoDefaultCurrentDirectoryInExePath` is passed on
+  when you set it. The command lines of a `shell` step are not covered: the shell looks programs up by its own rules. A
+  program an agent starts with gets a `PATH` without empty and relative entries (on Windows also those without a drive or
+  server) and without the project's
+  `node_modules/.bin`, so an agent that is a script does not find its interpreter there (`npm` and `npx` add those
+  folders again for what the agent runs through them). Other folders of the project that you put in `PATH`, such as
+  an activated virtual environment, stay for the agent's own commands, so a file there can still stand in for such an
+  interpreter. The `npx` presets of [ACP agents](getting-started.md#acp-agents) lose every folder of the project, and a
+  `shell` step keeps `PATH` as it is.
 - **No subagents behind Indaba's back.** `claude-code` is started with `--disallowedTools Task`, so one step cannot start a tree
   of its own Claude subagents and get around `--parallel`. An embedder that wants them sets `allowSubagents: true`; an
   `extraArgs` that already sets `--allowedTools` or `--disallowedTools` is left as written.
