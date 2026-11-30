@@ -22,6 +22,9 @@ import { FakeRunner, harness, makeGitRepo } from './support.js';
 
 // specs/quick-run, AC-14: a level written on a debate step holds every participant to it.
 
+/** What a command-line agent prints, with exit 0, when headless mode refused it a permission. */
+const REFUSAL = 'a permission was refused: SECRET-WORDS';
+
 const table = (modes: Partial<Record<PermissionLevel, EnforcementMode>>): PermissionCapability[] =>
   (['read', 'edit', 'full'] as const).map((level) => ({
     level,
@@ -39,16 +42,17 @@ class Participant extends FakeRunner implements PermissionCapable {
   constructor(
     name: string,
     private readonly rows: PermissionCapability[] = all,
+    said: { readonly output: string; readonly errorOutput?: string } = { output: 'AGREEMENT: ok' },
   ) {
-    super(name, () => new RunResult({ exitCode: 0, output: 'AGREEMENT: ok' }));
+    super(name, () => new RunResult({ exitCode: 0, ...said }));
   }
 
   permissionCapabilities(): readonly PermissionCapability[] {
     return this.rows;
   }
 
-  permissionDenied(): boolean {
-    return false;
+  permissionDenied(output: string): boolean {
+    return output.includes(REFUSAL);
   }
 }
 
@@ -291,5 +295,58 @@ describe('the isolation warning', () => {
     expect(warnings('    permissions: { level: edit, fs: { write: ["a/**"] } }\n').join('\n')).toContain(
       'has no isolation',
     );
+  });
+});
+
+// specs/quick-run, AC-17: a participant refused a permission, which gave no answer, has not taken part.
+describe('a participant that was refused a permission', () => {
+  /** Runs the debate and returns what the second participant was shown of the first. */
+  async function heard(said: { output: string; errorOutput?: string }, block: string) {
+    const first = new Participant('first', all, said);
+    const second = new Participant('second');
+    const { engine } = harness(await makeGitRepo(), [first, second]);
+    const result = await engine.run(parseWorkflow(debate(block)), { fullAccessAcknowledged: 'run_option' });
+    return { status: result.status, prompt: second.requests[0]?.prompt ?? '' };
+  }
+
+  it.each([
+    ['its output', { output: REFUSAL }],
+    ['its error output, with no reply', { output: '', errorOutput: REFUSAL }],
+  ])('fails with a fixed reason when the refusal is all in %s', async (_name, said) => {
+    const { status, prompt } = await heard(said, READ);
+
+    expect(status).not.toBe(WorkflowStatus.Completed);
+    expect(prompt).toContain('a (CRITIQUE)');
+    expect(prompt).toContain(
+      'The runner failed and could not take part: The agent was refused a permission it needed and gave no reply. ' +
+        'It ran at the level "read".',
+    );
+    // The agent's own words are not taken over, neither as an answer nor into the reason.
+    expect(prompt).not.toContain('SECRET-WORDS');
+  });
+
+  it('says that it ran under the runner’s own default where the step writes no level', async () => {
+    const { prompt } = await heard({ output: REFUSAL }, '');
+
+    expect(prompt).toContain('It ran under the built-in default of the first runner.');
+  });
+
+  it('keeps a reply that begins with a keyword, though it quotes the message', async () => {
+    const { status, prompt } = await heard({ output: `AGREEMENT: the code prints "${REFUSAL}"` }, READ);
+
+    expect(status).toBe(WorkflowStatus.Completed);
+    expect(prompt).toContain('a (AGREEMENT)');
+  });
+
+  it('is not looked for at full access', async () => {
+    const { prompt } = await heard({ output: REFUSAL }, FULL);
+
+    expect(prompt).toContain('a (PROPOSAL)');
+  });
+
+  it('is not made out of an ordinary reply without a keyword', async () => {
+    const { prompt } = await heard({ output: 'I would change nothing.' }, READ);
+
+    expect(prompt).toContain('a (PROPOSAL)');
   });
 });

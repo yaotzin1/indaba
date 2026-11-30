@@ -11,13 +11,13 @@ import type {
   RunBoard,
   Runner,
   RunRequest,
-  RunResult,
   SkippedRunner,
   Span,
   StepDefinition,
   WorkflowDefinition,
 } from '@indaba/core';
 import {
+  AgentMessage,
   BoardKind,
   buildDigest,
   ConsensusArbiter,
@@ -47,6 +47,7 @@ import {
   RunnerError,
   RunnerParticipant,
   RunnerUnavailableError,
+  RunResult,
   SHELL_RUNNER,
   SpanStatus,
   StepOutput,
@@ -650,7 +651,7 @@ ${this.prompts.tail(result.failureText())}`,
           onRan?.(runner);
           const level = isConsensusStep(step) ? step.permissions?.level : undefined;
           try {
-            return await this.invoke(
+            const result = await this.invoke(
               runner,
               { ...request, mcpServers: mcp.injected },
               span,
@@ -659,6 +660,7 @@ ${this.prompts.tail(result.failureText())}`,
               signal,
               level === undefined ? undefined : (call) => this.recordPermissions(call, runner, level),
             );
+            return isConsensusStep(step) ? answerOfParticipant(step, runner, result) : result;
           } catch (error) {
             if (error instanceof RunnerUnavailableError) {
               skip(name, error.message);
@@ -1147,6 +1149,34 @@ ${digest}`,
     await this.tracer.endSpan(span, result.succeeded() ? SpanStatus.Ok : SpanStatus.Error);
     return result;
   }
+}
+
+/**
+ * specs/quick-run, AC-17: a participant that was refused a permission in headless mode can exit 0 with nothing but the
+ * refusal. Only a runner that recognises it, and only a reply that does not begin with a reply keyword, so one that
+ * quotes the message and answers stays an answer. It then took no part: the reason is fixed text, never the agent's.
+ */
+function answerOfParticipant(step: StepDefinition, runner: Runner, result: RunResult): RunResult {
+  const level = step.permissions?.level;
+  if (level === PermissionLevel.Full || !result.succeeded() || !isPermissionCapable(runner)) {
+    return result;
+  }
+  // The parser takes a keyword off the front of a reply, so a reply it leaves whole began with none.
+  const answered = AgentMessage.fromReply('', result.output, 1).content !== result.output.trim();
+  if (answered || !(runner.permissionDenied(result.output) || runner.permissionDenied(result.errorOutput))) {
+    return result;
+  }
+  const ran =
+    level === undefined
+      ? `under the built-in default of the ${runner.name} runner`
+      : `at the level "${level}"`;
+  return new RunResult({
+    exitCode: 1,
+    output: '',
+    errorOutput: `The agent was refused a permission it needed and gave no reply. It ran ${ran}.`,
+    durationMs: result.durationMs,
+    ...(result.model !== undefined ? { model: result.model } : {}),
+  });
 }
 
 /**

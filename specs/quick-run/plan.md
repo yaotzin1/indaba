@@ -17,7 +17,7 @@ options ──▶ quickWorkflow (core, pure) ──▶ document ──▶ quickW
 
 | Slice | Package | Change |
 | :--- | :--- | :--- |
-| 1. Read means read | `@indaba/engine`, `@indaba/core` | a level written on a debate step reaches every participant, is checked against their runners and is recorded (C-03); a step at `read` is judged by what it changed (C-09) |
+| 1. Read means read | `@indaba/engine`, `@indaba/core` | a level written on a debate step reaches every participant, is checked against their runners and is recorded (C-03); a step at `read` is judged by what it changed (C-09); a participant that was refused and gave no reply fails (C-12) |
 | 2. The builder | `@indaba/core`, `@indaba/engine`, `@indaba/runners` | `quickWorkflow`, `quickWorkflowText`, and the marker a runner sets when it passes no model on (C-10) |
 | 3. The command | `indaba` | `indaba quick`, the preview, `--save`, the documents |
 
@@ -101,5 +101,5 @@ the runner's own read mode, and `plan` and the start of the run say that nothing
 
 - That `claude-code` and `antigravity` in their read (plan) mode answer a debate prompt with the reply keyword. Only a run
   with the real programs shows it; it costs the maintainer's quota. Run on 2026-11-30: `claude-code` does; `antigravity`
-  does not, because plan mode refuses a shell command it asks for (review.md, known gaps).
+  does not, because plan mode refuses a shell command it asks for. Such a participant now fails with the reason (C-12).
 - A ruling in a quick debate is written to the decision ledger like any ruling. With a unique step id it is not reused.

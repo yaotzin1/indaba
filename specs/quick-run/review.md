@@ -88,9 +88,12 @@ hold). Each was fixed with a test that failed first. The fixes were not reviewed
   - So read mode causes the missing answer. This is one call each way, agreeing with the three plan-mode rounds. Until
     this slice a debate participant got no level, so a debate that writes `level: read` with an `antigravity`
     participant can stop reaching an end where it did. No shipped example does that.
+  - Decided (C-12): such a participant now fails with a fixed reason. It still gives no answer. `agy` suggests an allow
+    rule under `permissions.allow` in its `settings.json`; whether one lets plan mode run the command was not tried.
 - The read check itself was not exercised by that run: an escalated debate is not validated.
-- A debate counts an empty reply, or `antigravity`'s permission message, with exit 0 as a proposal (as before this
-  slice): a debate does not ask the runner whether a permission was refused.
+- A debate still counts an empty reply with exit 0 and no recognised refusal as a proposal (as before this slice). A
+  runner that cannot recognise a refusal is not named in a warning for a debate step.
+- The span of a refused participant's call ends as the agent's exit status says, `ok`; the failure shows in the debate.
 - A plugin that replaced the `diff_within_scope` guard is not consulted for the check `read` adds in a repository.
 - A `--discussion-dir` or log folder inside the project that git does not ignore still fails a `read` step, as before.
 - The terminal UI and web view start flows do not say that a `read` step outside git is unchecked; the run's output

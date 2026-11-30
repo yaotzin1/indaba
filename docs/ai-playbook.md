@@ -104,7 +104,9 @@ step, that step's earlier notes are replaced.
 - Bound retries with `on_failure: { action: retry_step, target: <id>, max_retries: <n> }`. The retry prompt carries only the last
   failure, so make the guard's message say what to fix.
 - For review, use `consensus_with` with a `decision_type` and an `arbiter`. Agreement means "I accept the other's findings", so say
-  that in the goal. The messages and the outcome appear on the board for later steps.
+  that in the goal. The messages and the outcome appear on the board for later steps. A participant that failed because it
+  was refused a permission is not an objection to answer: report it, and allow the tool in that agent's settings or use
+  another agent. Do not change an agent's settings yourself.
 - Keep keys in the environment (`OPENROUTER_API_KEY` and the like). Never write one into a workflow, a prompt or a note. A step's process gets only the basics and its own provider's variables (not your whole environment), a `TEMP` inside the step's folder, and `claude-code` runs without its own subagents; see [what a step's process inherits](workflow-format.md#what-a-steps-process-inherits).
 - When asked to cut the cost of a workflow, change one role or step at a time and compare runs (see [cost-experiments.md](cost-experiments.md)). Report what the run used and what it produced. A cost shown as absent is unknown, not zero; Indaba has no spending ceiling, and you must not say a variant is cheaper from one run or from a model's list price.
 

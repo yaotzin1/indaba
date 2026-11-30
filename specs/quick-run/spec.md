@@ -59,6 +59,8 @@ every such debate needs (what agreement means, how to answer first, not to chang
 - [ ] AC-15 A step at `read` fails only for what changed during it, so earlier uncommitted changes do not fail it.
   Where there is no git repository, the run says before it starts that nothing checks the result (C-09).
 - [ ] AC-16 Changing files is asked for explicitly, for one agent only, and names what may be changed (C-11).
+- [ ] AC-17 A debate participant that was refused a permission and gave no reply fails with a fixed reason; what it
+  printed is not taken as its answer. A reply that begins with a reply keyword is an answer. Not at `full` (C-12).
 
 ## 4. Non-goals
 
@@ -131,6 +133,10 @@ C-01 to C-08: **confirmed by the maintainer on 2026-11-29** as recommended. C-09
 - **C-11. Changing files.** Confirmed: changing files is controlled and agreed by the person. `--permissions edit`
   needs `--write <glob>`; `edit` and `full` are for one agent only, and a debate always reads; `full` needs the same
   acknowledgement as in a file.
+- **C-12. An agent that is refused in a debate.** Confirmed on 2026-11-30, after a run in which `antigravity` at `read`
+  was refused a shell command and printed only that: the participant fails with the reason. The other option,
+  refusing `read` for such a runner before the start, was not taken: it would also refuse a person whose settings allow
+  the command. Indaba changes no agent's settings.
 
 ## Found while specifying
 

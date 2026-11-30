@@ -14,6 +14,8 @@
 - [x] **T-05** `@indaba/engine`, `indaba`: outside a git repository a `read` step runs, and `plan` and the start of the run
   say nothing checks the result. (AC-15)
 - [x] **T-06** documents (`workflow-format`, both playbooks), `CHANGELOG.md` with the breaking label.
+- [x] **T-17** `@indaba/engine`: a debate participant that was refused a permission and gave no reply fails with a
+  fixed reason. Documents and changelog. (AC-17)
 
 ## Slice 2: the builder (second pull request)
 
