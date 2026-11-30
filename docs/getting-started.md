@@ -10,19 +10,39 @@ Indaba is a preview. What npm has today, and what only a checkout of the reposit
 
 | | npm | A checkout of `main` |
 | :--- | :--- | :--- |
-| Version | `next` and `latest`: `0.3.0-alpha.0` (2026-11-28) | everything merged since `0.3.0-alpha.0` (the CHANGELOG's Unreleased section) |
+| Version | `next`: `0.4.0-alpha.0` (2026-11-30); `latest` is moved after a release is checked (`npm view indaba dist-tags`) | everything merged since `0.4.0-alpha.0` (the CHANGELOG's Unreleased section) |
 | `indaba validate`, `plan`, `run` | yes | yes |
 | `indaba watch`, `report`, `settings`, `schema`, `catalog`, `workflows` | yes | yes |
 | `indaba ui` (the web view) | yes, with `@indaba/server` next to `indaba` (`npx -p indaba@next -p @indaba/server@next indaba ui`) | yes |
 | `--log-level`, `--log-dir`, `--tui`, `--permissions`, `--allow-full-access` | yes | yes |
 | Workflow inputs (`--input`, `--input-file`), the readiness report, `plan --explain` and `--json` | yes, since `0.3.0-alpha.0` | yes |
+| Parallel steps (`--parallel`), the terminal Home (bare `indaba`) | yes, since `0.2.0-alpha.0` | yes |
+| Programs looked up outside the project, a narrower `PATH` for agents | yes, since `0.4.0-alpha.0` | yes |
 | `@indaba/tui` (the terminal dashboard) | yes, it comes with `indaba` | yes |
 
 Write `npx indaba@next` for the newest preview: a release is published under `next` first, and `latest`, which plain
 `npx indaba` resolves to, is moved afterwards. Versions `0.2.0-alpha.0` and older are deprecated: in them the text of a
 prompt could run as commands on your machine, so upgrade from any of them (the CHANGELOG, "Security" under
-`0.3.0-alpha.0`). The rest of this page writes `npx indaba` for short; from a checkout, write `pnpm indaba` (see
+`0.3.0-alpha.0`). Upgrade from `0.3.0-alpha.0` too: until `0.4.0-alpha.0`, a file in the project folder could run in
+place of git, an agent or the command interpreter. The rest of this page writes `npx indaba` for short; from a checkout, write `pnpm indaba` (see
 [Running from a checkout](#running-from-a-checkout)). The [CHANGELOG](../CHANGELOG.md) lists what `main` has gained.
+
+### Upgrading to `0.4.0-alpha.0`
+
+The steps for every release are in [Upgrading and security](upgrading.md); what each one brought is in [What's new](whats-new.md).
+
+It is a breaking minor, because what a program name means changed:
+
+- A program named without a folder (git, an agent program, a runner's `command`) is looked up in the folders `PATH`
+  names in full, outside the project. A program in the project's `node_modules/.bin` is no longer found by name: write
+  its path, or run it through `npm`, `pnpm` or `npx`.
+- An agent no longer receives empty or relative `PATH` entries, nor the project's `node_modules/.bin`.
+- The `claude` and `codex` presets of `acp` start outside the project, so a copy of the adapter installed in the
+  project, the project's `.npmrc` and a pinned Node version are not used. Write `command` for a pinned or local copy.
+- On Windows, set `NoDefaultCurrentDirectoryInExePath` to `1` to keep `cmd.exe` from looking in the current folder (it
+  is now passed on to child processes).
+
+The reasons and the full list are under "Security" and "Changed" in the CHANGELOG.
 
 ## Your first run
 

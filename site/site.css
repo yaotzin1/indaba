@@ -798,3 +798,20 @@ pre code {
   background: none;
   padding: 0;
 }
+
+.support {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 3rem clamp(1rem, 3vw, 2rem) 4rem;
+  border-top: 1px solid var(--line);
+}
+.support h2 {
+  font-size: clamp(1.6rem, 3vw, 2.2rem);
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+  margin: 0 0 1rem;
+}
+.support p {
+  color: var(--muted);
+  max-width: 60ch;
+}

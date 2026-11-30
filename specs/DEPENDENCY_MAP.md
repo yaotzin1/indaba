@@ -65,10 +65,11 @@ and a test change second.
 ## Progress
 
 What is done and what is not, from the first day a spec was written to its last change. Last checked against
-`main` on 2026-11-22 (commit `686280e`). Every date is a commit date from git; a bar is the time the spec
+`main` on 2026-11-30 (commit `38adebc`, release `0.4.0-alpha.0`). Every date is a commit date from git; a bar is the time the spec
 directory was being worked on, not an estimate. Grey is implemented, at least in part (the Status column of the
 next table gives the exceptions); blue is specified and waiting.
 The Status column of the next table gives the same facts with the exceptions.
+What each published release carried is in the table "What shipped, release by release" of [docs/roadmap.md](../docs/roadmap.md).
 
 ```mermaid
 gantt
@@ -108,12 +109,13 @@ gantt
     tui-agent-panes (TUI-3) :done, 2026-11-14, 1d
     tui-pane-focus (TUI-3.7) :done, 2026-11-15, 1d
     host-process-containment :done, 2026-11-12, 1d
+    openclaw               :done, 2026-11-23, 1d
     plan-explain           :done, 2026-11-22, 2026-11-27
     program-lookup         :done, 2026-11-30, 1d
     section Implemented in part
     web-app                :active, 2026-10-04, 2026-10-16
-    parallel-steps (slices 1 to 4 on main) :active, 2026-10-27, 2026-11-07
-    workflow-inputs (slices 1 and 2 of 3) :active, 2026-10-11, 2026-10-16
+    parallel-steps (slices 1 to 4 on main) :active, 2026-10-27, 2026-11-12
+    workflow-inputs (slices 1 and 2, slice 3 part 1) :active, 2026-10-11, 2026-11-24
     run-readiness (all but AC-03) :active, 2026-11-20, 1d
     section Specified, not started
     acp-agent-install      :active, 2026-10-05, 2026-10-16
@@ -331,7 +333,7 @@ Both features carry a parity table, per the epic's rule R-04.
 | `agent-permissions` | Implemented in `@indaba/core`, `@indaba/engine`, `@indaba/runners`, `indaba`, `@indaba/server` and `@indaba/web` (the catalog map, the `full` confirmation of the page, the editor presets; web contract 1.5.0) (specified; draft; the level `ask` is reserved for a later spec; removing the runners' hard-coded defaults is a later labelled minor) | `@indaba/core`, `@indaba/engine`, `@indaba/runners`, `indaba`, `@indaba/server`, `@indaba/web` |
 | `workflow-inputs` | Slices 1 and 2 implemented (declarations, references, checks, `resolveInputs`, the prompt section, the run record, `--input`, `--input-file`, the terminal questions, the form of `run --tui`, `examples/review-specs.workflow.ai.yml`); the readiness items, the Home and web dialogs and the channel are not done (specified) | `@indaba/core`, `@indaba/engine`, `indaba`, `@indaba/tui` |
 | `agent-conversation` | Not started (specified; draft, awaiting maintainer confirmation of the section 8 decisions) | `@indaba/core`, `@indaba/engine`, `indaba`, `@indaba/tui` |
-| `parallel-steps` | In progress, on `main` (a limit above 1 runs steps at the same time): slice 1 (#125), slice 2 (forks and landing, T-08 to T-10, #128 to #130) and slice 3 engine side (intents, contracts, negotiation, T-11 and T-12, #131 and #132); T-13 (the views show waiting steps; intents and contracts are in the dashboard board pane, the web view has no board) in review on `feat/parallel-steps-wait-views`; slice 4: T-14 (resolution of a conflicting landing, #136) and T-15 (the release cap is lifted, #137) are on `main`; T-16 (review, docs, positioning row) is in review on `feat/parallel-steps-review` (#138); only AC-21 (review before landing, waits for `step-verdicts`) is open. Specified; plan and tasks written, decisions C-01 to C-11 confirmed; replaces the `workflow-engine` non-goal "one step at a time") | `@indaba/core` (scheduling), `@indaba/engine` (run loop, step worktrees, landing), `indaba` (`--parallel`, `plan`), `@indaba/tui`, `@indaba/server`, `@indaba/web` (several running steps) |
+| `parallel-steps` | In progress, on `main` (a limit above 1 runs steps at the same time): slice 1 (#125), slice 2 (forks and landing, T-08 to T-10, #128 to #130) and slice 3 engine side (intents, contracts, negotiation, T-11 and T-12, #131 and #132); T-13 (the views show waiting steps, #134), T-14 (resolution of a conflicting landing, #136), T-15 (the release cap is lifted, #137) and T-16 (review, docs, positioning row, #138) are on `main` and in `0.2.0-alpha.0`; the intents and contracts are in the dashboard board pane, the web view has no board; only AC-21 (review before landing, waits for `step-verdicts`) and AC-22a (the guards run on the combined tip, added 2026-11-24, #159) are open. Specified; plan and tasks written, decisions C-01 to C-11 confirmed; replaces the `workflow-engine` non-goal "one step at a time") | `@indaba/core` (scheduling), `@indaba/engine` (run loop, step worktrees, landing), `indaba` (`--parallel`, `plan`), `@indaba/tui`, `@indaba/server`, `@indaba/web` (several running steps) |
 | `path-ownership` | Not started (specified; decisions C-01 to C-04 confirmed; builds on `parallel-steps` and `run-blackboard`) | `@indaba/core`, `@indaba/engine`, `indaba`, `@indaba/tui`, `@indaba/server`, `@indaba/web` |
 | `step-fanout` | Not started (specified; draft; builds on `parallel-steps` and `run-blackboard`; replaces the `workflow-engine` non-goal "dynamic graphs") | `@indaba/core` (`for_each`, `GraphExpander`, `PluginHost.registerGraphExpander`), `@indaba/engine`, `indaba`, `@indaba/tui`, `@indaba/server`, `@indaba/web` |
 | `claude-code-usage` | Implemented (the `claude-code` runner reports tokens and `total_cost_usd` from `--output-format stream-json`; follow-up T-27 of `step-budgets`) | `@indaba/runners` (`ClaudeRunner`, `parseClaudeStream`, internal). No dependency added |
