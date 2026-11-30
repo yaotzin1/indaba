@@ -48,7 +48,7 @@ export class NodeStreamingProcessSpawner implements StreamingProcessSpawner {
       throw new RunnerUnavailableError('Aborted before the agent started.');
     }
     refuseBatchFile(file);
-    const program = resolveProgram(file, spec.env, process.env);
+    const program = resolveProgram(file, spec.env, process.env, process.platform, spec.cwd);
     if (program === undefined) {
       throw startFailure(file, { code: 'ENOENT' });
     }
@@ -56,7 +56,9 @@ export class NodeStreamingProcessSpawner implements StreamingProcessSpawner {
     let child: ChildProcess;
     try {
       child = spawn(program, args, {
-        argv0: file,
+        // Windows keeps the name as written on the command line. Elsewhere the program gets the path found: one
+        // that looks for itself by a bare name would search `PATH` again, the project included.
+        ...(process.platform === 'win32' ? { argv0: file } : {}),
         cwd: spec.cwd,
         env: { ...spec.env },
         stdio: ['pipe', 'pipe', 'pipe'],

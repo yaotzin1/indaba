@@ -1,13 +1,15 @@
-import { accessSync, constants, lstatSync, statSync } from 'node:fs';
-import { extname, isAbsolute, join, sep, win32 } from 'node:path';
+import { accessSync, constants, existsSync, lstatSync, realpathSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, extname, isAbsolute, join, relative, resolve, sep, win32 } from 'node:path';
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
 /**
  * The file to start for a program name. A name written with a directory is used as written. A bare name is looked for in
- * the directories `PATH` names in full and nowhere else: handed to the system as it is, it could be taken from the folder
+ * the directories `PATH` names in full, outside the project, and nowhere else: handed to the system as it is, it could be taken from the folder
  * the program starts in, which holds the project's own files. `undefined` means `PATH` does not hold it, and the caller
- * must not start the bare name. `fallback` gives the `PATH` of an environment that has none.
+ * must not start the bare name. `fallback` gives the `PATH` of an environment that has none, `startsIn` the folder the
+ * program starts in, whose project is passed over.
  *
  * The engine package has the same function: neither package may import the other, and the core imports no `node:`.
  */
@@ -16,6 +18,8 @@ export function resolveProgram(
   env: Environment,
   fallback: Environment,
   platform: NodeJS.Platform = process.platform,
+  startsIn?: string,
+  home: string = homedir(),
 ): string | undefined {
   const windows = platform === 'win32';
   const written = windows ? /[\\/:]/ : /\//;
@@ -28,18 +32,44 @@ export function resolveProgram(
     return windowsSystemProgram(name, fallback);
   }
   const list = pathOf(env, windows) ?? pathOf(fallback, windows) ?? '';
-  const entries = windows
-    ? (list.match(/(?:"[^"]*"?|[^;"])+/g) ?? []).map((entry) => entry.replaceAll('"', ''))
-    : list.split(':');
-  for (const directory of entries.filter(isFullPath)) {
+  const outside = outsideProject(startsIn, home);
+  for (const directory of searchedFolders(list, windows)) {
     const found = candidates(name, windows)
       .map((file) => join(directory, file))
       .find((file) => isProgram(file, windows));
-    if (found !== undefined) {
+    // Asked only of a folder that holds the program: it reads the disk, and a `PATH` is long.
+    if (found !== undefined && outside(directory)) {
       return found;
     }
   }
   return undefined;
+}
+
+/** The folders of a `PATH` a program is looked for in: those written in full. */
+export function searchedFolders(list: string, windows: boolean): readonly string[] {
+  return entriesOf(list, windows)
+    .map((entry) => unquoted(entry, windows))
+    .filter(isFullPath);
+}
+
+/** `env` with the project's folders taken out of its `PATH`, for a program that is to find nothing of the project there. */
+export function withoutProjectPath(
+  env: Readonly<Record<string, string>>,
+  startsIn: string,
+  fallback: Environment,
+  platform: NodeJS.Platform = process.platform,
+  home: string = homedir(),
+): Record<string, string> {
+  const windows = platform === 'win32';
+  const outside = outsideProject(startsIn, home);
+  const kept = entriesOf(pathOf(env, windows) ?? pathOf(fallback, windows) ?? '', windows)
+    .filter((entry) => {
+      const folder = unquoted(entry, windows);
+      return isFullPath(folder) && outside(folder);
+    })
+    .join(windows ? ';' : ':');
+  const others = Object.entries(env).filter(([key]) => (windows ? key.toUpperCase() : key) !== 'PATH');
+  return { ...Object.fromEntries(others), PATH: kept };
 }
 
 /** A program that ships with Windows, by its full path, so that no search for it takes place. */
@@ -47,6 +77,72 @@ export function windowsSystemProgram(name: string, env: Environment = process.en
   const root = env.SystemRoot;
   const base = root !== undefined && win32.isAbsolute(root) ? root : 'C:\\Windows';
   return win32.join(base, 'System32', name);
+}
+
+/**
+ * The folder whose content is the project's, for a program that starts in `startsIn`: the outermost repository around it,
+ * for a task worktree that of the project that holds it, and with no repository the folder itself. `undefined` for the
+ * home folder, for what contains it and for a whole drive: what a person installs for themselves lives there.
+ */
+export function projectFolder(startsIn: string, home: string): string | undefined {
+  // Followed through links, so that one folder reached by two spellings is one folder.
+  const [start = ''] = realOf(resolve(startsIn)).split(`${sep}.indaba${sep}worktrees${sep}`);
+  const person = realOf(resolve(home));
+  if (dirname(start) === start || liesIn(start, person)) {
+    return undefined;
+  }
+  let repository = start;
+  // A repository inside another, such as a submodule, is part of the outer one's project.
+  for (let folder = start; !liesIn(folder, person) && dirname(folder) !== folder; folder = dirname(folder)) {
+    if (existsSync(join(folder, '.git'))) {
+      repository = folder;
+    }
+  }
+  return repository;
+}
+
+/** Whether a folder is no part of the project of a program that starts in `startsIn`. With no start, none is. */
+export function outsideProject(startsIn: string | undefined, home: string): (folder: string) => boolean {
+  const project = startsIn === undefined ? undefined : projectFolder(startsIn, home);
+  if (project === undefined) {
+    return () => true;
+  }
+  // Neither what lies in the project, nor what is written through it and leads elsewhere.
+  return (folder) => !liesIn(project, realOf(folder)) && !leadsThrough(project, folder);
+}
+
+/** Whether the path, or one of the folders above it, is `folder` under some spelling. */
+function leadsThrough(folder: string, path: string): boolean {
+  for (let part = path; ; part = dirname(part)) {
+    if (relative(folder, realOf(part)) === '') {
+      return true;
+    }
+    if (dirname(part) === part) {
+      return false;
+    }
+  }
+}
+
+function liesIn(folder: string, path: string): boolean {
+  const rest = relative(folder, path);
+  return rest === '' || (rest !== '..' && !rest.startsWith(`..${sep}`) && !isAbsolute(rest));
+}
+
+function realOf(path: string): string {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    return path;
+  }
+}
+
+/** The entries of a `PATH`, each as written. */
+function entriesOf(list: string, windows: boolean): readonly string[] {
+  return windows ? (list.match(/(?:"[^"]*"?|[^;"])+/g) ?? []) : list.split(':');
+}
+
+function unquoted(entry: string, windows: boolean): string {
+  return windows ? entry.replaceAll('"', '') : entry;
 }
 
 /** On Windows the name of a variable has no case; of several spellings Node gives a child the first in sort order. */

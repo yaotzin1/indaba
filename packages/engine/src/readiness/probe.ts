@@ -1,6 +1,8 @@
 import { existsSync, realpathSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, relative, resolve, sep, win32 } from 'node:path';
 import type { ReadinessProbe } from '@indaba/core';
+import { isFullPath, outsideProject, searchedFolders } from '../workspace/program.js';
 
 /** What the probe needs to know about the runners: whether a name is registered. `RunnerRegistry` satisfies it. */
 export interface RunnerPresence {
@@ -75,11 +77,10 @@ export function createReadinessProbe(
     if (name === '' || name.includes('/') || name.includes('\\')) {
       return false;
     }
-    const dirs = (envValue(env, 'PATH', insensitive) ?? '')
-      .split(windows ? ';' : delimiter)
-      .map((d) => d.replace(/^"(.*)"$/, '$1'))
-      // A program is started from an absolute entry only (`workspace/program.ts`), so no other one counts.
-      .filter((d) => isAbsolute(d));
+    const list = envValue(env, 'PATH', insensitive) ?? '';
+    // A program is started from the folders a start searches only (`workspace/program.ts`).
+    const dirs = windows ? searchedFolders(list, true) : list.split(delimiter).filter(isFullPath);
+    const outside = outsideProject(root, homedir());
     for (const dir of dirs) {
       const carriesExtension =
         windows && executableSuffixes().some((ext) => name.toLowerCase().endsWith(ext));
@@ -89,7 +90,8 @@ export function createReadinessProbe(
         try {
           const info = statSync(candidate);
           // Windows has no execute bit (the suffix says what runs); a POSIX file system does.
-          if (info.isFile() && (windows || process.platform === 'win32' || (info.mode & 0o111) !== 0)) {
+          const runs = windows || process.platform === 'win32' || (info.mode & 0o111) !== 0;
+          if (info.isFile() && runs && outside(dir)) {
             return true;
           }
         } catch {

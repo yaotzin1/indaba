@@ -5,14 +5,15 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createReadinessProbe } from '../src/index.js';
 
 let root = '';
+/** Where programs are installed: outside the project. */
 let bin = '';
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'indaba-ready-'));
-  bin = join(root, 'bin');
-  mkdirSync(bin);
+  bin = mkdtempSync(join(tmpdir(), 'indaba-ready-bin-'));
 });
 afterEach(() => {
   rmSync(root, { recursive: true, force: true });
+  rmSync(bin, { recursive: true, force: true });
 });
 
 /** An empty program file that may be run. */
@@ -77,6 +78,21 @@ describe('createReadinessProbe', () => {
     const probe = createReadinessProbe(root, { PATH: 'node_modules/.bin' }, registry(), {
       platform: 'linux',
     });
+    expect(probe.hasExecutable('biome')).toBe(false);
+  });
+
+  it('does not count a program the project holds, as the start of a program does not', () => {
+    const inside = join(root, 'bin');
+    mkdirSync(inside);
+    program(join(inside, 'tool'));
+    const probe = createReadinessProbe(root, { PATH: inside }, registry(), { platform: 'linux' });
+    expect(probe.hasExecutable('tool')).toBe(false);
+  });
+
+  it.runIf(process.platform === 'win32')('does not count a PATH entry that leaves the drive out', () => {
+    const rooted = join(process.cwd(), 'node_modules', '.bin').slice(2);
+    // The repository the tests run in is not the project here, so only the missing drive stands against the entry.
+    const probe = createReadinessProbe(root, { PATH: rooted }, registry(), { platform: 'linux' });
     expect(probe.hasExecutable('biome')).toBe(false);
   });
 

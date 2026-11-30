@@ -109,7 +109,7 @@ describe('a program is taken from PATH', () => {
     const dir = directoryWith(name);
 
     await new NodeProcessSpawner({ loadPty: async () => module }).run(
-      spec(['agent'], { usePty: true, env: { PATH: dir } }),
+      spec(['agent'], { cwd: directory(), usePty: true, env: { PATH: dir } }),
     );
 
     expect(started).toEqual([join(dir, name)]);

@@ -207,7 +207,7 @@ function runPiped(spec: ProcessSpec, signal: AbortSignal | undefined): Promise<P
     }
 
     const env = hostEnvironment(spec);
-    const program = resolveProgram(file, env, process.env);
+    const program = resolveProgram(file, env, process.env, process.platform, spec.cwd);
     if (program === undefined) {
       reject(startFailure(file, notFound()));
       return;
@@ -216,7 +216,9 @@ function runPiped(spec: ProcessSpec, signal: AbortSignal | undefined): Promise<P
     let child: ChildProcess;
     try {
       child = spawn(program, args, {
-        argv0: file,
+        // Windows keeps the name as written on the command line. Elsewhere the program gets the path found: one that
+        // looks for itself by a bare name would search `PATH` again, the project included.
+        ...(process.platform === 'win32' ? { argv0: file } : {}),
         cwd: spec.cwd,
         env,
         stdio: ['ignore', 'pipe', 'pipe'],
@@ -287,7 +289,7 @@ function runPty(
     return Promise.resolve(undefined);
   }
   const env = hostEnvironment(spec);
-  const program = resolveProgram(file, env, process.env);
+  const program = resolveProgram(file, env, process.env, process.platform, spec.cwd);
   if (program === undefined) {
     // Plain pipes say that it cannot be started.
     return Promise.resolve(undefined);

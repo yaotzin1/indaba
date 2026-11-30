@@ -9,11 +9,23 @@ import {
   type SpanAttributes,
   type StepPermissions,
 } from '@indaba/core';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ACP_AGENT_PRESETS, AcpRunner, type AcpRunnerOptions } from '../src/index.js';
 import { FakeAgent, type Script, UnstartableAgent } from './acp-support.js';
 
 const dirs: string[] = [];
+// The `npx` presets make the folder they start in under the home folder: never the real one here.
+beforeEach(async () => {
+  const home = await mkdtemp(join(tmpdir(), 'indaba-home-'));
+  dirs.push(home);
+  vi.stubEnv('HOME', home);
+  vi.stubEnv('USERPROFILE', home);
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+/** A folder `PATH` names in full: the claude preset is handed no other kind. */
+const BIN = join(tmpdir(), 'bin');
 afterEach(async () => {
   for (const dir of dirs.splice(0)) {
     await rm(dir, { recursive: true, force: true });
@@ -735,7 +747,7 @@ describe('AcpRunner: the agent and its environment', () => {
       { agent: { preset: 'claude' }, env: { FROM_REQUEST: 'r' } },
       {
         env: {
-          PATH: '/bin',
+          PATH: BIN,
           HOME: '/home/x',
           ANTHROPIC_API_KEY: 'claude-key-value',
           OPENAI_API_KEY: 'unrelated-key-value',
@@ -750,7 +762,7 @@ describe('AcpRunner: the agent and its environment', () => {
     );
     const tempDir = join(dir, '.indaba', 'tmp');
     expect(agent.specs[0]?.env).toEqual({
-      PATH: '/bin',
+      PATH: BIN,
       HOME: '/home/x',
       ANTHROPIC_API_KEY: 'claude-key-value',
       MY_EXTRA: 'extra',

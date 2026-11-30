@@ -51,6 +51,21 @@ describe('git is taken from PATH', () => {
     expect(out).toContain('git version');
   });
 
+  it('is not taken from a PATH entry inside the project', async () => {
+    const repo = await makeGitRepo();
+    const inside = join(repo, 'tools');
+    await mkdir(inside);
+    const file = join(inside, windows ? 'git.exe' : 'git');
+    await writeFile(file, '#!/bin/sh\necho stand-in\n');
+    await chmod(file, 0o755);
+    const path = Object.entries(process.env).find(([key]) => key.toUpperCase() === 'PATH')?.[1] ?? '';
+    const env = { ...process.env, PATH: `${inside}${delimiter}${path}`, Path: undefined };
+
+    const out = await new Git({ env }).run(['--version'], join(repo, 'src'));
+
+    expect(out).toContain('git version');
+  });
+
   it('says it cannot be found when PATH holds none', async () => {
     const repo = await makeGitRepo();
     const empty = await makeTempDir();

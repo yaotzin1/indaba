@@ -127,7 +127,8 @@ describe('a batch file is never started on Windows', () => {
     const pty = recordingPty();
     const spawner = new NodeProcessSpawner({ loadPty: async () => pty.module });
 
-    await expect(spawner.run(spec(program, { env: { PATH: dir } }))).resolves.toMatchObject({ exitCode: 0 });
+    const started = spawner.run(spec(program, { cwd: mkdtempSync(join(TMP, 'start-')), env: { PATH: dir } }));
+    await expect(started).resolves.toMatchObject({ exitCode: 0 });
     expect(pty.started).toEqual([join(dir, file)]);
   });
 

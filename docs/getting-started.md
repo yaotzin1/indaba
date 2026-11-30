@@ -267,6 +267,10 @@ so there is no terminal to scrape. The role or step names the agent:
 
 Things to know:
 
+- The `claude` and `codex` presets start in an empty folder made for the call under `.indaba` in your home folder, with
+  the project's folders taken out of their `PATH`, so a copy of the agent in the project, the project's `.npmrc` and a
+  Node version the project pins are not used; the agent still works in the step's working directory. To use a pinned or
+  local copy, write `command`.
 - The `npx` presets download code when they run, and on Windows `npx` is a `.cmd` shim that Indaba does
   not start (see below): use `{ command: [...] }` with a native executable there, or install the agent
   and name it. A start failure is a runner that could not run, so a fallback list moves on.
