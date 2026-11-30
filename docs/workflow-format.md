@@ -242,8 +242,9 @@ permissions: { level: full }                                      # no limit fro
   outside the tree, and it does not hold `terminal`.
 - When a level is written, the permission flags an embedder put in a runner's `extraArgs` are dropped and the level's own flags are used, so `extraArgs` cannot widen it.
 - `antigravity` run headless refuses a tool that needs a permission and still exits 0. With a declared output missing (or no change in the
-  working tree), the step fails with a fixed reason instead of passing. In a debate, a participant that was refused and
-  gave no reply (one beginning with a reply keyword) fails with a fixed reason and takes no part in that round. At
+  working tree), the step fails with a fixed reason instead of passing. In a debate, a participant fails with a fixed
+  reason, and takes no part in that round, when its reply holds the refusal and begins with no reply keyword, or when it
+  printed no reply and the refusal is in its error output. At
   `read` it runs in its plan mode, where it can ask to run a command and be refused. Its message suggests an allow rule
   under `permissions.allow` in its `settings.json`; Indaba changes none of its settings, and whether a rule is enough
   in plan mode has not been tried.

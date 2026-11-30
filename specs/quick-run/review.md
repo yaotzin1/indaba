@@ -19,8 +19,9 @@ path stays as the attempt left it.
 
 ## 3. Public surface and semver
 
-Breaking, a minor below 1.0, recorded in `CHANGELOG.md`: a level on a debate step now applies, and a `read` step is
-judged by what changed (and runs, unchecked, outside git). Added to `@indaba/engine`: `ReadBaseline`,
+Breaking, a minor below 1.0, recorded in `CHANGELOG.md`: a level on a debate step now applies, a debate participant
+refused a permission with no reply now fails, and a `read` step is judged by what changed (and runs, unchecked, outside
+git). Added to `@indaba/engine`: `ReadBaseline`,
 `StepExecutor.baseline`, an optional third parameter of `StepExecutor.validate`, `StepRunOptions.baseline`,
 `uncheckedReadSteps`. No workflow field, CLI option, event or span attribute name is added; the
 `indaba.permissions.*` attributes also appear on a debate participant's span.
@@ -44,16 +45,17 @@ No dependency added; `package.json` files are unchanged.
 
 ## 7. Verification
 
-On Windows, Node 22, with the final code of the slice (`VITEST_MAX_WORKERS=6`):
+On Windows, Node 22, with the final code of the slice and `main` at `0.4.0-alpha.0` merged in
+(`VITEST_MAX_WORKERS=6`):
 
 ```
 pnpm qa
- Test Files  216 passed (216)
-      Tests  4182 passed | 2 skipped (4184)
-Statements   : 96.96% ( 15752/16245 )
-Branches     : 92.61% ( 12787/13806 )
-Functions    : 96.9% ( 3443/3553 )
-Lines        : 97.17% ( 15116/15556 )
+ Test Files  220 passed (220)
+      Tests  4274 passed | 5 skipped (4279)
+Statements   : 96.91% ( 15943/16450 )
+Branches     : 92.64% ( 13004/14037 )
+Functions    : 96.84% ( 3496/3610 )
+Lines        : 97.13% ( 15300/15751 )
 
 pnpm e2e
  Test Files  16 passed | 1 skipped (17)
@@ -72,8 +74,19 @@ others had made, read errors ending the run, ignored files of nested repositorie
 a link followed out of the project, a refusal passing outside git, the editor offering a level a participant cannot
 hold). Each was fixed with a test that failed first. The fixes were not reviewed a second time.
 
+The refused participant (AC-17, C-12) and the merge of `main` were reviewed by a second agent on 2026-11-30: no
+blocking defect. It found that a reply was dropped when only the error output held the refusal (fixed with a test that
+failed first; this fix was not reviewed again), a missing breaking label and out-of-date version statements (corrected),
+and the agent step gap under "Known gaps". It ran git for the `read` check under the new program lookup, in a
+sub-folder and in a nested repository with stand-in `git.exe` files in `PATH`: the installed git was used.
+
 ## Known gaps
 
+- With a pseudo-terminal the two output streams are one, so a reply that follows a refusal notice does not begin with a
+  reply keyword and the participant fails. Whether `agy` prints both in one call is not known.
+- An **agent** step at `read` looks for the refusal in the standard output only, as before this slice: with the notice
+  only on the error output, no declared output and exit 0, the step passes, though `workflow-format` says it fails
+  (found by review, reproduced with a stand-in process). A fix of its own.
 - **Open before release: `antigravity` at `read` in a debate gives no answer.** On 2026-11-30 (Windows, `agy` 1.5.20),
   in a throwaway repository with uncommitted changes.
   - A real debate with `claude-code` 2.1.332, both at `read`: `claude-code` in plan mode answered each of its four rounds

@@ -100,7 +100,7 @@ feature. `indaba run` has no option to pass a value in, which is why the line is
 not what the agents read. The debates are read-only: the step declares `permissions: { level: read }`, and its scope guard
 (`indaba plan` shows "may only change nothing") fails the step if anything in the worktree changes while it runs,
 whichever agent changed it. On `main` the level also reaches each participant, so its runner starts it in its read mode
-(in `0.3.0-alpha.0` it does not).
+(in `0.4.0-alpha.0` and earlier it does not).
 
 ## Reviewing a spec
 

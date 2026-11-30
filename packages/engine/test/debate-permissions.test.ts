@@ -349,4 +349,12 @@ describe('a participant that was refused a permission', () => {
 
     expect(prompt).toContain('a (PROPOSAL)');
   });
+
+  it('keeps a reply without a keyword when only the error output holds the refusal', async () => {
+    const { prompt } = await heard({ output: 'I would change nothing.', errorOutput: REFUSAL }, READ);
+
+    expect(prompt).toContain('a (PROPOSAL)');
+    expect(prompt).toContain('I would change nothing.');
+    expect(prompt).not.toContain('refused a permission');
+  });
 });

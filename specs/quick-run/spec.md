@@ -1,6 +1,6 @@
 # Specification: quick run (Indaba without writing a workflow file)
 
-> **Status**: In implementation, slice 1 of 3. C-01 to C-11 confirmed (section 8)
+> **Status**: In implementation, slice 1 of 3. C-01 to C-12 confirmed (section 8)
 > **Stage entry**: 6
 > **Semver impact**: minor, with a **breaking** change to what a level on a debate step does (api-surface.md)
 > **Builds on**: [`specs/workflow-engine`](../workflow-engine/spec.md) (the steps and the debate),
@@ -60,7 +60,8 @@ every such debate needs (what agreement means, how to answer first, not to chang
   Where there is no git repository, the run says before it starts that nothing checks the result (C-09).
 - [ ] AC-16 Changing files is asked for explicitly, for one agent only, and names what may be changed (C-11).
 - [ ] AC-17 A debate participant that was refused a permission and gave no reply fails with a fixed reason; what it
-  printed is not taken as its answer. A reply that begins with a reply keyword is an answer. Not at `full` (C-12).
+  printed is not taken as its answer. A reply that begins with a reply keyword is an answer, and so is any reply on the
+  standard output when only the error output holds the refusal. Not at `full` (C-12).
 
 ## 4. Non-goals
 

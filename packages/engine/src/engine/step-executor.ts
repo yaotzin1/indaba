@@ -1154,7 +1154,8 @@ ${digest}`,
 /**
  * specs/quick-run, AC-17: a participant that was refused a permission in headless mode can exit 0 with nothing but the
  * refusal. Only a runner that recognises it, and only a reply that does not begin with a reply keyword, so one that
- * quotes the message and answers stays an answer. It then took no part: the reason is fixed text, never the agent's.
+ * quotes the message and answers stays an answer. The error output counts only where there is no reply at all: beside
+ * one, a notice there does not take it away. A refused participant took no part: the reason is fixed text.
  */
 function answerOfParticipant(step: StepDefinition, runner: Runner, result: RunResult): RunResult {
   const level = step.permissions?.level;
@@ -1163,7 +1164,8 @@ function answerOfParticipant(step: StepDefinition, runner: Runner, result: RunRe
   }
   // The parser takes a keyword off the front of a reply, so a reply it leaves whole began with none.
   const answered = AgentMessage.fromReply('', result.output, 1).content !== result.output.trim();
-  if (answered || !(runner.permissionDenied(result.output) || runner.permissionDenied(result.errorOutput))) {
+  const said = result.output.trim() === '' ? result.errorOutput : result.output;
+  if (answered || !runner.permissionDenied(said)) {
     return result;
   }
   const ran =

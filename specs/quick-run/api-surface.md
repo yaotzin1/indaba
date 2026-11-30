@@ -1,6 +1,6 @@
 # API surface: quick run
 
-> Stage 3. C-01 to C-11 are confirmed. The exports of the `read` check were added on 2026-11-30, before their code.
+> Stage 3. C-01 to C-12 are confirmed. The exports of the `read` check were added on 2026-11-30, before their code.
 
 ## Command line (`indaba`)
 
@@ -106,7 +106,7 @@ No new field. Changed meaning, **breaking**:
 | a step at `read`, in a tree that already had changes | fails | passes when the step changes nothing (C-09) |
 | a step at `read`, outside a git repository | fails | runs; `plan` and the start of the run say nothing checks it (C-09) |
 | `--permissions <debate step>=<level>` | a usage error | lowers the level the debate step wrote; still an error for one with no level |
-| a debate participant refused a permission, with no reply keyword (a runner that recognises it, below `full`) | its text, or nothing, was a proposal | it fails with a fixed reason, as a participant whose runner failed (C-12) |
+| a debate participant refused a permission: the notice is in a reply with no reply keyword, or there is no reply and it is in the error output (a runner that recognises it, below `full`) | its text, or nothing, was a proposal | it fails with a fixed reason, as a participant whose runner failed (C-12) |
 
 ## Events and span attributes
 
