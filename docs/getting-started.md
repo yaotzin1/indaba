@@ -29,6 +29,8 @@ place of git, an agent or the command interpreter. The rest of this page writes 
 
 ### Upgrading to `0.4.0-alpha.0`
 
+The steps for every release are in [Upgrading and security](upgrading.md); what each one brought is in [What's new](whats-new.md).
+
 It is a breaking minor, because what a program name means changed:
 
 - A program named without a folder (git, an agent program, a runner's `command`) is looked up in the folders `PATH`

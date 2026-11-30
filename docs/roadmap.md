@@ -32,7 +32,7 @@ specified and not built.
 
 ## What shipped, release by release
 
-All previews are on npm under the `next` tag. The CHANGELOG has the detail and the semver class of every change.
+All previews are on npm under the `next` tag. The CHANGELOG has the detail and the semver class of every change; [What's new](whats-new.md) tells the same story release by release, and [Upgrading and security](upgrading.md) says what to change.
 
 | Release | Date | What it delivered |
 | :--- | :--- | :--- |

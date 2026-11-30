@@ -31,6 +31,8 @@ export const PAGES = [
         group: 'Start here',
         items: [
             { file: 'getting-started.md', label: 'Getting started', blurb: 'Install, a first run, the commands' },
+            { file: 'whats-new.md', label: "What's new", blurb: 'What each release brought, newest first' },
+            { file: 'upgrading.md', label: 'Upgrading and security', blurb: 'What to change for each release, and why the security fixes matter' },
             { file: 'playbook.md', label: 'Playbook', blurb: 'Recipes for each way of working: check, plan, run, watch, the board, debates' },
             { file: 'cookbook-quick-start.md', label: 'Cookbook: idea to app', blurb: 'Write a few sentences; agents debate them and build a tested app with its spec, skills and AGENTS.md' },
             { file: 'cookbook-crud.md', label: 'Cookbook: CRUD, step by step', blurb: 'Every stage explained: spec-kit, AGENTS.md, a project skill, tests first, three gates, review' },
@@ -50,12 +52,14 @@ export const PAGES = [
         group: 'Write workflows',
         items: [
             { file: 'workflow-format.md', label: 'Workflow format', blurb: 'Every field, guards, retries, MCP servers' },
+            { file: 'parallel-steps.md', label: 'Parallel steps', blurb: 'Steps at the same time: when it helps, how to turn it on, what it costs' },
             { file: 'extending.md', label: 'Extending', blurb: 'Plugins: runners, guards, arbiters, listeners, log sinks, the registry' },
         ],
     },
     {
         group: 'Watch and debug runs',
         items: [
+            { file: 'terminal.md', label: 'The terminal app', blurb: 'Home, starting runs, the dashboard, panes, reasoning and the board' },
             { file: 'web-view.md', label: 'Web view', blurb: 'indaba ui: runs, workflows and editing in a browser' },
             { file: 'logging.md', label: 'Logging', blurb: 'Logs, Graylog, collectors, indaba report' },
         ],
