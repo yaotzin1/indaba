@@ -101,5 +101,5 @@ the runner's own read mode, and `plan` and the start of the run say that nothing
 
 - That `claude-code` and `antigravity` in their read (plan) mode answer a debate prompt with the reply keyword. Only a run
   with the real programs shows it; it costs the maintainer's quota. Run on 2026-11-30: `claude-code` does; `antigravity`
-  gave no usable answer, with the cause open (review.md, known gaps).
+  does not, because plan mode refuses a shell command it asks for (review.md, known gaps).
 - A ruling in a quick debate is written to the decision ledger like any ruling. With a unique step id it is not reused.

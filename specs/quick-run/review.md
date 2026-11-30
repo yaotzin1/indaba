@@ -74,16 +74,23 @@ hold). Each was fixed with a test that failed first. The fixes were not reviewed
 
 ## Known gaps
 
-- **Open before release: `antigravity` at `read` in a debate.** One real run on 2026-11-30 (Windows, `agy` 1.5.20,
-  `claude-code` 2.1.332, a throwaway repository with uncommitted changes, both participants at `read`). `claude-code` in
-  plan mode answered each of its four rounds with the reply keyword and changed nothing. `antigravity` gave no usable
-  answer: round 1 ran into the 600 s limit and rounds 2 to 4 returned an empty reply with exit 0, so the debate ended
-  `escalated`. Its own log of the round 2 call shows that it started `/plan`, asked to run a shell command, was refused
-  because a headless run cannot ask, and ended the turn there. No run without a level was made for comparison, so it is
-  not known whether read mode causes this or the same happens with no level. Until it is known, a debate that writes
-  `level: read` with an `antigravity` participant may not reach an end where it did before.
+- **Open before release: `antigravity` at `read` in a debate gives no answer.** On 2026-11-30 (Windows, `agy` 1.5.20),
+  in a throwaway repository with uncommitted changes.
+  - A real debate with `claude-code` 2.1.332, both at `read`: `claude-code` in plan mode answered each of its four rounds
+    with the reply keyword and changed nothing. `antigravity` ran into the 600 s limit in round 1 and returned an empty
+    reply with exit 0 in rounds 2 to 4, so the debate ended `escalated`.
+  - Its logs show two causes. In round 1 it was still waiting for a configured MCP server and never sent the prompt. In
+    plan mode it asked to run a shell command, was refused because a headless run cannot ask, and ended the turn.
+  - Then, with that MCP server off, the same second-participant prompt once each way. In plan mode (what `read` passes)
+    it asked for the shell command, was refused, and ended after 48 s with only its own permission message. With no
+    level it asked for the same command, which was not refused but failed in its sandbox, and then answered with the
+    reply keyword (290 s).
+  - So read mode causes the missing answer. This is one call each way, agreeing with the three plan-mode rounds. Until
+    this slice a debate participant got no level, so a debate that writes `level: read` with an `antigravity`
+    participant can stop reaching an end where it did. No shipped example does that.
 - The read check itself was not exercised by that run: an escalated debate is not validated.
-- An empty reply with exit 0 counts as a proposal in a debate (as before this slice).
+- A debate counts an empty reply, or `antigravity`'s permission message, with exit 0 as a proposal (as before this
+  slice): a debate does not ask the runner whether a permission was refused.
 - A plugin that replaced the `diff_within_scope` guard is not consulted for the check `read` adds in a repository.
 - A `--discussion-dir` or log folder inside the project that git does not ignore still fails a `read` step, as before.
 - The terminal UI and web view start flows do not say that a `read` step outside git is unchecked; the run's output
