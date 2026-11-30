@@ -361,8 +361,13 @@ Indaba narrows what it is handed. Until `agent-sandbox` can contain it, these fi
   over. The home folder, what contains it and a whole drive are never the project. To use a program of the project, write
   its path. On Windows `cmd.exe` is the one in the system folder, and `NoDefaultCurrentDirectoryInExePath` is passed on
   when you set it. The command lines of a `shell` step are not covered: the shell looks programs up by its own rules. A
-  program's own `PATH` is passed on as it is, except for the `npx` presets of [ACP agents](getting-started.md#acp-agents):
-  what a program starts in turn, such as the interpreter of a script, is looked up by that program's own rules.
+  program an agent starts with gets a `PATH` without empty and relative entries (on Windows also those without a drive or
+  server) and without the project's
+  `node_modules/.bin`, so an agent that is a script does not find its interpreter there (`npm` and `npx` add those
+  folders again for what the agent runs through them). Other folders of the project that you put in `PATH`, such as
+  an activated virtual environment, stay for the agent's own commands, so a file there can still stand in for such an
+  interpreter. The `npx` presets of [ACP agents](getting-started.md#acp-agents) lose every folder of the project, and a
+  `shell` step keeps `PATH` as it is.
 - **No subagents behind Indaba's back.** `claude-code` is started with `--disallowedTools Task`, so one step cannot start a tree
   of its own Claude subagents and get around `--parallel`. An embedder that wants them sets `allowSubagents: true`; an
   `extraArgs` that already sets `--allowedTools` or `--disallowedTools` is left as written.

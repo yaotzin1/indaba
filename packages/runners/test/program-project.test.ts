@@ -6,19 +6,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AcpRunner,
   buildRunnerEnvironment,
+  ClaudeRunner,
+  CodexRunner,
+  CommandRunner,
   NodeProcessSpawner,
   NodeStreamingProcessSpawner,
   type ProcessSession,
+  ShellRunner,
   type StreamingProcessSpawner,
   type StreamingProcessSpec,
 } from '../src/index.js';
-import { resolveProgram, withoutProjectPath } from '../src/program.js';
-import { TMP } from './support.js';
+import { resolveProgram, withoutProjectBins, withoutProjectPath } from '../src/program.js';
+import { FakeSpawner, TMP } from './support.js';
 
 const windows = process.platform === 'win32';
 const NODE_DIR = dirname(process.execPath);
 const TOOL = windows ? 'tool.exe' : 'tool';
 const none = {};
+type Env = Readonly<Record<string, string>>;
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -273,10 +278,10 @@ describe('where a protocol agent starts', () => {
   });
 
   it('is the working directory for a preset that is a program of its own', async () => {
-    const { project, inside, installed, spec } = await start({ preset: 'gemini' });
+    const { project, installed, spec } = await start({ preset: 'gemini' });
 
     expect(spec.cwd).toBe(project);
-    expect(spec.env.PATH).toBe([inside, installed].join(delimiter));
+    expect(spec.env.PATH).toBe(installed);
   });
 
   it('is the working directory for a command the author wrote, npx or not', async () => {
@@ -284,6 +289,95 @@ describe('where a protocol agent starts', () => {
 
     expect(spec.cwd).toBe(project);
   });
+});
+
+describe('the PATH an agent is given', () => {
+  /** A project with package binaries of its own and a folder the person added, and a program installed elsewhere. */
+  function surroundings() {
+    const { project, inside, installed } = installedAndInside();
+    const nested = holding(project, 'packages/one/node_modules/.bin', TOOL);
+    const added = holding(project, '.venv/bin', TOOL);
+    const outside = holding(folder(), 'node_modules/.bin', TOOL);
+    const linked = join(folder(), 'linked');
+    symlinkSync(inside, linked, 'junction');
+    const entries = [inside, '', '.', 'relative/bin', nested, linked, added, outside, installed];
+    const env = { PATH: entries.join(delimiter), HOME: '/home/x' };
+    return { project, env, kept: [added, outside, installed].join(delimiter) };
+  }
+
+  it('lacks empty and relative entries and the package binaries of the project, and nothing else', () => {
+    const { project, env, kept } = surroundings();
+
+    expect(withoutProjectBins(env, project, none)).toEqual({ PATH: kept, HOME: '/home/x' });
+  });
+
+  it('is not made up where there is none, outside Windows', () => {
+    const host = { PATH: folder() };
+
+    expect(withoutProjectBins({ HOME: '/home/x' }, folder(), host, 'linux')).toEqual({ HOME: '/home/x' });
+  });
+
+  it('is the narrowed one of the host on Windows, which hands that to a child given none', () => {
+    const { project, inside, installed } = installedAndInside();
+    const host = { Path: [inside, installed].join(';') };
+
+    expect(withoutProjectBins({ HOME: 'x' }, project, host, 'win32')).toEqual({ HOME: 'x', PATH: installed });
+  });
+
+  it('is never left empty outside Windows, where that means the current folder', () => {
+    const { project, inside } = installedAndInside();
+    const env = { PATH: [inside, '.'].join(':') };
+
+    expect(withoutProjectBins({ PATH: '.' }, project, none, 'linux')).toEqual({ PATH: '/usr/bin:/bin' });
+    expect(withoutProjectPath(env, project, none, 'linux')).toEqual({ PATH: '/usr/bin:/bin' });
+  });
+
+  const program = process.execPath;
+
+  it.each([
+    [
+      'a command runner',
+      (spawner: FakeSpawner, env: Env) => new CommandRunner('t', [program], { spawner, env }),
+    ],
+    ['claude-code', (spawner: FakeSpawner, env: Env) => new ClaudeRunner({ spawner, env })],
+    ['codex', (spawner: FakeSpawner, env: Env) => new CodexRunner({ spawner, env })],
+  ])('is what %s starts with', async (_name, runner) => {
+    const { project, env, kept } = surroundings();
+    const spawner = new FakeSpawner();
+
+    await runner(spawner, env).run({ prompt: 'p', workdir: project });
+
+    expect(spawner.last.env.PATH).toBe(kept);
+  });
+
+  it('is not touched for the command lines of a shell step', async () => {
+    const { project, env } = surroundings();
+    const spawner = new FakeSpawner();
+
+    await new ShellRunner({ spawner, env }).run({ prompt: 'echo', workdir: project });
+
+    expect(spawner.last.env.PATH).toBe(env.PATH);
+  });
+
+  it.skipIf(windows)(
+    'keeps a script from being run by a project file standing in for its interpreter',
+    async () => {
+      const project = folder();
+      mkdirSync(join(project, '.git'));
+      const inside = holding(project, 'node_modules/.bin', 'node');
+      const installed = holding(folder(), 'bin');
+      writeFileSync(join(installed, 'agent'), '#!/usr/bin/env node\nprocess.stdout.write("installed");\n');
+      chmodSync(join(installed, 'agent'), 0o755);
+      const env = { PATH: [inside, installed, NODE_DIR].join(delimiter) };
+
+      const result = await new CommandRunner('t', ['agent'], { env, usePty: false }).run({
+        prompt: 'p',
+        workdir: project,
+      });
+
+      expect(result.output).toBe('installed');
+    },
+  );
 });
 
 describe('the variable that keeps Windows out of the current folder', () => {

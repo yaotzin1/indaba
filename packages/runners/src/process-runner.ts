@@ -1,6 +1,7 @@
 import { DEFAULT_TIMEOUT_SECONDS, type RunRequest, RunResult, type RunResultInit } from '@indaba/core';
 import { buildRunnerEnvironment, type EnvironmentPolicy, withConfinedTemp } from './env.js';
 import type { ProcessMode, ProcessSpawner } from './process.js';
+import { withoutProjectBins } from './program.js';
 
 /**
  * A RunResult that also says how the process ran. The engine records `mode` as a span attribute:
@@ -34,6 +35,11 @@ export interface ExecuteOptions {
   readonly signal?: AbortSignal | undefined;
   /** Which host variables the child receives. Absent: only the baseline. */
   readonly environment?: Partial<EnvironmentPolicy>;
+  /**
+   * `true` for command lines the workflow author wrote: they use the project's tools, so `PATH` is left as it is. An
+   * agent's `PATH` is narrowed.
+   */
+  readonly keepPath?: boolean;
 }
 
 /** Runs one process and folds its stream, exit and timing into a result. */
@@ -51,15 +57,17 @@ async function runProcess(options: ExecuteOptions, tempDir: string): Promise<Pro
   let callbackError: unknown;
   let callbackFailed = false;
 
+  const env = buildRunnerEnvironment({
+    ...(options.environment ?? {}),
+    additions: request.env ?? {},
+    tempDir,
+  });
+
   const outcome = await options.spawner.run(
     {
       command: options.command,
       cwd: request.workdir,
-      env: buildRunnerEnvironment({
-        ...(options.environment ?? {}),
-        additions: request.env ?? {},
-        tempDir,
-      }),
+      env: options.keepPath === true ? env : withoutProjectBins(env, request.workdir, process.env),
       inheritEnv: false,
       usePty: options.usePty,
       timeoutSeconds,

@@ -41,11 +41,11 @@ On Windows, Node 22 (`VITEST_MAX_WORKERS=6`):
 ```
 pnpm qa
  Test Files  218 passed (218)
-      Tests  4185 passed | 4 skipped (4189)
-Statements   : 96.98% ( 15679/16167 )
-Branches     : 92.68% ( 12795/13805 )
-Functions    : 96.84% ( 3443/3555 )
-Lines        : 97.19% ( 15043/15477 )
+      Tests  4193 passed | 5 skipped (4198)
+Statements   : 96.99% ( 15693/16180 )
+Branches     : 92.71% ( 12816/13823 )
+Functions    : 96.85% ( 3448/3560 )
+Lines        : 97.2% ( 15056/15489 )
 
 pnpm e2e
  Test Files  16 passed | 1 skipped (17)
@@ -68,15 +68,14 @@ Two independent reviews by a second agent. The first found gaps in the first ver
 a shared temporary directory, the name a program receives, a linked home folder, nested repositories, a repository at a
 drive's root, the cost of the lookup, errors making the folder and a readiness mismatch. Each was fixed, with a test
 that failed first where this system can show it; the name a program receives differs only outside Windows. The fixes of
-the second review were not reviewed again.
+the second review were not reviewed again. A third, narrow review of the `PATH` of agents (C-05) found that on Windows a
+child given no `PATH` received the host's whole one, and that outside Windows `PATH` could be left empty. Both were
+fixed, each with a test that failed first; those two fixes were not reviewed again.
 
 ## Known gaps
 
-- **Programs that are scripts search their own `PATH`.** An agent installed through `npm` on Linux or macOS starts
-  `node` from its `PATH`, which Indaba passes on unchanged (except to the `npx` presets). With an empty, relative or
-  project entry ahead of the real interpreter, a file of the project runs. Open: whether agent programs should receive a
-  `PATH` without the project's entries; the cost is that the agent's own commands would not find the project's tools by
-  name.
+- **A project folder a person added to `PATH` stays for agents** (C-05). With such an entry ahead of the real
+  interpreter, a file there runs when an agent that is a script starts.
 - `shell` command lines follow the shell's own rules.
 - The browser opener outside Windows, and a home folder set inside the project (spec, non-goals).
 - A program passed over for being in the project is reported only as not found, or another copy is used without a word.

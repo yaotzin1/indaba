@@ -15,6 +15,7 @@
 | `runners/src/process.ts`, `streaming-process.ts` | start the program found, under the name as written |
 | `runners/src/acp-runner.ts` | the empty folder of an `npx` preset |
 | `runners/src/env.ts` | passes the variable on |
+| `runners/src/process-runner.ts`, `shell-runner.ts` | narrow an agent's `PATH`; a `shell` step keeps it |
 | `cli/src/windows-program.ts` (new), `run-child.ts`, `open-browser.ts`, `bin.ts` | the programs of Windows by full path; the browser opener elsewhere starts in `/` |
 
 ## Where the behaviour lives
@@ -25,6 +26,8 @@ Infrastructure: it reads the file system. The core is untouched.
 
 - The lookup is written twice, once per package, rather than made a public export of one.
 - A program installed in the project is no longer found by name.
+- An agent's own commands no longer find the project's package binaries by name; a person's other project folders
+  stay, and remain a way for a project file to stand in for an interpreter.
 - The lookup reads the file system at every start and caches nothing, so a change to `PATH` or to an install counts.
 - A preset started through `npx` no longer takes a copy of the adapter installed in the project, nor the project's
   `.npmrc`. To pin or to use a local copy, write `command`.

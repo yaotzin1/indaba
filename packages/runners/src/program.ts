@@ -1,8 +1,10 @@
 import { accessSync, constants, existsSync, lstatSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, extname, isAbsolute, join, relative, resolve, sep, win32 } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep, win32 } from 'node:path';
 
 type Environment = Readonly<Record<string, string | undefined>>;
+
+const SYSTEM_PATH = '/usr/bin:/bin';
 
 /**
  * The file to start for a program name. A name written with a directory is used as written. A bare name is looked for in
@@ -61,15 +63,58 @@ export function withoutProjectPath(
   home: string = homedir(),
 ): Record<string, string> {
   const windows = platform === 'win32';
+  const list = pathOf(env, windows) ?? pathOf(fallback, windows) ?? '';
+  return withPath(env, list, windows, outsideProject(startsIn, home));
+}
+
+/**
+ * `env` as an agent is to have it. Its `PATH` loses the entries that mean another folder wherever a program starts (empty
+ * and relative ones) and the project's `node_modules/.bin`, which `npm` adds by itself: an agent that is a script looks
+ * its interpreter up there. Folders of the project that a person added stay, for the agent's own commands. An
+ * environment with no `PATH` is returned as it is, except on Windows, where a child given none receives the host's:
+ * there the one of `fallback` is narrowed.
+ */
+export function withoutProjectBins<Value extends string | undefined>(
+  env: Readonly<Record<string, Value>>,
+  startsIn: string,
+  fallback: Environment,
+  platform: NodeJS.Platform = process.platform,
+  home: string = homedir(),
+): Record<string, Value | string> {
+  const windows = platform === 'win32';
+  const list = pathOf(env, windows) ?? (windows ? pathOf(fallback, windows) : undefined);
+  if (list === undefined) {
+    return { ...env };
+  }
   const outside = outsideProject(startsIn, home);
-  const kept = entriesOf(pathOf(env, windows) ?? pathOf(fallback, windows) ?? '', windows)
+  return withPath(env, list, windows, (folder) => !isPackageBin(folder) || outside(folder));
+}
+
+/** `env` with a `PATH` of the entries of `list` that are written in full and that `keep` accepts. */
+function withPath<Value extends string | undefined>(
+  env: Readonly<Record<string, Value>>,
+  list: string,
+  windows: boolean,
+  keep: (folder: string) => boolean,
+): Record<string, Value | string> {
+  const kept = entriesOf(list, windows)
     .filter((entry) => {
       const folder = unquoted(entry, windows);
-      return isFullPath(folder) && outside(folder);
+      return isFullPath(folder) && keep(folder);
     })
     .join(windows ? ';' : ':');
   const others = Object.entries(env).filter(([key]) => (windows ? key.toUpperCase() : key) !== 'PATH');
-  return { ...Object.fromEntries(others), PATH: kept };
+  // Outside Windows an empty `PATH` means the current folder, so the system's own folders stand for "nothing left".
+  const path = kept === '' && !windows ? SYSTEM_PATH : kept;
+  return { ...Object.fromEntries(others), PATH: path };
+}
+
+/** Whether a folder is where a package manager links the programs of installed packages, under either spelling. */
+function isPackageBin(folder: string): boolean {
+  return [folder, realOf(folder)].some(
+    (path) =>
+      basename(path).toLowerCase() === '.bin' && basename(dirname(path)).toLowerCase() === 'node_modules',
+  );
 }
 
 /** A program that ships with Windows, by its full path, so that no search for it takes place. */

@@ -8,6 +8,7 @@
 - [x] **T-04** The empty folder of an `npx` preset. (AC-05)
 - [x] **T-05** The variable passes to child processes. (AC-06)
 - [x] **T-06** The readiness probe counts the same folders. (AC-07)
+- [x] **T-11** The narrower `PATH` of agents. (AC-09, AC-10)
 
 ## Tests
 

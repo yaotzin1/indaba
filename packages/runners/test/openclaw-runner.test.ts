@@ -18,6 +18,8 @@ import { FakeAgent, type Script } from './acp-support.js';
 /** specs/openclaw, T-05 to T-10: the runner against the fake ACP agent of the other ACP tests. */
 
 const dirs: string[] = [];
+/** A folder `PATH` names in full on this system: an agent is handed no other kind. */
+const BIN = join(tmpdir(), 'bin');
 afterEach(async () => {
   for (const dir of dirs.splice(0)) {
     await rm(dir, { recursive: true, force: true });
@@ -124,7 +126,7 @@ describe('what reaches the bridge (AC-03, AC-06)', () => {
       SAYS_HELLO,
       {},
       {
-        PATH: '/usr/bin',
+        PATH: BIN,
         HOME: '/home/x',
         OPENCLAW_GATEWAY_TOKEN: 'gateway-token-value',
         OPENCLAW_GATEWAY_PASSWORD: 'gateway-password-value',
@@ -135,7 +137,7 @@ describe('what reaches the bridge (AC-03, AC-06)', () => {
     const env = agent.specs[0]?.env ?? {};
     expect(env.OPENCLAW_GATEWAY_TOKEN).toBe('gateway-token-value');
     expect(env.OPENCLAW_GATEWAY_PASSWORD).toBe('gateway-password-value');
-    expect(env.PATH).toBe('/usr/bin');
+    expect(env.PATH).toBe(BIN);
     expect(env.ANTHROPIC_API_KEY).toBeUndefined();
     expect(env.OPENROUTER_API_KEY).toBeUndefined();
   });

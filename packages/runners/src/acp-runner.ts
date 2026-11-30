@@ -29,7 +29,7 @@ import {
 } from './acp-connection.js';
 import { AcpFileServer, decidePermission, parseOptions, selectOption } from './acp-policy.js';
 import { buildRunnerEnvironment, withConfinedTemp } from './env.js';
-import { withoutProjectPath } from './program.js';
+import { withoutProjectBins, withoutProjectPath } from './program.js';
 import {
   NodeStreamingProcessSpawner,
   type ProcessSession,
@@ -210,7 +210,10 @@ export class AcpRunner implements Runner, McpCapable, PermissionCapable {
       {
         command: agent.command,
         cwd: startFolder ?? workdir,
-        env: startFolder === undefined ? env : withoutProjectPath(env, workdir, process.env),
+        env:
+          startFolder === undefined
+            ? withoutProjectBins(env, workdir, process.env)
+            : withoutProjectPath(env, workdir, process.env),
       },
       signal,
     );

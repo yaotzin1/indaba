@@ -35,6 +35,7 @@ None.
 | the folder an `acp` `claude` or `codex` preset starts in | the step's working directory | an empty folder under `~/.indaba` |
 | the name a program receives for itself, outside Windows | the name as written | the path it was found at |
 | `PATH` of those two presets | the host's | the host's without the project's entries |
+| `PATH` of an agent program or protocol agent | the host's | without entries not written in full and the project's `node_modules/.bin`; outside Windows never empty |
 
 ## Checks
 

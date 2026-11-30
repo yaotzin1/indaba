@@ -37,11 +37,16 @@ installed for them, whatever the folder they work on holds.
 - [x] AC-06 `NoDefaultCurrentDirectoryInExePath`, when set, is passed to every child process. Indaba does not set it.
 - [x] AC-07 The readiness report counts a program only where a start would find it.
 - [x] AC-08 Outside Windows a program receives the path it was found at as its own name.
+- [x] AC-09 The `PATH` given to an agent program or a protocol agent lacks the entries not written in full (AC-01) and the
+  project's `node_modules/.bin`. Other entries stay, those of the project included. A `shell` step's `PATH` is
+  unchanged.
+- [x] AC-10 Outside Windows no agent is given an empty `PATH`: the system's own folders stand for nothing left.
 
 ## 4. Non-goals
 
 - The command lines of `shell` steps: the shell looks programs up by its own rules, with `PATH` as it is.
-- What a started program starts in turn. Apart from the `npx` presets, its `PATH` is passed on unchanged.
+- What a started program starts in turn, beyond AC-09: a project folder the person added to `PATH` stays for the
+  agent.
 - Settings `npm` hands down to its own children when Indaba itself was started through `npx`.
 - The program that opens a browser outside Windows: it starts in `/`, and `PATH` decides.
 - A home folder set to a folder inside the project, as some containers do: nothing is then passed over for it.
@@ -77,6 +82,8 @@ Confirmed by the maintainer on 2026-11-30:
 - **C-03.** The variable is passed on when the person set it, and is not set for them.
 - **C-04.** Decided while implementing C-01: what counts as the project (AC-02). Excluding the home folder keeps what a
   person installs there. Refined after review: the outermost repository, so that a submodule does not narrow it.
+- **C-05.** Confirmed by the maintainer after review: agents lose empty, relative and package-binary entries (AC-09),
+  not every entry of the project, so that their own commands still find an activated environment.
 
 ## Artifacts not written
 
