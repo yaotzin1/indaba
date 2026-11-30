@@ -1,29 +1,91 @@
 # Self-review: quick run
 
-> **Status**: pending self-review
+> **Status**: slice 1 (read means read) reviewed on 2026-11-30. Slices 2 and 3 are not built or reviewed.
 
-Answer all seven. See [`.agents/rules/review.md`](../../.agents/rules/review.md). Do not write
-answers for a review that has not happened: leave the status above and the sections empty until it
-has.
+See [`.agents/rules/review.md`](../../.agents/rules/review.md).
 
 ## 1. Boundary and layering
 
+`@indaba/core` changes only the explanation (`workflow/explain.ts`), with no import added. The fingerprint is in
+`@indaba/engine` (`workspace/read-baseline.ts`) and runs git through the existing `Git` wrapper. The web editor reads
+the participants' runners from the document it already holds. The architecture and layers tests pass.
+
 ## 2. Determinism and failure isolation
+
+No clock or randomness decides anything: the fingerprint compares what the disk and git report, and orders paths by
+name. A repository that cannot be read fails the step before an agent is called; an error while reading afterwards
+fails the step, not the run. Retries stay bounded. A retry is held to what the failed attempt changed only while that
+path stays as the attempt left it.
 
 ## 3. Public surface and semver
 
+Breaking, a minor below 1.0, recorded in `CHANGELOG.md`: a level on a debate step now applies, and a `read` step is
+judged by what changed (and runs, unchecked, outside git). Added to `@indaba/engine`: `ReadBaseline`,
+`StepExecutor.baseline`, an optional third parameter of `StepExecutor.validate`, `StepRunOptions.baseline`,
+`uncheckedReadSteps`. No workflow field, CLI option, event or span attribute name is added; the
+`indaba.permissions.*` attributes also appear on a debate participant's span.
+
 ## 4. Security
+
+Git is started with an argument array in the step's working directory and is given other directories with `-C`.
+`core.fsmonitor` is switched off for these commands. Inside a nested repository only listing commands run. No link is
+followed out of the project. File content is hashed in memory and never kept or printed; messages carry path names
+only, and pass the redaction. Hashing stops at 256 MiB for one fingerprint. The number of files listed is not bounded.
 
 ## 5. Observability and honest numbers
 
+No token, cost or duration is touched. A debate participant's span records the level, mode and scope that applied to
+its runner; the step span keeps what it recorded before. A `read` step that nothing checks is said by `plan` and at the
+start of a run, and is not recorded in the trace (no attribute is added in this slice).
+
 ## 6. Dependencies and packaging
+
+No dependency added; `package.json` files are unchanged.
 
 ## 7. Verification
 
+On Windows, Node 22, with the final code of the slice (`VITEST_MAX_WORKERS=6`):
+
 ```
-<paste the actual output of: pnpm qa, and node scripts/check-workflow.mjs>
+pnpm qa
+ Test Files  216 passed (216)
+      Tests  4182 passed | 2 skipped (4184)
+Statements   : 96.96% ( 15752/16245 )
+Branches     : 92.61% ( 12787/13806 )
+Functions    : 96.9% ( 3443/3553 )
+Lines        : 97.17% ( 15116/15556 )
+
+pnpm e2e
+ Test Files  16 passed | 1 skipped (17)
+      Tests  48 passed | 1 skipped (49)
+
+node scripts/check-workflow.mjs      workflow.ai.yml matches the repository
+node scripts/security-audit.mjs      no findings
+node --test scripts/*.test.mjs       100 pass, 0 fail
 ```
+
+An earlier run, made while a second process was loading the machine, had two parallel-steps tests exceed the 30 s
+limit; both passed in the run above.
+
+An independent review by a second agent found defects in the first version of the fingerprint (a retry held to changes
+others had made, read errors ending the run, ignored files of nested repositories counted, changes inside them missed,
+a link followed out of the project, a refusal passing outside git, the editor offering a level a participant cannot
+hold). Each was fixed with a test that failed first. The fixes were not reviewed a second time.
 
 ## Known gaps
 
-<!-- What was deliberately left undone, and the condition that would justify doing it. -->
+- **Open before release: `antigravity` at `read` in a debate.** One real run on 2026-11-30 (Windows, `agy` 1.5.20,
+  `claude-code` 2.1.332, a throwaway repository with uncommitted changes, both participants at `read`). `claude-code` in
+  plan mode answered each of its four rounds with the reply keyword and changed nothing. `antigravity` gave no usable
+  answer: round 1 ran into the 600 s limit and rounds 2 to 4 returned an empty reply with exit 0, so the debate ended
+  `escalated`. Its own log of the round 2 call shows that it started `/plan`, asked to run a shell command, was refused
+  because a headless run cannot ask, and ended the turn there. No run without a level was made for comparison, so it is
+  not known whether read mode causes this or the same happens with no level. Until it is known, a debate that writes
+  `level: read` with an `antigravity` participant may not reach an end where it did before.
+- The read check itself was not exercised by that run: an escalated debate is not validated.
+- An empty reply with exit 0 counts as a proposal in a debate (as before this slice).
+- A plugin that replaced the `diff_within_scope` guard is not consulted for the check `read` adds in a repository.
+- A `--discussion-dir` or log folder inside the project that git does not ignore still fails a `read` step, as before.
+- The terminal UI and web view start flows do not say that a `read` step outside git is unchecked; the run's output
+  does.
+- Linux and macOS: only CI will show them.

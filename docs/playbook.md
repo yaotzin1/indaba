@@ -261,6 +261,10 @@ person or an arbiter ruled, a Decision. Open the board with `b` and use `t` to l
 transcript and the rulings are kept as before; see [Workflow format](workflow-format.md#consensus-steps). A step after
 the debate can read all of this with `board: { read: {} }`, even when the debate ended without agreement.
 
+To keep the participants from changing anything, add `permissions: { level: read }` to the debate step. Each participant's
+runner then starts in its read mode, and the step fails if the working tree changes while it runs (on `main`, not yet in a
+published version). Changes you had before do not count; leave the folder alone until the debate ends.
+
 ## The web view
 
 **Use it** when you prefer a browser, or to edit workflows as a form or a graph.

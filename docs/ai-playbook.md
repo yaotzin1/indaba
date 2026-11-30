@@ -95,7 +95,9 @@ step, that step's earlier notes are replaced.
 - Steps run at the same time only when the limit is above 1 (`max_parallel`, `--parallel`, `INDABA_PARALLEL`, default 1), and only those that work in a worktree; each gets a fork, tells what it intends to change, may negotiate and resolve a conflict, and lands one at a time. There is no review before landing yet (`step-verdicts`). Declare `touches` on a shell step so the others know what it changes.
 - Declare what Indaba cannot infer with a top-level `requires` list (`env`, `file`, `tool`, `account`, `decision`, `asset`, each with a `description` and, if useful, `how` and `critical`); it is shown before the run and never refuses one. `indaba plan` prints it.
 - Set `permissions` to the lowest level the step needs (`read`, then `edit`; `full` only when nothing less works). A step with
-  no level takes the runner's own default, which is usually more than you want.
+  no level takes the runner's own default, which is usually more than you want. On a debate step, write the level on the step
+  itself: it holds every participant, and a role's block does not reach a debate.
+- A step at `read` fails if anything in the working tree changes while it runs. Do not edit the project during the run.
 - Give a step that can go quiet (a long agent call) a `stall: { after_seconds: <n> }` of 60 seconds or more, well above the longest silent
   stretch it can have, and `retries` only with `isolation: git_worktree`. Only a runner that can report activity may use it (`claude-code` today);
   `validate` names the others. A stall is not a timeout: the reason reads `Stalled: no activity for N seconds.`

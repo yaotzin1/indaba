@@ -15,9 +15,14 @@ port". The PHP prototype that preceded them was never published.
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking: a permission level written on a debate step now holds every participant** (minor below 1.0; track `feature`). Before, a `permissions.level` on a debate step reached no participant: each runner behaved as with no level. Now every participant's runner is sent it, `validate`, `plan` and the start of a run refuse a level that a runner of any participant cannot hold (for example `read` with `codex`, `cursor` or `opencode`) and `read` with a participant role's `mcp` servers, `--permissions` can lower it, `plan --explain` shows it, the editor of the web view offers only the levels every participant holds, `validate` and `plan` print how each runner holds it, and `full` needs the acknowledgement. **Before:** `permissions: { level: read }` on a debate with a `codex` participant ran. **After:** it is refused; choose a runner that holds `read`, or remove the level. A debate with no level, and the blocks of roles and `defaults`, are unchanged. The example workflows that write `level: read` on a debate now start their participants in read mode.
+- **Breaking: a step at `read` is judged by what changed during it** (minor below 1.0; track `feature`). Before, it failed whenever `git status` showed anything, also changes made before the run. Now it fails only if the commit, branch, staged files or the content of a listed path differ afterwards, a retry of a step that failed so is still held to its first change, and **outside a git repository the step runs with nothing checking it** (before, it failed), which `plan` and the start of the run say. Guards an author declares, and the `edit` level, are unchanged. A plugin that replaced the `diff_within_scope` guard is not consulted for the check a `read` level adds inside a git repository. `@indaba/engine` adds `ReadBaseline`, `StepExecutor.baseline`, `uncheckedReadSteps`, an optional `baseline` for `StepExecutor.validate` and in `StepRunOptions`.
+
 ### Added
 
-- **Specification for a quick run** (specification only, no code; track `feature`). `specs/quick-run` specifies `indaba quick`: a goal and one agent, or several for a debate, each optionally with its model, run without a workflow file, with a preview before anything is sent and the option to save the run as a workflow file. It comes with its plan and tasks, which include one breaking change to come: a permission level written on a debate step will reach the participants. Some decisions are open and nothing is built.
+- **Specification for a quick run** (specification only, no code; track `feature`). `specs/quick-run` specifies `indaba quick`: a goal and one agent, or several for a debate, each optionally with its model, run without a workflow file, with a preview before anything is sent and the option to save the run as a workflow file. It comes with its plan and tasks. Its first slice is the two entries under "Changed"; the command itself is not built.
 
 ### Fixed
 

@@ -32,7 +32,8 @@ export class WorkflowValidator {
       const at = `step "${step.id}"`;
       // At the level `full` no scope guard is added, so the isolation advice does not apply (specs/agent-permissions, AC-04).
       const scoped = step.permissions !== undefined && step.permissions.level !== 'full';
-      if (scoped && step.isolation === Isolation.None) {
+      // At `read` the step is judged by what it changed (specs/quick-run, AC-15), so earlier changes are not its own.
+      if (scoped && step.permissions?.level !== 'read' && step.isolation === Isolation.None) {
         warnings.push(
           `${at} declares permissions but has no isolation: the scope guard then sees every change in the working tree, not only the step's. Use isolation: git_worktree.`,
         );

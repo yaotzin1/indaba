@@ -1,7 +1,7 @@
 # Specification: quick run (Indaba without writing a workflow file)
 
-> **Status**: Draft, nothing implemented. Stages 1 to 5 written; C-01 to C-08 confirmed, C-09 to C-11 open (section 8)
-> **Stage entry**: 1
+> **Status**: In implementation, slice 1 of 3. C-01 to C-11 confirmed (section 8)
+> **Stage entry**: 6
 > **Semver impact**: minor, with a **breaking** change to what a level on a debate step does (api-surface.md)
 > **Builds on**: [`specs/workflow-engine`](../workflow-engine/spec.md) (the steps and the debate),
 > [`specs/debate-arbiter`](../debate-arbiter/spec.md) (the person's ruling),
@@ -94,7 +94,8 @@ Building the workflow from the options is a pure function in `@indaba/core`, so 
 
 ## 8. Clarifications
 
-C-01 to C-08: **confirmed by the maintainer on 2026-11-29** as recommended. C-09 to C-11: open, found while planning.
+C-01 to C-08: **confirmed by the maintainer on 2026-11-29** as recommended. C-09 to C-11, found while planning:
+**confirmed on 2026-11-30**, each with the note written under it.
 
 - **C-01. The command.** Recommended: a command of its own, so `run <file>` keeps its meaning:
 
@@ -117,15 +118,19 @@ C-01 to C-08: **confirmed by the maintainer on 2026-11-29** as recommended. C-09
 - **C-08. A file from words.** Should a person be able to describe a workflow and get a file from it on the command
   line? Recommended: not in this feature. `workflow-assistant` owns turning words into a workflow; a command-line form of
   it would be its own addition there, using the same checks on what a model proposes.
-- **C-09. How `read` is checked.** Open. The check added to a `read` step looks at the whole `git status`, so it fails
+- **C-09. How `read` is checked.** Confirmed for now; to be looked at again once the behaviour has been seen in use or
+  users report on it. The check added to a `read` step looks at the whole `git status`, so it fails
   after the run in a project that already had uncommitted changes, and in a folder without git. Recommended: judge the
   step by what changed during it, for every workflow, and without git rely on the runner's read mode and say so. The
   alternatives: refuse a quick run unless the git repository is clean, which keeps the check as it is but excludes work in
-  progress; or run in a worktree of the last commit, where the agents do not see uncommitted work.
-- **C-10. Runners that pass no model on.** Open. Recommended: `openclaw` works without a model and is refused with one;
-  `acp` is refused in a quick run, because it also needs the name of an agent, which `<runner>:<model>` cannot say.
-- **C-11. Changing files.** Open. Recommended: `--permissions edit` needs `--write <glob>`; `edit` and `full` are for
-  one agent only, and a debate always reads.
+  progress; or run in a worktree of the last commit, where the agents do not see uncommitted work. Neither is done.
+- **C-10. Runners that pass no model on.** Confirmed: `openclaw` works without a model and is refused with one; `acp` is
+  refused in a quick run, because it also needs the name of an agent, which `<runner>:<model>` cannot say. No
+  workaround is built for either: a quick run offers only what the runners have in common, so that it adds no area of
+  its own to maintain.
+- **C-11. Changing files.** Confirmed: changing files is controlled and agreed by the person. `--permissions edit`
+  needs `--write <glob>`; `edit` and `full` are for one agent only, and a debate always reads; `full` needs the same
+  acknowledgement as in a file.
 
 ## Found while specifying
 

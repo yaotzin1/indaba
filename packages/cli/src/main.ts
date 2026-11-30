@@ -46,6 +46,7 @@ import {
   readInputDeclarations,
   readOrigins,
   readProjectConfig,
+  uncheckedReadSteps,
   type WorkflowParser,
   WorkflowStatus,
   WorkflowValidator,
@@ -79,7 +80,7 @@ import {
 } from './log.js';
 import type { BrowserOpener } from './open-browser.js';
 import { parallelNotice, parseParallelFlag, planGroupLines, resolveLimit } from './parallel.js';
-import { describePermissionFinding, runnerDefaultWords } from './permission-report.js';
+import { describePermissionFinding, describeUncheckedRead, runnerDefaultWords } from './permission-report.js';
 import { explanationLines, oneLine, renderExplanationJson } from './plan-explain.js';
 import { loadPlugin } from './plugin-loader.js';
 import { createPrintableFilter } from './printable.js';
@@ -1246,6 +1247,9 @@ async function plan(parsed: Parsed, io: Io, logger: CommandLogger): Promise<numb
       `${finding.severity === 'error' ? 'permissions error: ' : 'permissions: '}${describePermissionFinding(finding)}\n`,
     );
   }
+  for (const stepId of await uncheckedReadSteps(workflow, io.cwd)) {
+    text(`permissions: ${describeUncheckedRead(stepId)}\n`);
+  }
   for (const finding of checkStalls(workflow, runners)) {
     failed = true;
     problem(`stall error: ${describeStallFinding(finding)}\n`);
@@ -1545,6 +1549,9 @@ async function run(parsed: Parsed, projectDir: string, io: Io, logger: CommandLo
   // The full-access sentence is repeated at the start of every run; the other facts are for plan and validate (AC-04, AC-08).
   for (const finding of findings.filter((f) => f.code === 'full')) {
     screen.line(`  permissions: ${describePermissionFinding(finding)}\n`);
+  }
+  for (const stepId of await uncheckedReadSteps(workflow, projectDir)) {
+    screen.line(`  permissions: ${describeUncheckedRead(stepId)}\n`);
   }
   const readiness = readinessReport(workflow, io, projectDir, runners, new Set(parsed.confirm));
   for (const line of readinessLines(readiness, true)) {

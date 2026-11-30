@@ -93,6 +93,7 @@ export {
   fullAccessSteps,
   isAgentStep,
   parseRunBound,
+  uncheckedReadSteps,
 } from './engine/permissions.js';
 export { PromptBuilder } from './engine/prompt-builder.js';
 export type { StallFinding, StallRunners } from './engine/stall.js';
@@ -163,6 +164,7 @@ export { Git } from './workspace/git.js';
 export { GitWorktree } from './workspace/git-worktree.js';
 export { GitWorktreeManager } from './workspace/git-worktree-manager.js';
 export { PatchService } from './workspace/patch-service.js';
+export { ReadBaseline } from './workspace/read-baseline.js';
 export type {
   ConflictHunk,
   ForkableWorkspace,

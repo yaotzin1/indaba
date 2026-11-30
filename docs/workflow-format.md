@@ -199,7 +199,7 @@ working directory. `permissions` does two things:
   outside `fs.write` fails it. An agent can write to disk without asking the client, so this guard,
   together with `isolation: git_worktree`, is the boundary that holds; the ACP gate is an early layer on top.
 
-`indaba validate` warns when a step declares `permissions` (at any level but `full`) without
+`indaba validate` warns when a step declares `permissions` (at any level but `read` and `full`) without
 `isolation: git_worktree`, and when no `acp` runner is in its chain (then only the guard enforces it, after the step has run).
 
 #### The level: `read`, `edit`, `full`
@@ -217,6 +217,9 @@ permissions: { level: full }                                      # no limit fro
   `shell` step or on a role whose runner is `shell`: a shell step runs the commands its author wrote.
 - A `permissions` block is also valid on a **role** and in **`defaults`**. An agent step uses its own block, else its role's, else
   `defaults`'s, whole and never merged. A shell step and the participants of a debate never receive a role's or `defaults`'s block.
+- A **debate step** holds its participants to the level it writes itself: every participant's runner is sent it, `validate`, `plan`
+  and the start of a run refuse a level that a runner of any participant cannot hold, `--permissions` can lower it, and `full` needs
+  the same acknowledgement. A debate with no level written sends its participants nothing.
 - A step that writes **no level** keeps what its runner always did (`claude-code` accepts edits, `codex` uses its workspace-write sandbox, the
   others add nothing), and `validate` and `plan` say so for every such step. A later, labelled release will make an absent block `read`.
 - `validate`, `plan` and the start of a run refuse a written level that a runner of the step's chain cannot hold. For `opencode` and `cursor`
@@ -224,6 +227,17 @@ permissions: { level: full }                                      # no limit fro
   `read` and `full` are not offered until their arguments are confirmed, and for `cursor`, `full` is not. A runner that does not declare
   its levels (a plugin's, say) holds none. A `read` step that is given `mcp` servers is an error: a tool server acts with its own rights.
   An `edit` step that is given `mcp` servers gets a note in `validate`: `its mcp servers act with their own rights, whatever the level`.
+- A step at **`read`** is judged by what changed **during** it. Before each attempt Indaba takes a fingerprint of the working tree:
+  the commit and branch checked out, what is staged, and the state and content of every path `git status` lists. The step fails if
+  any of that differs afterwards, and the message names the paths. Changes you had before the run do not fail it. Everything that
+  changes while the step runs counts, also what you or another program change, so leave the folder alone until it ends. A retry of a
+  step that failed this check is still held to each change that is as that attempt left it; a path changed again since, for
+  example by an earlier step run again, is judged from what it is then. Ignored files and `.indaba/` are unseen, in nested
+  repositories and submodules too. At most 256 MiB of file content is hashed; a file beyond that is compared by its size and
+  times. A file reached through a link that leads out of the project is not read. A repository that cannot be read, or that holds
+  a file name that is not UTF-8, fails the step before any agent is called. **Outside a git repository** nothing checks the step: it relies on the runner's own
+  read mode, and `plan` and the start of the run say so. A guard you write yourself (`guards:`) is checked as written, against the
+  whole working tree.
 - The scope guard sees only what git shows in the step's working tree. It does not see a command that ran, a path git ignores, or a write
   outside the tree, and it does not hold `terminal`.
 - When a level is written, the permission flags an embedder put in a runner's `extraArgs` are dropped and the level's own flags are used, so `extraArgs` cannot widen it.
@@ -231,7 +245,7 @@ permissions: { level: full }                                      # no limit fro
   working tree), the step fails with a fixed reason instead of passing.
 - `full` is acknowledged once per run: `indaba run` lists the steps and asks at a terminal, or refuses to start without one unless
   `--allow-full-access` is given. In `indaba ui` the Run confirmation lists the steps every time a run starts, even for a file confirmed before.
-- `indaba catalog` says, per runner and level, the mode, the scope and a note id; the editor reads it, so it refuses a level the step's runner cannot hold
+- `indaba catalog` says, per runner and level, the mode, the scope and a note id; the editor reads it, so it refuses a level the step's runner (for a debate, any participant's) cannot hold
   and says when a level is only checked after the step. The form's presets write `{ level: read }`, `{ level: edit, fs: { write: [...] } }` and `{ level: full }`;
   a block with no level is still shown under its old preset name, marked old style. `indaba run --permissions [<step>=]<level>` only **lowers** levels for one run (a step with no level takes only
   `read`); it never writes the file.
@@ -454,7 +468,7 @@ A guard runs after a step succeeds and its outputs exist. Each entry needs a `ty
 | Type | Passes when |
 | :--- | :--- |
 | `git_diff_empty` | nothing under the listed `paths` (default: the whole directory) was modified, added or deleted, tracked or not. It fails if git state cannot be read |
-| `diff_within_scope` | every path changed in the working directory, tracked or not, matches one of the listed `paths` (globs; an empty list means nothing may change). `.indaba/` is ignored. It fails if git state cannot be read. It is added automatically to a step with `permissions`, except at `level: full`. With a written `read` or `edit` level it is added even when the step declares its own `diff_within_scope`; with no level, a declared one replaces it |
+| `diff_within_scope` | every path changed in the working directory, tracked or not, matches one of the listed `paths` (globs; an empty list means nothing may change). `.indaba/` is ignored. It fails if git state cannot be read. It is added automatically to a step with `permissions`, except at `level: full`. With a written `read` or `edit` level it is added even when the step declares its own `diff_within_scope`; with no level, a declared one replaces it. The one that `level: read` adds judges only what changed during the step, and is not run outside a git repository (see [The level](#the-level-read-edit-full)) |
 
 An unknown type is `$.steps[0].guards[0].type "x" is not a known guard`. A plugin can register more
 types; see [extending.md](extending.md).
@@ -625,7 +639,7 @@ A workflow can be six lines long, and everything it does not say is a default th
    i failure_stops_run: No on_failure is written, so a failure of this step stops the run.
 ```
 
-The settings, in this order, each shown only when the kind of step has it: `runner` (the chain, in order), `permissions.level`, `permissions.fs.write`, `permissions.terminal`, `isolation`, `timeout_seconds`, `stall`, `on_failure`, `guards` (the step's own and the scope guard a `permissions` block adds), `mcp_policy`, and for a debate `decision_type`, `arbiter` and `rounds`. A shell step has no permissions or stall. What a run decides differently from what the step says is shown as the run decides it:
+The settings, in this order, each shown only when the kind of step has it: `runner` (the chain, in order), `permissions.level`, `permissions.fs.write`, `permissions.terminal`, `isolation`, `timeout_seconds`, `stall`, `on_failure`, `guards` (the step's own and the scope guard a `permissions` block adds), `mcp_policy`, and for a debate `decision_type`, `arbiter` and `rounds`. A shell step has no permissions or stall, and a debate shows permissions only when it writes a level. What a run decides differently from what the step says is shown as the run decides it:
 
 - A step that depends on a worktree step, directly or not, works in the worktree too: its `isolation` is `git_worktree` from `fallback, engine`.
 - At `level: full` the runner is sent no limits: `permissions.fs.write` is `unlimited` and `permissions.terminal` is `allow`, both with the origin of the block that wrote the level. A scope guard the step declares is still checked after it, and is on the `guards` line. The two values say that Indaba sets no limit, not that the runner can act: an API runner such as `openrouter` cannot change files at any level, and some runners refuse `full`. The text of `plan` says so in its permission lines; the JSON does not.

@@ -1,6 +1,6 @@
 # API surface: quick run
 
-> Stage 3. A contract for C-01 to C-08; the parts marked C-09 to C-11 wait for their confirmation.
+> Stage 3. C-01 to C-11 are confirmed. The exports of the `read` check were added on 2026-11-30, before their code.
 
 ## Command line (`indaba`)
 
@@ -69,6 +69,31 @@ export function isModelIgnoring(runner: Runner): runner is Runner & ModelIgnorin
 ```ts
 /** The YAML text of a document from `quickWorkflow`. */
 export function quickWorkflowText(document: Readonly<Record<string, unknown>>): string;
+
+/** What a step at `read` is compared with. Made by `StepExecutor.baseline` and given back to it. */
+export class ReadBaseline {}
+
+class StepExecutor {
+  /**
+   * The working tree before a step at `read` runs; absent for any other step and outside a git repository. `earlier` is
+   * the baseline of an attempt that failed the check: what changed then is still held against the step. Throws
+   * `WorkspaceError` when there is a repository and it cannot be read.
+   */
+  baseline(step: StepDefinition, workdir: string, earlier?: ReadBaseline): Promise<ReadBaseline | undefined>;
+  /**
+   * With a baseline, the implied scope guard of a `read` step judges only what changed since. Without one it judges the
+   * whole tree, and outside a git repository it is not run.
+   */
+  validate(step: StepDefinition, workdir: string, baseline?: ReadBaseline): Promise<StepOutcome>;
+}
+
+interface StepRunOptions {
+  /** The step's baseline, so that the engine's own writes during the step are not held against it. */
+  readonly baseline?: ReadBaseline | undefined;
+}
+
+/** Ids of the steps at `read` whose result nothing will check, because `projectDir` is in no git repository. */
+export function uncheckedReadSteps(workflow: WorkflowDefinition, projectDir: string): Promise<readonly string[]>;
 ```
 
 ## Workflow file
@@ -79,6 +104,8 @@ No new field. Changed meaning, **breaking**:
 | :--- | :--- | :--- |
 | `permissions.level` on a debate step | not passed to any participant | passed to every participant's runner; refused when one cannot hold it |
 | a step at `read`, in a tree that already had changes | fails | passes when the step changes nothing (C-09) |
+| a step at `read`, outside a git repository | fails | runs; `plan` and the start of the run say nothing checks it (C-09) |
+| `--permissions <debate step>=<level>` | a usage error | lowers the level the debate step wrote; still an error for one with no level |
 
 ## Events and span attributes
 

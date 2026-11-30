@@ -27,10 +27,12 @@ import {
   StepState,
   StepStatus,
   StepStatusChanged,
+  WorkspaceError,
 } from '@indaba/core';
 import { inputsAttributes, inputsEvent } from '../inputs/section.js';
 import { readinessAttributes } from '../readiness/attributes.js';
 import { describeStructure, WORKFLOW_STRUCTURE_ATTRIBUTE } from '../trace/structure.js';
+import type { ReadBaseline } from '../workspace/read-baseline.js';
 import {
   type ForkableWorkspace,
   isForkable,
@@ -227,6 +229,8 @@ export class WorkflowEngine {
     /** steps whose working directory is the worktree */
     const isolated = new Set<string>();
     const retries = new Map<string, number>();
+    /** What each step at `read` was last compared with; a retry is held to what an earlier attempt changed. */
+    const baselines = new Map<string, ReadBaseline>();
     const feedback = new Map<string, string>();
     let status: WorkflowStatus = WorkflowStatus.Completed;
     let reason: string | undefined;
@@ -400,6 +404,7 @@ export class WorkflowEngine {
             attempt,
             workspace: current,
             contract,
+            baselines,
             land:
               forked !== undefined && forkedFrom !== undefined
                 ? () =>
@@ -682,6 +687,8 @@ export class WorkflowEngine {
       readonly workspace: Workspace | undefined;
       /** The split the step's negotiation agreed, as the prompt section its work carries (AC-15). */
       readonly contract: string | undefined;
+      /** The run's baselines of the steps at `read`, by step id. */
+      readonly baselines: Map<string, ReadBaseline>;
       /** Lands the step's change while it is VALIDATING; an outcome it returns ends the step. Only forked steps have one. */
       readonly land: (() => Promise<StepOutcome | undefined>) | undefined;
     },
@@ -719,9 +726,23 @@ export class WorkflowEngine {
     let stalls = 0;
     let feedback = options.feedback;
     let outcome: StepOutcome;
+    let baseline: ReadBaseline | undefined;
     for (;;) {
       await this.move(state, taskId, StepStatus.Running);
-      outcome = await this.executor.run(step, workflow, workdir, span, { ...options, feedback });
+      try {
+        baseline = await this.executor.baseline(step, workdir, options.baselines.get(step.id));
+      } catch (error) {
+        if (!(error instanceof WorkspaceError)) {
+          throw error;
+        }
+        // Said before any agent is called: a result that cannot be checked is not worth paying for.
+        outcome = StepOutcome.failed(`Cannot inspect git state: ${error.message}`);
+        break;
+      }
+      if (baseline !== undefined) {
+        options.baselines.set(step.id, baseline);
+      }
+      outcome = await this.executor.run(step, workflow, workdir, span, { ...options, feedback, baseline });
       // An isolated step shares the repository's branches and tags with the person's checkout: any it moved are put back
       // and the step fails, whatever else it did (specs/host-process-containment, AC-12).
       const tampered = await this.tamperedRefs(step.id, workspace, checkpoint);
@@ -766,7 +787,7 @@ export class WorkflowEngine {
 
     if (outcome.ok) {
       await this.move(state, taskId, StepStatus.Validating);
-      outcome = await this.executor.validate(step, workdir);
+      outcome = await this.executor.validate(step, workdir, baseline);
     }
 
     if (outcome.ok && options.land !== undefined) {
