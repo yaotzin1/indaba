@@ -359,17 +359,27 @@ function runnerNames(value: JsonValue | undefined): readonly string[] {
 }
 
 /**
- * The runners a step may run on, in order: its own, else its role's, each with what the catalog says of its levels. The
- * form never decides which runner can do what (AC-16): a runner the catalog does not describe has no levels here.
+ * The runners a step may run on, in order: its own, else its role's, and for a debate those of every role that speaks,
+ * which its level holds. Each comes with what the catalog says of its levels. The form never decides which runner can do
+ * what (AC-16): a runner the catalog does not describe has no levels here.
  */
 function runnersOf(
   step: JsonValue | undefined,
   roles: JsonObject | undefined,
   catalog: EditorCatalog,
 ): readonly RunnerLevels[] {
+  const runnersOfRole = (name: JsonValue | undefined): readonly string[] =>
+    typeof name === 'string' ? runnerNames(valueAt(roles?.[name], 'runner')) : [];
+  const others = valueAt(step, 'consensus_with');
+  const consulted = Array.isArray(others) ? strings(others) : [];
+  const debate = consulted.length > 0 || typeof valueAt(step, 'decision_type') === 'string';
   const own = runnerNames(valueAt(step, 'runner'));
-  const role = typeof valueAt(step, 'role') === 'string' ? roles?.[String(valueAt(step, 'role'))] : undefined;
-  const names = own.length > 0 ? own : runnerNames(valueAt(role, 'runner'));
+  const role = valueAt(step, 'role');
+  const names = debate
+    ? [...new Set([role, ...consulted].flatMap(runnersOfRole))]
+    : own.length > 0
+      ? own
+      : runnersOfRole(role);
   return names.map((runner) => ({
     runner,
     levels: catalog.runners.find((entry) => entry.name === runner)?.permissions,

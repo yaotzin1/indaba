@@ -394,6 +394,27 @@ describe('the permissions presets (AC-09, C-04)', () => {
     expect(checkLevel([], 'full')).toEqual({ kind: 'unknown' });
   });
 
+  it('gives a debate the runners of every participant, which its level holds', () => {
+    const doc: JsonObject = {
+      version: '1.0',
+      name: 'x',
+      roles: { a: { runner: ['acp', 'codex'] }, b: { runner: ['claude-code', 'acp'] } },
+      steps: [
+        { id: 'talk', role: 'a', consensus_with: ['b'], goal: 'g' },
+        { id: 'alone', runner: 'cursor', role: 'a', decision_type: 'consensus', goal: 'g' },
+      ],
+    };
+    const runners = stepMembers(schema, doc, contextOf(doc, catalog)).map((member) => {
+      const kind = byKey(member.fields, 'permissions').kind;
+      return kind.kind === 'permissions' ? kind.runners.map((r) => r.runner) : [];
+    });
+    // a runner written on a debate step is not used: each participant takes its role's
+    expect(runners).toEqual([
+      ['acp', 'codex', 'claude-code'],
+      ['acp', 'codex'],
+    ]);
+  });
+
   it('gives a step the runners of its own list, else of its role, with what the catalog says', () => {
     const levels = {
       read: { mode: 'native', scope: 'guard', note: 'x' },

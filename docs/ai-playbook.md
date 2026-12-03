@@ -95,14 +95,18 @@ step, that step's earlier notes are replaced.
 - Steps run at the same time only when the limit is above 1 (`max_parallel`, `--parallel`, `INDABA_PARALLEL`, default 1), and only those that work in a worktree; each gets a fork, tells what it intends to change, may negotiate and resolve a conflict, and lands one at a time. There is no review before landing yet (`step-verdicts`). Declare `touches` on a shell step so the others know what it changes.
 - Declare what Indaba cannot infer with a top-level `requires` list (`env`, `file`, `tool`, `account`, `decision`, `asset`, each with a `description` and, if useful, `how` and `critical`); it is shown before the run and never refuses one. `indaba plan` prints it.
 - Set `permissions` to the lowest level the step needs (`read`, then `edit`; `full` only when nothing less works). A step with
-  no level takes the runner's own default, which is usually more than you want.
+  no level takes the runner's own default, which is usually more than you want. On a debate step, write the level on the step
+  itself: it holds every participant, and a role's block does not reach a debate.
+- A step at `read` fails if anything in the working tree changes while it runs. Do not edit the project during the run.
 - Give a step that can go quiet (a long agent call) a `stall: { after_seconds: <n> }` of 60 seconds or more, well above the longest silent
   stretch it can have, and `retries` only with `isolation: git_worktree`. Only a runner that can report activity may use it (`claude-code` today);
   `validate` names the others. A stall is not a timeout: the reason reads `Stalled: no activity for N seconds.`
 - Bound retries with `on_failure: { action: retry_step, target: <id>, max_retries: <n> }`. The retry prompt carries only the last
   failure, so make the guard's message say what to fix.
 - For review, use `consensus_with` with a `decision_type` and an `arbiter`. Agreement means "I accept the other's findings", so say
-  that in the goal. The messages and the outcome appear on the board for later steps.
+  that in the goal. The messages and the outcome appear on the board for later steps. A participant that failed because it
+  was refused a permission is not an objection to answer: report it, and allow the tool in that agent's settings or use
+  another agent. Do not change an agent's settings yourself.
 - Keep keys in the environment (`OPENROUTER_API_KEY` and the like). Never write one into a workflow, a prompt or a note. A step's process gets only the basics and its own provider's variables (not your whole environment), a `TEMP` inside the step's folder, and `claude-code` runs without its own subagents. A program named without a folder is taken from `PATH` entries outside the project; to use one the project holds (in `node_modules/.bin`, a virtual environment), write its path in the runner's `command`. An agent's `PATH` also lacks the project's `node_modules/.bin`: have it run project tools through `npm`, `pnpm` or `npx`; see [what a step's process inherits](workflow-format.md#what-a-steps-process-inherits).
 - When asked to cut the cost of a workflow, change one role or step at a time and compare runs (see [cost-experiments.md](cost-experiments.md)). Report what the run used and what it produced. A cost shown as absent is unknown, not zero; Indaba has no spending ceiling, and you must not say a variant is cheaper from one run or from a model's list price.
 

@@ -616,3 +616,44 @@ describe('shared resolvers (AC-04)', () => {
     expect(effectiveGuards(defineStep({ id: 'a' }))).toEqual([]);
   });
 });
+
+describe('explainPlan: the permissions of a debate (specs/quick-run, AC-14)', () => {
+  const read: StepPermissions = { level: 'read', fsRead: [], fsWrite: [], terminal: 'deny' };
+  const roles = { a: role('a'), b: role('b', { runner: 'codex' }) };
+  const debate = (permissions?: StepPermissions): ExplainedStep =>
+    one(
+      defineStep({
+        id: 'talk',
+        role: 'a',
+        consensusWith: ['b'],
+        ...(permissions === undefined ? {} : { permissions }),
+      }),
+      { roles },
+      new Map([['$.steps[0].permissions', { line: 9, column: 5 }]]),
+    );
+
+  it('shows the written level and what it sends, with the step as the origin', () => {
+    const step = debate(read);
+    expect(setting(step, 'permissions.level')).toEqual({
+      key: 'permissions.level',
+      value: 'read',
+      origin: { kind: 'file', line: 9, column: 5 },
+    });
+    expect(setting(step, 'permissions.fs.write')?.value).toEqual([]);
+    expect(setting(step, 'permissions.terminal')?.value).toBe('deny');
+  });
+
+  it('shows no permission setting for a debate with no level', () => {
+    for (const step of [debate(), debate({ fsRead: [], fsWrite: [], terminal: 'deny' })]) {
+      expect(setting(step, 'permissions.level')).toBeUndefined();
+      expect(setting(step, 'permissions.fs.write')).toBeUndefined();
+      expect(setting(step, 'permissions.terminal')).toBeUndefined();
+    }
+  });
+
+  it('names full access with the runners of every participant', () => {
+    const gap = debate(full).gaps.find((g) => g.code === 'full_access');
+    expect(gap?.text).toContain('(runners: claude-code, codex)');
+    expect(debate(read).gaps.map((g) => g.code)).not.toContain('full_access');
+  });
+});

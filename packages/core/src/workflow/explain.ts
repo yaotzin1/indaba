@@ -281,7 +281,9 @@ function explainStep(
   const gaps: ExplainedGap[] = [];
 
   const layer = permissionsLayer(step, workflow);
-  const permissions: StepPermissions | undefined = kind === 'agent' ? step.permissions : undefined;
+  // A debate has only the level it writes itself, and every participant is sent it (specs/quick-run, AC-14).
+  const applies = kind === 'agent' || (kind === 'debate' && step.permissions?.level !== undefined);
+  const permissions: StepPermissions | undefined = applies ? step.permissions : undefined;
   if (permissions !== undefined) {
     const permissionOrigin = originOf(layer.kind, layer.path(index), origins, layer.ref);
     if (permissions.level !== undefined) {
@@ -425,6 +427,10 @@ function explainStep(
     if (!inWorktree && !limiting) {
       gaps.push({ code: 'no_write_scope', text: NO_WRITE_SCOPE, mitigatedBy: [] });
     }
+  }
+  if (kind === 'debate' && permissions?.level === PermissionLevel.Full) {
+    const names = speakingRoles(step, kind).flatMap((name) => planForRole(workflow, name).names);
+    gaps.push({ code: 'full_access', text: fullAccessSentence([...new Set(names)]), mitigatedBy: [] });
   }
   // A shell step is checked without a guard: a command that exits with an error fails it.
   if (kind !== 'shell' && guards.length === 0) {

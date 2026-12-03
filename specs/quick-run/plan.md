@@ -1,7 +1,7 @@
 # Plan: quick run
 
-> Stage 3, with the analysis of stage 5. Written for C-01 to C-08 as confirmed on 2026-11-29 and for the **recommended**
-> answers of C-09 to C-11, which are open. A different answer to one of them changes the parts marked with it.
+> Stage 3, with the analysis of stage 5. C-01 to C-08 confirmed on 2026-11-29, C-09 to C-11 on 2026-11-30. Section 3
+> was extended on 2026-11-30, before its code was written, with what a reading of the engine added.
 
 ## 1. Shape
 
@@ -17,7 +17,7 @@ options ──▶ quickWorkflow (core, pure) ──▶ document ──▶ quickW
 
 | Slice | Package | Change |
 | :--- | :--- | :--- |
-| 1. Read means read | `@indaba/engine`, `@indaba/core` | a level written on a debate step reaches every participant, is checked against their runners and is recorded (C-03); a step at `read` is judged by what it changed (C-09) |
+| 1. Read means read | `@indaba/engine`, `@indaba/core` | a level written on a debate step reaches every participant, is checked against their runners and is recorded (C-03); a step at `read` is judged by what it changed (C-09); a participant that was refused and gave no reply fails (C-12) |
 | 2. The builder | `@indaba/core`, `@indaba/engine`, `@indaba/runners` | `quickWorkflow`, `quickWorkflowText`, and the marker a runner sets when it passes no model on (C-10) |
 | 3. The command | `indaba` | `indaba quick`, the preview, `--save`, the documents |
 
@@ -37,8 +37,30 @@ takes a fingerprint of the working tree before the step (the tracked changes and
 fails the step only when it differs afterwards. Ignored files stay unseen, as today. The `Guard` interface does not
 change: the comparison is the engine's, and a guard an author declares behaves as today.
 
-**Without git.** There is nothing to take a fingerprint of. The step then relies on the runner's own read mode, and
-`plan` and the start of the run say that nothing checks the result.
+**What the fingerprint holds.** The commit and branch checked out, what is staged, and for each path `git status`
+lists: its state and a hash of its content (a symbolic link: its target; a nested repository or submodule: its branch,
+commit, staged entries and the files it does not ignore, asked of git with commands that only list, so nothing it
+configures is run). Git is always started in the step's working directory. A file reached through a link that leads out
+of the project is not read. A file name that is not UTF-8 fails the step, because a change to it could not be seen.
+Ignored files and the step's `.indaba/` stay unseen. At most 256 MiB are hashed for one fingerprint; a file beyond that
+is compared by size and by the times it was last changed. A later comparison reads each file the way the first one did,
+so the bound cannot make an unchanged file differ.
+
+**When it is taken.** Before each attempt of the step, after its input artifacts are staged. Any change during the step
+counts, whoever made it: an editor open beside the run counts too. Three cases follow from judging only what changed:
+
+- A step that failed this check and is run again (an `on_failure` retry) is still held to each change that is as the
+  failed attempt left it, so a retry cannot accept it. A path changed again since (an earlier step run again rewrote it,
+  a person did, or the step has a new worktree) is judged from what it is then.
+- The decision ledger is written by the engine while a debate step runs. That write is not the step's change, unless the
+  ledger had already changed before the engine wrote it.
+- A runner's refusal that "did nothing" is judged by the same fingerprint at `read`; without a repository a recognised
+  refusal at `read` with no declared output fails the step, as it does in one where the step changed nothing.
+
+**A repository that cannot be read** fails the step before any agent is called.
+
+**Without git.** There is nothing to take a fingerprint of: no `.git` in the folder or above it. The step then relies on
+the runner's own read mode, and `plan` and the start of the run say that nothing checks the result.
 
 ## 4. Slice 2: the builder
 
@@ -70,12 +92,14 @@ change: the comparison is the engine's, and a guard an author declares behaves a
 | A published signature broken? | No export is removed or changed. Behaviour changes: a level written on a debate step now applies, so a file that wrote `read` there for a runner that cannot hold it (`codex`, `cursor`, `opencode`) is refused. Breaking, a minor below 1.0, labelled. A `read` step in a tree with earlier changes now passes |
 | `node:` or I/O in core? | No. `quickWorkflow` is pure; the step id is injected |
 | New dependency? | None |
+| Content of the project read by the fingerprint? | Hashed in memory; only path names appear, in the failure message, as for the scope guard. Inside a nested repository git only lists, and the fingerprint's commands switch `core.fsmonitor` off |
 | Untrusted data to a shell, path, URL or log? | The goal and model are written into YAML through `WorkflowDocument`, never by string joining. A goal or path holding `${{` is refused: the format has no escape, and it would be read as a reference. `--file` and `--save` are confined to the project; `--save` refuses an existing file. A model that starts with `-` is refused, so an agent program cannot read it as an option |
 | Clock, randomness, environment in decisions? | The id comes from the injected id source |
-| Unbounded loop or buffer? | The debate keeps its four rounds. The goal file has the size limit of a workflow file. The fingerprint reads untracked files: it needs a bound, set in slice 1 |
+| Unbounded loop or buffer? | The debate keeps its four rounds. The goal file has the size limit of a workflow file. The fingerprint hashes at most 256 MiB, in chunks, and reads nothing through a link out of the project. The number of files it lists is not bounded: it is what git does not ignore |
 
 ## 7. To verify while building
 
 - That `claude-code` and `antigravity` in their read (plan) mode answer a debate prompt with the reply keyword. Only a run
-  with the real programs shows it; it costs the maintainer's quota.
+  with the real programs shows it; it costs the maintainer's quota. Run on 2026-11-30: `claude-code` does; `antigravity`
+  does not, because plan mode refuses a shell command it asks for. Such a participant now fails with the reason (C-12).
 - A ruling in a quick debate is written to the decision ledger like any ruling. With a unique step id it is not reused.

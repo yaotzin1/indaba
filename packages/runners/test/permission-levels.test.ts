@@ -131,6 +131,14 @@ describe('antigravity levels and the silent refusal (AC-11)', () => {
     expect(runner.permissionDenied('all good')).toBe(false);
   });
 
+  it('recognises the message that ends a headless run in plan mode', () => {
+    const message =
+      'jetski: no output produced \u2014 a tool required the "command" permission that headless mode cannot prompt ' +
+      'for, so it was auto-denied.';
+
+    expect(new AntigravityRunner().permissionDenied(message)).toBe(true);
+  });
+
   it('does not read the middle of a very long output', () => {
     const message = 'required the write_file permission that headless mode cannot prompt for';
     const long = `${'x'.repeat(MAX_DENIAL_WINDOW * 2)}${message}${'y'.repeat(MAX_DENIAL_WINDOW * 2)}`;

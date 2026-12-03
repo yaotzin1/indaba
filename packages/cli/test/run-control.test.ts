@@ -816,6 +816,15 @@ describe('the steps at full access (specs/agent-permissions AC-05)', () => {
     expect(summaryOfUse(parseWorkflow(WORKFLOW)).fullAccessSteps).toEqual([]);
   });
 
+  it('lists a debate at full with the runners of every participant', () => {
+    const debate = parseWorkflow(
+      'version: "1.0"\nname: d\nroles:\n  a: {runner: claude-code}\n  b: {runner: [codex, claude-code]}\nsteps:\n  - id: talk\n    role: a\n    consensus_with: [b]\n    goal: g\n    permissions: {level: full}\n',
+    );
+    expect(summaryOfUse(debate).fullAccessSteps).toEqual([
+      { stepId: 'talk', runners: ['claude-code', 'codex'] },
+    ]);
+  });
+
   it('lists a step that gets the level from its role, and one that gets it from defaults', () => {
     const viaRole = parseWorkflow(
       'version: "1.0"\nname: r\nroles:\n  w:\n    runner: codex\n    permissions: {level: full}\nsteps:\n  - id: s\n    role: w\n    goal: g\n',

@@ -1,19 +1,21 @@
 # Tasks: quick run
 
-> Stage 4. Test first in every task. Not to be started before C-09 to C-11 are confirmed.
+> Stage 4. Test first in every task.
 
 ## Slice 1: read means read (first pull request)
 
-- [ ] **T-01** `@indaba/engine`: a level written on a debate step reaches every participant's runner request; role and
+- [x] **T-01** `@indaba/engine`: a level written on a debate step reaches every participant's runner request; role and
   `defaults` blocks still do not. Recorded on the participant's span. (AC-14)
-- [ ] **T-02** `@indaba/engine`: `checkPermissions`, the full-access list and the run bounds cover a debate step with a
+- [x] **T-02** `@indaba/engine`: `checkPermissions`, the full-access list and the run bounds cover a debate step with a
   written level; a runner that cannot hold it is refused before anything starts. (AC-14)
-- [ ] **T-03** `@indaba/core`: `plan --explain` shows the level of a debate step; the parity test covers it.
-- [ ] **T-04** `@indaba/engine`: the fingerprint of the working tree, with its bound; a step at `read` fails only for a
+- [x] **T-03** `@indaba/core`: `plan --explain` shows the level of a debate step; the parity test covers it.
+- [x] **T-04** `@indaba/engine`: the fingerprint of the working tree, with its bound; a step at `read` fails only for a
   change made during it; a declared guard is unchanged. (AC-15)
-- [ ] **T-05** `@indaba/engine`, `indaba`: outside a git repository a `read` step runs, and `plan` and the start of the run
+- [x] **T-05** `@indaba/engine`, `indaba`: outside a git repository a `read` step runs, and `plan` and the start of the run
   say nothing checks the result. (AC-15)
-- [ ] **T-06** documents (`workflow-format`, both playbooks), `CHANGELOG.md` with the breaking label.
+- [x] **T-06** documents (`workflow-format`, both playbooks), `CHANGELOG.md` with the breaking label.
+- [x] **T-17** `@indaba/engine`: a debate participant that was refused a permission and gave no reply fails with a
+  fixed reason. Documents and changelog. (AC-17)
 
 ## Slice 2: the builder (second pull request)
 

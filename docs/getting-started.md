@@ -242,7 +242,12 @@ permissions: { level: full }                              # no limit from Indaba
 
 `indaba catalog` shows which levels each runner can hold; `validate`, `plan` and the start of a run refuse a level a
 runner of the step's chain cannot hold. A step with no level keeps its runner's built-in behaviour, and `validate` and
-`plan` say so for each such step. A block may also sit on a role or in `defaults`.
+`plan` say so for each such step. A block may also sit on a role or in `defaults`; a debate step takes only the level it writes
+itself, which then holds every participant.
+
+A step at `read` fails if anything in the working tree changes while it runs; changes you had before do not count. Outside a git
+repository nothing can check that, and `plan` and `run` say so. Both of these are on `main` and not in `0.4.0-alpha.0` or
+earlier, where a debate's level does not reach its participants and a `read` step fails when the tree already has changes.
 
 Steps at `full` are acknowledged once per run: at a terminal `indaba run` lists them and asks; without one it refuses to
 start unless you pass `--allow-full-access`. `indaba run --permissions [<step>=]<level>` lowers levels for one run and

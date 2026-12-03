@@ -11,13 +11,13 @@ import type {
   RunBoard,
   Runner,
   RunRequest,
-  RunResult,
   SkippedRunner,
   Span,
   StepDefinition,
   WorkflowDefinition,
 } from '@indaba/core';
 import {
+  AgentMessage,
   BoardKind,
   buildDigest,
   ConsensusArbiter,
@@ -27,6 +27,8 @@ import {
   DecisionType,
   EnforcementMode,
   EnforcementScope,
+  type GuardDefinition,
+  GuardResult,
   GuardType,
   INTENT_INSTRUCTION,
   IndabaError,
@@ -45,12 +47,14 @@ import {
   RunnerError,
   RunnerParticipant,
   RunnerUnavailableError,
+  RunResult,
   SHELL_RUNNER,
   SpanStatus,
   StepOutput,
   StepThought,
   stepTimeoutSeconds,
   Tracer,
+  WorkspaceError,
 } from '@indaba/core';
 import { type DiscussionStore, discussionOf } from '../arbiter/discussions.js';
 import type { DecisionLedger, MemoKey } from '../arbiter/ledger.js';
@@ -59,6 +63,8 @@ import type { GuardRegistry } from '../guard/registry.js';
 import { buildInputsSection } from '../inputs/section.js';
 import { SystemClock } from '../observability/system.js';
 import { sanitize } from '../trace/sanitize.js';
+import { Git } from '../workspace/git.js';
+import { inRepository, ReadBaseline } from '../workspace/read-baseline.js';
 import type { RunnerPlan } from './chain.js';
 import { effectiveGuards, planForRole, planForStep } from './chain.js';
 import type { McpIssue, McpResolution, RunnerLookup } from './mcp.js';
@@ -111,6 +117,8 @@ export interface StepRunOptions {
   readonly contract?: string | undefined;
   /** Receives the transcript and ruling of a debate step. */
   readonly debate?: DebateObserver | undefined;
+  /** The step's baseline, so that the engine's own writes during the step are not held against it. */
+  readonly baseline?: ReadBaseline | undefined;
 }
 
 const BOARD_KIND_OF: Record<MessageType, BoardKind> = {
@@ -150,6 +158,7 @@ export class StepExecutor {
   private readonly clock: Clock;
   private readonly redact: (text: string) => string;
   private readonly dag = new DagBuilder();
+  private readonly git = new Git();
 
   constructor(options: StepExecutorOptions) {
     this.runners = options.runners;
@@ -172,12 +181,51 @@ export class StepExecutor {
     return this.mcp.preflight(workflow);
   }
 
+  /**
+   * The working tree before a step at `read` runs; absent for any other step and outside a git repository. `earlier` is
+   * the baseline of an attempt that failed the check: what changed then is still held against the step. Throws
+   * `WorkspaceError` when there is a repository and it cannot be read.
+   */
+  async baseline(
+    step: StepDefinition,
+    workdir: string,
+    earlier?: ReadBaseline,
+  ): Promise<ReadBaseline | undefined> {
+    if (step.permissions?.level !== PermissionLevel.Read || isShellStep(step)) {
+      return undefined;
+    }
+    try {
+      return await ReadBaseline.capture(this.git, workdir, earlier);
+    } catch (error) {
+      if (error instanceof WorkspaceError) {
+        throw new WorkspaceError(this.redact(error.message));
+      }
+      throw error;
+    }
+  }
+
   async run(
     step: StepDefinition,
     workflow: WorkflowDefinition,
     workdir: string,
     span: Span,
     options: StepRunOptions = {},
+  ): Promise<StepOutcome> {
+    const outcome = await this.perform(step, workflow, workdir, span, options);
+    if (!outcome.ok) {
+      // An attempt that ends here is not validated: note what it changed, so that a retry is still held to it. A
+      // repository that can no longer be read is reported by the next baseline.
+      await options.baseline?.changes().catch(() => undefined);
+    }
+    return outcome;
+  }
+
+  private async perform(
+    step: StepDefinition,
+    workflow: WorkflowDefinition,
+    workdir: string,
+    span: Span,
+    options: StepRunOptions,
   ): Promise<StepOutcome> {
     try {
       const outcome = isShellStep(step)
@@ -214,7 +262,22 @@ export class StepExecutor {
     return outcome.escalate ? StepOutcome.escalated(feedback) : StepOutcome.failed(feedback);
   }
 
-  async validate(step: StepDefinition, workdir: string): Promise<StepOutcome> {
+  /**
+   * With a baseline, the implied scope guard of a `read` step judges only what changed since. Without one it judges the
+   * whole tree, and outside a git repository it is not run.
+   */
+  async validate(step: StepDefinition, workdir: string, baseline?: ReadBaseline): Promise<StepOutcome> {
+    // Compared first, whatever fails below, so that a retry is held to what this attempt changed.
+    let changed: readonly string[] | undefined;
+    try {
+      changed = await baseline?.changes();
+    } catch (error) {
+      if (error instanceof WorkspaceError) {
+        return StepOutcome.failed(this.redact(`Cannot inspect git state: ${error.message}`));
+      }
+      throw error;
+    }
+
     for (const output of step.outputs) {
       const path = await this.resolvePath(workdir, output);
       if (path === undefined || !(await isFile(path))) {
@@ -223,12 +286,35 @@ export class StepExecutor {
     }
 
     for (const guard of effectiveGuards(step)) {
-      const result = await this.guards.check(guard, workdir);
+      // The scope guard a `read` level implies. One the author declared is checked as written.
+      const impliedByRead =
+        step.permissions?.level === PermissionLevel.Read &&
+        guard.type === GuardType.DiffWithinScope &&
+        !step.guards.includes(guard);
+      const result = impliedByRead
+        ? await this.checkRead(guard, workdir, changed)
+        : await this.guards.check(guard, workdir);
       if (!result.passed) {
         return StepOutcome.failed(this.redact(`Guard ${guard.type} failed: ${result.message ?? ''}`));
       }
     }
     return StepOutcome.ok();
+  }
+
+  private async checkRead(
+    guard: GuardDefinition,
+    workdir: string,
+    changed: readonly string[] | undefined,
+  ): Promise<GuardResult> {
+    if (changed !== undefined) {
+      return changed.length === 0
+        ? GuardResult.pass()
+        : GuardResult.fail(
+            `Changes during the step, which is at the level "read" and may change nothing:\n${changed.join('\n')}`,
+          );
+    }
+    // With no repository there is nothing to compare: the runner's own read mode is what holds the step.
+    return (await inRepository(workdir)) ? await this.guards.check(guard, workdir) : GuardResult.pass();
   }
 
   /**
@@ -447,7 +533,7 @@ ${this.prompts.tail(result.failureText())}`),
     if (
       result.succeeded() &&
       ran !== undefined &&
-      (await this.refusedAndDidNothing(step, ran, result.output, workdir))
+      (await this.refusedAndDidNothing(step, ran, result.output, workdir, options.baseline))
     ) {
       return StepOutcome.failed(
         `The agent was refused a permission it needed. It ran ${
@@ -563,15 +649,18 @@ ${this.prompts.tail(result.failureText())}`,
           this.recordMcp(span, mcp);
           this.recordPermissions(span, runner, step.permissions?.level);
           onRan?.(runner);
+          const level = isConsensusStep(step) ? step.permissions?.level : undefined;
           try {
-            return await this.invoke(
+            const result = await this.invoke(
               runner,
               { ...request, mcpServers: mcp.injected },
               span,
               'invoke_agent',
               label,
               signal,
+              level === undefined ? undefined : (call) => this.recordPermissions(call, runner, level),
             );
+            return isConsensusStep(step) ? answerOfParticipant(step, runner, result) : result;
           } catch (error) {
             if (error instanceof RunnerUnavailableError) {
               skip(name, error.message);
@@ -595,6 +684,7 @@ ${this.prompts.tail(result.failureText())}`,
     runner: Runner,
     output: string,
     workdir: string,
+    baseline: ReadBaseline | undefined,
   ): Promise<boolean> {
     if (step.permissions?.level === PermissionLevel.Full) {
       return false;
@@ -610,6 +700,13 @@ ${this.prompts.tail(result.failureText())}`,
         }
       }
       return false;
+    }
+    if (baseline !== undefined) {
+      return (await baseline.changes()).length === 0;
+    }
+    // Outside a repository nothing can show a change at `read`, where a step that did its work shows none in one either.
+    if (step.permissions?.level === PermissionLevel.Read && !(await inRepository(workdir))) {
+      return true;
     }
     const unchanged = await this.guards.check({ type: GuardType.GitDiffEmpty, paths: [] }, workdir);
     return unchanged.passed;
@@ -725,7 +822,7 @@ ${this.prompts.tail(result.failureText())}`,
         ...(plan.agent !== undefined ? { agent: plan.agent } : {}),
         // Only the step's own limit: a debate has never been bound by `--timeout` (specs/step-stalls, section 11).
         ...(step.timeoutSeconds !== undefined ? { timeoutSeconds: step.timeoutSeconds } : {}),
-        invoke: (chain, request) => chain.run(request, options.signal),
+        invoke: (chain, request) => chain.run({ ...request, ...levelOf(step) }, options.signal),
       });
     });
 
@@ -881,17 +978,23 @@ ${digest}`,
       rulingMarkdown(request, arbiterName, ruled, this.redact),
     );
     if (this.ledger !== undefined) {
-      await this.ledger.append({
-        ...(memo !== undefined && 'key' in memo ? { key: memo.key, commit: memo.commit } : {}),
-        workflow: workflow.name,
-        stepId: step.id,
-        kind: arbiterName,
-        verdict: ruled.verdict,
-        note,
-        outcome: result.outcome,
-        rounds: result.rounds,
-        decidedAt: this.clock.now().toISOString(),
-      });
+      const ledger = this.ledger;
+      const append = (): Promise<void> =>
+        ledger.append({
+          ...(memo !== undefined && 'key' in memo ? { key: memo.key, commit: memo.commit } : {}),
+          workflow: workflow.name,
+          stepId: step.id,
+          kind: arbiterName,
+          verdict: ruled.verdict,
+          note,
+          outcome: result.outcome,
+          rounds: result.rounds,
+          decidedAt: this.clock.now().toISOString(),
+        });
+      // The engine's own line in the ledger is not a change of the step (specs/quick-run, AC-15).
+      await (options.baseline === undefined
+        ? append()
+        : options.baseline.absorb(ledger.pathOf(workflow.name), append));
     }
     return this.afterRuling(ruled, arbiterName, unresolved);
   }
@@ -990,12 +1093,14 @@ ${digest}`,
     operation: string,
     label: string,
     signal: AbortSignal | undefined,
+    onSpan?: (span: Span) => void,
   ): Promise<RunResult> {
     const span = await this.tracer.startSpan(`${operation} ${runner.name}`, parent, {
       [Tracer.ATTR_OPERATION]: operation,
       'indaba.runner': runner.name,
       'indaba.label': this.redact(label),
     });
+    onSpan?.(span);
 
     const thought = this.thoughtSink(request, span);
     const markThought = (): void => {
@@ -1044,6 +1149,51 @@ ${digest}`,
     await this.tracer.endSpan(span, result.succeeded() ? SpanStatus.Ok : SpanStatus.Error);
     return result;
   }
+}
+
+/**
+ * specs/quick-run, AC-17: a participant that was refused a permission in headless mode can exit 0 with nothing but the
+ * refusal. Only a runner that recognises it, and only a reply that does not begin with a reply keyword, so one that
+ * quotes the message and answers stays an answer. The error output counts only where there is no reply at all: beside
+ * one, a notice there does not take it away. A refused participant took no part: the reason is fixed text.
+ */
+function answerOfParticipant(step: StepDefinition, runner: Runner, result: RunResult): RunResult {
+  const level = step.permissions?.level;
+  if (level === PermissionLevel.Full || !result.succeeded() || !isPermissionCapable(runner)) {
+    return result;
+  }
+  // The parser takes a keyword off the front of a reply, so a reply it leaves whole began with none.
+  const answered = AgentMessage.fromReply('', result.output, 1).content !== result.output.trim();
+  const said = result.output.trim() === '' ? result.errorOutput : result.output;
+  if (answered || !runner.permissionDenied(said)) {
+    return result;
+  }
+  const ran =
+    level === undefined
+      ? `under the built-in default of the ${runner.name} runner`
+      : `at the level "${level}"`;
+  return new RunResult({
+    exitCode: 1,
+    output: '',
+    errorOutput: `The agent was refused a permission it needed and gave no reply. It ran ${ran}.`,
+    durationMs: result.durationMs,
+    ...(result.model !== undefined ? { model: result.model } : {}),
+  });
+}
+
+/**
+ * What a level written on a debate step adds to each participant's request, as for an agent step: at `full` no limits are
+ * sent. A block with no level sends nothing, and no role's or `defaults`'s block reaches a participant.
+ */
+function levelOf(step: StepDefinition): Pick<RunRequest, 'permissions' | 'permissionLevel'> {
+  const permissions = step.permissions;
+  if (permissions?.level === undefined) {
+    return {};
+  }
+  return {
+    ...(permissions.level === PermissionLevel.Full ? {} : { permissions }),
+    permissionLevel: permissions.level,
+  };
 }
 
 async function isFile(path: string): Promise<boolean> {

@@ -7,6 +7,7 @@ import type {
 } from '@indaba/core';
 import {
   applyBound,
+  DagBuilder,
   describeEnforcement,
   effectiveLevel,
   isConsensusStep,
@@ -15,10 +16,12 @@ import {
   PermissionLevel as Level,
   PERMISSION_ORDER,
   permissionCapabilitiesOf,
+  runsInProject,
   SHELL_RUNNER,
   unsupportedBy,
 } from '@indaba/core';
-import { planForStep } from './chain.js';
+import { inRepository } from '../workspace/read-baseline.js';
+import { planForRole, planForStep } from './chain.js';
 
 /** The part of the runner registry the checks need. The real `RunnerRegistry` satisfies it. */
 export interface PermissionRunners {
@@ -62,11 +65,29 @@ export type PermissionFinding =
     }
   | { readonly severity: 'note'; readonly code: 'bound_no_effect'; readonly stepId: string };
 
-/** Agent steps only: a shell step and a debate step have no permissions of their own (AC-03, AC-19). */
+/** A step with one speaker that can act: not a shell step and not a debate. */
 export function isAgentStep(step: StepDefinition, workflow?: WorkflowDefinition): boolean {
   const role = step.role === undefined ? undefined : workflow?.roles[step.role];
   const runner = step.runner ?? role?.runner;
   return runner !== SHELL_RUNNER && !isShellStep(step) && !isConsensusStep(step);
+}
+
+/** A debate whose block writes a level: the level holds every participant (specs/quick-run, AC-14). */
+function isLevelledDebate(step: StepDefinition): boolean {
+  return !isShellStep(step) && isConsensusStep(step) && step.permissions?.level !== undefined;
+}
+
+/**
+ * The steps a level can apply to. A shell step has none (specs/agent-permissions, AC-03), and a debate only the one it
+ * writes itself: it inherits no role's and no `defaults`'s block (AC-19).
+ */
+function takesLevel(step: StepDefinition, workflow: WorkflowDefinition): boolean {
+  return isAgentStep(step, workflow) || isLevelledDebate(step);
+}
+
+/** The roles that speak in a debate, each once. */
+function speakingRoles(step: StepDefinition): readonly string[] {
+  return [...new Set([...(step.role === undefined ? [] : [step.role]), ...step.consensusWith])];
 }
 
 function chainOf(
@@ -74,8 +95,11 @@ function chainOf(
   workflow: WorkflowDefinition,
   runners: PermissionRunners,
 ): readonly { readonly name: string; readonly runner: Runner }[] {
+  const names = isConsensusStep(step)
+    ? [...new Set(speakingRoles(step).flatMap((role) => planForRole(workflow, role).names))]
+    : planForStep(step, workflow).names;
   const out: { name: string; runner: Runner }[] = [];
-  for (const name of planForStep(step, workflow).names) {
+  for (const name of names) {
     if (runners.has(name)) {
       out.push({ name, runner: runners.get(name) });
     }
@@ -87,12 +111,13 @@ function hasMcp(step: StepDefinition, workflow: WorkflowDefinition): boolean {
   if (step.mcp.length > 0) {
     return true;
   }
-  const role = step.role === undefined ? undefined : workflow.roles[step.role];
-  return role !== undefined && role.mcp.length > 0;
+  const roles = isConsensusStep(step) ? speakingRoles(step) : step.role === undefined ? [] : [step.role];
+  return roles.some((name) => (workflow.roles[name]?.mcp.length ?? 0) > 0);
 }
 
 /**
- * AC-07, AC-08, AC-18: what the permissions of every agent step mean for the runners of its chain. A runner that is not
+ * AC-07, AC-08, AC-18: what the permissions of every agent step, and of every debate that writes a level, mean for the
+ * runners of its chains. A runner that is not
  * registered is skipped here (the parser and the run report it). A written level that a runner of the chain cannot
  * honour is an error; everything else is a fact or a note.
  */
@@ -102,7 +127,7 @@ export function checkPermissions(
 ): PermissionFinding[] {
   const findings: PermissionFinding[] = [];
   for (const step of workflow.steps) {
-    if (!isAgentStep(step, workflow)) {
+    if (!takesLevel(step, workflow)) {
       continue;
     }
     const chain = chainOf(step, workflow, runners);
@@ -156,7 +181,9 @@ export function checkPermissions(
           description: describeEnforcement(name, capability),
         });
       }
-      if (isPermissionCapable(runner) && !runner.canRecogniseDenial && level !== Level.Full) {
+      // A refusal fails an agent step only; a debate's participants are not judged by it.
+      const judged = !isConsensusStep(step) && level !== Level.Full;
+      if (judged && isPermissionCapable(runner) && !runner.canRecogniseDenial) {
         findings.push({ severity: 'note', code: 'denial_unrecognised', stepId: step.id, runner: name });
       }
     }
@@ -176,13 +203,13 @@ function dropDuplicateFacts(findings: PermissionFinding[]): PermissionFinding[] 
   });
 }
 
-/** AC-05: the agent steps whose effective level is `full`, with the runners of their chain, in workflow order. */
+/** AC-05: the steps whose effective level is `full`, with the runners of their chains, in workflow order. */
 export function fullAccessSteps(
   workflow: WorkflowDefinition,
   runners: PermissionRunners,
 ): readonly { readonly stepId: string; readonly runners: readonly string[] }[] {
   return workflow.steps
-    .filter((step) => isAgentStep(step, workflow) && step.permissions?.level === Level.Full)
+    .filter((step) => takesLevel(step, workflow) && step.permissions?.level === Level.Full)
     .map((step) => ({
       stepId: step.id,
       runners: chainOf(step, workflow, runners).map((c) => c.name),
@@ -247,7 +274,7 @@ export function applyRunBounds(
     const target = workflow.steps.find((s) => s.id === named.step);
     if (target === undefined) {
       errors.push(`--permissions: the workflow has no step "${named.step}"`);
-    } else if (!isAgentStep(target, workflow)) {
+    } else if (!takesLevel(target, workflow)) {
       errors.push(
         `--permissions: step "${named.step}" is not an agent step, so it has no permissions to bound`,
       );
@@ -255,7 +282,7 @@ export function applyRunBounds(
   }
 
   const steps = workflow.steps.map((step) => {
-    if (!isAgentStep(step, workflow)) {
+    if (!takesLevel(step, workflow)) {
       return step;
     }
     const own = bounds.filter((b) => b.step === step.id).map((b) => b.level);
@@ -284,4 +311,24 @@ export function applyRunBounds(
     return result;
   });
   return { workflow: { ...workflow, steps }, errors, findings: dropDuplicateFacts(findings) };
+}
+
+/**
+ * The ids of the steps at `read` whose result nothing will check, because `projectDir` is in no git repository
+ * (specs/quick-run, AC-15). A step in a worktree is not among them: it cannot run there at all.
+ */
+export async function uncheckedReadSteps(
+  workflow: WorkflowDefinition,
+  projectDir: string,
+): Promise<readonly string[]> {
+  const isolated = new Set<string>();
+  const unchecked: string[] = [];
+  for (const step of new DagBuilder().build(workflow)) {
+    if (!runsInProject(step, isolated)) {
+      isolated.add(step.id);
+    } else if (!isShellStep(step) && step.permissions?.level === Level.Read) {
+      unchecked.push(step.id);
+    }
+  }
+  return unchecked.length === 0 || (await inRepository(projectDir)) ? [] : unchecked;
 }

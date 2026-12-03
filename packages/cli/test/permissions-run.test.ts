@@ -264,3 +264,38 @@ describe('run --tui (AC-05)', () => {
     expect(r.startedWith.flat().some((arg) => arg.startsWith('--allow-full-access'))).toBe(false);
   });
 });
+
+describe('a step at read outside a git repository (specs/quick-run, AC-15)', () => {
+  const READ = '    permissions:\n      level: read\n';
+  const note = 'step "work": the project is in no git repository, so nothing checks that it changes nothing';
+
+  async function outside() {
+    const found = await setup(READ);
+    const dir = await makeTempDir();
+    return { ...found, dir };
+  }
+
+  it('is said by plan', async () => {
+    const { dir, plugin, file } = await outside();
+    const captured = captureIo(dir);
+    expect(await main(['plan', file, '--plugin', plugin], captured.io)).toBe(0);
+    expect(captured.stdout()).toContain(note);
+  });
+
+  it('is said at the start of a run, which completes', async () => {
+    const { dir, plugin, file, started } = await outside();
+    const captured = captureIo(dir);
+    expect(await main(['run', file, '--plugin', plugin], captured.io)).toBe(0);
+    expect(captured.stdout()).toContain(note);
+    expect(started()).toEqual([{ level: 'read', hasBlock: true }]);
+  });
+
+  it('is not said in a git repository', async () => {
+    const { dir, plugin, file } = await setup(READ);
+    for (const command of ['plan', 'run']) {
+      const captured = captureIo(dir);
+      expect(await main([command, file, '--plugin', plugin], captured.io)).toBe(0);
+      expect(captured.stdout()).not.toContain('no git repository');
+    }
+  });
+});

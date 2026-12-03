@@ -1,29 +1,114 @@
 # Self-review: quick run
 
-> **Status**: pending self-review
+> **Status**: slice 1 (read means read) reviewed on 2026-11-30. Slices 2 and 3 are not built or reviewed.
 
-Answer all seven. See [`.agents/rules/review.md`](../../.agents/rules/review.md). Do not write
-answers for a review that has not happened: leave the status above and the sections empty until it
-has.
+See [`.agents/rules/review.md`](../../.agents/rules/review.md).
 
 ## 1. Boundary and layering
 
+`@indaba/core` changes only the explanation (`workflow/explain.ts`), with no import added. The fingerprint is in
+`@indaba/engine` (`workspace/read-baseline.ts`) and runs git through the existing `Git` wrapper. The web editor reads
+the participants' runners from the document it already holds. The architecture and layers tests pass.
+
 ## 2. Determinism and failure isolation
+
+No clock or randomness decides anything: the fingerprint compares what the disk and git report, and orders paths by
+name. A repository that cannot be read fails the step before an agent is called; an error while reading afterwards
+fails the step, not the run. Retries stay bounded. A retry is held to what the failed attempt changed only while that
+path stays as the attempt left it.
 
 ## 3. Public surface and semver
 
+Breaking, a minor below 1.0, recorded in `CHANGELOG.md`: a level on a debate step now applies, a debate participant
+refused a permission with no reply now fails, and a `read` step is judged by what changed (and runs, unchecked, outside
+git). Added to `@indaba/engine`: `ReadBaseline`,
+`StepExecutor.baseline`, an optional third parameter of `StepExecutor.validate`, `StepRunOptions.baseline`,
+`uncheckedReadSteps`. No workflow field, CLI option, event or span attribute name is added; the
+`indaba.permissions.*` attributes also appear on a debate participant's span.
+
 ## 4. Security
+
+Git is started with an argument array in the step's working directory and is given other directories with `-C`.
+`core.fsmonitor` is switched off for these commands. Inside a nested repository only listing commands run. No link is
+followed out of the project. File content is hashed in memory and never kept or printed; messages carry path names
+only, and pass the redaction. Hashing stops at 256 MiB for one fingerprint. The number of files listed is not bounded.
 
 ## 5. Observability and honest numbers
 
+No token, cost or duration is touched. A debate participant's span records the level, mode and scope that applied to
+its runner; the step span keeps what it recorded before. A `read` step that nothing checks is said by `plan` and at the
+start of a run, and is not recorded in the trace (no attribute is added in this slice).
+
 ## 6. Dependencies and packaging
+
+No dependency added; `package.json` files are unchanged.
 
 ## 7. Verification
 
+On Windows, Node 22, with the final code of the slice and `main` at `0.4.0-alpha.0` merged in
+(`VITEST_MAX_WORKERS=6`):
+
 ```
-<paste the actual output of: pnpm qa, and node scripts/check-workflow.mjs>
+pnpm qa
+ Test Files  220 passed (220)
+      Tests  4274 passed | 5 skipped (4279)
+Statements   : 96.91% ( 15943/16450 )
+Branches     : 92.64% ( 13004/14037 )
+Functions    : 96.84% ( 3496/3610 )
+Lines        : 97.13% ( 15300/15751 )
+
+pnpm e2e
+ Test Files  16 passed | 1 skipped (17)
+      Tests  48 passed | 1 skipped (49)
+
+node scripts/check-workflow.mjs      workflow.ai.yml matches the repository
+node scripts/security-audit.mjs      no findings
+node --test scripts/*.test.mjs       100 pass, 0 fail
 ```
+
+An earlier run, made while a second process was loading the machine, had two parallel-steps tests exceed the 30 s
+limit; both passed in the run above.
+
+An independent review by a second agent found defects in the first version of the fingerprint (a retry held to changes
+others had made, read errors ending the run, ignored files of nested repositories counted, changes inside them missed,
+a link followed out of the project, a refusal passing outside git, the editor offering a level a participant cannot
+hold). Each was fixed with a test that failed first. The fixes were not reviewed a second time.
+
+The refused participant (AC-17, C-12) and the merge of `main` were reviewed by a second agent on 2026-11-30: no
+blocking defect. It found that a reply was dropped when only the error output held the refusal (fixed with a test that
+failed first; this fix was not reviewed again), a missing breaking label and out-of-date version statements (corrected),
+and the agent step gap under "Known gaps". It ran git for the `read` check under the new program lookup, in a
+sub-folder and in a nested repository with stand-in `git.exe` files in `PATH`: the installed git was used.
 
 ## Known gaps
 
-<!-- What was deliberately left undone, and the condition that would justify doing it. -->
+- With a pseudo-terminal the two output streams are one, so a reply that follows a refusal notice does not begin with a
+  reply keyword and the participant fails. Whether `agy` prints both in one call is not known.
+- An **agent** step at `read` looks for the refusal in the standard output only, as before this slice: with the notice
+  only on the error output, no declared output and exit 0, the step passes, though `workflow-format` says it fails
+  (found by review, reproduced with a stand-in process). A fix of its own.
+- **Open before release: `antigravity` at `read` in a debate gives no answer.** On 2026-11-30 (Windows, `agy` 1.5.20),
+  in a throwaway repository with uncommitted changes.
+  - A real debate with `claude-code` 2.1.332, both at `read`: `claude-code` in plan mode answered each of its four rounds
+    with the reply keyword and changed nothing. `antigravity` ran into the 600 s limit in round 1 and returned an empty
+    reply with exit 0 in rounds 2 to 4, so the debate ended `escalated`.
+  - Its logs show two causes. In round 1 it was still waiting for a configured MCP server and never sent the prompt. In
+    plan mode it asked to run a shell command, was refused because a headless run cannot ask, and ended the turn.
+  - Then, with that MCP server off, the same second-participant prompt once each way. In plan mode (what `read` passes)
+    it asked for the shell command, was refused, and ended after 48 s with only its own permission message. With no
+    level it asked for the same command, which was not refused but failed in its sandbox, and then answered with the
+    reply keyword (290 s).
+  - So read mode causes the missing answer. This is one call each way, agreeing with the three plan-mode rounds. Until
+    this slice a debate participant got no level, so a debate that writes `level: read` with an `antigravity`
+    participant can stop reaching an end where it did. No shipped example does that.
+  - Decided (C-12): such a participant now fails with a fixed reason. It still gives no answer. `agy` suggests an allow
+    rule under `permissions.allow` in its `settings.json`; whether one lets plan mode run the command was not tried.
+- The read check itself was not exercised by that run: an escalated debate is not validated.
+- A debate still counts an empty reply with exit 0 and no recognised refusal as a proposal (as before this slice). A
+  runner that cannot recognise a refusal is not named in a warning for a debate step.
+- The span of a refused participant's call ends as the agent's exit status says, `ok`; the failure shows in the debate.
+- A plugin that replaced the `diff_within_scope` guard is not consulted for the check `read` adds in a repository.
+- A `--discussion-dir` or log folder inside the project that git does not ignore still fails a `read` step, as before.
+- The terminal UI and web view start flows do not say that a `read` step outside git is unchecked; the run's output
+  does.
+- Linux and macOS: only CI will show them.

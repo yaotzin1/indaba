@@ -67,3 +67,8 @@ export function describePermissionFinding(finding: PermissionFinding): string {
       return `${step}: it has no level written, so this run's --permissions bound changes nothing for it`;
   }
 }
+
+/** A step at `read` in a folder in no git repository (specs/quick-run, AC-15). */
+export function describeUncheckedRead(stepId: string): string {
+  return `step "${stepId}": the project is in no git repository, so nothing checks that it changes nothing; it relies on the runner's own read mode`;
+}

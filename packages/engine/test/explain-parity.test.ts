@@ -20,7 +20,7 @@ import {
 } from '@indaba/core';
 import { describe, expect, it } from 'vitest';
 import { GuardRegistry, parseWorkflow, readOrigins, StepExecutor } from '../src/index.js';
-import { FakeRegistry, FakeRunner, FixedClock, makeTempDir, SequenceIds } from './support.js';
+import { FakeRegistry, FakeRunner, FixedClock, makeGitRepo, makeTempDir, SequenceIds } from './support.js';
 
 // specs/plan-explain, T-09 and AC-14: for every example workflow, what the explanation says about a step is what
 // StepExecutor resolves for it in a run. The run is real; only the runners and the guards are recording fakes.
@@ -82,7 +82,8 @@ async function resolvedByTheRun(
   const tracer = new Tracer(new FixedClock(), new SimpleEventDispatcher(), new SequenceIds());
   const executor = new StepExecutor({ runners: registry, guards, tracer });
   const span = await tracer.startTrace('root');
-  const workdir = await makeTempDir();
+  // a repository, as the examples need: outside one the check of a step at read is not run
+  const workdir = await makeGitRepo();
   await executor.run(step, workflow, workdir, span, {});
   // validate stops at the first missing output, before any guard: give it the files the step declares
   for (const output of step.outputs) {
@@ -95,6 +96,7 @@ async function resolvedByTheRun(
 
 let comparedRequests = 0;
 let comparedAgentSteps = 0;
+let comparedDebates = 0;
 
 describe('the explanation of each example equals what the run resolves (AC-14)', () => {
   it('has examples to check', () => {
@@ -113,7 +115,25 @@ describe('the explanation of each example equals what the run resolves (AC-14)',
 
       for (const explained of steps) {
         const step = workflow.steps.find((s) => s.id === explained.id);
-        if (step === undefined || isConsensusStep(step)) {
+        if (step === undefined) {
+          continue;
+        }
+        if (isConsensusStep(step)) {
+          if (step.permissions?.level === undefined) {
+            continue;
+          }
+          it(`debate ${explained.id}: every participant gets the explained permissions`, async () => {
+            const resolved = await resolvedByTheRun(step, workflow);
+            expect(resolved.requests.length).toBeGreaterThan(1);
+            comparedDebates += 1;
+            for (const request of resolved.requests) {
+              expect(request.permissionLevel).toBe(setting<string>(explained, 'permissions.level'));
+              expect(request.permissions?.fsWrite).toEqual(
+                setting<readonly string[]>(explained, 'permissions.fs.write'),
+              );
+              expect(request.permissions?.terminal).toBe(setting<string>(explained, 'permissions.terminal'));
+            }
+          });
           continue;
         }
         it(`step ${explained.id}: permissions, timeout, runner and guards`, async () => {
@@ -209,6 +229,7 @@ steps:
 describe('the parity test is not vacuous', () => {
   it('reached a runner for steps of the examples, agent steps included', () => {
     expect(comparedRequests).toBeGreaterThan(10);
+    expect(comparedDebates).toBeGreaterThan(0);
     expect(comparedAgentSteps).toBeGreaterThan(5);
   });
 });

@@ -219,7 +219,8 @@ roles:
 | `opencode` | `opencode run` | the `opencode` CLI | last resort; prefer `acp` with `agent: "opencode"` |
 
 A step's `permissions.level` (`read`, `edit`, `full`) is passed to each runner in its own terms; `indaba catalog` lists
-which levels each one can hold, and `indaba run --permissions` lowers them for one run.
+which levels each one can hold, and `indaba run --permissions` lowers them for one run. A level on a debate step holds every
+participant, and a step at `read` fails only for what changes while it runs.
 
 A runner is skipped for the next one only when it could not run at all (no key, program not found,
 endpoint unreachable). A runner that started and failed is a failed task, never retried elsewhere. See
