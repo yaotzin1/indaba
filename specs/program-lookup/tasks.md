@@ -19,9 +19,10 @@
 
 - [x] **T-09** `docs/getting-started.md`, `docs/workflow-format.md`, both playbooks, `CHANGELOG.md`,
   `specs/DEPENDENCY_MAP.md`.
-- [ ] **T-10** With the release: the security note of `CHANGELOG.md` and the advisory.
+- [x] **T-10** With the release: the security note of `CHANGELOG.md` (0.4.0-alpha.0) and the advisory
+  (GHSA-jr4h-2hj5-vwwx, patched in `0.4.0-alpha.0`, published 2026-12-03).
 
 ## Stage 7: Verification
 
 - [x] `pnpm qa` and the node gates, output in `review.md`.
-- [ ] CI on Linux and macOS.
+- [x] CI on Linux and macOS (#185: ubuntu, macos and windows green).
