@@ -1,0 +1,73 @@
+# Upgrading and security
+
+Indaba is a preview, so a breaking change takes the next minor and the [CHANGELOG](../CHANGELOG.md) labels it. This page
+says what to do for each step of the way. If you are on `0.3.0-alpha.0` or older, upgrade: each of these releases fixed a
+way in which something other than you could run a program on your machine.
+
+```bash
+npm view indaba dist-tags      # where `next` and `latest` point
+npx indaba@next validate workflow.ai.yml   # runs the newest preview
+```
+
+## To 0.4.0-alpha.0
+
+**Why.** Indaba named the programs it started (git, an agent, the command interpreter) without a folder and started them in
+your project folder or a task worktree. On Windows, a `git.exe`, an agent program, `cmd.exe`, `taskkill` or `rundll32.exe`
+placed in that folder ran instead of the installed one, with your rights and outside the limits of a step's `permissions`.
+Such a file could come with a cloned repository or be written by an agent during a run. On any system, an empty, relative or
+project folder in `PATH` (such as the `node_modules/.bin` that `npx` and `pnpm` add) could do the same. This is
+[GHSA-jr4h-2hj5-vwwx](https://github.com/yaotzin1/indaba/security/advisories/GHSA-jr4h-2hj5-vwwx), high severity, and it affects
+`0.1.0-alpha.0` to `0.3.0-alpha.0`.
+
+**What changed, and what to do:**
+
+| Before | After | You |
+| :--- | :--- | :--- |
+| A program in the project's `node_modules/.bin`, or in a project folder named in `PATH`, was found by name | A program named without a folder is looked up in the folders `PATH` names in full, outside the project | Write the program's path, or run it through `npm`, `pnpm` or `npx` |
+| An agent's `PATH` could hold empty or relative entries and the project's `node_modules/.bin` | Those entries are removed | Run an agent's command through `npm`, `pnpm` or `npx`, or by its path |
+| The `claude` and `codex` presets of `acp` used the project's copy of the adapter, its `.npmrc` and its pinned Node | They start in an empty folder under `.indaba` in your home folder | Write `command` for a pinned or local copy |
+
+**Still yours to guard.** The command lines of a `shell` step follow the shell's own rules: on Windows set
+`NoDefaultCurrentDirectoryInExePath` to `1` (Indaba now passes it on) so `cmd.exe` does not look in the current folder. A
+folder of the project that you put in `PATH` yourself still reaches agents. The program that opens a browser on Linux and
+macOS is whatever `PATH` gives.
+
+## To 0.3.0-alpha.0
+
+**Why.** Two ways in which the text of a prompt could run as commands on your machine:
+
+- a prompt could reach the shell runner, on any system, through a role whose runner is `shell`, or `shell` later in a list
+  of runners;
+- on Windows, with `node-pty` loaded, a runner pointed at a `.cmd` or `.bat` file passed the prompt through the command
+  interpreter.
+
+Both affect `0.1.0-alpha.0` to `0.2.0-alpha.0`.
+
+**What to do:**
+
+- `validate`, `plan` and `run` now refuse a step that would send an agent's prompt to the shell runner. Check a file by
+  looking for `shell` under `roles`, and for `shell` after the first name in a step's `runner` list.
+- Point a runner at a native executable, not a `.cmd` or `.bat` file, and do not wrap one in `cmd /c`.
+- If you ran a workflow of that shape, or pointed a runner at such a file, treat the text of its prompts as possibly run on
+  your machine.
+
+## To 0.2.0-alpha.0
+
+- **Host processes are contained.** An agent or `shell` command receives an allowlist of environment variables (the basics,
+  its provider's prefixes, `passEnv` and the request's `env`), not all of `process.env`. If an agent needs another variable,
+  name it. The `shell` runner never gets a provider key.
+- **Temporary files** go to `<working directory>/.indaba/tmp`, removed after each call.
+- **`claude-code` cannot start its own subagents** unless the embedder sets `allowSubagents: true`.
+- **Bare `indaba` on a terminal opens Home** instead of printing a usage error. Without a terminal, or with
+  `INDABA_NO_TUI=1`, it is unchanged.
+- A step in a worktree can no longer delete or move a branch or tag of the repository.
+
+## From 0.1.0-alpha.x
+
+Install the newest preview rather than stepping through each one. `@indaba/server` and the dashboard install with `indaba`
+(`npx -p indaba@next -p @indaba/server@next indaba ui` for the web view).
+
+## Reporting a security problem
+
+Report it privately through GitHub's "Report a vulnerability" under the repository's Security tab, as the
+[security policy](https://github.com/yaotzin1/indaba/blob/main/SECURITY.md) says; do not open a public issue for it.
