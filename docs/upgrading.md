@@ -37,11 +37,11 @@ macOS is whatever `PATH` gives.
 **Why.** Two ways in which the text of a prompt could run as commands on your machine:
 
 - a prompt could reach the shell runner, on any system, through a role whose runner is `shell`, or `shell` later in a list
-  of runners;
+  of runners ([GHSA-rc7p-v7fw-49h2](https://github.com/yaotzin1/indaba/security/advisories/GHSA-rc7p-v7fw-49h2));
 - on Windows, with `node-pty` loaded, a runner pointed at a `.cmd` or `.bat` file passed the prompt through the command
-  interpreter.
+  interpreter ([GHSA-2hqx-qhpc-rfr7](https://github.com/yaotzin1/indaba/security/advisories/GHSA-2hqx-qhpc-rfr7)).
 
-Both affect `0.1.0-alpha.0` to `0.2.0-alpha.0`.
+Both are high severity and affect `0.1.0-alpha.0` to `0.2.0-alpha.0`.
 
 **What to do:**
 
