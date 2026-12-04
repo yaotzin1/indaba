@@ -283,9 +283,11 @@ describe('a landing that conflicts', () => {
   });
 
   it('is a failure the step policy applies to: the retry forks from the combined state and lands', async () => {
-    const t = await build(async (request, call) => {
+    const t = await build(async (request) => {
       const id = idOf(request.prompt);
-      if (id === 'b' && call <= 2) {
+      // b always lands after a. Counting calls cannot say which attempt this is, since the intent call of each step
+      // counts too; on the retry a has completed, so the wait ends at once.
+      if (id === 'b') {
         await t.reached('a', StepStatus.Completed);
       }
       const base = await readFile(join(request.workdir, 'src', 'app.txt'), 'utf8');

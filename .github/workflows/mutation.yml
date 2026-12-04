@@ -1,9 +1,10 @@
 name: Mutation tests
 
 # Mutation testing changes the source in thousands of small ways and checks that a test fails each time.
-# All of it at once (about 47,000 mutants) needs about ten hours, more than one job may run, so each package is
-# a shard of its own, and the engine two. Each shard runs every test and mutates only its own files, in about an hour
-# or two. It is not part of the pull request checks: it runs every week and on demand. `break` in
+# All of it at once (about 47,000 mutants) needs more than ten hours, more than one job may run, so the source is
+# split into shards. A mutant of core or the engine costs far more than one of the interfaces, so those are cut by
+# source size (about 2,000 lines each), the others by package. Each shard runs every test and mutates only its own
+# files, in about an hour or two and a half. It is not part of the pull request checks: it runs every week and on demand. `break` in
 # stryker.config.json is null, so the score is reported and fails nothing; the run fails when a
 # test fails before any mutant is tried. Wall-clock tests (`*.timing.test.ts`) are left out: see vitest.mutation.config.ts.
 on:
@@ -27,12 +28,26 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - shard: core
-            mutate: "packages/core/src/**/*.ts"
+          - shard: core-workflow
+            mutate: "packages/core/src/workflow/**/*.ts,packages/core/src/errors/**/*.ts,packages/core/src/extension/**/*.ts,packages/core/src/registry/**/*.ts,packages/core/src/runner/**/*.ts,packages/core/src/support/**/*.ts,packages/core/src/observability/**/*.ts"
+          - shard: core-mesh
+            mutate: "packages/core/src/mesh/**/*.ts,packages/core/src/logging/**/*.ts,packages/core/src/web-contract/**/*.ts"
+          - shard: engine-step
+            mutate: "packages/engine/src/engine/step-executor.ts"
           - shard: engine-run
-            mutate: "packages/engine/src/engine/**/*.ts,packages/engine/src/parser/**/*.ts,packages/engine/src/guard/**/*.ts,packages/engine/src/arbiter/**/*.ts,packages/engine/src/inputs/**/*.ts,packages/engine/src/readiness/**/*.ts,packages/engine/src/config/**/*.ts"
-          - shard: engine-rest
-            mutate: "packages/engine/src/trace/**/*.ts,packages/engine/src/editor/**/*.ts,packages/engine/src/workspace/**/*.ts,packages/engine/src/registry/**/*.ts,packages/engine/src/observability/**/*.ts"
+            mutate: "packages/engine/src/engine/workflow-engine.ts"
+          - shard: engine-rules
+            mutate: "packages/engine/src/engine/**/*.ts,!packages/engine/src/engine/step-executor.ts,!packages/engine/src/engine/workflow-engine.ts"
+          - shard: engine-parser
+            mutate: "packages/engine/src/parser/**/*.ts"
+          - shard: engine-checks
+            mutate: "packages/engine/src/guard/**/*.ts,packages/engine/src/arbiter/**/*.ts,packages/engine/src/inputs/**/*.ts,packages/engine/src/readiness/**/*.ts,packages/engine/src/config/**/*.ts"
+          - shard: engine-trace
+            mutate: "packages/engine/src/trace/**/*.ts"
+          - shard: engine-editor
+            mutate: "packages/engine/src/editor/**/*.ts,packages/engine/src/registry/**/*.ts"
+          - shard: engine-workspace
+            mutate: "packages/engine/src/workspace/**/*.ts,packages/engine/src/observability/**/*.ts"
           - shard: runners
             mutate: "packages/runners/src/**/*.ts"
           - shard: cli
