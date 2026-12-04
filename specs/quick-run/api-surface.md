@@ -2,7 +2,8 @@
 
 > Stage 3. C-01 to C-12 are confirmed. The exports of the `read` check were added on 2026-11-30, before their code.
 > On 2026-12-04, before slice 2 was written, C-10 was revised: `ModelIgnoring` and `isModelIgnoring` are dropped, the
-> problem `acp_agent` and the two constants are added.
+> problem `acp_agent` and the two constants are added. After the review debate of slice 2 (2026-12-04), `bad_timeout`
+> is added: a timeout that is not a whole number from 1 to 86400.
 
 ## Command line (`indaba`)
 
@@ -48,6 +49,7 @@ export type QuickProblem =
   | { readonly code: 'no_goal' | 'no_agent' | 'write_needed' | 'write_refused' | 'debate_must_read' }
   | { readonly code: 'bad_agent'; readonly value: string }
   | { readonly code: 'shell_agent' | 'acp_agent' }
+  | { readonly code: 'bad_timeout'; readonly value: number }
   | { readonly code: 'reference'; readonly field: 'goal' | 'file'; readonly value: string };
 
 export type QuickAgentResult = { readonly agent: QuickAgent } | { readonly problem: QuickProblem };

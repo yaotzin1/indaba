@@ -1,4 +1,4 @@
-import { PermissionLevel } from './model.js';
+import { MAX_TIMEOUT_SECONDS, PermissionLevel } from './model.js';
 
 /**
  * specs/quick-run, slice 2: a quick run is an ordinary workflow built from command-line options. This module builds
@@ -27,6 +27,7 @@ export type QuickProblem =
   | { readonly code: 'no_goal' | 'no_agent' | 'write_needed' | 'write_refused' | 'debate_must_read' }
   | { readonly code: 'bad_agent'; readonly value: string }
   | { readonly code: 'shell_agent' | 'acp_agent' }
+  | { readonly code: 'bad_timeout'; readonly value: number }
   | { readonly code: 'reference'; readonly field: 'goal' | 'file'; readonly value: string };
 
 export type QuickAgentResult = { readonly agent: QuickAgent } | { readonly problem: QuickProblem };
@@ -46,15 +47,14 @@ export const QUICK_DEBATE_INSTRUCTION =
 /** The opening of a reference in the workflow format, which has no escape for it. */
 const REFERENCE = '${{';
 
-/** Whitespace or a control character: neither belongs in a runner name or a model id. */
+/**
+ * Whitespace, a control character (C0 and C1), a format character (such as a direction override) or a separator: none
+ * belongs in a runner name or a model id, and each could hide or reorder what a person reads in the preview.
+ */
+const UNSAFE = /[\s\p{Cc}\p{Cf}\p{Z}]/u;
+
 function hasSpaceOrControl(text: string): boolean {
-  for (const char of text) {
-    const code = char.codePointAt(0) ?? 0;
-    if (code <= 0x20 || code === 0x7f || /\s/u.test(char)) {
-      return true;
-    }
-  }
-  return false;
+  return UNSAFE.test(text);
 }
 
 /** A runner name or a model that an agent program could not mistake for an option or split into several words. */
@@ -110,6 +110,13 @@ function problemsOf(request: QuickRunRequest): readonly QuickProblem[] {
     if (file.includes(REFERENCE)) {
       problems.push({ code: 'reference', field: 'file', value: file });
     }
+  }
+  const timeout = request.timeoutSeconds;
+  if (
+    timeout !== undefined &&
+    !(Number.isInteger(timeout) && timeout >= 1 && timeout <= MAX_TIMEOUT_SECONDS)
+  ) {
+    problems.push({ code: 'bad_timeout', value: timeout });
   }
   if (request.agents.length > 1 && request.level !== PermissionLevel.Read) {
     problems.push({ code: 'debate_must_read' });

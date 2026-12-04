@@ -74,11 +74,12 @@ the runner's own read mode, and `plan` and the start of the run say that nothing
 - The step id is passed in. `indaba` makes it unique for each run, so a transcript is never overwritten (AC-13); the
   saved file uses the same id.
 - The builder returns structured problems, never English. All of them, in this order: `no_goal`, `no_agent`, then for
-  each agent in order `bad_agent`, `shell_agent` or `acp_agent`, then `reference` for the goal and each file, then the
-  level rules: `debate_must_read` (several agents and a level other than `read`), `write_needed` (`edit` with no `--write`),
+  each agent in order `bad_agent`, `shell_agent` or `acp_agent`, then `reference` for the goal and each file, then
+  `bad_timeout` (not a whole number from 1 to 86400), then the level rules: `debate_must_read` (several agents and a level other than `read`), `write_needed` (`edit` with no `--write`),
   `write_refused` (`--write` at any other level).
 - An agent is `<runner>` or `<runner>:<model>`, split at the first `:`. `bad_agent` (with the text as written): an empty
-  runner or model, a runner or model with whitespace or a control character, or one that starts with `-`. Whether the
+  runner or model, a runner or model with whitespace, a control character (C0 or C1), a format character such as a
+  direction override, or a separator, or one that starts with `-`. The step id is the caller's: the command makes it. Whether the
   runner exists is the command's question (it has the registry); `shell` and `acp` are refused here, by name.
 - A goal that is only whitespace is `no_goal`. The goal is written as given; it is not trimmed.
 - The document (keys in this order; `quickWorkflowText` puts `version` first, as the engine owns it): `name: quick`, `roles` (`agent1` ... each with `runner` and, when given,

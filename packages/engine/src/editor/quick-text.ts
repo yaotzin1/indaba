@@ -8,6 +8,8 @@ import { WorkflowDocument } from './document.js';
 export function quickWorkflowText(document: Readonly<Record<string, unknown>>): string {
   const name = document.name;
   const workflow = WorkflowDocument.create({ name: typeof name === 'string' ? name : '' });
+  // `create` writes an empty `steps`; taken away here, so every key lands in the document's order.
+  workflow.remove(['steps']);
   for (const [key, value] of Object.entries(document)) {
     if (key !== 'name') {
       workflow.set([key], value);

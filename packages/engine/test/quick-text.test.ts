@@ -77,6 +77,47 @@ describe('quickWorkflowText (AC-04, AC-07)', () => {
     expect(workflow.steps[0]?.permissions?.fsWrite).toEqual(['src/**']);
   });
 
+  it('writes the keys in the document order, roles before steps', () => {
+    const text = quickWorkflowText(built({}));
+    const top = text
+      .split('\n')
+      .filter((line) => /^[a-z_]+:/.test(line))
+      .map((line) => line.slice(0, line.indexOf(':')));
+    expect(top).toEqual(['version', 'name', 'roles', 'steps']);
+    const step = text.slice(text.indexOf('steps:'));
+    const keys = [...step.matchAll(/^ {4}([a-z_]+):|^ {2}- ([a-z_]+):/gm)].map((m) => m[1] ?? m[2]);
+    expect(keys).toEqual(['id', 'role', 'goal', 'permissions']);
+  });
+
+  it.each(HOSTILE)('keeps a hostile debate whole, with the instruction and every model: %j', (value) => {
+    const safe = value.replace(/\s/g, '_');
+    const document = built({
+      goal: value.trim() === '' ? `x${value}` : value,
+      agents: [
+        { runner: 'openrouter', model: `a:${safe}` },
+        { runner: 'codex', model: `b:${safe}` },
+        { runner: 'openclaw', model: `c:${safe}` },
+      ],
+    });
+    const text = quickWorkflowText(document);
+    expect(WorkflowDocument.parse(text).get([])).toEqual({
+      version: WorkflowParser.SUPPORTED_VERSION,
+      ...document,
+    });
+    expect(parseWorkflow(text).steps[0]?.consensusWith).toEqual(['agent2', 'agent3']);
+  });
+
+  it.each(HOSTILE)('keeps hostile write globs whole at edit: %j', (value) => {
+    const glob = `src/${value.replace(/[\s/]/g, '_')}/**`;
+    const document = built({ level: PermissionLevel.Edit, write: [glob, '**/*.md'] });
+    const text = quickWorkflowText(document);
+    expect(WorkflowDocument.parse(text).get([])).toEqual({
+      version: WorkflowParser.SUPPORTED_VERSION,
+      ...document,
+    });
+    expect(parseWorkflow(text).steps[0]?.permissions?.fsWrite).toEqual([glob, '**/*.md']);
+  });
+
   it.each(HOSTILE)('keeps a hostile goal, model and path whole: %j', (value) => {
     const document = built({
       goal: value.trim() === '' ? `x${value}` : value,

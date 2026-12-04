@@ -135,6 +135,27 @@ describe('quickWorkflow: a debate (AC-02, AC-10, C-06)', () => {
 });
 
 describe('quickWorkflow: problems (AC-09, AC-11, AC-16)', () => {
+  it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 86401])('refuses the timeout %s', (value) => {
+    expect(problems({ timeoutSeconds: value })).toEqual([{ code: 'bad_timeout', value }]);
+  });
+
+  it('takes a timeout from 1 to 86400', () => {
+    expect(problems({ timeoutSeconds: 1 })).toEqual([]);
+    expect(problems({ timeoutSeconds: 86400 })).toEqual([]);
+  });
+
+  it.each(['\u009b', '\u0090', '\u202e', '\u200b', '\u00a0', '\u2028'])(
+    'refuses a C1, format or separator character %j in a runner or a model',
+    (char) => {
+      expect(parseQuickAgent(`run${char}ner`)).toEqual({
+        problem: { code: 'bad_agent', value: `run${char}ner` },
+      });
+      expect(parseQuickAgent(`runner:mo${char}del`)).toEqual({
+        problem: { code: 'bad_agent', value: `runner:mo${char}del` },
+      });
+    },
+  );
+
   it('needs a goal and an agent', () => {
     expect(problems({ goal: ' \n\t', agents: [] })).toEqual([{ code: 'no_goal' }, { code: 'no_agent' }]);
   });

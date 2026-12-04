@@ -138,6 +138,13 @@ sub-folder and in a nested repository with stand-in `git.exe` files in `PATH`: t
    name, which `quickWorkflow` never makes). The core tests were seen failing before the code; the engine tests were
    written before `quickWorkflowText` but first run after it.
 
+**Review debate (2026-12-04).** An Indaba debate of `claude-code` and `antigravity` at `read` over this diff agreed
+on five findings in two rounds; each was checked and fixed: `quickWorkflowText` wrote `steps` before `roles` (the
+empty `steps` of `WorkflowDocument.create`; a test now checks the order and failed without the fix); a timeout was not
+checked (now `bad_timeout`, 1 to 86400 and whole); C1, format and separator characters passed in a runner or model (now
+refused); the hostile round-trip now covers a debate of three and `write` globs; T-07 no longer claims AC-11, whose
+check of the files is the command's.
+
 **Known gaps of slice 2.** The instruction a debate's goal ends with is fixed English; whether real agents reach an end
 with it is for T-16. The level a runner can hold, and whether a runner is registered, are checked by the command, not
 here.
