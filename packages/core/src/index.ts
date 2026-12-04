@@ -323,6 +323,19 @@ export {
   SHELL_RUNNER,
   stepOf,
 } from './workflow/model.js';
+export type {
+  QuickAgent,
+  QuickAgentResult,
+  QuickProblem,
+  QuickRunRequest,
+  QuickWorkflowResult,
+} from './workflow/quick.js';
+export {
+  parseQuickAgent,
+  QUICK_DEBATE_INSTRUCTION,
+  QUICK_WORKFLOW_NAME,
+  quickWorkflow,
+} from './workflow/quick.js';
 export type { ReadinessProbe, ReadinessReport } from './workflow/readiness.js';
 export { analyzeReadiness, attentionId } from './workflow/readiness.js';
 export type { RunnerPlan } from './workflow/resolve.js';

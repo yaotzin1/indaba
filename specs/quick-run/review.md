@@ -1,6 +1,7 @@
 # Self-review: quick run
 
-> **Status**: slice 1 (read means read) reviewed on 2026-11-30. Slices 2 and 3 are not built or reviewed.
+> **Status**: slice 1 (read means read) reviewed on 2026-11-30; slice 2 (the builder) on 2026-12-04, in its own
+> section at the end. Slice 3 is not built or reviewed.
 
 See [`.agents/rules/review.md`](../../.agents/rules/review.md).
 
@@ -121,3 +122,38 @@ sub-folder and in a nested repository with stand-in `git.exe` files in `PATH`: t
 - The terminal UI and web view start flows do not say that a `read` step outside git is unchecked; the run's output
   does.
 - Linux and macOS: only CI will show them.
+
+## Slice 2: the builder (2026-12-04)
+
+1. **Boundary.** `quickWorkflow` and `parseQuickAgent` are in `@indaba/core/workflow/quick.ts`, pure, importing only
+   the model; the architecture test passes. `quickWorkflowText` is in `@indaba/engine` beside `WorkflowDocument`, the
+   only writer of workflow text. Neither names a concrete runner except `shell` and `acp`, which the spec refuses by
+   name (AC-09, C-10); whether a runner exists is left to the command, which has the registry.
+2. **Determinism.** No clock, randomness or environment: the step id is given. Every problem is returned, in a fixed
+   order (plan section 4), so a front end shows them all at once.
+3. **Surface.** Added, a minor: in `@indaba/core` `quickWorkflow`, `parseQuickAgent`, `QUICK_WORKFLOW_NAME`,
+   `QUICK_DEBATE_INSTRUCTION` and five types; in `@indaba/engine` `quickWorkflowText`. `api-surface.md` was changed
+   before the code, when C-10 was revised (the maintainer, 2026-12-04): `ModelIgnoring` and `isModelIgnoring` dropped,
+   `acp_agent` and the two constants added. CHANGELOG under Added.
+4. **Security.** The goal, models and paths reach the text only through `WorkflowDocument`, which checks every edit by
+   reading it back; 20 hostile values (YAML keywords, flow and block syntax, anchors, tags, directives, document
+   markers, newlines, tabs, non-ASCII) round-trip unchanged and parse. A goal or a file holding `${{` is refused, as the
+   format has no escape. A runner or a model that is empty, starts with `-`, or holds whitespace or a control character
+   is refused, so an agent program cannot take it for an option or split it.
+5. **Observability.** Nothing is emitted; problems are codes, and the sentences are the command's (slice 3).
+6. **Dependencies.** None added.
+7. **Verification.** `pnpm qa`: 222 files, 4328 tests passed, coverage 96.93 / 92.67 / 96.88 / 97.15; `quick.ts`
+   100 / 98.36 / 100 / 100, `quick-text.ts` 100 / 75 / 100 / 100 (the unreached branch is a document without a string
+   name, which `quickWorkflow` never makes). The core tests were seen failing before the code; the engine tests were
+   written before `quickWorkflowText` but first run after it.
+
+**Review debate (2026-12-04).** An Indaba debate of `claude-code` and `antigravity` at `read` over this diff agreed
+on five findings in two rounds; each was checked and fixed: `quickWorkflowText` wrote `steps` before `roles` (the
+empty `steps` of `WorkflowDocument.create`; a test now checks the order and failed without the fix); a timeout was not
+checked (now `bad_timeout`, 1 to 86400 and whole); C1, format and separator characters passed in a runner or model (now
+refused); the hostile round-trip now covers a debate of three and `write` globs; T-07 no longer claims AC-11, whose
+check of the files is the command's.
+
+**Known gaps of slice 2.** The instruction a debate's goal ends with is fixed English; whether real agents reach an end
+with it is for T-16. The level a runner can hold, and whether a runner is registered, are checked by the command, not
+here.

@@ -189,3 +189,45 @@ describe('what the runner declares (AC-05, AC-06, T-07)', () => {
     expect(runner.permissionDenied('permission denied')).toBe(false);
   });
 });
+
+describe('the openclaw runner and a model (specs/acp-model-choice, AC-06)', () => {
+  it('chooses the model as the acp runner does, and is unavailable when it cannot', async () => {
+    const configOptions = [
+      {
+        id: 'model',
+        category: 'model',
+        type: 'select',
+        currentValue: 'a',
+        options: [{ value: 'b', name: 'B' }],
+      },
+    ];
+    const { agent } = await run(
+      {
+        ...SAYS_HELLO,
+        newSession: (_m, _w, reply) => reply({ sessionId: 's1', configOptions }),
+        other: (m, wire) => wire.send({ id: m.id ?? null, result: { configOptions } }),
+      },
+      { model: 'b' },
+    );
+    expect(agent.methods()).toEqual([
+      'initialize',
+      'session/new',
+      'session/set_config_option',
+      'session/prompt',
+    ]);
+    expect(agent.received[2]?.params).toEqual({ sessionId: 's1', configId: 'model', value: 'b' });
+
+    let prompted = false;
+    const error = await run(
+      {
+        prompt: (_m, _w, reply) => {
+          prompted = true;
+          reply({ stopReason: 'end_turn' });
+        },
+      },
+      { model: 'b' },
+    ).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(RunnerUnavailableError);
+    expect(prompted).toBe(false);
+  });
+});
