@@ -526,15 +526,7 @@ describe('parseBoardLines', () => {
     expect(parseBoardLines('BOARD note: a\r\nBOARD note: b\rBOARD note: c\n', ALL).posts).toHaveLength(3);
   });
 
-  it('scans a 1 MiB reply in one pass', () => {
-    const filler = `${'x'.repeat(1023)}\n`.repeat(1024);
-    const hostile = `BOARD ${' '.repeat(1024 * 1024)}`;
-    const started = performance.now();
-    parseBoardLines(`${filler}BOARD note: end`, ALL);
-    parseBoardLines(hostile, ALL);
-    parseBoardLines('`'.repeat(1024 * 1024), ALL);
-    expect(performance.now() - started).toBeLessThan(1000);
-  });
+  // The scan-time budget is in board.timing.test.ts: Stryker's instrumentation slows it past any fair budget.
 });
 
 describe('observer and event', () => {
