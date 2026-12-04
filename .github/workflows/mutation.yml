@@ -1,8 +1,9 @@
 name: Mutation tests
 
 # Mutation testing changes the source in thousands of small ways and checks that a test fails each time.
-# It takes tens of minutes, so it is not part of the pull request checks: it runs every week and on
-# demand. `break` in stryker.config.json is null, so the score is reported and fails nothing; the run fails when a
+# All of it at once (about 47,000 mutants) needs about ten hours, more than one job may run, so each package is
+# a shard of its own, and the engine two. Each shard runs every test and mutates only its own files, in about an hour
+# or two. It is not part of the pull request checks: it runs every week and on demand. `break` in stryker.config.json is null, so the score is reported and fails nothing; the run fails when a
 # test fails before any mutant is tried. Wall-clock tests (`*.timing.test.ts`) are left out: see vitest.mutation.config.ts.
 on:
   schedule:
@@ -18,9 +19,29 @@ permissions:
 
 jobs:
   mutation:
-    name: Mutation score
+    name: Mutation score (${{ matrix.shard }})
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: core
+            mutate: "packages/core/src/**/*.ts"
+          - shard: engine-run
+            mutate: "packages/engine/src/engine/**/*.ts,packages/engine/src/parser/**/*.ts,packages/engine/src/guard/**/*.ts,packages/engine/src/arbiter/**/*.ts,packages/engine/src/inputs/**/*.ts,packages/engine/src/readiness/**/*.ts,packages/engine/src/config/**/*.ts"
+          - shard: engine-rest
+            mutate: "packages/engine/src/trace/**/*.ts,packages/engine/src/editor/**/*.ts,packages/engine/src/workspace/**/*.ts,packages/engine/src/registry/**/*.ts,packages/engine/src/observability/**/*.ts"
+          - shard: runners
+            mutate: "packages/runners/src/**/*.ts"
+          - shard: cli
+            mutate: "packages/cli/src/**/*.ts"
+          - shard: tui
+            mutate: "packages/tui/src/**/*.ts"
+          - shard: server
+            mutate: "packages/server/src/**/*.ts"
+          - shard: web
+            mutate: "packages/web/src/**/*.ts"
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -37,12 +58,13 @@ jobs:
           git config --global init.defaultBranch main
 
       - name: Mutation tests
-        run: pnpm mutation
+        # The exclusions of stryker.config.json, given again: --mutate replaces its whole list.
+        run: pnpm mutation --mutate "${{ matrix.mutate }},!packages/cli/src/bin.ts,!packages/*/src/index.ts"
 
       - name: Keep the report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: mutation-report
+          name: mutation-report-${{ matrix.shard }}
           path: .stryker/report.html
           if-no-files-found: ignore
