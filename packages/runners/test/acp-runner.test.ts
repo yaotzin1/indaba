@@ -13,6 +13,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ACP_AGENT_PRESETS, AcpRunner, type AcpRunnerOptions } from '../src/index.js';
 import { FakeAgent, type Script, UnstartableAgent } from './acp-support.js';
 
+// The home folder follows the stubbed HOME. Native `homedir()` reads the process environment, which a test running in a
+// worker thread (as under Stryker, which forces `pool: 'threads'`) cannot change: `vi.stubEnv` changes only the
+// thread's copy, and the folders would be made in the real home folder.
+vi.mock('node:os', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:os')>();
+  return { ...actual, homedir: () => process.env.HOME ?? actual.homedir() };
+});
+
 const dirs: string[] = [];
 // The `npx` presets make the folder they start in under the home folder: never the real one here.
 beforeEach(async () => {
@@ -869,5 +877,223 @@ describe('AcpRunner: reasoning (AC-02)', () => {
 
     const unsunk = await run(script as never);
     expect(unsunk.result.exitCode).toBe(0);
+  });
+});
+
+describe('AcpRunner: a model from the workflow (specs/acp-model-choice)', () => {
+  const modelOption = (currentValue: string, options: unknown[]): Record<string, unknown> => ({
+    id: 'model-picker',
+    name: 'Model',
+    category: 'model',
+    type: 'select',
+    currentValue,
+    options,
+  });
+  const offering = (...configOptions: unknown[]): Script => ({
+    newSession: (_m, _w, reply) => reply({ sessionId: 's1', configOptions }),
+    other: (m, wire) => {
+      if (m.method === 'session/set_config_option') {
+        wire.send({ id: m.id ?? null, result: { configOptions } });
+      }
+    },
+  });
+  const unavailable = async (promise: Promise<unknown>): Promise<RunnerUnavailableError> => {
+    const error = await promise.catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(RunnerUnavailableError);
+    return error as RunnerUnavailableError;
+  };
+
+  it('chooses the model through the agent model option, then prompts (AC-01)', async () => {
+    const { result, agent } = await run(
+      offering(
+        {
+          id: 'speed',
+          category: 'speed',
+          type: 'select',
+          currentValue: 'fast',
+          options: [{ value: 'big', name: 'b' }],
+        },
+        modelOption('small', [
+          { value: 'small', name: 'Small' },
+          { value: 'big', name: 'Big' },
+        ]),
+      ),
+      { model: 'big' },
+    );
+    expect(result.exitCode).toBe(0);
+    expect(agent.methods()).toEqual([
+      'initialize',
+      'session/new',
+      'session/set_config_option',
+      'session/prompt',
+    ]);
+    expect(agent.received[2]?.params).toEqual({ sessionId: 's1', configId: 'model-picker', value: 'big' });
+  });
+
+  it('finds the model inside a group of options (AC-01, C-03)', async () => {
+    const { agent } = await run(
+      offering(
+        modelOption('a', [
+          { group: 'fast', name: 'Fast', options: [{ value: 'a', name: 'A' }] },
+          { group: 'big', name: 'Big', options: [{ value: 'b', name: 'B' }] },
+        ]),
+      ),
+      { model: 'b' },
+    );
+    expect(agent.methods()).toEqual([
+      'initialize',
+      'session/new',
+      'session/set_config_option',
+      'session/prompt',
+    ]);
+    expect(agent.received[2]?.params).toEqual({ sessionId: 's1', configId: 'model-picker', value: 'b' });
+  });
+
+  it('sends nothing when the model is already current (AC-02)', async () => {
+    const { result, agent } = await run(offering(modelOption('big', [{ value: 'big', name: 'Big' }])), {
+      model: 'big',
+    });
+    expect(result.exitCode).toBe(0);
+    expect(agent.methods()).toEqual(['initialize', 'session/new', 'session/prompt']);
+  });
+
+  it('is unavailable before the prompt when the agent offers no model choice (AC-03)', async () => {
+    const sent: string[] = [];
+    const error = await unavailable(
+      run(
+        offering(
+          { id: 'm', category: 'model', type: 'boolean', currentValue: false },
+          { id: 'n', type: 'select', currentValue: 'big', options: [{ value: 'big', name: 'Big' }] },
+        ),
+        { model: 'big', onEvent: () => undefined, onOutput: (chunk) => sent.push(chunk) },
+      ),
+    );
+    expect(error.message).toBe('The agent offers no choice of model, so it cannot run on "big".');
+    expect(sent).toEqual([]);
+  });
+
+  it('is unavailable when the agent lists no options at all (AC-03)', async () => {
+    const error = await unavailable(run({}, { model: 'big' }));
+    expect(error.message).toContain('offers no choice of model');
+  });
+
+  it('is unavailable when the model is not listed, matched exactly and never by name (AC-03, C-02)', async () => {
+    let prompted = false;
+    const script = offering(
+      modelOption('small', [
+        { value: 'small', name: 'big' },
+        { value: 'BIG', name: 'x' },
+      ]),
+    );
+    const error = await unavailable(
+      run(
+        {
+          ...script,
+          prompt: (_m, _w, reply) => {
+            prompted = true;
+            reply({ stopReason: 'end_turn' });
+          },
+        },
+        { model: 'big' },
+      ),
+    );
+    expect(error.message).toBe('The agent does not offer the model "big".');
+    expect(prompted).toBe(false);
+  });
+
+  it('is unavailable when the agent refuses the switch, and does not copy its message (AC-03, AC-04)', async () => {
+    const leak = ['SECRET', 'TEXT'].join('-');
+    const { agent, promise } = (() => {
+      const script: Script = {
+        newSession: (_m, _w, reply) =>
+          reply({ sessionId: 's1', configOptions: [modelOption('small', [{ value: 'big', name: 'Big' }])] }),
+        other: (m, wire) => {
+          if (m.method === 'session/set_config_option') {
+            wire.send({ id: m.id ?? null, error: { code: -32602, message: leak } });
+          }
+        },
+      };
+      const fake = new FakeAgent(script);
+      return {
+        agent: fake,
+        promise: (async () =>
+          new AcpRunner({ spawner: fake }).run({
+            prompt: 'p',
+            workdir: await workdir(),
+            agent: { preset: 'claude' },
+            model: 'big',
+          }))(),
+      };
+    })();
+    const error = await unavailable(promise);
+    expect(error.message).toBe('The agent refused to switch to the model "big".');
+    expect(error.message).not.toContain(leak);
+    expect(agent.methods()).not.toContain('session/prompt');
+  });
+
+  it('times out while the option is being set without sending the prompt or a cancel (section 5)', async () => {
+    const { result, agent } = await run(
+      {
+        newSession: (_m, _w, reply) =>
+          reply({ sessionId: 's1', configOptions: [modelOption('small', [{ value: 'big', name: 'Big' }])] }),
+        other: () => undefined,
+      },
+      { model: 'big', timeoutSeconds: 1 },
+    );
+    expect(result.exitCode).toBe(124);
+    expect(agent.methods()).not.toContain('session/prompt');
+    expect(agent.methods()).not.toContain('session/cancel');
+  });
+
+  it('reads every model option: skips an empty id and uses the one that lists the model (AC-01)', async () => {
+    const { agent } = await run(
+      offering(
+        { ...modelOption('small', [{ value: 'big', name: 'Big' }]), id: '' },
+        { ...modelOption('small', [{ value: 'small', name: 'Small' }]), id: 'first' },
+        { ...modelOption('small', [{ value: 'big', name: 'Big' }]), id: 'second' },
+      ),
+      { model: 'big' },
+    );
+    expect(agent.received[2]?.params).toEqual({ sessionId: 's1', configId: 'second', value: 'big' });
+  });
+
+  it('reports an agent that dies while switching as a start failure, not as a refusal', async () => {
+    const error = await unavailable(
+      run(
+        {
+          newSession: (_m, _w, reply) =>
+            reply({
+              sessionId: 's1',
+              configOptions: [modelOption('small', [{ value: 'big', name: 'Big' }])],
+            }),
+          other: (_m, wire) => wire.end(),
+        },
+        { model: 'big' },
+      ),
+    );
+    expect(error.message).toContain('could not start a session');
+    expect(error.message).not.toContain('refused to switch');
+  });
+
+  it('is aborted while the option is being set without sending the prompt or a cancel (section 5)', async () => {
+    const controller = new AbortController();
+    const agent = new FakeAgent({
+      newSession: (_m, _w, reply) =>
+        reply({ sessionId: 's1', configOptions: [modelOption('small', [{ value: 'big', name: 'Big' }])] }),
+      other: () => queueMicrotask(() => controller.abort()),
+    });
+    const result = await new AcpRunner({ spawner: agent, cancelGraceMs: 50 }).run(
+      { prompt: 'p', workdir: await workdir(), agent: { preset: 'claude' }, model: 'big' },
+      controller.signal,
+    );
+    expect(result.exitCode).toBe(130);
+    expect(agent.methods()).not.toContain('session/prompt');
+    expect(agent.methods()).not.toContain('session/cancel');
+  });
+
+  it('reads no option and sends nothing without a model (AC-05)', async () => {
+    const { result, agent } = await run(offering(modelOption('small', [{ value: 'big', name: 'Big' }])));
+    expect(result.exitCode).toBe(0);
+    expect(agent.methods()).toEqual(['initialize', 'session/new', 'session/prompt']);
   });
 });

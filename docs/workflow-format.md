@@ -103,7 +103,7 @@ isolated step that succeeds.
 | :--- | :--- | :--- |
 | `runner` | yes | The runner that executes the role, or a list of runners in priority order (see [Transports and fallback](#transports-and-fallback)): `openrouter` or another API runner, `acp`, `claude-code`, `codex`, `antigravity`, `cursor`, `opencode`, `openclaw`, or the name of a runner a plugin registers. Not `shell` for a role that a step other than a shell step names: see [Shell steps](#shell-steps) |
 | `agent` | no | For the `acp` runner: the agent to start, a preset name (`claude`, `codex`, `gemini`, `opencode`) or a mapping with a `preset` or a `command: [program, arg, ...]` and optionally `auth`, the agent's own id for how to log in (see [Logging in to an ACP agent](getting-started.md#logging-in-to-an-acp-agent)). Other runners ignore it |
-| `model` | no | Passed to the runner as its model. API runners require one |
+| `model` | no | Passed to the runner as its model. API runners require one. For `acp` and `openclaw` it is chosen through the agent's own list of models once its session is open, and must be one of the values it lists, exactly; an agent that lists no model choice, does not list this one or refuses the switch leaves the runner unavailable before the prompt, so the next runner of the chain is tried |
 | `mcp` | no | List of `mcp_servers` names that every step of the role may use |
 | `permissions` | no | A [permissions](#permissions) block for every agent step of the role that has none of its own. `level` is refused on a role whose runner is `shell` |
 
@@ -163,7 +163,8 @@ roles:
 
 The first runner in the list that **can run** is used. A runner cannot run when nothing has yet been
 sent to the agent: there is no API key, the program was not found, the endpoint did not answer, an API
-key was rejected, or the ACP handshake failed. A runner that started and then failed is a failed task:
+key was rejected, the ACP handshake failed, or an ACP agent cannot run on the role's `model` (it lists no choice of
+model, does not list that one, or refuses the switch). A runner that started and then failed is a failed task:
 the next runner is **not** tried, because the agent may already have changed files; `on_failure`
 decides what happens. If no runner of the list could run, the step fails and names each one and why.
 
@@ -831,6 +832,11 @@ Three things in `@indaba/engine` let a program work with this format without cop
   document with problems can still be edited, since a wizard passes through invalid states; it refuses only what is
   unsafe (a key such as `__proto__`, a value that is not plain JSON) or not YAML, and text over 1 MiB or with more than
   100 aliases. It reads and writes no file: saving, and choosing where, is the program's.
+- **A workflow from a few options.** `quickWorkflow(request)` in `@indaba/core` builds the workflow of a quick run (a
+  goal, one agent or several that debate, input files, a level, the globs `edit` may change) as plain data, or returns
+  every problem with the request as a code (`no_goal`, `bad_agent`, `debate_must_read`, ...). `parseQuickAgent` reads
+  `<runner>` or `<runner>:<model>`. `quickWorkflowText(document)` in `@indaba/engine` writes it as a file's text, which
+  the parser reads back unchanged. The `indaba quick` command that uses them is not built yet.
 - **What can be chosen.** `indaba catalog --json` (and `catalogOf(...)` for a program that has the engine) lists the
   runners, guard types and arbiters of this installation, plugins included, each with a one-line description, and
   the allowed values of `decision_type`, `isolation`, `on_failure.action` and `mcp_policy`. Its `catalog` field is

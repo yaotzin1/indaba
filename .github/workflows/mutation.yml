@@ -2,7 +2,8 @@ name: Mutation tests
 
 # Mutation testing changes the source in thousands of small ways and checks that a test fails each time.
 # It takes tens of minutes, so it is not part of the pull request checks: it runs every week and on
-# demand. The run fails when the score drops below the `break` threshold in stryker.config.json.
+# demand. `break` in stryker.config.json is null, so the score is reported and fails nothing; the run fails when a
+# test fails before any mutant is tried. Wall-clock tests (`*.timing.test.ts`) are left out: see vitest.mutation.config.ts.
 on:
   schedule:
     - cron: "17 3 * * 0"

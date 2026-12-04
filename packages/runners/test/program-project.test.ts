@@ -19,6 +19,14 @@ import {
 import { resolveProgram, withoutProjectBins, withoutProjectPath } from '../src/program.js';
 import { FakeSpawner, TMP } from './support.js';
 
+// The home folder follows the stubbed HOME. Native `homedir()` reads the process environment, which a test running in a
+// worker thread (as under Stryker, which forces `pool: 'threads'`) cannot change: `vi.stubEnv` changes only the
+// thread's copy.
+vi.mock('node:os', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:os')>();
+  return { ...actual, homedir: () => process.env.HOME ?? actual.homedir() };
+});
+
 const windows = process.platform === 'win32';
 const NODE_DIR = dirname(process.execPath);
 const TOOL = windows ? 'tool.exe' : 'tool';

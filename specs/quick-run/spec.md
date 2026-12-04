@@ -1,6 +1,6 @@
 # Specification: quick run (Indaba without writing a workflow file)
 
-> **Status**: In implementation, slice 1 of 3. C-01 to C-12 confirmed (section 8)
+> **Status**: In implementation, slices 1 and 2 of 3. C-01 to C-12 confirmed (section 8)
 > **Stage entry**: 6
 > **Semver impact**: minor, with a **breaking** change to what a level on a debate step does (api-surface.md)
 > **Builds on**: [`specs/workflow-engine`](../workflow-engine/spec.md) (the steps and the debate),
@@ -44,8 +44,8 @@ every such debate needs (what agreement means, how to answer first, not to chang
 - [ ] AC-07 The person can save what a quick run would execute as a workflow file; it validates, and running it does the
   same thing. An existing file is not overwritten.
 - [ ] AC-08 A goal can be read from a file inside the project, for a text too long for a command line.
-- [ ] AC-09 A missing goal, an unknown runner, a runner that cannot hold the asked level or cannot pass the named model on,
-  or a `shell` agent: a usage error (exit 2) before anything starts.
+- [ ] AC-09 A missing goal, an unknown runner, a runner that cannot hold the asked level, the `acp` runner (it needs an
+  agent name that `<runner>:<model>` cannot say), or a `shell` agent: a usage error (exit 2) before anything starts.
 - [ ] AC-10 The person writes only the question. For a debate, Indaba adds what every debate needs to reach an end:
   agreement means accepting the others' answer, not approving the work; and in the first reply each agent gives its own
   answer. The preview (AC-06) shows the full text that will be sent.
@@ -131,6 +131,10 @@ C-01 to C-08: **confirmed by the maintainer on 2026-11-29** as recommended. C-09
   refused in a quick run, because it also needs the name of an agent, which `<runner>:<model>` cannot say. No
   workaround is built for either: a quick run offers only what the runners have in common, so that it adds no area of
   its own to maintain.
+  **Revised by the maintainer on 2026-12-04**, after `specs/acp-model-choice` made `openclaw` and `acp` pass a model on
+  (or stop before the prompt when the agent cannot take it): `openclaw:<model>` is accepted like any runner, and the
+  marker of a runner that passes no model on (`ModelIgnoring`, T-08) is dropped. `acp` is still refused in a quick run,
+  for the agent name it needs.
 - **C-11. Changing files.** Confirmed: changing files is controlled and agreed by the person. `--permissions edit`
   needs `--write <glob>`; `edit` and `full` are for one agent only, and a debate always reads; `full` needs the same
   acknowledgement as in a file.
@@ -141,8 +145,8 @@ C-01 to C-08: **confirmed by the maintainer on 2026-11-29** as recommended. C-09
 
 ## Found while specifying
 
-A role's `model` is not passed on by the `acp` and `openclaw` runners, although `docs/workflow-format.md` says it is
-passed to the runner.
+A role's `model` was not passed on by the `acp` and `openclaw` runners, although `docs/workflow-format.md` says it is
+passed to the runner. Fixed by `specs/acp-model-choice` (2026-12-04); see the note under C-10.
 
 ## Artifacts not written
 
