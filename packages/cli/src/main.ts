@@ -1,8 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { readFile, realpath } from 'node:fs/promises';
+import { mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import { homedir, hostname } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
 import {
@@ -11,6 +11,7 @@ import {
   DEFAULT_MAX_ROUNDS,
   DEFAULT_TIMEOUT_SECONDS,
   explainPlan,
+  type IdGenerator,
   INPUT_LIMITS,
   IndabaError,
   isConsensusStep,
@@ -18,6 +19,11 @@ import {
   type Logger,
   type PlanExplanation,
   type Plugin,
+  parseQuickAgent,
+  QUICK_DEBATE_INSTRUCTION,
+  type QuickAgent,
+  type QuickProblem,
+  quickWorkflow,
   SpanEnded,
   StepStatusChanged,
   Tracer,
@@ -41,6 +47,8 @@ import {
   PROJECT_CONFIG_FILE,
   parseRunBound,
   planForStep,
+  quickWorkflowText,
+  RandomIdGenerator,
   type ReadinessReport,
   type RunBound,
   readInputDeclarations,
@@ -84,6 +92,20 @@ import { describePermissionFinding, describeUncheckedRead, runnerDefaultWords } 
 import { explanationLines, oneLine, renderExplanationJson } from './plan-explain.js';
 import { loadPlugin } from './plugin-loader.js';
 import { createPrintableFilter } from './printable.js';
+import {
+  describeQuickProblem,
+  parseQuickOptions,
+  previewLines,
+  projectPath,
+  projectState,
+  QUICK_USAGE,
+  type QuickOptions,
+  QuickUsageError,
+  quickStepId,
+  readGoalFile,
+  saveWorkflow,
+  timeoutOf,
+} from './quick.js';
 import { readinessLines } from './readiness-report.js';
 import { redact } from './redact.js';
 import { report } from './report.js';
@@ -156,6 +178,8 @@ export interface Io {
   readonly clock?: () => Date;
   /** The process id the log records carry. Defaults to this process. */
   readonly pid?: number;
+  /** Where the step id of a quick run comes from. Defaults to random ids; tests replace it. */
+  readonly ids?: IdGenerator;
   /** Where the command registers what must happen before an early exit (a second Ctrl+C): the log's flush. */
   readonly exitHooks?: ExitHooks;
 }
@@ -174,6 +198,7 @@ Commands:
   validate [file]   Validate a workflow file
   plan [file]       Show the execution order of a workflow without running it
   run [file]        Execute a workflow
+  quick <goal>      Run one goal with the agents you name, without a workflow file (one agent, or a debate)
   watch [run]       Follow or read a run from the files it writes (no run: list them)
   report [run]      Gather the log, trace and environment of a run into a folder to attach to an issue
   settings          Show or change the logging settings of the project (indaba.config)
@@ -194,6 +219,7 @@ ${LOG_OPTIONS_USAGE}`;
 
 const COMMAND_USAGE: Readonly<Record<string, string>> = {
   catalog: CATALOG_USAGE,
+  quick: QUICK_USAGE,
   workflows: WORKFLOWS_USAGE,
   schema: `Usage: indaba schema
 
@@ -355,7 +381,10 @@ async function logged(
 }
 
 interface Parsed {
+  /** The workflow file, or what names the workflow in a message when `text` holds it. */
   readonly file: string;
+  /** The workflow itself, when it comes from no file (`indaba quick`): parsed in memory, never read from `file`. */
+  readonly text?: string;
   readonly plugins: readonly string[];
   readonly workdir: string;
   readonly taskId: string | undefined;
@@ -676,6 +705,9 @@ export async function main(argv: readonly string[], io: Io = processIo()): Promi
   if (command === 'report') {
     return logged(command, io.cwd, logOptions, io, (logger) => reportCommand(args, io, logger, logOptions));
   }
+  if (command === 'quick') {
+    return quickCommand(args, logOptions, io);
+  }
   if (command !== 'validate' && command !== 'plan' && command !== 'run') {
     return usageError(io, `Unknown command "${command}".`);
   }
@@ -933,7 +965,7 @@ async function declaredInputs(
 ): Promise<ReturnType<typeof readInputDeclarations>['declarations'] | undefined> {
   let source: string;
   try {
-    source = await readFile(resolve(io.cwd, parsed.file), 'utf8');
+    source = parsed.text ?? (await readFile(resolve(io.cwd, parsed.file), 'utf8'));
   } catch {
     return undefined;
   }
@@ -1018,6 +1050,9 @@ async function loadWorkflow(
   io: Io,
   options?: ParseOptions,
 ): Promise<WorkflowDefinition> {
+  if (parsed.text !== undefined) {
+    return parser.parse(parsed.text, options);
+  }
   try {
     return await parser.parseFile(resolve(io.cwd, parsed.file), options);
   } catch (error) {
@@ -1278,7 +1313,7 @@ async function plan(parsed: Parsed, io: Io, logger: CommandLogger): Promise<numb
 async function explanationOf(workflow: WorkflowDefinition, parsed: Parsed, io: Io): Promise<PlanExplanation> {
   let source: string | undefined;
   try {
-    source = await readFile(resolve(io.cwd, parsed.file), 'utf8');
+    source = parsed.text ?? (await readFile(resolve(io.cwd, parsed.file), 'utf8'));
   } catch {
     source = undefined;
   }
@@ -1581,4 +1616,256 @@ async function run(parsed: Parsed, projectDir: string, io: Io, logger: CommandLo
     default:
       return EXIT_INTERRUPTED;
   }
+}
+
+/** The options of `indaba quick` as the functions of `run` read them: the workflow is text, and the levels are in it. */
+function quickParsed(options: QuickOptions, text: string, file: string): Parsed {
+  return {
+    file,
+    text,
+    plugins: options.plugins,
+    workdir: options.workdir,
+    taskId: undefined,
+    timeout: undefined,
+    parallel: undefined,
+    verbosity: options.verbosity,
+    tui: options.tui,
+    discussionDir: options.discussionDir,
+    permissions: [],
+    allowFullAccess: options.allowFullAccess ? 'run_option' : undefined,
+    confirm: options.confirm,
+    input: [],
+    inputFile: [],
+    explain: true,
+    json: false,
+    help: false,
+  };
+}
+
+/** Every usage error of a quick run at once, before anything exists (specs/quick-run, AC-09). */
+function quickRefused(io: Io, messages: readonly string[]): number {
+  return usageError(io, messages.join('\n'), 'quick');
+}
+
+/**
+ * `indaba quick` (specs/quick-run, slice 3): the workflow is built from the options and parsed like a file, then shown,
+ * saved, or run through the same functions as `indaba run`. Nothing starts until every option has been checked.
+ */
+async function quickCommand(args: readonly string[], logOptions: LogOptions, io: Io): Promise<number> {
+  let options: QuickOptions;
+  try {
+    options = parseQuickOptions(args);
+  } catch (error) {
+    if (error instanceof QuickUsageError) {
+      return usageError(io, error.message, 'quick');
+    }
+    throw error;
+  }
+  if (options.help) {
+    io.stdout.write(withLogOptions(QUICK_USAGE));
+    return EXIT_OK;
+  }
+  let projectDir: string;
+  try {
+    projectDir = await realpath(resolve(io.cwd, options.workdir));
+  } catch {
+    io.stdout.write('Working directory does not exist.\n');
+    return EXIT_FAILURE;
+  }
+  return logged('quick', projectDir, logOptions, io, async (logger) => {
+    try {
+      return await quick(options, projectDir, io, logger, logOptions);
+    } catch (error) {
+      const message = redact(error instanceof Error ? error.message : String(error), io.env);
+      (error instanceof IndabaError ? io.stdout : io.stderr).write(`${message}\n`);
+      return EXIT_FAILURE;
+    }
+  });
+}
+
+async function quick(
+  options: QuickOptions,
+  projectDir: string,
+  io: Io,
+  logger: CommandLogger,
+  logOptions: LogOptions,
+): Promise<number> {
+  const refusals: string[] = [];
+  let goal = options.goal ?? '';
+  if (options.goalFile !== undefined) {
+    const read = await readGoalFile(projectDir, options.goalFile);
+    if ('message' in read) {
+      refusals.push(read.message);
+    } else {
+      goal = read.goal;
+    }
+  }
+  const files: string[] = [];
+  for (const file of options.files) {
+    const found = await projectPath(projectDir, file, '--file', true);
+    if ('message' in found) {
+      refusals.push(found.message);
+    } else {
+      files.push(found.path);
+    }
+  }
+  const agents: QuickAgent[] = [];
+  const agentProblems: QuickProblem[] = [];
+  for (const written of options.agents) {
+    const parsedAgent = parseQuickAgent(written);
+    if ('problem' in parsedAgent) {
+      agentProblems.push(parsedAgent.problem);
+    } else {
+      agents.push(parsedAgent.agent);
+    }
+  }
+  const stepId = quickStepId(io.ids ?? new RandomIdGenerator());
+  const timeoutSeconds = timeoutOf(options.timeout);
+  const built = quickWorkflow({
+    stepId,
+    goal,
+    agents,
+    files,
+    level: options.level,
+    write: options.write,
+    ...(timeoutSeconds === undefined ? {} : { timeoutSeconds }),
+  });
+  // An agent written wrongly is reported as such, not also as "no agent".
+  const builderProblems = ('problems' in built ? built.problems : []).filter(
+    (problem) => problem.code !== 'no_agent' || options.agents.length === 0,
+  );
+  const problems = [...agentProblems, ...builderProblems];
+  refusals.push(...problems.map((problem) => describeQuickProblem(problem, options.timeout)));
+  if (refusals.length > 0 || !('document' in built)) {
+    return quickRefused(io, refusals);
+  }
+
+  const plugins = await loadPlugins(options.plugins, io.cwd);
+  const { parser, runners } = await createEngine({
+    projectDir,
+    env: io.env,
+    plugins,
+    logger,
+    logSinks: logger,
+  });
+  const unknown = agents.filter((agent) => !runners.has(agent.runner));
+  if (unknown.length > 0) {
+    return quickRefused(
+      io,
+      unknown.map(
+        (agent) =>
+          `--agent "${oneLine(agent.runner)}": no runner of that name is registered here; indaba catalog lists them.`,
+      ),
+    );
+  }
+  const text = quickWorkflowText(built.document);
+  const parsed = quickParsed(options, text, 'the quick run');
+  const workflow = await loadWorkflow(parser, parsed, io);
+  const refused = checkPermissions(workflow, runners).filter((finding) => finding.severity === 'error');
+  if (refused.length > 0) {
+    return quickRefused(io, refused.map(describePermissionFinding));
+  }
+
+  if (options.save !== undefined) {
+    const saved = await saveWorkflow(projectDir, options.save, text);
+    if ('message' in saved) {
+      return quickRefused(io, [saved.message]);
+    }
+    io.stdout.write(
+      `Saved the workflow to ${oneLine(saved.path)}; indaba run ${oneLine(saved.path)} runs it again.\n`,
+    );
+  }
+
+  const lines = previewLines({
+    stepId,
+    projectDir,
+    state: await projectState(projectDir),
+    agents,
+    level: options.level,
+    write: options.write,
+    files,
+    timeoutSeconds,
+    sentGoal: agents.length > 1 ? `${goal}\n\n${QUICK_DEBATE_INSTRUCTION}` : goal,
+  });
+  const explained = (await explanationOf(workflow, parsed, io)).steps.find((step) => step.id === stepId);
+  for (const line of [...lines, ...(explained === undefined ? [] : explanationLines(explained))]) {
+    io.stdout.write(`${line}\n`);
+  }
+  if (options.plan) {
+    for (const finding of checkPermissions(workflow, runners)) {
+      io.stdout.write(`permissions: ${describePermissionFinding(finding)}\n`);
+    }
+    for (const id of await uncheckedReadSteps(workflow, projectDir)) {
+      io.stdout.write(`permissions: ${describeUncheckedRead(id)}\n`);
+    }
+    for (const line of readinessOf(workflow, io, projectDir, runners, new Set(options.confirm))) {
+      io.stdout.write(`${line}\n`);
+    }
+    return EXIT_OK;
+  }
+
+  if (options.tui) {
+    return quickInDashboard(options, parsed, stepId, projectDir, io, logger, logOptions);
+  }
+  const code = await run(parsed, projectDir, io, logger);
+  await printTranscript(stepId, agents.length, projectDir, io);
+  return code;
+}
+
+/** After a debate (AC-13): where its transcript is, relative to where the command was typed. */
+async function printTranscript(stepId: string, agents: number, projectDir: string, io: Io): Promise<void> {
+  if (agents < 2) {
+    return;
+  }
+  const path = join(projectDir, '.indaba', 'artifacts', `${stepId}.transcript.md`);
+  try {
+    await stat(path);
+  } catch {
+    return;
+  }
+  io.stdout.write(`Transcript: ${oneLine(relative(io.cwd, path) || path)}\n`);
+}
+
+/**
+ * `quick --tui`: the text that was shown is written to `.indaba/quick/<step id>.workflow.ai.yml` and run by the
+ * dashboard's `run` child, with the options a run shares (specs/quick-run, plan section 5).
+ */
+async function quickInDashboard(
+  options: QuickOptions,
+  parsed: Parsed,
+  stepId: string,
+  projectDir: string,
+  io: Io,
+  logger: CommandLogger,
+  logOptions: LogOptions,
+): Promise<number> {
+  const directory = join(projectDir, '.indaba', 'quick');
+  const file = join(directory, `${stepId}.workflow.ai.yml`);
+  await mkdir(directory, { recursive: true });
+  await writeFile(file, parsed.text ?? '', { encoding: 'utf8', flag: 'wx' });
+  const forwarded = [file, '--workdir', projectDir];
+  for (const plugin of options.plugins) {
+    forwarded.push('--plugin', plugin);
+  }
+  for (const id of options.confirm) {
+    forwarded.push('--confirm', id);
+  }
+  if (options.discussionDir !== undefined) {
+    forwarded.push('--discussion-dir', options.discussionDir);
+  }
+  for (let n = 0; n < options.verbosity; n += 1) {
+    forwarded.push('--verbose');
+  }
+  if (options.allowFullAccess) {
+    forwarded.push('--allow-full-access');
+  }
+  if (logOptions.level !== undefined) {
+    forwarded.push('--log-level', logOptions.level);
+  }
+  if (logOptions.dir !== undefined) {
+    forwarded.push('--log-dir', logOptions.dir);
+  }
+  // The child reads the file; here it is read once more, for the gate before the dashboard takes the screen.
+  const { text: _text, ...fromFile } = parsed;
+  return runInDashboard(projectDir, forwarded, io, logger, { ...fromFile, file });
 }

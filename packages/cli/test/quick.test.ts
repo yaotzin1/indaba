@@ -1,0 +1,375 @@
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
+import { describe, expect, it } from 'vitest';
+import { main } from '../src/index.js';
+import { captureIo, makeGitRepo, makeTempDir, writePlugin } from './support.js';
+
+/**
+ * specs/quick-run, slice 3: `indaba quick` through `main`, with plugin runners that record what they were asked. The
+ * agents are fakes: no real agent program is started.
+ */
+
+const PLUGIN = (log: string) => `import { appendFileSync } from 'node:fs';
+import { RunResult } from '@indaba/core';
+
+const caps = (levels) => () =>
+  levels.map((level) => ({
+    level,
+    mode: level === 'full' ? 'none' : 'native',
+    scope: level === 'full' ? 'none' : 'guard',
+    note: 'test',
+  }));
+const runner = (name, levels) => ({
+  name,
+  permissionCapabilities: caps(levels),
+  permissionDenied: () => false,
+  async run(request) {
+    appendFileSync(${JSON.stringify(log)}, JSON.stringify({
+      runner: name,
+      model: request.model ?? null,
+      level: request.permissionLevel ?? null,
+      timeout: request.timeoutSeconds ?? null,
+      prompt: request.prompt,
+    }) + '\\n');
+    return new RunResult({ exitCode: 0, output: request.prompt.includes('Before you start') ? '' : 'AGREEMENT: the same answer' });
+  },
+});
+
+export default {
+  name: 'quick-test',
+  register(host) {
+    host.registerRunner(runner('fake', ['read', 'edit', 'full']));
+    host.registerRunner(runner('other', ['read', 'edit', 'full']));
+    host.registerRunner(runner('readonly', ['read']));
+  },
+};
+`;
+
+interface Call {
+  readonly runner: string;
+  readonly model: string | null;
+  readonly level: string | null;
+  readonly timeout: number | null;
+  readonly prompt: string;
+}
+
+async function setup(git = true) {
+  const project = git ? await makeGitRepo() : await makeTempDir();
+  const outside = await makeTempDir();
+  const log = join(outside, 'calls.jsonl');
+  await writeFile(log, '');
+  const plugin = await writePlugin(outside, 'quick-plugin.mjs', PLUGIN(log));
+  const quick = async (...args: string[]) => {
+    const captured = captureIo(project);
+    const code = await main(['quick', ...args, '--plugin', plugin], captured.io);
+    return { code, out: captured.stdout(), err: captured.stderr() };
+  };
+  const calls = async (): Promise<Call[]> =>
+    (await readFile(log, 'utf8'))
+      .split('\n')
+      .filter((line) => line !== '')
+      .map((line) => JSON.parse(line) as Call)
+      .filter((call) => !call.prompt.includes('Before you start'));
+  return { project, outside, plugin, quick, calls };
+}
+
+describe('indaba quick: usage errors before anything starts (AC-01, AC-03, AC-09)', () => {
+  it('prints its usage with --help', async () => {
+    const t = await setup();
+    const result = await t.quick('--help');
+    expect(result.code).toBe(0);
+    expect(result.out).toContain('Usage: indaba quick <goal> --agent');
+  });
+
+  it('starts nothing without an agent: Indaba does not choose one', async () => {
+    const t = await setup();
+    const result = await t.quick('Is it ready?');
+    expect(result.code).toBe(2);
+    expect(result.err).toContain('Name at least one --agent');
+    expect(await t.calls()).toEqual([]);
+  });
+
+  it('reports every problem at once: no goal, a bad agent, shell and acp', async () => {
+    const t = await setup();
+    const result = await t.quick('--agent', 'fake: x', '--agent', 'shell', '--agent', 'acp:m');
+    expect(result.code).toBe(2);
+    expect(result.err).toContain('A goal is needed');
+    expect(result.err).toContain('--agent "fake: x" is not <runner> or <runner>:<model>');
+    expect(result.err).toContain('The shell runner runs commands');
+    expect(result.err).toContain('The acp runner also needs the command of an agent');
+  });
+
+  it('refuses a runner that is not registered, naming it', async () => {
+    const t = await setup();
+    const result = await t.quick('Go', '--agent', 'nosuch:model');
+    expect(result.code).toBe(2);
+    expect(result.err).toContain('--agent "nosuch": no runner of that name is registered here');
+  });
+
+  it('refuses a level a runner cannot hold, before the start', async () => {
+    const t = await setup();
+    const result = await t.quick(
+      'Fix it',
+      '--agent',
+      'readonly',
+      '--permissions',
+      'edit',
+      '--write',
+      'src/**',
+    );
+    expect(result.code).toBe(2);
+    expect(await t.calls()).toEqual([]);
+  });
+
+  it.each([
+    [['Go', '--agent', 'fake', '--permissions', 'edit'], '--permissions edit needs --write'],
+    [
+      ['Go', '--agent', 'fake', '--write', 'src/**'],
+      '--write names what an agent at --permissions edit may change',
+    ],
+    [['Go', '--agent', 'fake', '--agent', 'other', '--permissions', 'full'], 'a debate only reads'],
+    [['Go', '--agent', 'fake', '--permissions', 'owner'], '--permissions is read, edit or full'],
+    [
+      ['Go', '--agent', 'fake', '--timeout', '1.5'],
+      '--timeout is a whole number of seconds from 1 to 86400; got "1.5"',
+    ],
+    [['Go', '--agent', 'fake', '--timeout', 'soon'], 'got "soon"'],
+    [['Go', '--agent', 'fake', '--goal-file', 'g.md'], 'either as the argument or with --goal-file'],
+    [['Go', 'and more', '--agent', 'fake'], 'Give the goal as one argument'],
+    [['Go', '--agent', 'fake', '--parallel', '2'], "Unknown option '--parallel'"],
+    // A reference opening, built from fragments so the test holds no template-looking string.
+    [[`Use ${'$'}{{ inputs.x }}`, '--agent', 'fake'], 'which a workflow reads as the start of a reference'],
+  ])('is a usage error: %j', async (args, message) => {
+    const t = await setup();
+    const result = await t.quick(...args);
+    expect(result.code).toBe(2);
+    expect(result.err).toContain(message);
+    expect(await t.calls()).toEqual([]);
+  });
+});
+
+describe('indaba quick: files of the project (AC-08, AC-11)', () => {
+  it('refuses a --file that is missing or outside the project', async () => {
+    const t = await setup();
+    await writeFile(join(t.outside, 'secret.txt'), 'x');
+    const result = await t.quick(
+      'Go',
+      '--agent',
+      'fake',
+      '--file',
+      'missing.md',
+      '--file',
+      join(t.outside, 'secret.txt'),
+    );
+    expect(result.code).toBe(2);
+    expect(result.err).toContain('--file "missing.md" does not exist');
+    expect(result.err).toContain('secret.txt" is outside the folder the workflow runs in');
+    expect(await t.calls()).toEqual([]);
+  });
+
+  it('reads the goal from a file inside the project, and refuses one outside', async () => {
+    const t = await setup();
+    await writeFile(join(t.project, 'question.md'), 'Is the plan "ready"?\nSay why: #1');
+    const read = await t.quick('--goal-file', 'question.md', '--agent', 'fake');
+    expect(read.code, read.out + read.err).toBe(0);
+    expect((await t.calls())[0]?.prompt).toContain('Is the plan "ready"?\nSay why: #1');
+
+    await writeFile(join(t.outside, 'q.md'), 'x');
+    const refused = await t.quick('--goal-file', join(t.outside, 'q.md'), '--agent', 'fake');
+    expect(refused.code).toBe(2);
+    expect(refused.err).toContain('--goal-file');
+  });
+});
+
+describe('indaba quick: the preview (AC-06, AC-10, AC-12)', () => {
+  it('shows the folder, the commit, the agents, the level and the goal, and --plan starts nothing', async () => {
+    const t = await setup();
+    const result = await t.quick('Is it ready?', '--agent', 'fake:big', '--agent', 'other', '--plan');
+    expect(result.code, result.err).toBe(0);
+    expect(result.out).toContain(`folder: ${t.project}`);
+    expect(result.out).toMatch(/reads: {2}commit [0-9a-f]{12}, with no uncommitted changes/);
+    expect(result.out).toContain(
+      "agents: agent1 = fake (model big); agent2 = other (the runner's own model)",
+    );
+    expect(result.out).toContain('level:  read');
+    expect(result.out).toContain('  | Is it ready?');
+    expect(result.out).toContain('  | How to take part: in your first reply');
+    expect(await t.calls()).toEqual([]);
+    await expect(readdir(join(t.project, '.indaba', 'quick'))).rejects.toThrow();
+  });
+
+  it('says when there are uncommitted changes, and when there is no git at all', async () => {
+    const t = await setup();
+    await writeFile(join(t.project, 'src', 'app.txt'), 'v2\n');
+    const dirty = await t.quick('Go', '--agent', 'fake', '--plan');
+    expect(dirty.out).toContain('with uncommitted changes: the agents read the files as they are now');
+
+    const plain = await setup(false);
+    const none = await plain.quick('Go', '--agent', 'fake', '--plan');
+    expect(none.code, none.err).toBe(0);
+    expect(none.out).toContain('not a git repository');
+  });
+
+  it('shows a goal with control characters as printable text only', async () => {
+    const t = await setup();
+    const result = await t.quick('Go \u001b[31mred\u001b[0m', '--agent', 'fake', '--plan');
+    expect(result.code, result.err).toBe(0);
+    expect(result.out).not.toContain('\u001b[31m');
+  });
+});
+
+describe('indaba quick: the run (AC-02, AC-04, AC-05, AC-13)', () => {
+  it('runs one agent once, on its model, at read, with the timeout of each call', async () => {
+    const t = await setup();
+    const result = await t.quick('Is plan.md ready?', '--agent', 'fake:big', '--timeout', '120');
+    expect(result.code, result.out + result.err).toBe(0);
+    expect(result.out).toMatch(/Task task-\w+ finished: COMPLETED/);
+    const calls = await t.calls();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ runner: 'fake', model: 'big', level: 'read', timeout: 120 });
+    expect(calls[0]?.prompt).toContain('Is plan.md ready?');
+    expect(result.out).not.toContain('Transcript:');
+  });
+
+  it('debates with two agents, adds how to take part, and prints a transcript a later run does not overwrite', async () => {
+    const t = await setup();
+    const first = await t.quick('Which is better?', '--agent', 'fake:a', '--agent', 'other:b');
+    expect(first.code, first.out + first.err).toBe(0);
+    const calls = await t.calls();
+    expect(new Set(calls.map((call) => call.runner))).toEqual(new Set(['fake', 'other']));
+    expect(calls.every((call) => call.level === 'read')).toBe(true);
+    expect(calls[0]?.prompt).toContain('To agree is to accept the other participants');
+    const path = first.out.match(/Transcript: (\S+)/)?.[1];
+    expect(path).toMatch(/^\.indaba[\\/]artifacts[\\/]quick_[0-9a-f]{8}\.transcript\.md$/);
+
+    const second = await t.quick('Which is better?', '--agent', 'fake:a', '--agent', 'other:b');
+    const other = second.out.match(/Transcript: (\S+)/)?.[1];
+    expect(other).toBeDefined();
+    expect(other).not.toBe(path);
+    expect(await readdir(join(t.project, '.indaba', 'artifacts'))).toHaveLength(2);
+  });
+
+  it('runs at edit only what it was allowed to change', async () => {
+    const t = await setup();
+    const result = await t.quick('Fix it', '--agent', 'fake', '--permissions', 'edit', '--write', 'src/**');
+    expect(result.code, result.out + result.err).toBe(0);
+    expect((await t.calls())[0]?.level).toBe('edit');
+  });
+
+  it('refuses full without a terminal unless it is acknowledged', async () => {
+    const t = await setup();
+    const refused = await t.quick('Do it', '--agent', 'fake', '--permissions', 'full');
+    expect(refused.code).toBe(2);
+    expect(refused.err).toContain('pass --allow-full-access');
+    expect(await t.calls()).toEqual([]);
+    const allowed = await t.quick('Do it', '--agent', 'fake', '--permissions', 'full', '--allow-full-access');
+    expect(allowed.code, allowed.out + allowed.err).toBe(0);
+  });
+});
+
+describe('indaba quick --save (AC-07)', () => {
+  it('writes the workflow that runs, which validates and runs the same, and never overwrites a file', async () => {
+    const t = await setup();
+    await writeFile(join(t.project, 'notes.md'), 'n');
+    const saved = await t.quick(
+      'Review "notes.md": is it #1?',
+      '--agent',
+      'fake:m:with:colons',
+      '--file',
+      'notes.md',
+      '--save',
+      'kept.workflow.ai.yml',
+      '--plan',
+    );
+    expect(saved.code, saved.err).toBe(0);
+    expect(saved.out).toContain('Saved the workflow to kept.workflow.ai.yml');
+    expect(await t.calls()).toEqual([]);
+    const text = await readFile(join(t.project, 'kept.workflow.ai.yml'), 'utf8');
+    expect(text).toContain('notes.md');
+
+    const captured = captureIo(t.project);
+    expect(await main(['validate', 'kept.workflow.ai.yml', '--plugin', t.plugin], captured.io)).toBe(0);
+    const ran = captureIo(t.project);
+    expect(await main(['run', 'kept.workflow.ai.yml', '--plugin', t.plugin], ran.io), ran.stdout()).toBe(0);
+    const calls = await t.calls();
+    expect(calls[0]).toMatchObject({ runner: 'fake', model: 'm:with:colons', level: 'read' });
+    expect(calls[0]?.prompt).toContain('Review "notes.md": is it #1?');
+
+    const again = await t.quick('Other', '--agent', 'fake', '--save', 'kept.workflow.ai.yml');
+    expect(again.code).toBe(2);
+    expect(again.err).toContain('exists already');
+    expect(await readFile(join(t.project, 'kept.workflow.ai.yml'), 'utf8')).toBe(text);
+    expect(await t.calls()).toHaveLength(1);
+  });
+
+  it('refuses to save outside the project', async () => {
+    const t = await setup();
+    await mkdir(join(t.outside, 'there'));
+    const result = await t.quick(
+      'Go',
+      '--agent',
+      'fake',
+      '--save',
+      join(t.outside, 'there', 'w.yml'),
+      '--plan',
+    );
+    expect(result.code).toBe(2);
+    expect(result.err).toContain('--save');
+  });
+});
+
+describe('indaba quick --tui (plan section 5)', () => {
+  async function dashboard(answer: string, ...args: string[]) {
+    const t = await setup();
+    const captured = captureIo(t.project);
+    const stdin = new PassThrough();
+    stdin.end(answer);
+    const startedWith: string[][] = [];
+    const io = {
+      ...captured.io,
+      terminal: { stdin, stdout: new PassThrough() },
+      startRun: ((started: readonly string[]) => {
+        startedWith.push([...started]);
+        return {
+          exited: Promise.resolve(0),
+          stderr: () => '',
+          cancel: () => undefined,
+          kill: () => undefined,
+          release: () => undefined,
+        };
+      }) as never,
+      loadTui: async () => ({ tui: { watch: async () => ({ quit: 'close' as const, code: 0 }) } }),
+    };
+    const code = await main(['quick', ...args, '--plugin', t.plugin, '--tui'], io);
+    return { t, code, startedWith, out: captured.stdout(), err: captured.stderr() };
+  }
+
+  it('writes the text it showed under .indaba/quick and starts the dashboard run on it', async () => {
+    const r = await dashboard('', 'Is it ready?', '--agent', 'fake:big', '--timeout', '60');
+    // The fake child writes no trace, so the dashboard says the run did not start: what was started is the point.
+    expect(r.startedWith).toHaveLength(1);
+    const started = r.startedWith[0] ?? [];
+    expect(started[0]).toBe('run');
+    const id = r.out.match(/Quick run (quick_[0-9a-f]{8})/)?.[1] ?? 'missing';
+    expect(started[1]).toBe(join(r.t.project, '.indaba', 'quick', `${id}.workflow.ai.yml`));
+    expect(started).toEqual(expect.arrayContaining(['--workdir', r.t.project, '--plugin', r.t.plugin]));
+    expect(started).not.toContain('--tui');
+    const text = await readFile(started[1] ?? '', 'utf8');
+    expect(text).toContain(`id: ${id}`);
+    expect(text).toContain('timeout_seconds: 60');
+    expect(await r.t.calls()).toEqual([]);
+
+    const ran = captureIo(r.t.project);
+    expect(await main(['validate', started[1] ?? '', '--plugin', r.t.plugin], ran.io), ran.stdout()).toBe(0);
+  });
+
+  it('asks about full in the parent and tells the child who acknowledged it', async () => {
+    const yes = await dashboard('y\n', 'Do it', '--agent', 'fake', '--permissions', 'full');
+    expect(yes.startedWith.flat()).toContain('--allow-full-access=terminal');
+
+    const no = await dashboard('n\n', 'Do it', '--agent', 'fake', '--permissions', 'full');
+    expect(no.code).toBe(2);
+    expect(no.startedWith).toEqual([]);
+  });
+});

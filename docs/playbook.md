@@ -241,6 +241,20 @@ first, directly or not; the agent's lines start at the very first character of a
 `indaba watch latest --plain` lists the notes. The span of the first step counts `indaba.board.posted` and
 `indaba.board.ignored`.
 
+## A quick run
+
+**Use it** for one question or one small task, when writing a workflow would take longer than the task.
+
+```bash
+indaba quick "Is specs/billing/spec.md ready to plan? List what is missing." --agent claude-code --plan
+indaba quick "Is specs/billing/spec.md ready to plan? List what is missing." --agent claude-code
+```
+
+Read the preview first: the folder, the commit, and whether there are uncommitted changes. The agents read the files as
+they are now, so commit or stash what should not be discussed. Name two agents to have them debate it; `--file` points
+them at what to read first. When it was useful, run it again with `--save quick-review.workflow.ai.yml` and edit that
+file into a workflow of your own. See [Getting started](getting-started.md#one-goal-without-a-file-indaba-quick).
+
 ## A debate
 
 **Use it** when you want two or more agents to challenge each other, as in a review.

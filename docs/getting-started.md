@@ -135,6 +135,36 @@ npx indaba run ./workflow.ai.yml
 problem, and exits 1 on an invalid file. `plan` prints a numbered list such as
 `2. code [implementer] (after rfc)`; shell steps show their commands. Neither starts an agent.
 
+## One goal without a file: `indaba quick`
+
+For a one-off task, or one question put to two models, you do not need a workflow file:
+
+```bash
+npx indaba quick "Is plan.md ready to build?" --agent claude-code
+npx indaba quick "Which of the two designs in docs/ is simpler?" \
+  --agent claude-code:sonnet --agent antigravity:gemini-3.8-flash-high --file docs/design-a.md --file docs/design-b.md
+```
+
+- `--agent <runner>[:<model>]` is required and repeatable; the model is everything after the first `:`. Indaba never
+  picks an agent or a model for you. One agent runs the goal once. Two or more debate it, and when they do not agree
+  you rule at the terminal (with no terminal the run ends escalated, exit 2). Indaba adds to a debate's goal how to take
+  part: answer first, and agreeing means accepting the others' answer. `shell` and `acp` cannot be agents here.
+- The agents may read and not change anything (`read`). `--permissions edit --write 'src/**'` lets one agent change
+  what the globs name; `--permissions full` lets it do anything and needs the same yes as a file (or
+  `--allow-full-access`). A debate only reads.
+- `--goal-file <path>` reads a long goal from a file, and `--file <path>` names files every agent reads first; both must
+  be inside the project. `--timeout <secs>` limits each call, in a debate too.
+- Before it starts it prints the folder, the commit the agents read and whether there are uncommitted changes, the
+  agents and their models, the level, and the full text that is sent. `--plan` prints that and starts nothing.
+- `--save <file>` writes the workflow it runs to a new file of the project (never over an existing one), which
+  `indaba run` runs again and you can edit. With `--plan`, it only saves.
+- After a debate it prints where the transcript is: `.indaba/artifacts/quick_<8 hex>.transcript.md`, a new file each run.
+- `-w`, `--tui`, `-v`, `--plugin` and `--confirm` mean what they mean for `run`. With `--tui`, the workflow is written to
+  `.indaba/quick/` first and run in the dashboard.
+
+A wrong option, an unknown runner or a level a runner cannot hold is a usage error (exit 2) before anything starts.
+Exit codes are otherwise those of `run`.
+
 The workflow file format is described in [workflow-format.md](workflow-format.md). Six examples to start
 from are in [`examples/`](../examples/), from `hello.workflow.ai.yml` (shell only) to `review-debate.workflow.ai.yml`
 (a debate).
