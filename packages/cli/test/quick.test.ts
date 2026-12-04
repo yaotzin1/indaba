@@ -176,7 +176,8 @@ describe('indaba quick: files of the project (AC-08, AC-11)', () => {
     );
     expect(result.code).toBe(2);
     expect(result.err).toContain('--file "missing.md" does not exist');
-    expect(result.err).toContain('secret.txt" is outside the folder the workflow runs in');
+    // A long path is shortened in the message (macOS temporary folders are long), so only its sentence is checked.
+    expect(result.err).toMatch(/--file "[^"]+" is outside the folder the workflow runs in/);
     expect(await t.calls()).toEqual([]);
   });
 
