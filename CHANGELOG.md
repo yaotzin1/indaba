@@ -15,6 +15,10 @@ port". The PHP prototype that preceded them was never published.
 
 ## [Unreleased]
 
+### Added
+
+- **The builder of a quick run** (minor; track `feature`; `specs/quick-run`, slice 2 of 3). `@indaba/core` adds `quickWorkflow`, `parseQuickAgent`, `QUICK_WORKFLOW_NAME`, `QUICK_DEBATE_INSTRUCTION` and the types `QuickAgent`, `QuickRunRequest`, `QuickProblem`, `QuickAgentResult`, `QuickWorkflowResult`: the workflow of one agent, or of several that debate at `read`, built from a few options as plain data, with every problem as a code. `@indaba/engine` adds `quickWorkflowText`, which writes it as a file's text that the parser reads back unchanged. The `indaba quick` command that uses them is the next slice.
+
 ### Changed
 
 - **Breaking: a role's `model` now holds for the `acp` and `openclaw` runners** (minor below 1.0; track `feature`; `specs/acp-model-choice`). Both ignored it: the agent ran on its own default model, though the workflow format says the model is passed. Now the runner chooses it through the agent's model option (ACP `session/set_config_option`) before the prompt. **Before:** `model: big` on an `acp` role whose agent lists no model choice, or not `big`, ran on the agent's default. **After:** the runner is unavailable before the prompt with a fixed reason (`The agent does not offer the model "big".`), so the next runner of the chain is tried, and with none left the step fails. Remove the `model`, or write a value the agent lists, exactly. Checked live: `opencode acp`, the `claude` preset and `agy acp` list their models this way; `gemini --acp` (0.52.0) does not, so a `gemini` preset role with a `model` is now unavailable. A role with no `model` is unchanged.

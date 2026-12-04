@@ -19,11 +19,11 @@
 
 ## Slice 2: the builder (second pull request)
 
-- [ ] **T-07** `@indaba/core`: `parseQuickAgent` and `quickWorkflow` with their structured problems. (AC-01, AC-02, AC-09,
-  AC-10, AC-11, AC-16)
-- [ ] **T-08** (premise changed 2026-12-04: see the note under C-10 in `spec.md`) `@indaba/core`, `@indaba/runners`: the optional marker of a runner that passes no model on; `acp` and
-  `openclaw` set it. (AC-09)
-- [ ] **T-09** `@indaba/engine`: `quickWorkflowText`; its output parses and round-trips for hostile goals, models and
+- [x] **T-07** `@indaba/core`: `parseQuickAgent` and `quickWorkflow` with their structured problems. (AC-01, AC-02, AC-09,
+  AC-10, AC-16), with `acp_agent` (C-10 revised). The files of AC-11 are listed here; that they are inside the project
+  and exist is checked by the command (T-10)
+- ~~**T-08**~~ Dropped on 2026-12-04 (C-10 revised): no runner needs the marker since `specs/acp-model-choice`.
+- [x] **T-09** `@indaba/engine`: `quickWorkflowText`; its output parses and round-trips for hostile goals, models and
   paths. (AC-04, AC-07)
 
 ## Slice 3: the command (third pull request)
