@@ -1,7 +1,10 @@
 # Self-review: A role's model on an ACP agent
 
-> **Status**: reviewed 2026-12-04 (self-review, and an independent read-only review of the diff whose findings were
-> verified and acted on below).
+> **Status**: reviewed 2026-12-04: self-review, an independent read-only review of the diff, and an Indaba review debate
+> (`claude-code` and `antigravity` at `read`, consensus in two rounds). Every finding was checked against the code and
+> acted on: only the agent's error answer reads as a refusal (a crash keeps the redacted tail), every model option is
+> read and an empty id is skipped (C-06), and tests were added for the fallback to the next runner through the real
+> command (`packages/cli/test/acp-model-fallback.test.ts`) and for an abort while the model is being set.
 
 ## 1. Boundary and layering
 
@@ -58,10 +61,5 @@ select option of 48 values; the `claude` preset one of 14; `agy acp` 1.5.24 one 
 
 - No run with a prompt was made through a real agent after the switch; the switch itself was accepted by `agy acp`.
 - `openclaw` and `codex` were not available on this machine; their behaviour is not checked.
-- A failure of `session/set_config_option` (including the agent dying at that point) reads "refused to switch", without
-  the redacted error tail other start failures carry. Keeping the reason free of agent text was chosen (AC-04); adding
-  the redacted tail is possible if a real case needs it.
-- No engine test runs a chain `[acp, X]` with an unlisted model; the step from unavailable to the next runner is the
-  generic one, already tested for every other start failure.
 - An agent's list of models is not shown by Indaba (non-goal); the person reads it in the agent's own settings.
 - `specs/quick-run` C-10 and T-08 rest on a premise this change ends; the note there asks for them to be revisited.
