@@ -131,6 +131,9 @@ C-01 to C-08: **confirmed by the maintainer on 2026-11-29** as recommended. C-09
   refused in a quick run, because it also needs the name of an agent, which `<runner>:<model>` cannot say. No
   workaround is built for either: a quick run offers only what the runners have in common, so that it adds no area of
   its own to maintain.
+  **Premise changed (2026-12-04, `specs/acp-model-choice`):** `openclaw` and `acp` now pass a model on when the agent
+  lists it, and are unavailable when it does not; `openclaw` no longer ignores one. Revisit this decision, and whether
+  `ModelIgnoring` is still needed, before slice 2 is written.
 - **C-11. Changing files.** Confirmed: changing files is controlled and agreed by the person. `--permissions edit`
   needs `--write <glob>`; `edit` and `full` are for one agent only, and a debate always reads; `full` needs the same
   acknowledgement as in a file.
@@ -141,8 +144,8 @@ C-01 to C-08: **confirmed by the maintainer on 2026-11-29** as recommended. C-09
 
 ## Found while specifying
 
-A role's `model` is not passed on by the `acp` and `openclaw` runners, although `docs/workflow-format.md` says it is
-passed to the runner.
+A role's `model` was not passed on by the `acp` and `openclaw` runners, although `docs/workflow-format.md` says it is
+passed to the runner. Fixed by `specs/acp-model-choice` (2026-12-04); see the note under C-10.
 
 ## Artifacts not written
 

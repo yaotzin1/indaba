@@ -1,5 +1,7 @@
 // A tiny ACP agent for tests: speaks newline-delimited JSON-RPC on stdin and stdout.
 // FAKE_MODE: ok (default) | silent | banner | exit | env
+// With OPENCLAW_FAKE_MODELS=1 it offers the model `big` (specs/acp-model-choice): only a runner that passes OPENCLAW_*
+// variables on sees it, so one agent command answers differently for `acp` and `openclaw` in one chain.
 import { createInterface } from 'node:readline';
 
 const mode = process.env.FAKE_MODE ?? 'ok';
@@ -13,6 +15,18 @@ if (mode === 'exit') {
   process.exit(3);
 }
 
+const models = (current) => ({
+  id: 'model',
+  name: 'Model',
+  category: 'model',
+  type: 'select',
+  currentValue: current,
+  options: [
+    { value: 'small', name: 'Small' },
+    { value: 'big', name: 'Big' },
+  ],
+});
+
 createInterface({ input: process.stdin }).on('line', (line) => {
   const message = JSON.parse(line);
   switch (message.method) {
@@ -20,7 +34,16 @@ createInterface({ input: process.stdin }).on('line', (line) => {
       send({ id: message.id, result: { protocolVersion: 1, agentCapabilities: {} } });
       break;
     case 'session/new':
-      send({ id: message.id, result: { sessionId: 'fx' } });
+      send({
+        id: message.id,
+        result:
+          process.env.OPENCLAW_FAKE_MODELS === '1'
+            ? { sessionId: 'fx', configOptions: [models('small')] }
+            : { sessionId: 'fx' },
+      });
+      break;
+    case 'session/set_config_option':
+      send({ id: message.id, result: { configOptions: [models(message.params.value)] } });
       break;
     case 'session/prompt': {
       if (mode === 'silent') {

@@ -81,7 +81,7 @@ Infrastructure, in `@indaba/runners`: a preset in `acp-runner.ts` (data, no new 
 
 ## 8. Clarifications
 
-Question 3 is open; it is settled by a real run, and until then the role model is not forwarded over ACP:
+Question 3 was settled on 2026-12-04 by `specs/acp-model-choice` (see it below):
 
 1. **Scope. Resolved 2026-10-08 (maintainer):** transport priority is always ACP, then API, then CLI, as in
    `specs/transport-priority`. OpenCode therefore gets the ACP preset (`agent: "opencode"`) and a small CLI runner
@@ -93,7 +93,9 @@ Question 3 is open; it is settled by a real run, and until then the role model i
 2. **Environment prefixes. Resolved 2026-10-08 (maintainer):** `OPENCODE_`, `ANTHROPIC_`, `OPENAI_`, `GOOGLE_`,
    `GEMINI_` and `OPENROUTER_`. Each is a default every consumer inherits.
 3. **Model selection.** Over ACP the model is OpenCode's own configuration; does a role's `model` apply?
-   To be settled by a real run before the api-surface is written.
+   To be settled by a real run before the api-surface is written. **Settled 2026-12-04:** a session of `opencode acp`
+   lists its models as ACP's `model` option, and the `acp` runner chooses a role's `model` through it
+   (`specs/acp-model-choice`).
 
 ## Artifacts not written
 

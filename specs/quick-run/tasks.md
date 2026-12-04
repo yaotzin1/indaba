@@ -21,7 +21,7 @@
 
 - [ ] **T-07** `@indaba/core`: `parseQuickAgent` and `quickWorkflow` with their structured problems. (AC-01, AC-02, AC-09,
   AC-10, AC-11, AC-16)
-- [ ] **T-08** `@indaba/core`, `@indaba/runners`: the optional marker of a runner that passes no model on; `acp` and
+- [ ] **T-08** (premise changed 2026-12-04: see the note under C-10 in `spec.md`) `@indaba/core`, `@indaba/runners`: the optional marker of a runner that passes no model on; `acp` and
   `openclaw` set it. (AC-09)
 - [ ] **T-09** `@indaba/engine`: `quickWorkflowText`; its output parses and round-trips for hostile goals, models and
   paths. (AC-04, AC-07)
