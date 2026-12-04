@@ -107,10 +107,11 @@ sub-folder and in a nested repository with stand-in `git.exe` files in `PATH`: t
     change, a prompt that asks it to run `git diff --stat` and answer). Without a rule for that command it printed
     nothing on its standard output, its refusal on the error output, and exited 0 after 15 s. With
     `command(git diff --stat)` added to `permissions.allow` of `~/.gemini/antigravity-cli/settings.json`, it ran the
-    command and answered with the reply keyword after 24 s. So a rule is enough in plan mode, for the exact command
-    line it names; the message does not say which command was refused. The maintainer's settings were restored
-    afterwards. One prompt each way: no claim beyond that.
-  - The `codex` preset of `acp` is still not run: no Codex login on the development machine.
+    command and answered with the reply keyword after 24 s. So an exact-command rule is enough in plan mode; other
+    forms of rule were not tried, and the message does not say which command was refused. `agy` was run directly, not
+    through `AntigravityRunner` (its environment and its pseudo-terminal or piped mode were not part of it). Windows only.
+    The maintainer's settings were restored afterwards. One prompt each way: no claim beyond that.
+- The `codex` preset of `acp` has never been run: no Codex login on the development machine (recorded 2026-12-04).
 - The read check itself was not exercised by that run: an escalated debate is not validated.
 - A debate still counts an empty reply with exit 0 and no recognised refusal as a proposal (as before this slice). A
   runner that cannot recognise a refusal is not named in a warning for a debate step.
