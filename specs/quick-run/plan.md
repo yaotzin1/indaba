@@ -18,7 +18,7 @@ options ──▶ quickWorkflow (core, pure) ──▶ document ──▶ quickW
 | Slice | Package | Change |
 | :--- | :--- | :--- |
 | 1. Read means read | `@indaba/engine`, `@indaba/core` | a level written on a debate step reaches every participant, is checked against their runners and is recorded (C-03); a step at `read` is judged by what it changed (C-09); a participant that was refused and gave no reply fails (C-12) |
-| 2. The builder | `@indaba/core`, `@indaba/engine`, `@indaba/runners` | `quickWorkflow`, `quickWorkflowText`, and the marker a runner sets when it passes no model on (C-10) |
+| 2. The builder | `@indaba/core`, `@indaba/engine` | `quickWorkflow` and `quickWorkflowText` (the marker of C-10 was dropped on 2026-12-04) |
 | 3. The command | `indaba` | `indaba quick`, the preview, `--save`, the documents |
 
 Each slice is one pull request that leaves `main` working. Slice 1 changes behaviour of existing files and says so.
@@ -73,7 +73,23 @@ the runner's own read mode, and `plan` and the start of the run say that nothing
 - `permissions.level` is written on the step (C-03, C-11).
 - The step id is passed in. `indaba` makes it unique for each run, so a transcript is never overwritten (AC-13); the
   saved file uses the same id.
-- The builder returns structured problems, never English.
+- The builder returns structured problems, never English. All of them, in this order: `no_goal`, `no_agent`, then for
+  each agent in order `bad_agent`, `shell_agent` or `acp_agent`, then `reference` for the goal and each file, then the
+  level rules: `debate_must_read` (several agents and a level other than `read`), `write_needed` (`edit` with no `--write`),
+  `write_refused` (`--write` at any other level).
+- An agent is `<runner>` or `<runner>:<model>`, split at the first `:`. `bad_agent` (with the text as written): an empty
+  runner or model, a runner or model with whitespace or a control character, or one that starts with `-`. Whether the
+  runner exists is the command's question (it has the registry); `shell` and `acp` are refused here, by name.
+- A goal that is only whitespace is `no_goal`. The goal is written as given; it is not trimmed.
+- The document (keys in this order; `quickWorkflowText` puts `version` first, as the engine owns it): `name: quick`, `roles` (`agent1` ... each with `runner` and, when given,
+  `model`), and one step: `id`, `role: agent1`, `goal`, then `input_artifacts` when files were named, `permissions` with
+  `level` (and `fs.write` at `edit`), `timeout_seconds` when given, and for a debate `consensus_with`,
+  `decision_type: consensus`, `arbiter: human`.
+- The debate goal is the person's text, a blank line, and `QUICK_DEBATE_INSTRUCTION`:
+  `How to take part: in your first reply, give your own answer to the question above. To agree is to accept the other
+  participants' answer as your own, not to approve of their work. Do not change any file.`
+- `quickWorkflowText` builds the text with `WorkflowDocument`, never by joining strings, and its result parses back to
+  the same document (tested with goals and models that hold quotes, colons, `#`, newlines and YAML keywords).
 
 ## 5. Slice 3: the command
 

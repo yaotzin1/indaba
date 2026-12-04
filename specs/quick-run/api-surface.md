@@ -1,6 +1,8 @@
 # API surface: quick run
 
 > Stage 3. C-01 to C-12 are confirmed. The exports of the `read` check were added on 2026-11-30, before their code.
+> On 2026-12-04, before slice 2 was written, C-10 was revised: `ModelIgnoring` and `isModelIgnoring` are dropped, the
+> problem `acp_agent` and the two constants are added.
 
 ## Command line (`indaba`)
 
@@ -45,7 +47,7 @@ export interface QuickRunRequest {
 export type QuickProblem =
   | { readonly code: 'no_goal' | 'no_agent' | 'write_needed' | 'write_refused' | 'debate_must_read' }
   | { readonly code: 'bad_agent'; readonly value: string }
-  | { readonly code: 'shell_agent' }
+  | { readonly code: 'shell_agent' | 'acp_agent' }
   | { readonly code: 'reference'; readonly field: 'goal' | 'file'; readonly value: string };
 
 export type QuickAgentResult = { readonly agent: QuickAgent } | { readonly problem: QuickProblem };
@@ -57,11 +59,9 @@ export type QuickWorkflowResult =
   | { readonly problems: readonly QuickProblem[] };
 export function quickWorkflow(request: QuickRunRequest): QuickWorkflowResult;
 
-/** Set by a runner that does not pass a request's model on (C-10). */
-export interface ModelIgnoring {
-  readonly ignoresModel: true;
-}
-export function isModelIgnoring(runner: Runner): runner is Runner & ModelIgnoring;
+/** The workflow name a quick run writes, and the instruction a debate's goal ends with (AC-10). */
+export const QUICK_WORKFLOW_NAME: string;
+export const QUICK_DEBATE_INSTRUCTION: string;
 ```
 
 ## `@indaba/engine`
