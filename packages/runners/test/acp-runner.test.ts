@@ -13,6 +13,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ACP_AGENT_PRESETS, AcpRunner, type AcpRunnerOptions } from '../src/index.js';
 import { FakeAgent, type Script, UnstartableAgent } from './acp-support.js';
 
+// The home folder follows the stubbed HOME. Native `homedir()` reads the process environment, which a test running in a
+// worker thread (as under Stryker, which forces `pool: 'threads'`) cannot change: `vi.stubEnv` changes only the
+// thread's copy, and the folders would be made in the real home folder.
+vi.mock('node:os', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:os')>();
+  return { ...actual, homedir: () => process.env.HOME ?? actual.homedir() };
+});
+
 const dirs: string[] = [];
 // The `npx` presets make the folder they start in under the home folder: never the real one here.
 beforeEach(async () => {
