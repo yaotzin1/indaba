@@ -242,8 +242,8 @@ permissions: { level: full }                                      # no limit fro
 - The scope guard sees only what git shows in the step's working tree. It does not see a command that ran, a path git ignores, or a write
   outside the tree, and it does not hold `terminal`.
 - When a level is written, the permission flags an embedder put in a runner's `extraArgs` are dropped and the level's own flags are used, so `extraArgs` cannot widen it.
-- `antigravity` run headless refuses a tool that needs a permission and still exits 0. With a declared output missing (or no change in the
-  working tree), the step fails with a fixed reason instead of passing. In a debate, a participant fails with a fixed
+- `antigravity` run headless refuses a tool that needs a permission and still exits 0. When the refusal is in either of its outputs and a declared output is missing (or, with none declared, nothing
+  changed in the working tree), the step fails with a fixed reason instead of passing. In a debate, a participant fails with a fixed
   reason, and takes no part in that round, when its reply holds the refusal and begins with no reply keyword, or when it
   printed no reply and the refusal is in its error output. At
   `read` it runs in its plan mode, where it can ask to run a command and be refused. Its message suggests an allow rule

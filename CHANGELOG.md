@@ -33,6 +33,10 @@ port". The PHP prototype that preceded them was never published.
 - **The documentation matches 0.4.0-alpha.0** (patch; track `chore`; `README.md`, `docs/`, `packages/cli/README.md`, `specs/DEPENDENCY_MAP.md`). The pages still named `0.3.0-alpha.0` as the newest version. They now give `0.4.0-alpha.0`, `getting-started` says what to change when upgrading to it, the roadmap lists what each release carried and which specifications are still unbuilt, and the dependency map is checked against `main` of 2026-11-30 (the finished steps of `parallel-steps`, `openclaw`, and the slices of `workflow-inputs`). The README gains badges (npm `next` and `latest`, CI, licence), a row of links and two feature lines, and a Ko-fi link; `.github/FUNDING.yml` adds the Sponsor button. Nothing a consumer installs changes.
 - **Five new pages on the documentation site** (patch; track `chore`; `docs/`, `site/`, `scripts/build-site.mjs`): What's new (each release, newest first), Upgrading and security (what to change for each release), The terminal app (Home, starting runs, the dashboard), Parallel steps (when it helps, how to turn it on, what it costs and what is not there yet), and a Support section on the landing page. They are in the site's navigation and in `llms.txt`. Nothing a consumer installs changes.
 
+### Fixed
+
+- **An agent step that was refused a permission is failed when the refusal is on its error output too** (patch; track `fix`). A command-line agent run headless can be refused a tool and still exit 0. The step failed with a fixed reason only when the refusal was in its standard output; with the notice on the error output alone, a step that did nothing passed, though the workflow format says it fails. Now either output counts. A step that wrote its declared outputs, or changed the working tree with none declared, still passes.
+
 ## [0.4.0-alpha.0] - 2026-11-30
 
 The eighth preview, published under the `next` tag. **It fixes a way in which a file in your project could run in place
