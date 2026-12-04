@@ -3,6 +3,7 @@ import { join, relative } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { describe, expect, it } from 'vitest';
 import { main } from '../src/index.js';
+import { projectState } from '../src/quick.js';
 import { captureIo, makeGitRepo, makeTempDir, writePlugin } from './support.js';
 
 /**
@@ -145,6 +146,9 @@ describe('indaba quick: usage errors before anything starts (AC-01, AC-03, AC-09
       '--timeout is a whole number of seconds from 1 to 86400; got "1.5"',
     ],
     [['Go', '--agent', 'fake', '--timeout', 'soon'], 'got "soon"'],
+    // Only digits are a number of seconds (found by the T-16 debate).
+    [['Go', '--agent', 'fake', '--timeout', '0x10'], 'got "0x10"'],
+    [['Go', '--agent', 'fake', '--timeout', '1e2'], 'got "1e2"'],
     [['Go', '--agent', 'fake', '--goal-file', 'g.md'], 'either as the argument or with --goal-file'],
     [['Go', 'and more', '--agent', 'fake'], 'Give the goal as one argument'],
     [['Go', '--agent', 'fake', '--parallel', '2'], "Unknown option '--parallel'"],
@@ -457,5 +461,26 @@ describe('indaba quick --tui (plan section 5)', () => {
     const r = await dashboard('', 'Which?', '--agent', 'fake', '--agent', 'other');
     expect(r.startedWith).toHaveLength(1);
     expect(r.out).toMatch(/Transcript: \.indaba[\\/]artifacts[\\/]quick_[0-9a-f]{8}\.transcript\.md/);
+  });
+});
+
+describe('projectState (AC-12)', () => {
+  const failing = { run: () => Promise.reject(new Error('git refused')) };
+
+  it('says a repository git cannot read is one, not that there is no git (found by the T-16 debate)', async () => {
+    const repo = await makeGitRepo();
+    expect(await projectState(repo, failing)).toEqual({ unreadable: true });
+    await mkdir(join(repo, 'deeper'));
+    expect(await projectState(join(repo, 'deeper'), failing)).toEqual({ unreadable: true });
+  });
+
+  it('is undefined where there is no .git at all', async () => {
+    expect(await projectState(await makeTempDir(), failing)).toBeUndefined();
+  });
+
+  it('does not call a repository git can read unreadable', async () => {
+    const t = await setup();
+    const result = await t.quick('Go', '--agent', 'fake', '--plan');
+    expect(result.out).not.toContain('could not read');
   });
 });

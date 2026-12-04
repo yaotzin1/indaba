@@ -168,8 +168,10 @@ goes through the functions of `run` (inputs, permission gate, readiness, engine,
 
 **Security.** The goal, models and paths reach YAML only through `WorkflowDocument`, the terminal only through
 `printableText`, `oneLine` or `quoteValue`, and no shell at all. `--file`, `--goal-file` and `--save` are confined to
-the project by `resolveInputs` (through links); `--save` writes with `wx`. The goal file is bounded by
-`MAX_WORKFLOW_BYTES`. Git is asked with argument arrays and `core.fsmonitor=false`.
+the project by `resolveInputs` (through links); `--save` writes with `wx`. The goal file is read through one handle,
+never more than `MAX_WORKFLOW_BYTES`, and where it really is is checked again after the read. Git is asked with
+argument arrays, `core.fsmonitor=false` and `GIT_OPTIONAL_LOCKS=0`; a clean filter the repository configures can still
+run, as it does for any `git status` there.
 
 **Independent review (2026-12-04).** A read-only review of the diff found seven points; each was checked and fixed, with
 a test: `--tui` wrote its file before the checks that can still refuse (now the terminal, the dashboard package and the
@@ -179,13 +181,23 @@ dashboard closes); the "runs it again" hint ignored `-w` (now relative to where 
 unknown runners came in a second round of errors and a bad goal file also said "no goal" (now one round, one message);
 the AI playbook left out exit 1; the preview's heading now says that the files are listed after the goal.
 
-**Verification.** `pnpm qa` (Biome, `tsc` strict, Vitest with coverage above the floor), the node gates, 36 tests of the
+**Verification.** `pnpm qa` (Biome, `tsc` strict, Vitest with coverage above the floor), the node gates, 41 tests of the
 command through `main` with plugin runners, and 4 end to end with the built CLI.
+
+**T-16, with the real agents (2026-12-04, with the maintainer's agreement).** On Windows, from this repository at a
+clean commit: `indaba quick` with `--agent claude-code --agent antigravity` (each on its own default model), two
+`--file`s and `--timeout 600`, asking whether the known gaps below were complete. The preview showed the folder, the
+commit, no uncommitted changes and the full text; the debate reached agreement after 3 rounds, the step passed the
+`read` check, the run ended `COMPLETED` (exit 0) and the transcript's path was printed. `antigravity` answered in plan
+mode without being refused. In round 2 `claude-code` withdrew one of its own claims (git's optional locks, which `Git`
+already turns off), and `antigravity` followed the correction. The agreed points were checked against the code and
+fixed: a repository git cannot read was reported as "not a git repository" (now said as it is); the goal file was
+measured and read in separate calls (now one handle, a bounded read, and its place checked again); the comment and this
+review overstated what `core.fsmonitor=false` prevents (corrected above); `--timeout` took `0x10` and `1e2` (now only
+digits). One debate, one machine: no claim beyond it.
 
 **Known gaps of slice 3.**
 
-- T-16 is not done: no debate has been run with the real agent programs through `indaba quick`. It costs the
-  maintainer's quota and waits for their agreement.
 - `--tui` is tested with a fake child and dashboard; the real dashboard was not opened.
 - The `.indaba/quick/` folder is written without the confinement `--save` has, like Indaba's other `.indaba/` writes.
 - The preview shows the goal and the instruction Indaba adds; the role header and the list of files the engine frames

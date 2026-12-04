@@ -1,5 +1,5 @@
-import { readFile, stat, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { open, realpath, stat, writeFile } from 'node:fs/promises';
+import { dirname, isAbsolute, join, relative } from 'node:path';
 import { parseArgs } from 'node:util';
 import {
   type IdGenerator,
@@ -149,12 +149,15 @@ function parseWith(args: readonly string[]) {
   });
 }
 
-/** The timeout as the builder takes it: anything that is not a number reaches it as `NaN`, which it refuses. */
+/**
+ * The timeout as the builder takes it. Only digits are a number here, so `0x10`, `1e2` or ` 7 ` are not read as one;
+ * anything else reaches the builder as `NaN`, which it refuses.
+ */
 export function timeoutOf(text: string | undefined): number | undefined {
   if (text === undefined) {
     return undefined;
   }
-  return text.trim() === '' ? Number.NaN : Number(text);
+  return /^[0-9]+$/.test(text) ? Number(text) : Number.NaN;
 }
 
 /** What a problem of the builder means, for the person who typed the options (specs/quick-run, AC-09). */
@@ -239,13 +242,32 @@ export async function readGoalFile(
     return found;
   }
   const full = join(projectDir, found.path);
+  const tooLarge = {
+    message: `--goal-file "${quoteValue(path)}" is larger than ${MAX_WORKFLOW_BYTES / (1024 * 1024)} MiB.`,
+  };
   try {
-    if ((await stat(full)).size > MAX_WORKFLOW_BYTES) {
-      return {
-        message: `--goal-file "${quoteValue(path)}" is larger than ${MAX_WORKFLOW_BYTES / (1024 * 1024)} MiB.`,
-      };
+    // One handle for the check and the read, and never more than the limit read: a file that grows meanwhile is refused.
+    const handle = await open(full, 'r');
+    try {
+      if ((await handle.stat()).size > MAX_WORKFLOW_BYTES) {
+        return tooLarge;
+      }
+      const buffer = Buffer.alloc(MAX_WORKFLOW_BYTES + 1);
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+      if (bytesRead > MAX_WORKFLOW_BYTES) {
+        return tooLarge;
+      }
+      // What was opened must still lie inside the project: a link put in place after the check is refused.
+      const real = await realpath(full);
+      const root = await realpath(projectDir);
+      const inside = relative(root, real);
+      if (inside.startsWith('..') || isAbsolute(inside)) {
+        return { message: `--goal-file "${quoteValue(path)}" is outside the folder the workflow runs in.` };
+      }
+      return { goal: buffer.subarray(0, bytesRead).toString('utf8') };
+    } finally {
+      await handle.close();
     }
-    return { goal: await readFile(full, 'utf8') };
   } catch {
     return { message: `--goal-file "${quoteValue(path)}" could not be read.` };
   }
@@ -275,18 +297,40 @@ export async function saveWorkflow(
   }
 }
 
-/** What the agents will read (AC-12): the commit, and whether the tree differs from it. `undefined` outside git. */
-export interface ProjectState {
-  readonly commit: string | undefined;
-  readonly uncommitted: boolean;
-}
+/**
+ * What the agents will read (AC-12): the commit, and whether the tree differs from it. `undefined` outside git;
+ * `unreadable` in a repository git could not read (git missing, the folder refused by `safe.directory`, a broken index).
+ */
+export type ProjectState =
+  | { readonly commit: string | undefined; readonly uncommitted: boolean }
+  | { readonly unreadable: true };
 
-/** Git only lists here, and a program the repository names for that is not run. */
+/**
+ * Git only lists here, and the file-system monitor a repository may name is not started. A clean filter it configures
+ * can still run, as it does for any `git status` in that repository.
+ */
 const QUIET = ['-c', 'core.fsmonitor=false'];
+
+/** Whether the folder or one above it holds `.git`, asked of the file system, not of git. */
+async function hasGitAbove(directory: string): Promise<boolean> {
+  let current = directory;
+  for (;;) {
+    try {
+      await stat(join(current, '.git'));
+      return true;
+    } catch {
+      const parent = dirname(current);
+      if (parent === current) {
+        return false;
+      }
+      current = parent;
+    }
+  }
+}
 
 export async function projectState(
   projectDir: string,
-  git: Git = new Git(),
+  git: Pick<Git, 'run'> = new Git(),
 ): Promise<ProjectState | undefined> {
   let status: string;
   try {
@@ -296,7 +340,7 @@ export async function projectState(
       projectDir,
     );
   } catch {
-    return undefined;
+    return (await hasGitAbove(projectDir)) ? { unreadable: true } : undefined;
   }
   let commit: string | undefined;
   try {
@@ -323,6 +367,9 @@ export interface PreviewFacts {
 function stateLine(state: ProjectState | undefined): string {
   if (state === undefined) {
     return 'not a git repository: the agents read the folder as it is, and nothing checks what changes';
+  }
+  if ('unreadable' in state) {
+    return 'a git repository that git could not read here (is git installed, and does safe.directory allow this folder?)';
   }
   const commit = state.commit === undefined ? 'no commit yet' : `commit ${state.commit}`;
   return state.uncommitted

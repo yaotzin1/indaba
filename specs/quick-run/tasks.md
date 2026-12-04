@@ -37,4 +37,4 @@
   (AC-04, AC-05, AC-13)
 - [x] **T-14** an end-to-end test of the built command with a shell-free fake runner plugin.
 - [x] **T-15** documents, `CHANGELOG.md`, `specs/DEPENDENCY_MAP.md`, `review.md`.
-- [ ] **T-16** by hand, with the maintainer's agreement: one debate with the real command-line agents at `read`.
+- [x] **T-16** by hand, with the maintainer's agreement: one debate with the real command-line agents at `read`.
