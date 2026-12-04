@@ -367,6 +367,34 @@ describe('running steps with a level (AC-04, AC-11, AC-14, AC-15)', () => {
     expect(ok.result.status, ok.result.failureReason).toBe(WorkflowStatus.Completed);
   });
 
+  it('reads the refusal from the error output too, and still passes a step that did its work', async () => {
+    const quiet = new CapableRunner(
+      'cap',
+      all,
+      () => new RunResult({ exitCode: 0, output: 'some chatter', errorOutput: refusal }),
+      (output) => output.includes(refusal),
+    );
+    const failed = await run(ask('    permissions:\n      level: read\n'), quiet);
+    expect(failed.result.status).toBe(WorkflowStatus.Failed);
+    expect(failed.result.failureReason).toContain('refused a permission');
+    expect(failed.result.failureReason).not.toContain(refusal);
+
+    const worked = new CapableRunner(
+      'cap',
+      all,
+      async (request) => {
+        await writeFile(join(request.workdir, 'a.txt'), 'x');
+        return new RunResult({ exitCode: 0, output: '', errorOutput: refusal });
+      },
+      (output) => output.includes(refusal),
+    );
+    const ok = await run(
+      ask('    permissions:\n      level: edit\n      fs:\n        write: ["a.txt"]\n    outputs: [a.txt]\n'),
+      worked,
+    );
+    expect(ok.result.status, ok.result.failureReason).toBe(WorkflowStatus.Completed);
+  });
+
   it('names the runner default when no level was written', async () => {
     const runner = new CapableRunner(
       'cap',

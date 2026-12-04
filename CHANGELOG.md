@@ -15,6 +15,10 @@ port". The PHP prototype that preceded them was never published.
 
 ## [Unreleased]
 
+### Fixed
+
+- **An agent step that was refused a permission is failed when the refusal is on its error output too** (patch; track `fix`). A command-line agent run headless can be refused a tool and still exit 0. The step failed with a fixed reason only when the refusal was in its standard output; with the notice on the error output alone, a step that did nothing passed, though the workflow format says it fails. Now either output counts. A step that wrote its declared outputs, or changed the working tree with none declared, still passes.
+
 ### Changed
 
 - **Breaking: a permission level written on a debate step now holds every participant** (minor below 1.0; track `feature`). Before, a `permissions.level` on a debate step reached no participant: each runner behaved as with no level. Now every participant's runner is sent it, `validate`, `plan` and the start of a run refuse a level that a runner of any participant cannot hold (for example `read` with `codex`, `cursor` or `opencode`) and `read` with a participant role's `mcp` servers, `--permissions` can lower it, `plan --explain` shows it, the editor of the web view offers only the levels every participant holds, `validate` and `plan` print how each runner holds it, and `full` needs the acknowledgement. **Before:** `permissions: { level: read }` on a debate with a `codex` participant ran. **After:** it is refused; choose a runner that holds `read`, or remove the level. A debate with no level, and the blocks of roles and `defaults`, are unchanged. The example workflows that write `level: read` on a debate now start their participants in read mode.

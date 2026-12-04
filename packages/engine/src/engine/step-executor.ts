@@ -533,7 +533,7 @@ ${this.prompts.tail(result.failureText())}`),
     if (
       result.succeeded() &&
       ran !== undefined &&
-      (await this.refusedAndDidNothing(step, ran, result.output, workdir, options.baseline))
+      (await this.refusedAndDidNothing(step, ran, result, workdir, options.baseline))
     ) {
       return StepOutcome.failed(
         `The agent was refused a permission it needed. It ran ${
@@ -678,18 +678,22 @@ ${this.prompts.tail(result.failureText())}`,
    * AC-11: a command-line agent refused a permission in headless mode can exit 0. Only when the runner recognises the
    * refusal (its text is never copied), and a declared output is missing or, with none declared, the working tree is
    * unchanged, is the step failed with a fixed reason. A reviewer that merely quotes the message, and did its work, passes.
+   * The refusal counts in either stream: an agent can print it on its error output, and what the step did decides.
    */
   private async refusedAndDidNothing(
     step: StepDefinition,
     runner: Runner,
-    output: string,
+    result: RunResult,
     workdir: string,
     baseline: ReadBaseline | undefined,
   ): Promise<boolean> {
     if (step.permissions?.level === PermissionLevel.Full) {
       return false;
     }
-    if (!isPermissionCapable(runner) || !runner.permissionDenied(output)) {
+    if (
+      !isPermissionCapable(runner) ||
+      !(runner.permissionDenied(result.output) || runner.permissionDenied(result.errorOutput))
+    ) {
       return false;
     }
     if (step.outputs.length > 0) {

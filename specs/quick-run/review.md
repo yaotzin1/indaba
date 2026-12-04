@@ -84,9 +84,10 @@ sub-folder and in a nested repository with stand-in `git.exe` files in `PATH`: t
 
 - With a pseudo-terminal the two output streams are one, so a reply that follows a refusal notice does not begin with a
   reply keyword and the participant fails. Whether `agy` prints both in one call is not known.
-- An **agent** step at `read` looks for the refusal in the standard output only, as before this slice: with the notice
-  only on the error output, no declared output and exit 0, the step passes, though `workflow-format` says it fails
-  (found by review, reproduced with a stand-in process). A fix of its own.
+- An **agent** step at `read` looked for the refusal in the standard output only, as before this slice: with the notice
+  only on the error output, no declared output and exit 0, the step passed, though `workflow-format` says it fails
+  (found by review, reproduced with a stand-in process). Fixed on its own (track `fix`, 2026-12-04): either output
+  counts, and what the step did still decides.
 - **Open before release: `antigravity` at `read` in a debate gives no answer.** On 2026-11-30 (Windows, `agy` 1.5.20),
   in a throwaway repository with uncommitted changes.
   - A real debate with `claude-code` 2.1.332, both at `read`: `claude-code` in plan mode answered each of its four rounds
