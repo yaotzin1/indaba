@@ -33,7 +33,7 @@ index (both are rebuilt with the site, so they match the documentation).
 | `indaba plan <file>` | order of steps, board lines | text, one step per numbered line | 0, 1 if invalid |
 | `indaba plan <file> --json` | the value in force of each setting, its origin and the gaps | JSON alone on stdout (`schema: "indaba.plan-explain"`, `version: 1`); problems on stderr; ignore keys and `origin.kind` values you do not know | as `plan` |
 | `indaba run <file>` | execute | step changes, then `Task <id> finished: <STATE> (trace <32 hex>)` | 0 completed, 1 failed, 2 escalated (a human is needed), 130 cancelled |
-| `indaba quick "<goal>" --agent <runner>[:<model>]... --plan` | what one goal would run, without a file: folder, commit, agents, level, the full text | text; starts nothing | 0, or 2 for a usage error |
+| `indaba quick "<goal>" --agent <runner>[:<model>]... --plan` | what one goal would run, without a file: folder, commit, agents, level, the full text | text; starts nothing | 0; 1 when the folder or a plugin cannot be used; 2 for a usage error |
 | `indaba quick "<goal>" --agent <runner>[:<model>]...` | run that goal: one agent, or a debate of several | the preview, then as `run`, then `Transcript: <path>` after a debate | as `run`; 2 also for a usage error, before anything starts |
 | `indaba watch latest --plain` | the steps and board of the newest run | text lines | the run's: 0, 1, 2, 130, or 3 when the files end without a final state |
 | `indaba catalog --json` | what a workflow field may name | JSON; its `catalog` field is the shape's version | 0 |

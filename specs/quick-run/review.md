@@ -158,3 +158,35 @@ check of the files is the command's.
 **Known gaps of slice 2.** The instruction a debate's goal ends with is fixed English; whether real agents reach an end
 with it is for T-16. The level a runner can hold, and whether a runner is registered, are checked by the command, not
 here.
+
+## Slice 3: the command (2026-12-04)
+
+`indaba quick` lives in `indaba` only (`packages/cli/src/quick.ts` and the end of `main.ts`); no export of `@indaba/core`,
+`@indaba/engine` or `@indaba/runners` changes. The workflow is the builder's text, parsed by the real parser, and the run
+goes through the functions of `run` (inputs, permission gate, readiness, engine, exit code); `Parsed` gained an optional
+`text` so those functions can take a workflow that comes from no file. No dependency is added.
+
+**Security.** The goal, models and paths reach YAML only through `WorkflowDocument`, the terminal only through
+`printableText`, `oneLine` or `quoteValue`, and no shell at all. `--file`, `--goal-file` and `--save` are confined to
+the project by `resolveInputs` (through links); `--save` writes with `wx`. The goal file is bounded by
+`MAX_WORKFLOW_BYTES`. Git is asked with argument arrays and `core.fsmonitor=false`.
+
+**Independent review (2026-12-04).** A read-only review of the diff found seven points; each was checked and fixed, with
+a test: `--tui` wrote its file before the checks that can still refuse (now the terminal, the dashboard package and the
+full-access question come first, and a refused run leaves nothing); `--save` made the preview report its own file as an
+uncommitted change (the state is now read first); `--tui` did not print the transcript's path (it does after the
+dashboard closes); the "runs it again" hint ignored `-w` (now relative to where the command was typed, with `-w`);
+unknown runners came in a second round of errors and a bad goal file also said "no goal" (now one round, one message);
+the AI playbook left out exit 1; the preview's heading now says that the files are listed after the goal.
+
+**Verification.** `pnpm qa` (Biome, `tsc` strict, Vitest with coverage above the floor), the node gates, 36 tests of the
+command through `main` with plugin runners, and 4 end to end with the built CLI.
+
+**Known gaps of slice 3.**
+
+- T-16 is not done: no debate has been run with the real agent programs through `indaba quick`. It costs the
+  maintainer's quota and waits for their agreement.
+- `--tui` is tested with a fake child and dashboard; the real dashboard was not opened.
+- The `.indaba/quick/` folder is written without the confinement `--save` has, like Indaba's other `.indaba/` writes.
+- The preview shows the goal and the instruction Indaba adds; the role header and the list of files the engine frames
+  them with are described, not reproduced.

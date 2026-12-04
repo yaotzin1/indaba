@@ -125,7 +125,7 @@ import {
   suppliedFromOptions,
   tooManyOptions,
 } from './run-inputs.js';
-import { runWithDashboard } from './run-tui.js';
+import { RUN_TUI_INSTALL, RUN_TUI_USAGE_NEEDS_TERMINAL, runWithDashboard } from './run-tui.js';
 import type {
   ServerLoad,
   UiRegistryControl,
@@ -1730,15 +1730,15 @@ async function quick(
     write: options.write,
     ...(timeoutSeconds === undefined ? {} : { timeoutSeconds }),
   });
-  // An agent written wrongly is reported as such, not also as "no agent".
+  // An agent written wrongly is reported as such, not also as "no agent"; a goal file that cannot be read, not also as
+  // "no goal".
   const builderProblems = ('problems' in built ? built.problems : []).filter(
-    (problem) => problem.code !== 'no_agent' || options.agents.length === 0,
+    (problem) =>
+      (problem.code !== 'no_agent' || options.agents.length === 0) &&
+      (problem.code !== 'no_goal' || options.goalFile === undefined),
   );
   const problems = [...agentProblems, ...builderProblems];
   refusals.push(...problems.map((problem) => describeQuickProblem(problem, options.timeout)));
-  if (refusals.length > 0 || !('document' in built)) {
-    return quickRefused(io, refusals);
-  }
 
   const plugins = await loadPlugins(options.plugins, io.cwd);
   const { parser, runners } = await createEngine({
@@ -1748,15 +1748,13 @@ async function quick(
     logger,
     logSinks: logger,
   });
-  const unknown = agents.filter((agent) => !runners.has(agent.runner));
-  if (unknown.length > 0) {
-    return quickRefused(
-      io,
-      unknown.map(
-        (agent) =>
-          `--agent "${oneLine(agent.runner)}": no runner of that name is registered here; indaba catalog lists them.`,
-      ),
+  for (const agent of agents.filter((candidate) => !runners.has(candidate.runner))) {
+    refusals.push(
+      `--agent "${oneLine(agent.runner)}": no runner of that name is registered here; indaba catalog lists them.`,
     );
+  }
+  if (refusals.length > 0 || !('document' in built)) {
+    return quickRefused(io, refusals);
   }
   const text = quickWorkflowText(built.document);
   const parsed = quickParsed(options, text, 'the quick run');
@@ -1766,20 +1764,22 @@ async function quick(
     return quickRefused(io, refused.map(describePermissionFinding));
   }
 
+  // Read before --save writes its file, which would otherwise count as an uncommitted change (AC-12).
+  const state = await projectState(projectDir);
   if (options.save !== undefined) {
     const saved = await saveWorkflow(projectDir, options.save, text);
     if ('message' in saved) {
       return quickRefused(io, [saved.message]);
     }
     io.stdout.write(
-      `Saved the workflow to ${oneLine(saved.path)}; indaba run ${oneLine(saved.path)} runs it again.\n`,
+      `Saved the workflow; ${oneLine(runAgainCommand(join(projectDir, saved.path), projectDir, io.cwd))} runs it again.\n`,
     );
   }
 
   const lines = previewLines({
     stepId,
     projectDir,
-    state: await projectState(projectDir),
+    state,
     agents,
     level: options.level,
     write: options.write,
@@ -1805,7 +1805,19 @@ async function quick(
   }
 
   if (options.tui) {
-    return quickInDashboard(options, parsed, stepId, projectDir, io, logger, logOptions);
+    const code = await quickInDashboard(
+      options,
+      parsed,
+      workflow,
+      runners,
+      stepId,
+      projectDir,
+      io,
+      logger,
+      logOptions,
+    );
+    await printTranscript(stepId, agents.length, projectDir, io);
+    return code;
   }
   const code = await run(parsed, projectDir, io, logger);
   await printTranscript(stepId, agents.length, projectDir, io);
@@ -1833,12 +1845,28 @@ async function printTranscript(stepId: string, agents: number, projectDir: strin
 async function quickInDashboard(
   options: QuickOptions,
   parsed: Parsed,
+  workflow: WorkflowDefinition,
+  runners: PermissionRunners,
   stepId: string,
   projectDir: string,
   io: Io,
   logger: CommandLogger,
   logOptions: LogOptions,
 ): Promise<number> {
+  // Everything that can still refuse comes before the file is written, so a refused run leaves nothing behind.
+  if (io.terminal === undefined || io.startRun === undefined) {
+    io.stderr.write(RUN_TUI_USAGE_NEEDS_TERMINAL);
+    return EXIT_USAGE;
+  }
+  const dashboard = io.loadTui ?? loadTui;
+  if ('missing' in (await dashboard())) {
+    io.stderr.write(RUN_TUI_INSTALL);
+    return EXIT_USAGE;
+  }
+  const gate = await permissionGate(parsed, workflow, runners, io);
+  if (typeof gate === 'number') {
+    return gate;
+  }
   const directory = join(projectDir, '.indaba', 'quick');
   const file = join(directory, `${stepId}.workflow.ai.yml`);
   await mkdir(directory, { recursive: true });
@@ -1856,7 +1884,10 @@ async function quickInDashboard(
   for (let n = 0; n < options.verbosity; n += 1) {
     forwarded.push('--verbose');
   }
-  if (options.allowFullAccess) {
+  // The child cannot ask, so it is told who acknowledged full, as `run --tui` tells it.
+  if (gate.acknowledged === 'terminal') {
+    forwarded.push('--allow-full-access=terminal');
+  } else if (options.allowFullAccess) {
     forwarded.push('--allow-full-access');
   }
   if (logOptions.level !== undefined) {
@@ -1865,7 +1896,20 @@ async function quickInDashboard(
   if (logOptions.dir !== undefined) {
     forwarded.push('--log-dir', logOptions.dir);
   }
-  // The child reads the file; here it is read once more, for the gate before the dashboard takes the screen.
-  const { text: _text, ...fromFile } = parsed;
-  return runInDashboard(projectDir, forwarded, io, logger, { ...fromFile, file });
+  return runWithDashboard(
+    forwarded,
+    projectDir,
+    { ...io, loadTui: dashboard },
+    { environment: io.env, noColor: io.env.NO_COLOR !== undefined && io.env.NO_COLOR !== '', logger },
+  );
+}
+
+/** How to run a saved file again from where the command was typed: with `-w` when the project is elsewhere. */
+function runAgainCommand(file: string, projectDir: string, cwd: string): string {
+  const shown = (path: string): string => {
+    const rel = relative(cwd, path);
+    return rel === '' ? '.' : rel;
+  };
+  const workdir = relative(cwd, projectDir) === '' ? '' : ` -w ${shown(projectDir)}`;
+  return `indaba run ${shown(file)}${workdir}`;
 }

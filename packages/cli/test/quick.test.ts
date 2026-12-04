@@ -1,5 +1,5 @@
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { describe, expect, it } from 'vitest';
 import { main } from '../src/index.js';
@@ -100,6 +100,16 @@ describe('indaba quick: usage errors before anything starts (AC-01, AC-03, AC-09
     expect(result.err).toContain('The acp runner also needs the command of an agent');
   });
 
+  it('reports an unknown runner together with the other problems, and a bad goal file without "no goal"', async () => {
+    const t = await setup();
+    const result = await t.quick('--goal-file', 'missing.md', '--agent', 'nosuch', '--file', 'gone.md');
+    expect(result.code).toBe(2);
+    expect(result.err).toContain('--goal-file "missing.md" does not exist');
+    expect(result.err).toContain('--file "gone.md" does not exist');
+    expect(result.err).toContain('--agent "nosuch": no runner of that name');
+    expect(result.err).not.toContain('A goal is needed');
+  });
+
   it('refuses a runner that is not registered, naming it', async () => {
     const t = await setup();
     const result = await t.quick('Go', '--agent', 'nosuch:model');
@@ -138,6 +148,8 @@ describe('indaba quick: usage errors before anything starts (AC-01, AC-03, AC-09
     [['Go', '--agent', 'fake', '--goal-file', 'g.md'], 'either as the argument or with --goal-file'],
     [['Go', 'and more', '--agent', 'fake'], 'Give the goal as one argument'],
     [['Go', '--agent', 'fake', '--parallel', '2'], "Unknown option '--parallel'"],
+    [['Go', '--agent', 'fake', '--task-id', 't'], "Unknown option '--task-id'"],
+    [['Go', '--agent', 'fake', '--input', 'a=b'], "Unknown option '--input'"],
     // A reference opening, built from fragments so the test holds no template-looking string.
     [[`Use ${'$'}{{ inputs.x }}`, '--agent', 'fake'], 'which a workflow reads as the start of a reference'],
   ])('is a usage error: %j', async (args, message) => {
@@ -179,6 +191,42 @@ describe('indaba quick: files of the project (AC-08, AC-11)', () => {
     const refused = await t.quick('--goal-file', join(t.outside, 'q.md'), '--agent', 'fake');
     expect(refused.code).toBe(2);
     expect(refused.err).toContain('--goal-file');
+  });
+
+  it('refuses a goal file larger than a workflow file may be', async () => {
+    const t = await setup();
+    await writeFile(join(t.project, 'huge.md'), 'x'.repeat(1024 * 1024 + 1));
+    const result = await t.quick('--goal-file', 'huge.md', '--agent', 'fake');
+    expect(result.code).toBe(2);
+    expect(result.err).toContain('is larger than 1 MiB');
+    expect(await t.calls()).toEqual([]);
+  });
+
+  it('confines paths to the project named with -w, and says how to run the saved file from where it was typed', async () => {
+    const t = await setup();
+    await writeFile(join(t.project, 'notes.md'), 'n');
+    const captured = captureIo(t.outside);
+    const code = await main(
+      [
+        'quick',
+        'Go',
+        '--agent',
+        'fake',
+        '-w',
+        t.project,
+        '--file',
+        'notes.md',
+        '--save',
+        'w.yml',
+        '--plan',
+        '--plugin',
+        t.plugin,
+      ],
+      captured.io,
+    );
+    expect(code, captured.stderr()).toBe(0);
+    const rel = relative(t.outside, t.project);
+    expect(captured.stdout()).toContain(`indaba run ${join(rel, 'w.yml')} -w ${rel} runs it again`);
   });
 });
 
@@ -283,7 +331,7 @@ describe('indaba quick --save (AC-07)', () => {
       '--plan',
     );
     expect(saved.code, saved.err).toBe(0);
-    expect(saved.out).toContain('Saved the workflow to kept.workflow.ai.yml');
+    expect(saved.out).toContain('Saved the workflow; indaba run kept.workflow.ai.yml runs it again.');
     expect(await t.calls()).toEqual([]);
     const text = await readFile(join(t.project, 'kept.workflow.ai.yml'), 'utf8');
     expect(text).toContain('notes.md');
@@ -301,6 +349,13 @@ describe('indaba quick --save (AC-07)', () => {
     expect(again.err).toContain('exists already');
     expect(await readFile(join(t.project, 'kept.workflow.ai.yml'), 'utf8')).toBe(text);
     expect(await t.calls()).toHaveLength(1);
+  });
+
+  it('reads the state of the project before it saves, so its own file is not an uncommitted change', async () => {
+    const t = await setup();
+    const result = await t.quick('Go', '--agent', 'fake', '--save', 'clean.workflow.ai.yml', '--plan');
+    expect(result.code, result.err).toBe(0);
+    expect(result.out).toContain('with no uncommitted changes');
   });
 
   it('refuses to save outside the project', async () => {
@@ -322,6 +377,13 @@ describe('indaba quick --save (AC-07)', () => {
 describe('indaba quick --tui (plan section 5)', () => {
   async function dashboard(answer: string, ...args: string[]) {
     const t = await setup();
+    const leftBehind = async (): Promise<string[]> => {
+      try {
+        return await readdir(join(t.project, '.indaba', 'quick'));
+      } catch {
+        return [];
+      }
+    };
     const captured = captureIo(t.project);
     const stdin = new PassThrough();
     stdin.end(answer);
@@ -331,6 +393,13 @@ describe('indaba quick --tui (plan section 5)', () => {
       terminal: { stdin, stdout: new PassThrough() },
       startRun: ((started: readonly string[]) => {
         startedWith.push([...started]);
+        // As the real child would after a debate: the transcript of the step the file names.
+        const id = (started[1] ?? '').match(/(quick_[0-9a-f]{8})/)?.[1];
+        if (id !== undefined && args.filter((arg) => arg === '--agent').length > 1) {
+          void mkdir(join(t.project, '.indaba', 'artifacts'), { recursive: true }).then(() =>
+            writeFile(join(t.project, '.indaba', 'artifacts', `${id}.transcript.md`), 'x'),
+          );
+        }
         return {
           exited: Promise.resolve(0),
           stderr: () => '',
@@ -342,7 +411,7 @@ describe('indaba quick --tui (plan section 5)', () => {
       loadTui: async () => ({ tui: { watch: async () => ({ quit: 'close' as const, code: 0 }) } }),
     };
     const code = await main(['quick', ...args, '--plugin', t.plugin, '--tui'], io);
-    return { t, code, startedWith, out: captured.stdout(), err: captured.stderr() };
+    return { t, code, startedWith, out: captured.stdout(), err: captured.stderr(), leftBehind };
   }
 
   it('writes the text it showed under .indaba/quick and starts the dashboard run on it', async () => {
@@ -371,5 +440,21 @@ describe('indaba quick --tui (plan section 5)', () => {
     const no = await dashboard('n\n', 'Do it', '--agent', 'fake', '--permissions', 'full');
     expect(no.code).toBe(2);
     expect(no.startedWith).toEqual([]);
+    // Refused before anything was written (review finding).
+    expect(await no.leftBehind()).toEqual([]);
+  });
+
+  it('writes nothing and exits 2 without a terminal', async () => {
+    const t = await setup();
+    const result = await t.quick('Go', '--agent', 'fake', '--tui');
+    expect(result.code).toBe(2);
+    expect(result.err).toContain('--tui draws a dashboard and needs a terminal');
+    await expect(readdir(join(t.project, '.indaba', 'quick'))).rejects.toThrow();
+  });
+
+  it('prints where the transcript of a debate is once the dashboard closes (AC-13)', async () => {
+    const r = await dashboard('', 'Which?', '--agent', 'fake', '--agent', 'other');
+    expect(r.startedWith).toHaveLength(1);
+    expect(r.out).toMatch(/Transcript: \.indaba[\\/]artifacts[\\/]quick_[0-9a-f]{8}\.transcript\.md/);
   });
 });

@@ -352,7 +352,11 @@ export function previewLines(facts: PreviewFacts): readonly string[] {
   if (facts.timeoutSeconds !== undefined) {
     lines.push(`  timeout: ${facts.timeoutSeconds} s for each call`);
   }
-  lines.push('The goal, as it is sent:');
+  lines.push(
+    facts.files.length > 0
+      ? 'The goal, as it is sent (Indaba lists the files to read first after it):'
+      : 'The goal, as it is sent:',
+  );
   for (const line of printableText(facts.sentGoal).split('\n')) {
     lines.push(`  | ${line}`);
   }
