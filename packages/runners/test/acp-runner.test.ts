@@ -13,6 +13,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ACP_AGENT_PRESETS, AcpRunner, type AcpRunnerOptions } from '../src/index.js';
 import { FakeAgent, type Script, UnstartableAgent } from './acp-support.js';
 
+// The home folder follows the stubbed HOME. Native `homedir()` reads the process environment, which a test running in a
+// worker thread (as under Stryker, which forces `pool: 'threads'`) cannot change: `vi.stubEnv` changes only the
+// thread's copy, and the folders would be made in the real home folder.
+vi.mock('node:os', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:os')>();
+  return { ...actual, homedir: () => process.env.HOME ?? actual.homedir() };
+});
+
 const dirs: string[] = [];
 // The `npx` presets make the folder they start in under the home folder: never the real one here.
 beforeEach(async () => {
@@ -1033,6 +1041,52 @@ describe('AcpRunner: a model from the workflow (specs/acp-model-choice)', () => 
       { model: 'big', timeoutSeconds: 1 },
     );
     expect(result.exitCode).toBe(124);
+    expect(agent.methods()).not.toContain('session/prompt');
+    expect(agent.methods()).not.toContain('session/cancel');
+  });
+
+  it('reads every model option: skips an empty id and uses the one that lists the model (AC-01)', async () => {
+    const { agent } = await run(
+      offering(
+        { ...modelOption('small', [{ value: 'big', name: 'Big' }]), id: '' },
+        { ...modelOption('small', [{ value: 'small', name: 'Small' }]), id: 'first' },
+        { ...modelOption('small', [{ value: 'big', name: 'Big' }]), id: 'second' },
+      ),
+      { model: 'big' },
+    );
+    expect(agent.received[2]?.params).toEqual({ sessionId: 's1', configId: 'second', value: 'big' });
+  });
+
+  it('reports an agent that dies while switching as a start failure, not as a refusal', async () => {
+    const error = await unavailable(
+      run(
+        {
+          newSession: (_m, _w, reply) =>
+            reply({
+              sessionId: 's1',
+              configOptions: [modelOption('small', [{ value: 'big', name: 'Big' }])],
+            }),
+          other: (_m, wire) => wire.end(),
+        },
+        { model: 'big' },
+      ),
+    );
+    expect(error.message).toContain('could not start a session');
+    expect(error.message).not.toContain('refused to switch');
+  });
+
+  it('is aborted while the option is being set without sending the prompt or a cancel (section 5)', async () => {
+    const controller = new AbortController();
+    const agent = new FakeAgent({
+      newSession: (_m, _w, reply) =>
+        reply({ sessionId: 's1', configOptions: [modelOption('small', [{ value: 'big', name: 'Big' }])] }),
+      other: () => queueMicrotask(() => controller.abort()),
+    });
+    const result = await new AcpRunner({ spawner: agent, cancelGraceMs: 50 }).run(
+      { prompt: 'p', workdir: await workdir(), agent: { preset: 'claude' }, model: 'big' },
+      controller.signal,
+    );
+    expect(result.exitCode).toBe(130);
     expect(agent.methods()).not.toContain('session/prompt');
     expect(agent.methods()).not.toContain('session/cancel');
   });

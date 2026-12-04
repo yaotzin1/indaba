@@ -51,4 +51,4 @@ The reasons (`<model>` is the workflow's string):
 - [x] Every type appearing in a new public signature is itself public (no new signature)
 - [x] Implementations are not exported for subclassing; the extension point is an interface
 - [x] Collections are typed precisely and read-only where they are not mutated
-- [ ] `pnpm qa` (Biome, `tsc` strict, Vitest) passes with no suppression comment
+- [x] `pnpm qa` (Biome, `tsc` strict, Vitest) passes with no suppression comment

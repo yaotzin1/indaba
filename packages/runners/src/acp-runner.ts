@@ -108,29 +108,38 @@ type ModelChoice =
   | { readonly kind: 'not_offered' };
 
 /**
- * Reads the `configOptions` of a `session/new` answer: the first `select` option of the category `model`, and whether
- * it lists `model` exactly among its values, flat or in groups (C-02, C-03). Anything else in the answer is ignored
- * (C-04), and none of it is returned: only the option's id, to send back.
+ * Reads the `configOptions` of a `session/new` answer: every `select` option of the category `model` with a non-empty id,
+ * and whether one lists `model` exactly among its values, flat or in groups (C-02, C-03). The first that has it as its
+ * current value, or else lists it, is used. Anything else in the answer is ignored (C-04), and none of it is returned:
+ * only the option's id, to send back.
  */
 function modelChoice(created: unknown, model: string): ModelChoice {
-  const options = isRecord(created) && Array.isArray(created.configOptions) ? created.configOptions : [];
-  const option = options.find(
+  const entries: readonly unknown[] =
+    isRecord(created) && Array.isArray(created.configOptions) ? created.configOptions : [];
+  const options = entries.filter(
     (entry): entry is Record<string, unknown> =>
-      isRecord(entry) && entry.category === 'model' && entry.type === 'select' && str(entry.id) !== undefined,
+      isRecord(entry) &&
+      entry.category === 'model' &&
+      entry.type === 'select' &&
+      typeof entry.id === 'string' &&
+      entry.id !== '',
   );
-  const configId = option === undefined ? undefined : str(option.id);
-  if (option === undefined || configId === undefined) {
+  if (options.length === 0) {
     return { kind: 'no_option' };
   }
-  if (option.currentValue === model) {
+  if (options.some((option) => option.currentValue === model)) {
     return { kind: 'current' };
   }
-  const values = (Array.isArray(option.options) ? option.options : []).flatMap((entry: unknown) =>
-    isRecord(entry) && Array.isArray(entry.options) ? entry.options : [entry],
-  );
-  return values.some((entry: unknown) => isRecord(entry) && entry.value === model)
-    ? { kind: 'set', configId }
-    : { kind: 'not_offered' };
+  for (const option of options) {
+    const values = (Array.isArray(option.options) ? option.options : []).flatMap((entry: unknown) =>
+      isRecord(entry) && Array.isArray(entry.options) ? entry.options : [entry],
+    );
+    const configId = str(option.id);
+    if (configId !== undefined && values.some((entry: unknown) => isRecord(entry) && entry.value === model)) {
+      return { kind: 'set', configId };
+    }
+  }
+  return { kind: 'not_offered' };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -224,8 +233,13 @@ export class AcpRunner implements Runner, McpCapable, PermissionCapable {
             configId: choice.configId,
             value: model,
           });
-        } catch {
-          throw new RunnerUnavailableError(`The agent refused to switch to the model "${model}".`);
+        } catch (error) {
+          // Only the agent's answer is a refusal; a closed connection or a broken message stays what it is, so the
+          // failure before the prompt keeps the redacted error tail every other start failure carries.
+          if (error instanceof AcpRpcError) {
+            throw new RunnerUnavailableError(`The agent refused to switch to the model "${model}".`);
+          }
+          throw error;
         }
     }
   }

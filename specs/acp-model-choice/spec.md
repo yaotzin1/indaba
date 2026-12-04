@@ -38,12 +38,13 @@ an id it does not list. `openclaw` and `codex` were not available to check.
 ## 3. Acceptance criteria
 
 - [x] AC-01. With a model in the request, after `session/new` and before `session/prompt`, the runner looks in the
-  `configOptions` of the `session/new` answer for an option whose `category` is `model` and whose `type` is `select`,
-  and whose values (flat, or in groups) include the model exactly. It sends `session/set_config_option` with
+  `configOptions` of the `session/new` answer for an option whose `category` is `model` and whose `type` is `select`
+  (with a non-empty id; every such option is read, C-06), and whose values (flat, or in groups) include the model
+  exactly. It sends `session/set_config_option` with
   `sessionId`, `configId` (that option's `id`) and `value` (the model), and then the prompt.
 - [x] AC-02. When that option's `currentValue` is already the model, no `session/set_config_option` is sent.
 - [x] AC-03. When the answer lists no such option, or the option does not list the model, or the agent answers
-  `session/set_config_option` with an error, the runner sends no prompt and is unavailable with a fixed reason that
+  `session/set_config_option` with an error (an agent that dies there is a start failure instead, C-06), the runner sends no prompt and is unavailable with a fixed reason that
   names the model and which of the three it was. The engine then tries the next runner of the step's chain, as for any
   unavailable runner; with none left the step fails.
 - [x] AC-04. The reason never copies text the agent sent (option names, descriptions, values other than the one asked
@@ -93,6 +94,10 @@ unavailable runner is already the chain's signal to move on.
   that ran before now stops.
 - **C-02.** Matching is exact on the option's `value`: see the non-goals.
 - **C-03.** A group's options count as the option's values; the group itself is not a value.
+- **C-06 (review debate, 2026-12-04).** Every `select` option of the category `model` with a non-empty id is read; the
+  first whose current value is the model, or else that lists it, is used. Only the agent's error answer to
+  `session/set_config_option` reads as a refusal; a closed connection or a broken message is a start failure with the
+  redacted error tail, as before the prompt.
 - **C-04.** An option of another `type`, or one with no `category`, is never taken for the model, as the protocol asks
   clients to ignore what they do not know.
 - **C-05.** `specs/quick-run` C-10 refuses `openclaw` with a model in a quick run because it ignored the model. That
