@@ -64,6 +64,10 @@ The site is built from [`docs/`](docs/README.md).
   read them, so agents hand work on without sharing a whole conversation. A debate's messages and outcome land on the same
   board. `indaba watch --plain` ends with it and the dashboard has a board pane
   ([docs/playbook.md](docs/playbook.md#reading-the-board)).
+- **No file for a one-off.** `indaba quick "Is plan.md ready?" --agent claude-code --agent antigravity:<model>` runs one
+  goal with the agents and models you name: one agent runs it, two or more debate it, at `read` unless you allow more.
+  It shows the folder, the commit and the full text before it starts, `--plan` starts nothing, and `--save` keeps it as
+  a workflow file ([docs/getting-started.md](docs/getting-started.md#one-goal-without-a-file-indaba-quick)).
 - **Ready before it runs.** `indaba plan` and `indaba run` print a readiness report: which runner programs and keys are
   missing (names only, never values), which files a workflow declares under `requires`, and what needs your
   confirmation (`indaba run --confirm <id>`). It informs and never blocks a run
@@ -140,6 +144,9 @@ npx indaba@next validate examples/task-pipeline.workflow.ai.yml
 npx indaba@next plan     examples/task-pipeline.workflow.ai.yml
 npx indaba@next run      examples/task-pipeline.workflow.ai.yml -w /path/to/project -v
 ```
+
+For one question and no file, `npx indaba@next quick "Is plan.md ready to build?" --agent claude-code --plan` shows
+what would run, and the same line without `--plan` runs it.
 
 In a clone of this repository `indaba` is not a command on your path. Run `pnpm install` and `pnpm build` once, then
 write `pnpm indaba <command>` wherever these pages say `npx indaba <command>`, for example

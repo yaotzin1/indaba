@@ -1,6 +1,6 @@
 # Specification: quick run (Indaba without writing a workflow file)
 
-> **Status**: In implementation, slices 1 and 2 of 3. C-01 to C-12 confirmed (section 8)
+> **Status**: Implemented, slices 1 to 3, and tried once with the real agents (T-16). C-01 to C-12 confirmed (section 8)
 > **Stage entry**: 6
 > **Semver impact**: minor, with a **breaking** change to what a level on a debate step does (api-surface.md)
 > **Builds on**: [`specs/workflow-engine`](../workflow-engine/spec.md) (the steps and the debate),

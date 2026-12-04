@@ -97,8 +97,16 @@ the runner's own read mode, and `plan` and the start of the run say that nothing
 - `indaba quick` reuses the path of `run`: readiness, the permission gate, the confirmation for `full`, tracing, `watch`.
 - The preview (`--plan`, and printed before a start) shows the plan with the explanation, the full goal text, the models,
   the folder, the commit and whether there are uncommitted changes (AC-12).
-- `--tui` starts a child with the same arguments. The dashboard starts `run` today, so it has to start the command it was
-  asked from; the child must get the same step id as its parent.
+- `--tui` (revised on 2026-12-04, before its code was written): the parent writes the very text it built to
+  `.indaba/quick/<step id>.workflow.ai.yml` in the project and starts the dashboard's `run` child on that file, with the
+  options a run shares. The child therefore runs exactly the text the preview showed, with the same step id, and the
+  dashboard needs no command of its own. Without `--tui` nothing is written: the text is parsed in memory.
+- The step id is `quick_` and eight hexadecimal characters from the id source, so a transcript is never overwritten.
+- Usage errors (exit 2, nothing starts): the builder's problems, an unknown runner, a level a runner cannot hold, a goal
+  file or `--file` outside the project or missing, `--save` outside the project or onto an existing file, both a goal and
+  `--goal-file`, an option `run` has but a quick run does not (`--parallel`, `--task-id`, `--input`, `--input-file`).
+- The run itself goes through the same functions as `run`: inputs (none), the permission gate, the readiness report,
+  the engine, the exit code. After a debate it prints the transcript's path.
 - Documents: `README.md`, `docs/getting-started.md`, `docs/workflow-format.md` (the level of a debate, the `read` check),
   both playbooks, `CHANGELOG.md`.
 

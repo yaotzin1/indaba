@@ -28,13 +28,13 @@
 
 ## Slice 3: the command (third pull request)
 
-- [ ] **T-10** `indaba`: `indaba quick`, its options, usage errors and exit codes; no file is read. (AC-01, AC-03, AC-08,
+- [x] **T-10** `indaba`: `indaba quick`, its options, usage errors and exit codes; no file is read. (AC-01, AC-03, AC-08,
   AC-09, AC-11)
-- [ ] **T-11** `indaba`: the preview with the goal, the models, the folder, the commit and the uncommitted changes;
+- [x] **T-11** `indaba`: the preview with the goal, the models, the folder, the commit and the uncommitted changes;
   `--plan` starts nothing. (AC-06, AC-12)
-- [ ] **T-12** `indaba`: `--save`, which refuses an existing file and writes what runs. (AC-07)
-- [ ] **T-13** `indaba`: the run itself through the path of `run`, with `--tui`, and the transcript path afterwards.
+- [x] **T-12** `indaba`: `--save`, which refuses an existing file and writes what runs. (AC-07)
+- [x] **T-13** `indaba`: the run itself through the path of `run`, with `--tui`, and the transcript path afterwards.
   (AC-04, AC-05, AC-13)
-- [ ] **T-14** an end-to-end test of the built command with a shell-free fake runner plugin.
-- [ ] **T-15** documents, `CHANGELOG.md`, `specs/DEPENDENCY_MAP.md`, `review.md`.
-- [ ] **T-16** by hand, with the maintainer's agreement: one debate with the real command-line agents at `read`.
+- [x] **T-14** an end-to-end test of the built command with a shell-free fake runner plugin.
+- [x] **T-15** documents, `CHANGELOG.md`, `specs/DEPENDENCY_MAP.md`, `review.md`.
+- [x] **T-16** by hand, with the maintainer's agreement: one debate with the real command-line agents at `read`.

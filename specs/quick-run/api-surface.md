@@ -24,6 +24,10 @@
 
 Exit codes as `indaba run`; 2 for a usage error, before anything exists.
 
+The step is named `quick_<8 hex>`, so a debate's transcript is `.indaba/artifacts/quick_<8 hex>.transcript.md` and is
+never overwritten. With `--tui`, the workflow that runs is written to `.indaba/quick/<step id>.workflow.ai.yml` first and
+started as `indaba run` in the dashboard.
+
 Several agents at `edit` or `full` are a usage error (C-11).
 
 ## `@indaba/core`
