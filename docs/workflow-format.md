@@ -246,8 +246,11 @@ permissions: { level: full }                                      # no limit fro
   reason, and takes no part in that round, when its reply holds the refusal and begins with no reply keyword, or when it
   printed no reply and the refusal is in its error output. At
   `read` it runs in its plan mode, where it can ask to run a command and be refused. Its message suggests an allow rule
-  under `permissions.allow` in its `settings.json`; Indaba changes none of its settings, and whether a rule is enough
-  in plan mode has not been tried.
+  under `permissions.allow` in its `settings.json` (`~/.gemini/antigravity-cli/settings.json`, under your user folder on Windows too);
+  Indaba changes none of its settings. In plan mode a rule is enough: with `command(git diff --stat)` there, `agy`
+  1.5.24 at `read` ran that command and answered (tried once, 2026-12-04). A rule names one exact command line, and
+  the refusal does not say which command it was, so read the agent's own log or allow the commands the prompt asks
+  for.
 - `full` is acknowledged once per run: `indaba run` lists the steps and asks at a terminal, or refuses to start without one unless
   `--allow-full-access` is given. In `indaba ui` the Run confirmation lists the steps every time a run starts, even for a file confirmed before.
 - `indaba catalog` says, per runner and level, the mode, the scope and a note id; the editor reads it, so it refuses a level the step's runner (for a debate, any participant's) cannot hold

@@ -103,6 +103,14 @@ sub-folder and in a nested repository with stand-in `git.exe` files in `PATH`: t
     participant can stop reaching an end where it did. No shipped example does that.
   - Decided (C-12): such a participant now fails with a fixed reason. It still gives no answer. `agy` suggests an allow
     rule under `permissions.allow` in its `settings.json`; whether one lets plan mode run the command was not tried.
+  - **Tried 2026-12-04** (Windows, `agy` 1.5.24, `agy --mode plan -p`, a throwaway repository with an uncommitted
+    change, a prompt that asks it to run `git diff --stat` and answer). Without a rule for that command it printed
+    nothing on its standard output, its refusal on the error output, and exited 0 after 15 s. With
+    `command(git diff --stat)` added to `permissions.allow` of `~/.gemini/antigravity-cli/settings.json`, it ran the
+    command and answered with the reply keyword after 24 s. So a rule is enough in plan mode, for the exact command
+    line it names; the message does not say which command was refused. The maintainer's settings were restored
+    afterwards. One prompt each way: no claim beyond that.
+  - The `codex` preset of `acp` is still not run: no Codex login on the development machine.
 - The read check itself was not exercised by that run: an escalated debate is not validated.
 - A debate still counts an empty reply with exit 0 and no recognised refusal as a proposal (as before this slice). A
   runner that cannot recognise a refusal is not named in a warning for a debate step.
