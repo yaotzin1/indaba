@@ -112,6 +112,7 @@ gantt
     openclaw               :done, 2026-11-23, 1d
     plan-explain           :done, 2026-11-22, 2026-11-27
     program-lookup         :done, 2026-11-30, 1d
+    acp-model-choice       :done, 2026-12-04, 1d
     section Implemented in part
     web-app                :active, 2026-10-04, 2026-10-16
     parallel-steps (slices 1 to 4 on main) :active, 2026-10-27, 2026-11-12
@@ -351,6 +352,7 @@ Both features carry a parity table, per the epic's rule R-04.
 | `landing-recheck` | Not started (specified; draft; builds on `parallel-steps` and, for AC-07 only, `run-integration`; overlaps AC-22a of `parallel-steps`, to be reconciled) | `@indaba/core` (`WorkflowDefinition.landCheck`), `@indaba/engine` (landing), `indaba`. No dependency added |
 | `quick-run` | Slice 1 of 3 implemented (a debate step's level reaches its participants; a `read` step is judged by what changed); the builder and the command are not started (builds on `workflow-engine`, `debate-arbiter`, `agent-permissions`, `run-readiness` and `plan-explain`): a run of one agent or a debate from the command line, without a workflow file, and saving it as a file | `@indaba/core` (building the workflow from the options, `ModelIgnoring`), `@indaba/engine` (the text, the level of a debate, the `read` check), `@indaba/runners`, `indaba` (`quick`). No dependency added |
 | `program-lookup` | Implemented (specified; C-01 to C-04 confirmed 2026-11-30; builds on `host-process-containment`, `runner-adapters` and `git-workspace`): which program a name means: `PATH` folders written in full and outside the project, the programs of Windows from its system folder, the empty folder of the `npx` presets of `acp` | `@indaba/engine`, `@indaba/runners`, `indaba`. No dependency added |
+| `acp-model-choice` | Implemented (builds on `transport-priority` and `openclaw`): a role's `model` is chosen through the ACP agent's model option, and the runner is unavailable before the prompt when the agent cannot take it | `@indaba/runners`. No dependency added |
 | `desktop-app` | Dropped | kept for history |
 
 ## What breaks what

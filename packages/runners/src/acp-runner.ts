@@ -100,6 +100,39 @@ const SECRET_NAME = /KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL|AUTH/i;
 const MIN_SECRET_LENGTH = 8;
 const STDERR_IN_MESSAGE = 300;
 
+/** What the answer to `session/new` offers for a model (specs/acp-model-choice): the option to set, or why there is none. */
+type ModelChoice =
+  | { readonly kind: 'set'; readonly configId: string }
+  | { readonly kind: 'current' }
+  | { readonly kind: 'no_option' }
+  | { readonly kind: 'not_offered' };
+
+/**
+ * Reads the `configOptions` of a `session/new` answer: the first `select` option of the category `model`, and whether
+ * it lists `model` exactly among its values, flat or in groups (C-02, C-03). Anything else in the answer is ignored
+ * (C-04), and none of it is returned: only the option's id, to send back.
+ */
+function modelChoice(created: unknown, model: string): ModelChoice {
+  const options = isRecord(created) && Array.isArray(created.configOptions) ? created.configOptions : [];
+  const option = options.find(
+    (entry): entry is Record<string, unknown> =>
+      isRecord(entry) && entry.category === 'model' && entry.type === 'select' && str(entry.id) !== undefined,
+  );
+  const configId = option === undefined ? undefined : str(option.id);
+  if (option === undefined || configId === undefined) {
+    return { kind: 'no_option' };
+  }
+  if (option.currentValue === model) {
+    return { kind: 'current' };
+  }
+  const values = (Array.isArray(option.options) ? option.options : []).flatMap((entry: unknown) =>
+    isRecord(entry) && Array.isArray(entry.options) ? entry.options : [entry],
+  );
+  return values.some((entry: unknown) => isRecord(entry) && entry.value === model)
+    ? { kind: 'set', configId }
+    : { kind: 'not_offered' };
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -162,6 +195,39 @@ export class AcpRunner implements Runner, McpCapable, PermissionCapable {
 
   mcpCapability(): McpCapability {
     return McpCapability.Injected;
+  }
+
+  /**
+   * Sets the session's model before the prompt (specs/acp-model-choice). When the agent cannot take it, the runner is
+   * unavailable with a fixed reason, so the next runner of the chain is tried; the agent's own text is never copied.
+   */
+  private async chooseModel(
+    connection: AcpConnection,
+    sessionId: string,
+    created: unknown,
+    model: string,
+  ): Promise<void> {
+    const choice = modelChoice(created, model);
+    switch (choice.kind) {
+      case 'current':
+        return;
+      case 'no_option':
+        throw new RunnerUnavailableError(
+          `The agent offers no choice of model, so it cannot run on "${model}".`,
+        );
+      case 'not_offered':
+        throw new RunnerUnavailableError(`The agent does not offer the model "${model}".`);
+      case 'set':
+        try {
+          await connection.request('session/set_config_option', {
+            sessionId,
+            configId: choice.configId,
+            value: model,
+          });
+        } catch {
+          throw new RunnerUnavailableError(`The agent refused to switch to the model "${model}".`);
+        }
+    }
   }
 
   run(request: RunRequest, signal?: AbortSignal): Promise<RunResult> {
@@ -363,6 +429,9 @@ export class AcpRunner implements Runner, McpCapable, PermissionCapable {
       sessionId = isRecord(created) ? str(created.sessionId) : undefined;
       if (sessionId === undefined) {
         throw new RunnerUnavailableError('The agent did not open a session.');
+      }
+      if (request.model !== undefined) {
+        await this.chooseModel(connection, sessionId, created, request.model);
       }
 
       promptSent = true;

@@ -26,7 +26,9 @@ accepts any preset name and any runner name, and the registry is the single regi
   are not injected into it.
 - **No `INDABA_OPENCODE_CMD` override.** `extraArgs` and `binary` options cover tests and embedders;
   an environment template can be added when someone asks.
-- **Role `model` not forwarded over ACP** until a real run shows where OpenCode takes it.
+- **Role `model` not forwarded over ACP** until a real run shows where OpenCode takes it. Superseded 2026-12-04 by
+  `specs/acp-model-choice`: `opencode acp` lists its models as ACP's `model` option (checked live), and the `acp` runner
+  now chooses the role's model through it.
 
 ## Risks
 
