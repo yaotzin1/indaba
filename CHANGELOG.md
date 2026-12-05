@@ -37,6 +37,7 @@ port". The PHP prototype that preceded them was never published.
 
 ### Fixed
 
+- **Each agent call's output starts on a line of its own** (patch; track `fix`; `@indaba/engine`, the run view). An agent's answer usually ends without a newline, and the run view kept that last line open across calls, so in a debate the next agent's reply was joined to it (`…changed no file.AGREEMENT: …`) in the dashboard, `watch --plain` and the web view. A call's open output and reasoning lines now end when the call ends. Seen in `indaba quick --tui` with two `claude-code` agents on 2026-12-05.
 - **An agent step that was refused a permission is failed when the refusal is on its error output too** (patch; track `fix`). A command-line agent run headless can be refused a tool and still exit 0. The step failed with a fixed reason only when the refusal was in its standard output; with the notice on the error output alone, a step that did nothing passed, though the workflow format says it fails. Now either output counts. A step that wrote its declared outputs, or changed the working tree with none declared, still passes.
 
 ## [0.4.0-alpha.0] - 2026-11-30
