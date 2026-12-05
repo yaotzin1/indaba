@@ -1,8 +1,17 @@
-import type { AttemptView, RunnerView, RunState, RunStatus, SkippedRunnerView, StepView } from '@indaba/core';
+import {
+  type AttemptView,
+  type OutputBlockView,
+  type RunnerView,
+  type RunState,
+  type RunStatus,
+  type SkippedRunnerView,
+  type StepView,
+  Tracer,
+} from '@indaba/core';
 import type { RunRecord, SpanEndedRecord, SpanStartedRecord } from './records.js';
 import { readStructure, WORKFLOW_STRUCTURE_ATTRIBUTE } from './structure.js';
 
-export type { AttemptView, RunnerView, RunState, SkippedRunnerView, StepView };
+export type { AttemptView, OutputBlockView, RunnerView, RunState, SkippedRunnerView, StepView };
 
 /**
  * What a run looks like at one moment, built by feeding it records one at a time. Pure: the same records in
@@ -19,6 +28,13 @@ export const MAX_NOTES = 20;
 
 /** The attempts kept per step; `StepView.attempts` still counts them all. */
 export const MAX_ATTEMPTS_KEPT = 20;
+
+/**
+ * Blocks of output kept per step, one per runner call (specs/message-rendering, AC-02); older ones are dropped. A display
+ * bound chosen to hold 25 rounds of a debate of four agents, not a measurement. Their lines together stay within
+ * `MAX_OUTPUT_LINES`.
+ */
+export const MAX_OUTPUT_BLOCKS = 100;
 
 export function emptyRun(): RunState {
   return {
@@ -62,6 +78,8 @@ function newStep(id: string): StepView {
     consensus: undefined,
     output: [],
     partialLine: '',
+    blocks: [],
+    blocksDropped: 0,
     outputTruncated: false,
     thoughts: [],
     partialThought: '',
@@ -147,12 +165,14 @@ function startedSpan(state: RunState, record: SpanStartedRecord): RunState {
       costUsd: undefined,
       inputTokens: undefined,
       outputTokens: undefined,
+      round: number(record.attributes[Tracer.ATTR_MESH_ROUND]),
+      participant: text(record.attributes[Tracer.ATTR_MESH_PARTICIPANT]),
     };
     const stepId = parent.stepId;
     return withStep(
       { ...base, owners: { ...base.owners, [record.spanId]: { kind: 'runner', stepId } } },
       stepId,
-      (step) => ({ ...step, runners: [...step.runners, runner] }),
+      (step) => openBlock({ ...step, runners: [...step.runners, runner] }, record.spanId),
     );
   }
 
@@ -236,7 +256,7 @@ function endedSpan(state: RunState, record: SpanEndedRecord): RunState {
     const unknownAdded = operation === 'execute_tool' || cost !== undefined ? 0 : 1;
     // A call's last line ends with the call, so the next call's output starts on a line of its own.
     const withRunner = withStep(base, stepId, (step) => ({
-      ...closeLines(step),
+      ...closeLines(closeBlock(step, record.spanId)),
       runners: step.runners.map((r) =>
         r.spanId === record.spanId
           ? {
@@ -315,6 +335,67 @@ function closeLines(step: StepView): StepView {
   return output.partialThought === '' ? output : appendThought(output, '\n');
 }
 
+function cutLine(line: string): string {
+  return line.length > MAX_LINE_CHARS ? line.slice(0, MAX_LINE_CHARS) : line;
+}
+
+/** A new, empty block for a call that has just started, at the end (AC-01). */
+function openBlock(step: StepView, spanId: string): StepView {
+  const blocks = step.blocks ?? [];
+  return blocks.some((b) => b.spanId === spanId)
+    ? step
+    : boundBlocks({ ...step, blocks: [...blocks, { spanId, lines: [], partialLine: '' }] }, spanId);
+}
+
+/** The call's block with its open line ended, as a finished call leaves it. */
+function closeBlock(step: StepView, spanId: string): StepView {
+  const block = (step.blocks ?? []).find((b) => b.spanId === spanId);
+  return block === undefined || block.partialLine === '' ? step : appendToBlock(step, spanId, '\n');
+}
+
+/** Output of a call goes to its own block; a call with no block yet (an odd trace) gets one at the end. */
+function appendToBlock(step: StepView, spanId: string, chunk: string): StepView {
+  const blocks = step.blocks ?? [];
+  const at = blocks.findIndex((b) => b.spanId === spanId);
+  const block: OutputBlockView = blocks[at] ?? { spanId, lines: [], partialLine: '' };
+  const parts = (block.partialLine + chunk).split('\n');
+  const partial = parts.pop() ?? '';
+  const complete = parts.map(cutLine);
+  const next: OutputBlockView = {
+    spanId,
+    lines: complete.length === 0 ? block.lines : [...block.lines, ...complete],
+    partialLine: cutLine(partial),
+  };
+  const list = at < 0 ? [...blocks, next] : blocks.map((b, i) => (i === at ? next : b));
+  return boundBlocks({ ...step, blocks: list }, spanId);
+}
+
+/**
+ * Keeps the blocks within both bounds (AC-02): the oldest lines go first, a block emptied that way goes with them, and
+ * past `MAX_OUTPUT_BLOCKS` the oldest blocks go. The block being written (`keep`) is never removed for being empty.
+ */
+function boundBlocks(step: StepView, keep: string): StepView {
+  let excess = (step.blocks ?? []).reduce((sum, b) => sum + b.lines.length, 0) - MAX_OUTPUT_LINES;
+  let dropped = step.blocksDropped ?? 0;
+  const kept: OutputBlockView[] = [];
+  for (const block of step.blocks ?? []) {
+    if (excess <= 0 || block.lines.length === 0) {
+      kept.push(block);
+      continue;
+    }
+    const cut = Math.min(excess, block.lines.length);
+    excess -= cut;
+    const lines = block.lines.slice(cut);
+    if (lines.length === 0 && block.partialLine === '' && block.spanId !== keep) {
+      dropped += 1;
+      continue;
+    }
+    kept.push({ ...block, lines });
+  }
+  const over = Math.max(0, kept.length - MAX_OUTPUT_BLOCKS);
+  return { ...step, blocks: kept.slice(over), blocksDropped: dropped + over };
+}
+
 function appendOutput(step: StepView, chunk: string): StepView {
   const parts = (step.partialLine + chunk).split('\n');
   const partial = parts.pop() ?? '';
@@ -381,7 +462,7 @@ export function reduceRun(state: RunState, record: RunRecord): RunState {
         return { ...state, lastAt: record.at };
       }
       return withStep({ ...state, lastAt: record.at }, owner.stepId, (step) =>
-        appendOutput(step, record.text),
+        appendToBlock(appendOutput(step, record.text), record.spanId, record.text),
       );
     }
     case 'thought': {

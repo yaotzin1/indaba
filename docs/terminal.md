@@ -55,7 +55,9 @@ output on the right (stacked below 80 columns).
 - **The board.** `b` opens the notes between steps, and for a run with parallel steps the intents and contracts the steps
   agreed (see [parallel-steps.md](parallel-steps.md)).
 - **Following.** `f` follows the newest output; `PgUp` and `PgDn` scroll; `g` and `G` go to the first or last step.
-- **A debate step** shows its outcome and rounds in both the output and the reasoning view.
+- **A debate step** shows its outcome and rounds in both the output and the reasoning view. Its output is shown one call at
+  a time, each under a header that names who spoke, the runner and model, the round and the kind of message, such as
+  `── agent1 · claude-code (sonnet) · round 2 · AGREEMENT`. A step with one call has no header.
 
 The full table of keys is in the [playbook](playbook.md#reading-the-board), and `?` lists them in the terminal.
 

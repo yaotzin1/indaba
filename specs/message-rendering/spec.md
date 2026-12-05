@@ -1,7 +1,7 @@
 # Specification: readable agent messages in the dashboard and the web view (`message-rendering`)
 
 > **Status**: Stages 1 to 5 done (2026-12-05): section 8 confirmed by the maintainer, plan, tasks and analysis written.
-> Implementation (stage 6) next, slice 1 first.
+> Slice 1 (message blocks) implemented on `feat/message-blocks`; slices 2 to 4 next.
 > **Stage entry**: 1
 > **Semver impact**: minor (provisional; confirmed in `api-surface.md`): new optional fields on the run view, new span
 > attributes, new exports, and one sentence added to the debate protocol a participant is sent (a changed prompt, so
@@ -202,6 +202,5 @@ the same day, among the options offered.
 
 ## Artifacts not written
 
-- `events.md`: no new event; the one new pair of span attributes is listed in `api-surface.md`.
 - `data-model.md`: the run view's new fields and the document types are signatures, written in `api-surface.md`.
 - The analysis of stage 5 is section 7 of `plan.md`.

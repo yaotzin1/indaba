@@ -1,4 +1,10 @@
-import type { DiscussionView, StepFailureRoute, StepView } from '@indaba/core';
+import {
+  type DiscussionView,
+  formatOutputBlockHeader,
+  outputBlockHeaders,
+  type StepFailureRoute,
+  type StepView,
+} from '@indaba/core';
 import { createElement as h, type ReactElement, type ReactNode } from 'react';
 import { between, formatCallCost, formatDuration, formatTokens } from '../format.js';
 import { type GraphNode, retriesUsed } from '../graph-model.js';
@@ -195,6 +201,10 @@ function outputOf(step: StepView | undefined): ReactElement {
   if (step === undefined || (step.output.length === 0 && step.partialLine === '')) {
     return h('p', { className: 'muted' }, messages.step.outputNothing);
   }
+  const headers = outputBlockHeaders(step);
+  if (headers.some((header) => header !== undefined)) {
+    return callsOf(step, headers);
+  }
   const lines = step.output.slice(-OUTPUT_LINES_SHOWN);
   const cut = step.outputTruncated || step.output.length > lines.length;
   const text = [...lines, ...(step.partialLine === '' ? [] : [step.partialLine])].join('\n');
@@ -204,6 +214,48 @@ function outputOf(step: StepView | undefined): ReactElement {
     cut ? h('p', { className: 'muted' }, messages.step.outputCut) : null,
     // Text from a run is shown as text: React escapes it, and the server has already dropped escape sequences (AC-16).
     h('pre', { 'aria-live': 'off', tabIndex: 0 }, text),
+  );
+}
+
+/**
+ * The output of a step of several calls, a debate: each call under a heading that names its participant, runner, model,
+ * round and message type (specs/message-rendering, AC-05). The newest `OUTPUT_LINES_SHOWN` lines are shown, counted
+ * across the calls.
+ */
+function callsOf(step: StepView, headers: ReturnType<typeof outputBlockHeaders>): ReactElement {
+  const blocks = step.blocks ?? [];
+  let room = OUTPUT_LINES_SHOWN;
+  const shown: ReactElement[] = [];
+  for (let index = blocks.length - 1; index >= 0 && room > 0; index -= 1) {
+    const block = blocks[index];
+    const header = headers[index];
+    if (block === undefined || header === undefined) {
+      continue;
+    }
+    const all = [...block.lines, ...(block.partialLine === '' ? [] : [block.partialLine])];
+    if (all.every((line) => line.trim() === '')) {
+      continue;
+    }
+    const lines = all.slice(-room);
+    room -= lines.length;
+    shown.unshift(
+      h(
+        'section',
+        { key: block.spanId, className: 'call' },
+        // Text from a run is shown as text: React escapes it, and the server has already dropped escape sequences.
+        h('h5', null, formatOutputBlockHeader(header, false)),
+        h('pre', { 'aria-live': 'off', tabIndex: 0 }, lines.join('\n')),
+      ),
+    );
+  }
+  const dropped = step.blocksDropped ?? 0;
+  const cut = step.outputTruncated || room <= 0;
+  return h(
+    'div',
+    null,
+    dropped > 0 ? h('p', { className: 'muted' }, messages.step.callsDropped(dropped)) : null,
+    cut ? h('p', { className: 'muted' }, messages.step.outputCut) : null,
+    ...shown,
   );
 }
 

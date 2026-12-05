@@ -15,7 +15,7 @@ declaration moves from `@indaba/engine` to core, the engine re-exports it, so no
 | :--- | :--- | :--- |
 | `@indaba/core` `web-contract` | types only | `WorkflowView`, `WorkflowStepView`, `HealthReport` and its parts, `ApiError`, the request and response types listed below. No function, class or `node:` import |
 | `@indaba/server` | npm package | `startServer(options): Promise<ServerHandle>`, `RunStarter`, the health report builder |
-| `@indaba/web` | npm package | the static bundle served by the server; exports no API of its own; imports `@indaba/core` types only |
+| `@indaba/web` | npm package | the static bundle served by the server; exports no API of its own; imports `@indaba/core` types only (since `specs/message-rendering`, also its pure functions) |
 | `indaba ui [--port <n>] [--no-open] [--root <dir>...]` | CLI command | starts the server; ends with the command, and stops the runs it started |
 
 ```ts

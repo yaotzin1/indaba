@@ -130,8 +130,9 @@ export {
   parseContract,
   parseIntent,
 } from './mesh/intent.js';
-export { AgentMessage, MessageType } from './mesh/message.js';
-export type { RunnerParticipantOptions } from './mesh/runner-participant.js';
+export type { ReplyTag } from './mesh/message.js';
+export { AgentMessage, MessageType, readReplyTag } from './mesh/message.js';
+export type { ParticipantCall, RunnerParticipantOptions } from './mesh/runner-participant.js';
 export { RunnerParticipant } from './mesh/runner-participant.js';
 export type { ModelRate, SpanAttributes, SpanAttributeValue, SpanEvent } from './observability/index.js';
 export {
@@ -168,6 +169,8 @@ export { DEFAULT_TIMEOUT_SECONDS, RunResult, runnerChain } from './runner/index.
 export { matchesAny, matchesGlob } from './support/glob.js';
 export type { Clock, EventDispatcher, IdGenerator } from './support/index.js';
 export { SimpleEventDispatcher } from './support/index.js';
+export type { OutputBlockHeader } from './text/output-blocks.js';
+export { formatOutputBlockHeader, outputBlockBody, outputBlockHeaders } from './text/output-blocks.js';
 export type {
   ApiError,
   AttemptView,
@@ -188,6 +191,7 @@ export type {
   FullAccessStep,
   JsonObject,
   JsonValue,
+  OutputBlockView,
   ReadinessItemView,
   ReadinessRequest,
   ReadinessResponse,

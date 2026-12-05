@@ -44,6 +44,20 @@ export interface RunnerView {
   readonly outputTokens: number | undefined;
   /** The part of `outputTokens` the provider said went on reasoning; already inside `outputTokens`. Undefined when unreported. */
   readonly reasoningTokens?: number | undefined;
+  /** The debate round of this call, from `indaba.mesh.round`; absent outside a debate or in an older trace. */
+  readonly round?: number | undefined;
+  /** The debate participant (its role) of this call, from `indaba.mesh.participant`. */
+  readonly participant?: string | undefined;
+}
+
+/** One runner call's output, in the order the calls started (specs/message-rendering, AC-01). */
+export interface OutputBlockView {
+  /** The call's span: the `spanId` of one of the step's `runners`. */
+  readonly spanId: string;
+  /** Complete lines, oldest first. */
+  readonly lines: readonly string[];
+  /** The line being written, with no newline yet; ended when the call ends. */
+  readonly partialLine: string;
 }
 
 export interface SkippedRunnerView {
@@ -88,6 +102,10 @@ export interface StepView {
   readonly output: readonly string[];
   /** The line being written, with no newline yet. */
   readonly partialLine: string;
+  /** The output again, one block per call; absent in a view built before message-rendering. Bounded with `output`. */
+  readonly blocks?: readonly OutputBlockView[];
+  /** Blocks dropped from the front to keep the bound; absent or 0 when none were. */
+  readonly blocksDropped?: number;
   /** Output stopped being stored for the run (the allowance ran out). */
   readonly outputTruncated: boolean;
   /** The model's reasoning, redacted: complete lines, oldest first, a bounded number. Apart from `output`. */

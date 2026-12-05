@@ -6,6 +6,7 @@ import type {
   ConsensusResult,
   EventDispatcher,
   Intent,
+  ParticipantCall,
   ResolvedInputs,
   RulingRequest,
   RunBoard,
@@ -13,6 +14,7 @@ import type {
   RunRequest,
   SkippedRunner,
   Span,
+  SpanAttributes,
   StepDefinition,
   WorkflowDefinition,
 } from '@indaba/core';
@@ -608,6 +610,7 @@ ${this.prompts.tail(result.failureText())}`,
     label: string,
     signal: AbortSignal | undefined,
     onRan?: (runner: Runner) => void,
+    callOf?: () => ParticipantCall | undefined,
   ): Runner {
     // Every call with a prompt goes through here; a shell step's commands do not. The parser refuses such a workflow,
     // but a program can build one, so it is refused here too, before any runner of the chain is called.
@@ -659,6 +662,7 @@ ${this.prompts.tail(result.failureText())}`,
               label,
               signal,
               level === undefined ? undefined : (call) => this.recordPermissions(call, runner, level),
+              meshAttributes(callOf?.()),
             );
             return isConsensusStep(step) ? answerOfParticipant(step, runner, result) : result;
           } catch (error) {
@@ -818,15 +822,30 @@ ${this.prompts.tail(result.failureText())}`,
           throw new McpUnavailableError([`step "${step.id}", role "${roleName}": ${mcp.missing.join(', ')}`]);
         }
       }
+      // A participant's calls are sequential (the arbiter awaits each reply), so the call the hook last saw is the one running.
+      let current: ParticipantCall | undefined;
       return new RunnerParticipant({
         role: roleName,
-        runner: this.chainRunner(plan, workflow, step, roleName, span, roleName, options.signal),
+        runner: this.chainRunner(
+          plan,
+          workflow,
+          step,
+          roleName,
+          span,
+          roleName,
+          options.signal,
+          undefined,
+          () => current,
+        ),
         workdir,
         ...(plan.model !== undefined ? { model: plan.model } : {}),
         ...(plan.agent !== undefined ? { agent: plan.agent } : {}),
         // Only the step's own limit: a debate has never been bound by `--timeout` (specs/step-stalls, section 11).
         ...(step.timeoutSeconds !== undefined ? { timeoutSeconds: step.timeoutSeconds } : {}),
-        invoke: (chain, request) => chain.run({ ...request, ...levelOf(step) }, options.signal),
+        invoke: (chain, request, call) => {
+          current = call;
+          return chain.run({ ...request, ...levelOf(step) }, options.signal);
+        },
       });
     });
 
@@ -1098,11 +1117,13 @@ ${digest}`,
     label: string,
     signal: AbortSignal | undefined,
     onSpan?: (span: Span) => void,
+    extra: SpanAttributes = {},
   ): Promise<RunResult> {
     const span = await this.tracer.startSpan(`${operation} ${runner.name}`, parent, {
       [Tracer.ATTR_OPERATION]: operation,
       'indaba.runner': runner.name,
       'indaba.label': this.redact(label),
+      ...extra,
     });
     onSpan?.(span);
 
@@ -1206,4 +1227,11 @@ async function isFile(path: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** The debate round and participant of an agent call, as span attributes; nothing outside a debate (AC-03). */
+function meshAttributes(call: ParticipantCall | undefined): SpanAttributes {
+  return call === undefined
+    ? {}
+    : { [Tracer.ATTR_MESH_ROUND]: call.round, [Tracer.ATTR_MESH_PARTICIPANT]: call.role };
 }

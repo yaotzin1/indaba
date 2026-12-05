@@ -5,6 +5,7 @@ import {
   MAX_ATTEMPTS_KEPT,
   MAX_LINE_CHARS,
   MAX_NOTES,
+  MAX_OUTPUT_BLOCKS,
   MAX_OUTPUT_LINES,
   type RunRecord,
   type RunState,
@@ -651,6 +652,106 @@ describe('reduceRun: properties', () => {
     });
     expect(state.cost).toEqual({ usd: 0.2, unknown: 0, calls: 1 });
     expect(state.notes).toEqual(['???']);
+  });
+});
+
+describe('reduceRun: output blocks, one per call (specs/message-rendering)', () => {
+  const debate = (name: string, round: number, participant: string) =>
+    runnerStart('a', name, 'invoke_agent', {
+      'indaba.runner': 'claude-code',
+      'indaba.mesh.round': round,
+      'indaba.mesh.participant': participant,
+    });
+
+  it('keeps each call in a block of its own, in the order the calls started, and the flat output as before', () => {
+    const records = [
+      root(),
+      stepStart('a'),
+      debate('one', 1, 'agent1'),
+      out('a', 'one', 0, 'PROPOSAL: x'),
+      runnerEnd('a', 'one'),
+      debate('two', 1, 'agent2'),
+      out('a', 'two', 0, 'AGREEMENT: y\nmore'),
+    ];
+    const step = stepOf(reduceAll(records), 'a');
+    expect(step.blocks).toEqual([
+      { spanId: 'p-a-one', lines: ['PROPOSAL: x'], partialLine: '' },
+      { spanId: 'p-a-two', lines: ['AGREEMENT: y'], partialLine: 'more' },
+    ]);
+    expect(step.output).toEqual(['PROPOSAL: x', 'AGREEMENT: y']);
+    expect(step.partialLine).toBe('more');
+    expect(step.runners.map((r) => [r.participant, r.round])).toEqual([
+      ['agent1', 1],
+      ['agent2', 1],
+    ]);
+  });
+
+  it('has no round or participant for a call whose span carries none, as in an older trace', () => {
+    const step = stepOf(reduceAll([root(), stepStart('a'), runnerStart('a', 'acp')]), 'a');
+    expect(step.runners[0]?.round).toBeUndefined();
+    expect(step.runners[0]?.participant).toBeUndefined();
+    expect(step.blocks).toEqual([{ spanId: 'p-a-acp', lines: [], partialLine: '' }]);
+  });
+
+  it('gives output of a call it never saw start a block of its own at the end', () => {
+    const records = [root(), stepStart('a'), runnerStart('a', 'acp'), out('a', 'acp', 0, 'x\n')];
+    const state = reduceAll(records);
+    const owned = {
+      ...state,
+      owners: { ...state.owners, 'p-a-late': { kind: 'runner' as const, stepId: 'a' } },
+    };
+    const step = stepOf(reduceRun(owned, out('a', 'late', 0, 'y\n')), 'a');
+    expect(step.blocks?.map((b) => [b.spanId, b.lines])).toEqual([
+      ['p-a-acp', ['x']],
+      ['p-a-late', ['y']],
+    ]);
+  });
+
+  it('keeps the newest lines across blocks within MAX_OUTPUT_LINES, dropping emptied blocks and counting them', () => {
+    const lines = (from: number) => Array.from({ length: 200 }, (_, i) => `l${from + i}`).join('\n');
+    const records = [root(), stepStart('a')];
+    for (const name of ['b1', 'b2', 'b3']) {
+      records.push(runnerStart('a', name), out('a', name, 0, `${lines(0)}\n`), runnerEnd('a', name));
+    }
+    const step = stepOf(reduceAll(records), 'a');
+    const kept = step.blocks ?? [];
+    expect(kept.reduce((sum, b) => sum + b.lines.length, 0)).toBe(MAX_OUTPUT_LINES);
+    expect(kept.map((b) => b.spanId)).toEqual(['p-a-b1', 'p-a-b2', 'p-a-b3']);
+    expect(kept[0]?.lines).toHaveLength(100);
+
+    const more = [...records];
+    more.push(runnerStart('a', 'b4'), out('a', 'b4', 0, `${lines(0)}\n`));
+    const after = stepOf(reduceAll(more), 'a');
+    expect(after.blocks?.map((b) => b.spanId)).toEqual(['p-a-b2', 'p-a-b3', 'p-a-b4']);
+    expect(after.blocksDropped).toBe(1);
+  });
+
+  it('keeps at most MAX_OUTPUT_BLOCKS blocks, the newest, and says how many went', () => {
+    const records = [root(), stepStart('a')];
+    for (let i = 0; i < MAX_OUTPUT_BLOCKS + 20; i++) {
+      records.push(runnerStart('a', `c${i}`), out('a', `c${i}`, 0, `r${i}\n`), runnerEnd('a', `c${i}`));
+    }
+    const step = stepOf(reduceAll(records), 'a');
+    expect(step.blocks).toHaveLength(MAX_OUTPUT_BLOCKS);
+    expect(step.blocks?.[0]?.lines).toEqual(['r20']);
+    expect(step.blocksDropped).toBe(20);
+  });
+
+  it('ends a block’s open line when its call ends, and never adds an empty one', () => {
+    const records = [
+      root(),
+      stepStart('a'),
+      runnerStart('a', 'one'),
+      out('a', 'one', 0, 'open'),
+      runnerEnd('a', 'one'),
+      runnerStart('a', 'two'),
+      out('a', 'two', 0, 'done\n'),
+      runnerEnd('a', 'two'),
+    ];
+    expect(stepOf(reduceAll(records), 'a').blocks).toEqual([
+      { spanId: 'p-a-one', lines: ['open'], partialLine: '' },
+      { spanId: 'p-a-two', lines: ['done'], partialLine: '' },
+    ]);
   });
 });
 
