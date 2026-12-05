@@ -12,7 +12,7 @@ made while building it). The repository's rules in [`workflow.ai.yml`](../workfl
 .indaba/traces/*.jsonl  ─►  @indaba/engine        TraceReader, reduceRun: records to RunState (shared with the dashboard)
                         ─►  @indaba/server        node:http, token and Host checks, JSON and Server-Sent Events, static files
                         ─►  @indaba/web           the page: React, apsw-gridwright, React Flow, built to static files
-                             @indaba/core          the contract types both sides compile against (types only)
+                             @indaba/core          the contract types both sides compile against, and pure text functions
 ```
 
 | Package | Is | Imports |
@@ -20,7 +20,7 @@ made while building it). The repository's rules in [`workflow.ai.yml`](../workfl
 | `packages/core/src/web-contract/` | The shapes the page and the server share: `RunSnapshot`, `RunSummary`, `StepView`, `StepStructure`, the request and response types. Declarations only | nothing |
 | `packages/engine/src/trace/` | Reading a run: `TraceReader`, the reducer that the dashboard and the page both use, `readStructure` for the recorded graph | core |
 | `packages/server/` | `startServer({ roots, staticDir, port?, token?, discussionDirectories?, logger?, loggingSettings?, runs?, workflowStore?, workflowEditor?, registry? })`: the API under `/api/v1`, the streams, the page's files. `defaultPageDirectory()` finds the page: its own `page/` in an installed package, `packages/web/dist` in a checkout | core, engine, `node:` |
-| `packages/web/` | The page. **Private**: never published on its own. Vite builds it into `packages/web/dist`, which ships inside `@indaba/server` (see [Packaging](#packaging)) | its own files, the libraries below, `import type` from core |
+| `packages/web/` | The page. **Private**: never published on its own. Vite builds it into `packages/web/dist`, which ships inside `@indaba/server` (see [Packaging](#packaging)) | its own files, the libraries below, types and pure functions from core |
 | `packages/cli/src/ui.ts` | `indaba ui`: loads `@indaba/server` lazily, asks it for the page, starts it with the backends `main.ts` builds (logging settings, run control, workflow store and editor, registry), opens the browser | the server through `server-loader.ts`, never statically |
 
 Nothing imports `@indaba/web`, and `@indaba/web` imports no `node:` module and no other Indaba package at run time.
@@ -80,12 +80,15 @@ This is deliberate. The security audit (`scripts/security-audit.mjs`), the cover
 typecheck all read `.ts`; a `.tsx` file would be outside every one of them. Do not add JSX without extending those gates
 first, in a change of its own with a `Workflow-Change:` trailer.
 
-### Types only from core
+### What the page takes from core
 
-The page takes nothing but types from `@indaba/core` (`import type { RunSnapshot } from '@indaba/core'`). A value
-import would pull core into the bundle and, worse, could pull Node code toward the browser. The layers test checks it.
-If the page needs a new shape, declare it in `packages/core/src/web-contract/` (declarations only; its own test fails on
-a value) and export it from core's index.
+The page takes the contract's types from `@indaba/core` (`import type { RunSnapshot } from '@indaba/core'`), and
+since `specs/message-rendering` also its pure functions, such as the headers of a debate's output, so the dashboard and
+the page show the same thing from one implementation. That is safe because core imports only its own files: no `node:`
+module and no package, which core's architecture test enforces and the page's layers test checks again. Anything that
+needs Node (the parser, the file system) stays out of core and reaches the page through the server. If the page needs a
+new shape, declare it in `packages/core/src/web-contract/` (declarations only; its own test fails on a value) and export
+it from core's index.
 
 ### Text from a run is text
 
@@ -249,7 +252,7 @@ The form ([`specs/web-app-editing-forms`](../specs/web-app-editing-forms/spec.md
 path to `POST /api/v1/workflows/edit`, with the draft's text; `WorkflowEditor` (`packages/server/src/workflow-editor.ts`,
 which also checks the limits of a request) is supplied by `packages/cli/src/run-control/editor.ts`, which applies it with
 `WorkflowDocument` and answers the new text, the document as JSON and its problems with their `path`. It runs on the
-command line because the page takes only types from `@indaba/core`, and the parser imports Node modules. The fields
+command line because the parser imports Node modules, which the page never loads. The fields
 come from the schema (`GET /api/v1/editor`, with the catalog): `src/form-model.ts` reads it, with no React, and
 `src/ui/FormView.ts` renders it. Edits are queued in `SourceScreen.ts`, one at a time, and an answer for a draft that
 changed meanwhile is dropped. `test/workflow-schema.json` is the schema the page's tests use; a test in

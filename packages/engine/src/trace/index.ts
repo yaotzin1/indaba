@@ -45,6 +45,7 @@ export type { RunStatus, RunSummary, TraceReaderOptions } from './trace-reader.j
 export { summariseRun, TraceReader } from './trace-reader.js';
 export type {
   AttemptView,
+  OutputBlockView,
   RunnerView,
   RunState,
   SkippedRunnerView,
@@ -56,6 +57,7 @@ export {
   MAX_ATTEMPTS_KEPT,
   MAX_LINE_CHARS,
   MAX_NOTES,
+  MAX_OUTPUT_BLOCKS,
   MAX_OUTPUT_LINES,
   reduceAll,
   reduceRun,

@@ -68,11 +68,12 @@ describe('web layering (AC-01)', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('takes nothing but types from @indaba/core, so no Node code reaches the browser', () => {
-    const offenders = imports.filter(
-      (i) => i.specifier === '@indaba/core' && !/^import\s+type\b/.test(i.statement),
-    );
-    expect(offenders).toEqual([]);
+  it('may take values from @indaba/core because core imports only itself, so no Node code reaches the browser', () => {
+    // The page shares core's pure text functions (specs/message-rendering). That is safe only while every import in
+    // core is one of its own files: no node: module, no package. core's architecture test holds the same rule; it is
+    // checked again here because this is the test that lets the page rely on it.
+    const outside = importsOf('core').filter((i) => !/^\.\.?\//.test(i.specifier));
+    expect(outside).toEqual([]);
   });
 
   it('imports no node: module, no other Indaba package, and not MUI', () => {

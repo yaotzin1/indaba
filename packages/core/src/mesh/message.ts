@@ -13,6 +13,24 @@ function isMessageType(value: string): value is MessageType {
   return Object.values<string>(MessageType).includes(value);
 }
 
+/** The type keyword a reply begins with, and how many characters of the text it and its punctuation take. */
+export interface ReplyTag {
+  readonly type: MessageType;
+  readonly length: number;
+}
+
+/**
+ * The type keyword at the start of a reply ("AGREEMENT: ...", "[CRITIQUE] ..."), or undefined when there is none. The
+ * rule `AgentMessage.fromReply` reads a reply by; it adds no default, so a reply with no keyword has no tag.
+ */
+export function readReplyTag(text: string): ReplyTag | undefined {
+  const match = REPLY_TAG.exec(text);
+  const keyword = match?.[1]?.toUpperCase();
+  return match !== null && keyword !== undefined && isMessageType(keyword)
+    ? { type: keyword, length: match[0].length }
+    : undefined;
+}
+
 /** Immutable envelope exchanged between agents on the blackboard. */
 export class AgentMessage {
   constructor(
@@ -29,10 +47,9 @@ export class AgentMessage {
    */
   static fromReply(sender: string, reply: string, round: number): AgentMessage {
     const text = reply.trim();
-    const match = REPLY_TAG.exec(text);
-    const keyword = match?.[1]?.toUpperCase();
-    if (match !== null && keyword !== undefined && isMessageType(keyword)) {
-      return new AgentMessage(sender, keyword, text.slice(match[0].length).trim(), round);
+    const tag = readReplyTag(text);
+    if (tag !== undefined) {
+      return new AgentMessage(sender, tag.type, text.slice(tag.length).trim(), round);
     }
     return new AgentMessage(sender, MessageType.Proposal, text, round);
   }

@@ -5,23 +5,23 @@
 
 ## Slice 1: message blocks (one pull request)
 
-- [ ] T-01 core: `OutputBlockView`, `StepView.blocks`, `StepView.blocksDropped`, `RunnerView.round`,
+- [x] T-01 core: `OutputBlockView`, `StepView.blocks`, `StepView.blocksDropped`, `RunnerView.round`,
   `RunnerView.participant` (AC-01). Type-only; the web-contract source test lists them.
-- [ ] T-02 core: export the reply-tag rule from `mesh/message.ts`; `outputBlockHeaders`, `formatOutputBlockHeader`,
+- [x] T-02 core: export the reply-tag rule from `mesh/message.ts`; `outputBlockHeaders`, `formatOutputBlockHeader`,
   `outputBlockBody` in `web-contract/output-blocks.ts` (AC-03, AC-04). Tests: one call gives no header; two calls give
   two; a missing runner gives `?`; each protocol word, lower case, no colon, and a reply with no tag.
-- [ ] T-03 core: `ParticipantCall` and the third argument of `invoke` (AC-03). Test: the hook receives each round and
+- [x] T-03 core: `ParticipantCall` and the third argument of `invoke` (AC-03). Test: the hook receives each round and
   role in order, across rounds and a skipped participant.
-- [ ] T-04 engine: `ATTR_MESH_ROUND`, `ATTR_MESH_PARTICIPANT`, `callAttributes` through `chainRunner`; set in
+- [x] T-04 engine: `ATTR_MESH_ROUND`, `ATTR_MESH_PARTICIPANT`, `callAttributes` through `chainRunner`; set in
   `deliberateStep` only (AC-03). Tests: a debate's spans carry both; a plain agent step's span carries neither.
-- [ ] T-05 engine: the run view's blocks, the runner's round and participant, both bounds and `blocksDropped`
+- [x] T-05 engine: the run view's blocks, the runner's round and participant, both bounds and `blocksDropped`
   (AC-01, AC-02). Tests: two calls make two blocks; the flat `output` is unchanged for the same records; 600 lines over
   3 blocks keep the newest 500; 120 calls keep 100 and report 20; an older trace has no round.
-- [ ] T-06 tui: headers in the output pane; scroll limit counts them (AC-01, AC-04). Tests: a one-call step renders
+- [x] T-06 tui: headers in the output pane; scroll limit counts them (AC-01, AC-04). Tests: a one-call step renders
   exactly as before; a debate renders a header per block; `NO_COLOR` and ASCII headers.
-- [ ] T-07 web: blocks and headers in `StepPanel` (AC-05). Tests in happy-dom: headers appear for a debate and not for a
+- [x] T-07 web: blocks and headers in `StepPanel` (AC-05). Tests in happy-dom: headers appear for a debate and not for a
   single call; agent text stays text.
-- [ ] T-08 docs: `terminal.md`, `web-view.md`, the attributes in `workflow-format.md`, `CHANGELOG.md`, `whats-new.md`;
+- [x] T-08 docs (`terminal.md`, `web-view.md`, `web-view-development.md` for the import rule, `events.md` for the attributes, `CHANGELOG.md`; `whats-new.md` waits for the release): `terminal.md`, `web-view.md`, the attributes in `workflow-format.md`, `CHANGELOG.md`, `whats-new.md`;
   `build-site --check`. Manual: one `indaba quick --tui` debate, and the same run in `indaba ui`.
 
 ## Slice 2: Markdown

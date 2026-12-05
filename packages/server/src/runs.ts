@@ -19,6 +19,7 @@ function cleanRunner(runner: RunnerView): RunnerView {
     name: clean(runner.name),
     operation: clean(runner.operation),
     model: cleanOptional(runner.model),
+    ...(runner.participant === undefined ? {} : { participant: clean(runner.participant) }),
   };
 }
 
@@ -55,6 +56,15 @@ function cleanStep(step: StepView): StepView {
         : { ...step.consensus, outcome: clean(step.consensus.outcome) },
     output: step.output.map(clean),
     partialLine: clean(step.partialLine),
+    ...(step.blocks === undefined
+      ? {}
+      : {
+          blocks: step.blocks.map((block) => ({
+            spanId: block.spanId,
+            lines: block.lines.map(clean),
+            partialLine: clean(block.partialLine),
+          })),
+        }),
     thoughts: step.thoughts.map(clean),
     partialThought: clean(step.partialThought),
   };

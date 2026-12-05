@@ -4,6 +4,12 @@ import type { Blackboard } from './blackboard.js';
 import type { Participant } from './consensus.js';
 import { AgentMessage, MessageType } from './message.js';
 
+/** What the `invoke` hook is told about the call it wraps (specs/message-rendering, AC-03). */
+export interface ParticipantCall {
+  readonly round: number;
+  readonly role: string;
+}
+
 export interface RunnerParticipantOptions {
   readonly role: string;
   readonly runner: Runner;
@@ -11,8 +17,8 @@ export interface RunnerParticipantOptions {
   readonly model?: string;
   /** Which agent an agent-protocol runner starts; the role's `agent`. */
   readonly agent?: AgentSpec;
-  /** Hook around the runner call, for tracing. */
-  readonly invoke?: (runner: Runner, request: RunRequest) => Promise<RunResult>;
+  /** Hook around the runner call, for tracing; told the round and role of the call. */
+  readonly invoke?: (runner: Runner, request: RunRequest, call: ParticipantCall) => Promise<RunResult>;
   /** Servers to ask the runner to provide. */
   readonly mcpServers?: readonly McpServerDefinition[];
   readonly signal?: AbortSignal;
@@ -41,7 +47,10 @@ export class RunnerParticipant implements Participant {
       ...(mcpServers !== undefined ? { mcpServers } : {}),
       ...(timeoutSeconds !== undefined ? { timeoutSeconds } : {}),
     };
-    const result = invoke === undefined ? await runner.run(request, signal) : await invoke(runner, request);
+    const result =
+      invoke === undefined
+        ? await runner.run(request, signal)
+        : await invoke(runner, request, { round, role: this.role });
 
     if (!result.succeeded()) {
       return new AgentMessage(
