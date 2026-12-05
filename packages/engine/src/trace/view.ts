@@ -234,8 +234,9 @@ function endedSpan(state: RunState, record: SpanEndedRecord): RunState {
     // A shell command costs nothing worth reporting; an agent whose cost is not known counts as unknown.
     const priced = operation === 'execute_tool' ? undefined : cost;
     const unknownAdded = operation === 'execute_tool' || cost !== undefined ? 0 : 1;
+    // A call's last line ends with the call, so the next call's output starts on a line of its own.
     const withRunner = withStep(base, stepId, (step) => ({
-      ...step,
+      ...closeLines(step),
       runners: step.runners.map((r) =>
         r.spanId === record.spanId
           ? {
@@ -306,6 +307,12 @@ function appendThought(step: StepView, chunk: string): StepView {
     history,
     partialThought: partial.length > MAX_LINE_CHARS ? partial.slice(0, MAX_LINE_CHARS) : partial,
   };
+}
+
+/** The step with its open output and reasoning lines ended, as a finished call leaves them. */
+function closeLines(step: StepView): StepView {
+  const output = step.partialLine === '' ? step : appendOutput(step, '\n');
+  return output.partialThought === '' ? output : appendThought(output, '\n');
 }
 
 function appendOutput(step: StepView, chunk: string): StepView {

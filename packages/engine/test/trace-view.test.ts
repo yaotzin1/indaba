@@ -498,6 +498,28 @@ describe('reduceRun: output', () => {
     expect(stepOf(state, 'a')).toMatchObject({ output: ['partial'], partialLine: '' });
   });
 
+  it('ends the last line of a call when the call ends, so the next call starts on its own line', () => {
+    const state = reduceAll([
+      ...base,
+      out('a', 'acp', 0, 'first answer'),
+      thought('a', 'acp', 0, 'first thought'),
+      runnerEnd('a', 'acp'),
+      runnerStart('a', 'acp2'),
+      out('a', 'acp2', 0, 'second answer'),
+    ]);
+    expect(stepOf(state, 'a')).toMatchObject({
+      output: ['first answer'],
+      partialLine: 'second answer',
+      thoughts: ['first thought'],
+      partialThought: '',
+    });
+  });
+
+  it('adds no empty line when a call ends after a complete line', () => {
+    const state = reduceAll([...base, out('a', 'acp', 0, 'done\n'), runnerEnd('a', 'acp')]);
+    expect(stepOf(state, 'a')).toMatchObject({ output: ['done'], partialLine: '' });
+  });
+
   it('keeps blank lines', () => {
     expect(stepOf(reduceAll([...base, out('a', 'acp', 0, 'a\n\nb\n')]), 'a').output).toEqual(['a', '', 'b']);
   });
@@ -624,8 +646,8 @@ describe('reduceRun: properties', () => {
     expect(stepOf(state, 'a')).toMatchObject({
       status: 'COMPLETED',
       attempts: 1,
-      output: ['hello'],
-      partialLine: 'wor',
+      output: ['hello', 'wor'],
+      partialLine: '',
     });
     expect(state.cost).toEqual({ usd: 0.2, unknown: 0, calls: 1 });
     expect(state.notes).toEqual(['???']);
