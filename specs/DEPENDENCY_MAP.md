@@ -150,6 +150,7 @@ gantt
     run-preview              :active, 2026-11-19, 1d
     run-integration          :active, 2026-11-19, 1d
     quick-run                :active, 2026-11-29, 1d
+    message-rendering        :active, 2026-12-05, 1d
 ```
 
 `desktop-app` was dropped and is left out of the chart.
@@ -353,6 +354,7 @@ Both features carry a parity table, per the epic's rule R-04.
 | `quick-run` | Slices 1 to 3 implemented (a debate step's level reaches its participants; a `read` step is judged by what changed; the builder `quickWorkflow` and `quickWorkflowText`; the command `indaba quick`); one debate with the real `claude-code` and `antigravity` agreed in 3 rounds (T-16) (builds on `workflow-engine`, `debate-arbiter`, `agent-permissions`, `run-readiness` and `plan-explain`): a run of one agent or a debate from the command line, without a workflow file, and saving it as a file | `@indaba/core` (building the workflow from the options), `@indaba/engine` (the text, the level of a debate, the `read` check), `@indaba/runners`, `indaba` (`quick`). No dependency added |
 | `program-lookup` | Implemented (specified; C-01 to C-04 confirmed 2026-11-30; builds on `host-process-containment`, `runner-adapters` and `git-workspace`): which program a name means: `PATH` folders written in full and outside the project, the programs of Windows from its system folder, the empty folder of the `npx` presets of `acp` | `@indaba/engine`, `@indaba/runners`, `indaba`. No dependency added |
 | `acp-model-choice` | Implemented (builds on `transport-priority` and `openclaw`): a role's `model` is chosen through the ACP agent's model option, and the runner is unavailable before the prompt when the agent cannot take it | `@indaba/runners`. No dependency added |
+| `message-rendering` | Specified (draft; C-01 to C-07 await the maintainer; builds on `tui`, `tui-agent-panes`, `run-blackboard`, `web-app`, `agent-mesh`, all implemented). Three slices: message blocks with headers, Markdown, the board in full; in the dashboard and the web view | `@indaba/core` (Markdown reader, run view fields), `@indaba/engine` (blocks, round and participant on a debate call), `@indaba/tui`, `@indaba/web` (via `@indaba/server`). No dependency planned |
 | `desktop-app` | Dropped | kept for history |
 
 ## What breaks what
