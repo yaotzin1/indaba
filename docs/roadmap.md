@@ -42,16 +42,20 @@ All previews are on npm under the `next` tag. The CHANGELOG has the detail and t
 | `0.3.0-alpha.0` | 2026-11-28 | Workflow inputs (`--input`, `--input-file`, terminal questions, the `run --tui` form); the readiness report; `indaba plan --explain` and `--json`; the OpenClaw runner; two security fixes: a prompt no longer reaches the shell runner, and a `.cmd` or `.bat` file is never started on Windows |
 | `0.4.0-alpha.0` | 2026-11-30 | Programs are looked up outside the project (a file in the project could run in place of git or an agent); a narrower `PATH` for agents; the pseudo-terminal keeps a command as written; `@indaba/server` carries the licence |
 
-Merged since `0.4.0-alpha.0`: see the CHANGELOG's Unreleased section.
+Merged since `0.4.0-alpha.0`: `indaba quick`, one goal run by one agent or a debate without a workflow file
+(`specs/quick-run`), and a role's `model` passed to ACP agents (`specs/acp-model-choice`). The CHANGELOG's Unreleased
+section has the rest.
 
 **Built outside the phases** (0.1.0-alpha.3): logging, `indaba report` and `settings` (`specs/logging`); permission
 levels for agents (`specs/agent-permissions`); a debate arbiter and the decision ledger (`specs/debate-arbiter`); the
 OpenCode runner (`specs/opencode`).
 
 **Specified, not built**: `step-fanout`, `review-gate`, `question-contract`, `debate-findings`,
-`path-ownership`, `workflow-assistant`, `quick-run` (a run without a workflow file), `workflow-supervisor` (an advisory
+`path-ownership`, `workflow-assistant`, `workflow-supervisor` (an advisory
 model for a workflow), `run-handover`, `landing-recheck`, `arbiter-send-back`, `limit-handoff`, `diff-comments`,
-`tracker-triggers`, `run-preview`, `run-integration`, `agent-cli-runners` and `runner-env-passthrough`. The order in which
+`tracker-triggers`, `run-preview`, `run-integration`, `agent-cli-runners`, `runner-env-passthrough` and
+`message-rendering` (a debate's replies as blocks under a header, Markdown drawn in the dashboard and the web view, and
+Mermaid diagrams in the web view; planned, slice 1 next). The order in which
 they depend on each other is in [specs/DEPENDENCY_MAP.md](../specs/DEPENDENCY_MAP.md).
 
 Later and only if asked for: the debate prompt library, the asset helper for downloading skills and prompts, and downloading agents (`specs/acp-agent-install`).

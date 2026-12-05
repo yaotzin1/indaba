@@ -1,6 +1,7 @@
 # Specification: readable agent messages in the dashboard and the web view (`message-rendering`)
 
-> **Status**: Stages 1 and 2 done; section 8 confirmed by the maintainer on 2026-12-05. Stage 3 (plan) next.
+> **Status**: Stages 1 to 5 done (2026-12-05): section 8 confirmed by the maintainer, plan, tasks and analysis written.
+> Implementation (stage 6) next, slice 1 first.
 > **Stage entry**: 1
 > **Semver impact**: minor (provisional; confirmed in `api-surface.md`): new optional fields on the run view, new span
 > attributes, new exports, and one sentence added to the debate protocol a participant is sent (a changed prompt, so
@@ -23,10 +24,10 @@ Agents answer in Markdown, and in a debate several of them answer in turn. Seen 
    `AGREEMENT:` words are the only boundary, and they sit in the middle of a line.
 2. **Markdown is shown as its source.** `**bold**`, `` `code` ``, `#` headings and numbered lists arrive as their marks,
    and a wrapped list item starts again at the margin, under its number.
-3. **The board shows each note on one cut line.** A note longer than the pane loses its end; the full text is not
-   reachable from the dashboard.
-4. **The web view has the same three problems**: its output is plain text, its discussion section shows each message as
-   plain text, and its board does too.
+3. **The board's notes are hard to read.** The list shows each note on one cut line. Enter opens a note in full, but as
+   its Markdown source, and a note taller than the pane is cut with "make the terminal taller".
+4. **The web view has the same problems**: its output is plain text, and its discussion section shows each message as
+   plain text. It has no board.
 
 ## 2. User stories
 
@@ -36,8 +37,8 @@ Agents answer in Markdown, and in a debate several of them answer in turn. Seen 
 - **US-02.** As a person reading an agent's reply, the common Markdown is drawn instead of shown as its marks: headings,
   bold, italic, inline code, bullet and numbered lists with a hanging indent, quotes, fenced code blocks, links and rules.
   Anything else is shown as it was written.
-- **US-03.** As a person reading the board, I can read a note in full, wrapped and rendered like an agent's reply, not cut
-  to one line.
+- **US-03.** As a person reading the board in the dashboard, I can read a note in full, wrapped, rendered like an agent's
+  reply, and scrolled when it is taller than the pane.
 - **US-05.** As a person reading a reply, a board note or a discussion message in the web view, a `mermaid` code block
   is drawn as a diagram. In the dashboard it is a labelled code block, readable as text.
 - **US-06.** As a person who asks agents in a debate for a diagram, they draw it as a `mermaid` code block, because the
@@ -83,17 +84,17 @@ Slice 2, Markdown:
 
 Slice 3, the board:
 
-- [ ] AC-12 (US-03) The dashboard's board pane can show the selected note in full, wrapped and rendered as in AC-09, and
-  return to the one-line list. The web view's board shows each note in full, rendered as in AC-11.
+- [ ] AC-12 (US-03) The dashboard's board detail (Enter on a note) renders the note as in AC-09, and PgUp and PgDn scroll
+  it when it is taller than the pane; back to the one-line list as today.
 
 Slice 4, Mermaid diagrams:
 
 - [ ] AC-16 (US-05) In the web view, a fenced code block whose language is `mermaid` is drawn as a diagram, in the
-  output, the discussion and the board. The diagram library is loaded only when a page first shows such a block; a page
+  output and the discussion. The diagram library is loaded only when a page first shows such a block; a page
   without one never loads it.
 - [ ] AC-17 (US-05) The library runs in its strictest security mode: no HTML labels, no scripts, no click handlers. The
-  drawn picture is put into the page only as the library's sanitised result, and never with a link that opens anything
-  but `http:` or `https:`.
+  drawn picture is shown as an image (an `<img>` of the SVG), never inserted into the page as markup, so nothing in it can
+  run or open a link.
 - [ ] AC-18 (US-05) A diagram that cannot be parsed, or that is larger than a fixed limit of characters, is shown as its
   source code block with a one-line notice; it never breaks the page or the rest of the message. "Show source" (AC-13)
   shows the block's source in place of the picture.
@@ -121,6 +122,7 @@ Every slice:
 - Full CommonMark or GitHub-flavoured Markdown. Tables, images, footnotes, HTML, nested quotes beyond one level and
   reference links are shown as written. A table may come later as its own story.
 - Syntax highlighting of code blocks.
+- A board in the web view. It has none today; adding one is its own feature, which would use this rendering.
 - Rendering Markdown in `watch --plain`, transcripts, logs or anything written to a file.
 - Rewriting an agent's text, or asking agents for any format beyond the one diagram sentence of AC-20.
 - Drawing diagrams in the terminal, or in any file Indaba writes.
@@ -202,6 +204,4 @@ the same day, among the options offered.
 
 - `events.md`: no new event; the one new pair of span attributes is listed in `api-surface.md`.
 - `data-model.md`: the run view's new fields and the document types are signatures, written in `api-surface.md`.
-- `research.md`: written at stage 3 (the dependency tree and its licences, C-08).
-- `plan.md`: written at stage 3, after section 8 is confirmed.
-- `tasks.md`: written at stage 4, after the plan.
+- The analysis of stage 5 is section 7 of `plan.md`.
