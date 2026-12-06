@@ -1,6 +1,8 @@
 import {
   attemptLines,
   formatHeader,
+  formatOutputBlockHeader,
+  outputBlockHeaders,
   type RunState,
   runnerLines,
   type StepView,
@@ -197,10 +199,38 @@ function reasoningWrapped(step: StepView, width: number): string[] {
   return lines.flatMap((line) => wrap(flatLine(line), width));
 }
 
-/** The output of a step as drawn: each line wrapped to the width, so scrolling counts rows and not lines. */
-function outputWrapped(step: StepView, width: number): string[] {
-  const lines = [...step.output, ...(step.partialLine === '' ? [] : [step.partialLine])];
-  return lines.flatMap((line) => wrap(flatLine(line), width));
+/**
+ * The output of a step as drawn: each line wrapped to the width, so scrolling counts rows and not lines. A step of
+ * several calls shows each call under a header row (specs/message-rendering, AC-01); a step of one call is drawn as it
+ * always was (AC-04).
+ */
+function outputWrapped(step: StepView, width: number, ascii = false): Row[] {
+  const lineRows = (lines: readonly string[]): Row[] =>
+    lines.flatMap((line) => wrap(flatLine(line), width)).map((text) => row(text, 'normal'));
+  const headers = outputBlockHeaders(step);
+  const blocks = step.blocks ?? [];
+  if (headers.every((header) => header === undefined)) {
+    return lineRows([...step.output, ...(step.partialLine === '' ? [] : [step.partialLine])]);
+  }
+  const mark = ascii ? '-' : '─';
+  const dropped = step.blocksDropped ?? 0;
+  const rows: Row[] =
+    dropped > 0
+      ? [row(clip(`(${dropped} earlier call${dropped === 1 ? '' : 's'} not kept)`, width, ascii), 'dim')]
+      : [];
+  blocks.forEach((block, index) => {
+    const header = headers[index];
+    const lines = [...block.lines, ...(block.partialLine === '' ? [] : [block.partialLine])];
+    if (header === undefined || lines.every((line) => line.trim() === '')) {
+      return;
+    }
+    const title = `${mark}${mark} ${safe(formatOutputBlockHeader(header, ascii))} `;
+    rows.push(
+      row(clip(title + mark.repeat(Math.max(0, width - Array.from(title).length)), width, ascii), 'accent'),
+    );
+    rows.push(...lineRows(lines));
+  });
+  return rows;
 }
 
 /** How many rows the output of the shown step takes at this width, for the scroll limit. */
@@ -252,10 +282,10 @@ function detailRows(
   const info = infoRows(step, width, options.ascii).slice(0, room);
 
   // a long line is wrapped over several rows, so scrolling counts rows as they are drawn
-  const lines = outputWrapped(step, width);
+  const lines = outputWrapped(step, width, options.ascii);
   const thinking = reasoningWrapped(step, width);
   const reasoning = ui.panel === 'reasoning';
-  const shown = reasoning ? thinking : lines;
+  const shown: readonly Row[] = reasoning ? thinking.map((text) => row(text, 'normal')) : lines;
   const total = shown.length;
   const visible = Math.max(1, layout.detailRows - 1 - info.length - 1);
   const limit = Math.max(0, total - visible);
@@ -274,7 +304,7 @@ function detailRows(
     clip(`${mark} ${reasoning ? 'reasoning' : 'output'}${state} `.padEnd(width, mark), width, options.ascii),
     'dim',
   );
-  const output = window.map((line) => row(line, 'normal'));
+  const output = [...window];
   if (!reasoning && step.outputTruncated && scroll === 0) {
     output.push(
       row(clip('(stored output for this run ran out; the rest is not shown)', width, options.ascii), 'dim'),

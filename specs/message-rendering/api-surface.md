@@ -39,19 +39,20 @@ export interface RunnerView {
 }
 ```
 
-### Block header (`web-contract/output-blocks.ts`, new), slice 1
+### Block header (`text/output-blocks.ts`, new), slice 1
+
+The `web-contract` folder holds declarations only (its own test fails on a value), so the functions live in a new pure
+folder, `text/`, which the Markdown reader of slice 2 shares. The page imports them from `@indaba/core` (decided
+2026-12-06: the web layers test now lets the page take values from core, and checks that core imports only itself).
 
 ```ts
-/** The debate protocol's message words, as a reply begins with them. */
-export type MessageKindWord = 'AGREEMENT' | 'CRITIQUE' | 'PROPOSAL' | 'QUESTION';
-
 export interface OutputBlockHeader {
   readonly participant: string | undefined;
   readonly runner: string;
   readonly model: string | undefined;
   readonly round: number | undefined;
-  /** Read from the first word of the block, only when it is one of the protocol's words followed by a colon. */
-  readonly kind: MessageKindWord | undefined;
+  /** The message type the reply begins with (`readReplyTag`), only when it begins with one. */
+  readonly kind: MessageType | undefined;
 }
 
 /**
@@ -65,6 +66,19 @@ export function formatOutputBlockHeader(header: OutputBlockHeader, ascii: boolea
 
 /** The block's text with a leading protocol word and its colon removed, for the rendered view; the source keeps it. */
 export function outputBlockBody(block: OutputBlockView): string;
+```
+
+### Reply tag (`mesh/message.ts`), slice 1
+
+```ts
+export interface ReplyTag {
+  readonly type: MessageType;
+  /** Characters of the text the keyword and its punctuation take. */
+  readonly length: number;
+}
+
+/** The rule `AgentMessage.fromReply` reads a reply by, without its default: no keyword, no tag. */
+export function readReplyTag(text: string): ReplyTag | undefined;
 ```
 
 ### Markdown reader (`text/markdown.ts`, new), slice 2
@@ -136,9 +150,9 @@ A hook written for two arguments is still assignable, so this is an addition.
 
 | Addition | Slice |
 | :--- | :--- |
-| span attribute `indaba.mesh.round` (int, from 1) and `indaba.mesh.participant` (string, the role name) on a debate call's `invoke_agent` span; constants `ATTR_MESH_ROUND`, `ATTR_MESH_PARTICIPANT` | 1 |
+| span attribute `indaba.mesh.round` (int, from 1) and `indaba.mesh.participant` (string, the role name) on a debate call's `invoke_agent` span (`events.md`); the constants are `Tracer.ATTR_MESH_ROUND` and `Tracer.ATTR_MESH_PARTICIPANT` in `@indaba/core`, beside the other attribute names | 1 |
 | `MAX_OUTPUT_BLOCKS` (exported constant, 100); the run view fills `blocks`, `blocksDropped`, `RunnerView.round`, `RunnerView.participant` | 1 |
-| re-exports of the core additions above, as for the other web-contract types | 1, 2 |
+| re-exports of `OutputBlockView`, `OutputBlockHeader`, `outputBlockHeaders`, `formatOutputBlockHeader`, `outputBlockBody` for the dashboard, which imports only the engine | 1, 2 |
 
 `MAX_OUTPUT_BLOCKS` is a display bound chosen to hold 25 rounds of a 4-agent debate, not a measurement. The line bound
 across all blocks is the existing `MAX_OUTPUT_LINES`.
@@ -168,6 +182,6 @@ existing spans), every CLI option and every workflow field.
 ## Checks
 
 - [ ] Every type in a new public signature is public
-- [ ] `text/markdown.ts` and `web-contract/output-blocks.ts` import only relative core modules
+- [x] `text/output-blocks.ts` imports only relative core modules (slice 1); `text/markdown.ts` the same (slice 2)
 - [ ] `watch --plain`, transcripts and files are unchanged (spec AC-15)
 - [ ] The CHANGELOG labels the protocol sentence as breaking

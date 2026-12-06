@@ -61,6 +61,7 @@ export type {
 } from './registry.js';
 export type {
   AttemptView,
+  OutputBlockView,
   RunCost,
   RunnerView,
   RunSnapshot,

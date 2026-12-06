@@ -602,6 +602,7 @@ export const messages = {
     outputLive: 'live',
     outputNothing: 'Nothing yet.',
     outputCut: 'Only the last part is shown.',
+    callsDropped: (n: number) => `${n} earlier call${n === 1 ? ' was' : 's were'} not kept.`,
     reasoning: 'Reasoning',
     reasoningHint: 'What the model wrote while thinking, apart from its answer. It can be incomplete.',
     openLog: 'Open the full log',

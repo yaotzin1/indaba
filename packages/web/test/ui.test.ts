@@ -1846,3 +1846,60 @@ describe('the reasoning of a step', () => {
     expect(container.querySelector('details.reasoning')).toBeNull();
   });
 });
+
+describe('the output of a debate, one call at a time (specs/message-rendering, AC-05)', () => {
+  const graph = buildGraph(liveRun());
+  const node = (id: string) => {
+    const found = graph.nodes.find((n) => n.id === id);
+    if (found === undefined) throw new Error(id);
+    return found;
+  };
+  const hostile = `<img src=x onerror=${'alert'}(1)>`;
+
+  it('shows each call under a heading naming its participant, runner, model, round and message type', () => {
+    const debate = {
+      ...node('code'),
+      step: step('code', {
+        status: 'COMPLETED',
+        output: ['PROPOSAL: use a map', `AGREEMENT: ${hostile}`],
+        runners: [
+          runner({ spanId: 'c1', participant: 'agent1', model: 'sonnet', round: 1 }),
+          runner({ spanId: 'c2', participant: 'agent2', round: 1 }),
+        ],
+        blocks: [
+          { spanId: 'c1', lines: ['PROPOSAL: use a map'], partialLine: '' },
+          { spanId: 'c2', lines: [`AGREEMENT: ${hostile}`], partialLine: '' },
+        ],
+        blocksDropped: 2,
+      }),
+    };
+    const { container } = render(
+      h(StepPanel, { node: debate, structureKnown: true, retriedBy: [], now: NOW }),
+    );
+    const headings = [...container.querySelectorAll('section.call h5')].map((e) => e.textContent);
+    expect(headings).toEqual([
+      'agent1 · claude-code (sonnet) · round 1 · PROPOSAL',
+      'agent2 · claude-code · round 1 · AGREEMENT',
+    ]);
+    expect(container.querySelectorAll('section.call pre')[1]?.textContent).toBe(`AGREEMENT: ${hostile}`);
+    expect(container.querySelector('img')).toBeNull();
+    expect(screen.getByText('2 earlier calls were not kept.')).toBeTruthy();
+  });
+
+  it('shows a step of one call as one block of text, with no heading, as before', () => {
+    const single = {
+      ...node('code'),
+      step: step('code', {
+        status: 'COMPLETED',
+        output: ['done'],
+        runners: [runner({ spanId: 'c1' })],
+        blocks: [{ spanId: 'c1', lines: ['done'], partialLine: '' }],
+      }),
+    };
+    const { container } = render(
+      h(StepPanel, { node: single, structureKnown: true, retriedBy: [], now: NOW }),
+    );
+    expect(container.querySelector('section.call')).toBeNull();
+    expect(container.querySelector('pre')?.textContent).toBe('done');
+  });
+});

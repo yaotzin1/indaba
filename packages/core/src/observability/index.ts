@@ -198,6 +198,10 @@ export class Tracer {
   static readonly ATTR_COST_USD = 'indaba.cost.usd';
   static readonly ATTR_REASONING_TOKENS = 'indaba.usage.reasoning_tokens';
   static readonly ATTR_THOUGHT_CHARS = 'indaba.thought.chars';
+  /** The debate round of an agent call, from 1 (specs/message-rendering). */
+  static readonly ATTR_MESH_ROUND = 'indaba.mesh.round';
+  /** The debate participant (its role) of an agent call. */
+  static readonly ATTR_MESH_PARTICIPANT = 'indaba.mesh.participant';
 
   constructor(
     private readonly clock: Clock,
