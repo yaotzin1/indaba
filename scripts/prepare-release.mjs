@@ -6,8 +6,10 @@
  * It sets `version` in every package under packages/ (the private @indaba/web too, so the set stays
  * in step), sets the optional peer range of `indaba` on @indaba/server to `>=<version>`, and turns the
  * `## [Unreleased]` section of CHANGELOG.md into `## [<version>] - <date>` under a new, empty
- * `## [Unreleased]`. It then lists the pages that still name the previous version, because what they say
- * about a release is prose and is a person's to write.
+ * `## [Unreleased]`, with the compare links at the foot of the changelog. It then lists the pages that
+ * still name the previous version: what they say about a release is prose and is a person's to write, and
+ * it goes in a pull request of its own, because a pull request on the `release` track may touch only
+ * version files and changelogs (scripts/check-track.mjs).
  *
  * It refuses, and changes nothing, when
  *   - the version is not a semantic version, or is not above the current one;
@@ -92,6 +94,17 @@ export function cutChangelog(changelog, version, date) {
     return changelog.replace(UNRELEASED, `${UNRELEASED}\n\n## [${version}] - ${date}`);
 }
 
+/** The compare links at the foot of the changelog moved on one release: Unreleased from the new tag, the new section from the old. */
+export function cutLinks(changelog, previous, version) {
+    const unreleased = /^\[Unreleased\]: (https:\/\/github\.com\/[^/]+\/[^/]+)\/compare\/.*$/m.exec(changelog);
+    if (!unreleased) throw new Error('CHANGELOG.md has no [Unreleased] compare link at its foot');
+    const base = unreleased[1];
+    return changelog.replace(
+        unreleased[0],
+        `[Unreleased]: ${base}/compare/v${version}...HEAD\n[${version}]: ${base}/compare/v${previous}...v${version}`,
+    );
+}
+
 /** Whether the Unreleased section holds an entry marked breaking (`**Breaking` as the changelog writes it). */
 export function hasBreakingChange(changelog) {
     return /\*\*Breaking\b/.test(unreleasedBody(changelog) ?? '');
@@ -158,7 +171,7 @@ export function plan(root, versionText, date) {
         if (JSON.parse(text).name === 'indaba') text = withServerPeer(text, versionText);
         writes.set(file, text);
     }
-    writes.set(changelogFile, cutChangelog(changelog, versionText, date));
+    writes.set(changelogFile, cutLinks(cutChangelog(changelog, versionText, date), formatVersion(current), versionText));
     return { writes, previous: formatVersion(current), notes: staleMentions(root, formatVersion(current)) };
 }
 
@@ -185,6 +198,7 @@ function main(argv) {
     }
     console.log(`\n${result.previous} -> ${version} (${date}). Still to write by hand:`);
     console.log('  - the intro paragraph under the new CHANGELOG heading (what the release is, what is breaking);');
+    console.log('  - the pages below, in a pull request of their own (a release pull request holds version files and changelogs only):');
     for (const { file, lines } of result.notes) console.log(`  - ${file}: names ${result.previous} on line ${lines.join(', ')}`);
     return 0;
 }

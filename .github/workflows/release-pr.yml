@@ -1,7 +1,8 @@
 name: Release PR
 
 # Opens the pull request that prepares a release: the version in every package, the peer range of
-# `indaba` on @indaba/server, and the CHANGELOG section cut from Unreleased (scripts/prepare-release.mjs).
+# `indaba` on @indaba/server, and the CHANGELOG section and compare links cut from Unreleased
+# (scripts/prepare-release.mjs). Only version files and changelogs change: the track `release` allows no more.
 # It does not tag and does not publish. After the pull request is merged, the maintainer pushes the v* tag
 # and .github/workflows/release.yml stages the packages; approving them on npm stays the maintainer's.
 #
@@ -62,7 +63,7 @@ jobs:
           {
             echo "Prepares \`v$VERSION\`: versions, the peer range and the CHANGELOG section (\`scripts/prepare-release.mjs\`)."
             echo
-            echo "Still to do before merging, by hand:"
+            echo "Still to do by hand (the release pull request holds version files and changelogs only, so the pages go in a pull request of their own, \`chore\`):"
             echo
             echo '```'
             sed -n '/Still to write by hand/,$p' "$RUNNER_TEMP/prepared.txt"

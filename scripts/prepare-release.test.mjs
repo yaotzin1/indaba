@@ -6,6 +6,7 @@ import test from 'node:test';
 import {
     compareVersions,
     cutChangelog,
+    cutLinks,
     hasBreakingChange,
     parseVersion,
     plan,
@@ -29,6 +30,9 @@ const CHANGELOG = `# Changelog
 ## [0.4.0-alpha.0] - 2026-11-30
 
 Intro.
+
+[Unreleased]: https://github.com/yaotzin1/indaba/compare/v0.4.0-alpha.0...HEAD
+[0.4.0-alpha.0]: https://github.com/yaotzin1/indaba/compare/v0.3.0-alpha.0...v0.4.0-alpha.0
 `;
 
 const BREAKING = CHANGELOG.replace('A feature.', 'Breaking: a default.');
@@ -83,6 +87,15 @@ test('Unreleased becomes the new section under an empty Unreleased', () => {
     assert.ok(out.includes('## [0.4.0-alpha.0] - 2026-11-30'));
 });
 
+test('the compare links at the foot move on one release', () => {
+    const out = cutLinks(CHANGELOG, '0.4.0-alpha.0', '0.5.0-alpha.0');
+    assert.match(
+        out,
+        /\[Unreleased\]: https:\/\/github\.com\/yaotzin1\/indaba\/compare\/v0\.5\.0-alpha\.0\.\.\.HEAD\n\[0\.5\.0-alpha\.0\]: https:\/\/github\.com\/yaotzin1\/indaba\/compare\/v0\.4\.0-alpha\.0\.\.\.v0\.5\.0-alpha\.0\n\[0\.4\.0-alpha\.0\]/,
+    );
+    assert.throws(() => cutLinks('## [Unreleased]\n', '0.4.0', '0.5.0'), /no \[Unreleased\] compare link/);
+});
+
 test('a changelog that cannot be cut is refused', () => {
     assert.throws(() => cutChangelog('# Changelog\n', '0.5.0', '2026-12-10'), /no "## \[Unreleased\]"/);
     assert.throws(() => cutChangelog('## [Unreleased]\n\n## [0.4.0] - 2026-01-01\n', '0.5.0', '2026-12-10'), /is empty/);
@@ -122,6 +135,7 @@ test('a plan holds every manifest and the changelog, and writes nothing itself',
     assert.equal(cli.devDependencies['@indaba/server'], 'workspace:*');
     assert.equal(previous, '0.4.0-alpha.0');
     assert.equal(notes.length, 2);
+    assert.match(writes.get(path.join(root, 'CHANGELOG.md')), /\[0\.5\.0-alpha\.0\]: .*v0\.4\.0-alpha\.0\.\.\.v0\.5\.0-alpha\.0/);
     assert.ok(fs.readFileSync(path.join(root, 'packages/core/package.json'), 'utf8').includes('0.4.0-alpha.0'));
 });
 
