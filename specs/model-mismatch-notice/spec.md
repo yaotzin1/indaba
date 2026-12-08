@@ -90,11 +90,13 @@ already records the usage, and sets the span attributes. The front ends show wha
   the web view read the model that ran from `gen_ai.response.model`, and from `gen_ai.request.model` for a trace written
   before this change.
 - **C-02 Where the notice shows. Confirmed by the maintainer, 2026-12-08, as recommended:** a line under the step in the terminal, a marked line in the
-  dashboard's output pane and the web view's step panel (beside the block header of that call, for a debate), a `warn`
-  line in the log. The text is Indaba's own and marked as such, never mixed into the agent's output.
+  dashboard's output pane and the web view's step panel (beside the block header of that call, for a debate), a line
+  in the log (at `info`, not `warn`: see AC-04). The text is Indaba's own and marked as such, never mixed into the agent's output.
 - **C-03 When two names match. Confirmed by the maintainer, 2026-12-08, as recommended.** A tool takes an alias (`haiku`)
-  and reports a full id (`claude-haiku-5-5`): they match when the reported id, in lower case, contains the requested name, in lower case, as whole
-  hyphen-separated parts (`haiku` in `claude-haiku-5-5`, `claude-sonnet-5-5` in itself). Indaba keeps no alias table.
+  and reports a full id (`claude-haiku-5-5`): they match when either name, in lower case, contains the other as whole parts, split at every character
+  that is not a letter or a digit (`haiku` in `claude-haiku-5-5`, `claude-sonnet-4-5` in `claude-sonnet-4-5-20250929`).
+  Both directions: stage-6 review, so a dated or provider-prefixed id asked for is not flagged against the shorter name
+  a tool reports. Indaba keeps no alias table.
   This can miss a difference (`gpt-5` and `gpt-5-mini` match), and the notice is only ever a notice, so a missed one costs
   less than a false one.
 - **C-04 The principle as a rule. Confirmed by the maintainer, 2026-12-08, after a debate** (`indaba quick`, claude-code and
