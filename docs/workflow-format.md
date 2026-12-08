@@ -325,6 +325,9 @@ goal: >-
 This is what [`examples/review-debate.workflow.ai.yml`](../examples/review-debate.workflow.ai.yml) does.
 
 Every debate writes its transcript to `.indaba/artifacts/<step-id>.transcript.md` in the step's working directory.
+A debate that an error stops (an agent program that cannot start, for example) or that is cancelled writes one too:
+everything said until then, with the outcome `failed` or `cancelled`, the round it had reached and, for an error, its
+message. The step still fails, or is cancelled, as before.
 
 ##### Arbiter
 

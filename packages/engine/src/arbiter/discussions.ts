@@ -1,6 +1,12 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { ConsensusResult, DiscussionMessage, DiscussionRuling, DiscussionView } from '@indaba/core';
+import type {
+  AgentMessage,
+  ConsensusResult,
+  DiscussionMessage,
+  DiscussionRuling,
+  DiscussionView,
+} from '@indaba/core';
 import { isRunId } from '../trace/records.js';
 import { sanitize } from '../trace/sanitize.js';
 
@@ -10,6 +16,34 @@ export const DISCUSSION_DIRECTORY = join('.indaba', 'discussions');
 const STEP_ID = /^[A-Za-z0-9_-]+$/;
 
 export type Redact = (text: string) => string;
+
+function messagesOf(messages: readonly AgentMessage[], clean: (text: string) => string): DiscussionMessage[] {
+  return messages.map((message) => ({
+    round: message.round,
+    sender: clean(message.sender),
+    type: clean(message.type),
+    content: clean(message.content),
+  }));
+}
+
+/**
+ * The discussion of a debate an error or a cancel stopped: what was said until then. Its outcome is `failed` or
+ * `cancelled`, and its rounds the round it had reached.
+ */
+export function unfinishedDiscussionOf(
+  stepId: string,
+  ending: 'failed' | 'cancelled',
+  messages: readonly AgentMessage[],
+  redact: Redact,
+): DiscussionView {
+  const clean = (text: string): string => redact(sanitize(text));
+  return {
+    stepId,
+    outcome: ending,
+    rounds: messages.at(-1)?.round ?? 0,
+    messages: messagesOf(messages, clean),
+  };
+}
 
 /** The discussion of a finished debate, redacted and with control sequences dropped. */
 export function discussionOf(
@@ -23,12 +57,7 @@ export function discussionOf(
     stepId,
     outcome: result.outcome,
     rounds: result.rounds,
-    messages: result.transcript.map((message) => ({
-      round: message.round,
-      sender: clean(message.sender),
-      type: clean(message.type),
-      content: clean(message.content),
-    })),
+    messages: messagesOf(result.transcript, clean),
     ...(ruling === undefined
       ? {}
       : {
