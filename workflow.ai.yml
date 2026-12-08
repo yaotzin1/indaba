@@ -120,30 +120,30 @@ tracks:
       - "a v<version> tag on the merge commit on main. Pushing it runs .github/workflows/release.yml, which publishes the packages to npm with provenance and creates the GitHub release: a pushed tag is a release decision, and it is the maintainer's"
 
 # ------------------------------------------------------------------------------
-# 2b. Agents (enforced: scripts/check-workflow.mjs reads `loads` and `max_chars`)
+# 2b. Agents (enforced: scripts/check-workflow.mjs reads `loads` and `max_bytes`)
 # ------------------------------------------------------------------------------
 # Which agents read which files, and the largest file each will take. A file is held to the smallest
 # limit among the agents that load it, because a file too long for one supported agent is broken
-# for that agent. `max_chars: 0` means no limit is enforced, not that none exists. Every fact says
+# for that agent. Sizes are in UTF-8 bytes. `max_bytes: 0` means no limit is enforced, not that none exists. Every fact says
 # how it was learned and when. These three entries were carried over from the sibling project
 # apsw-gridwright and have not been re-verified for this repository.
 agents:
   - id: antigravity
     loads: ["AGENTS.md", "GEMINI.md", ".agents/rules/*.md"]
     skills: ".agents/skills"
-    max_chars: 12000
-    source: "https://antigravity.google/docs/rules-workflows/ (the limit is per rules file; AGENTS.md counted as one, reported by a third party)"
-    verified: "documented 2026-09-15, carried over from apsw-gridwright, not re-run here"
+    max_bytes: 24000
+    source: "https://antigravity.google/docs/rules-workflows/, section Size limits and token budgets: it truncates any single rule file over 24,000 bytes, AGENTS.md and GEMINI.md included; all always-on rules also share a 20,000-token budget, over which the largest files are replaced by a pointer (not enforced here: no tokenizer)"
+    verified: "read on the documentation page 2026-12-08; the earlier 12,000-character figure (2026-09-15, a third-party report) is superseded"
   - id: claude_code
     loads: ["CLAUDE.md", "AGENTS.md"]
     skills: ".claude/skills"
-    max_chars: 0
+    max_bytes: 0
     source: "CLAUDE.md imports AGENTS.md; skills are the generated pointers in .claude/skills"
     verified: "tested 2026-10-01 in apsw-gridwright, not re-run here"
   - id: gemini_cli
     loads: ["GEMINI.md"]
     skills: ""
-    max_chars: 0
+    max_bytes: 0
     source: "GEMINI.md imports AGENTS.md with @AGENTS.md; no size limit found"
     verified: "not tested"
 
@@ -436,6 +436,8 @@ architectural_rules:
     enforced_by: "review (.agents/rules/review.md, dimension 2); the engine's retry tests in packages/engine/test are the evidence a review asks for"
   - rule: "One runner contract. Every way of running an agent or a command implements the Runner interface from @indaba/core and returns a RunResult; the engine and the mesh depend on the interface and the registry, never on a concrete runner, and the command line composes the built-ins through the same PluginHost a third party uses. A runner owns its process or connection, honours the timeout and the AbortSignal, reports token usage when it knows it, and never leaks a child process (the whole process tree is killed on timeout or abort)."
     enforced_by: "`packages/engine/test/layers.test.ts` and `packages/runners/test/layers.test.ts` (the engine never imports the runners package); the contract itself by review (dimension 2)"
+  - rule: "Agent tools are used as they are. Indaba invokes a tool with its documented flags for what the workflow declares (such as prompt, model, permission level and MCP servers) and reports what the tool says it did, including where that differs from what was asked. It never adds workaround flags, switches modes, picks another model, or edits the tool's own configuration on its own initiative to alter the tool's behaviour; a mismatch is reported, not corrected."
+    enforced_by: "review (.agents/rules/review.md, dimension 2)"
   - rule: "Secrets are never logged. API keys and tokens reach a runner through the environment of its own process or its own Authorization header and nowhere else: not in a trace attribute, an event, an exception message, a result artifact, a prompt or a log line. Every outgoing representation of a request redacts them."
     enforced_by: "`scripts/security-audit.mjs` (credential shapes in source, committed .env files); redaction behaviour by review (dimension 4)"
   - rule: "Logging is a must for the whole project. A package that starts a process, reads or writes a file, calls HTTP, loads a plugin, parses a workflow or catches an error records it through the injected Logger of @indaba/core (noopLogger by default), never with console.* or a direct stdout or stderr write outside the command line's output module. A message is a fixed sentence and untrusted text goes in fields; every record passes the one redaction (createRedactor) before any sink, and a sink never throws into a run."

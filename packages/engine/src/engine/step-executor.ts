@@ -1156,6 +1156,8 @@ ${digest}`,
       throw error;
     }
 
+    // Both models, whatever the usage: the one asked for and the one the tool says it ran (specs/model-mismatch-notice).
+    this.tracer.recordModels(span, request.model, result.model);
     const model = result.model ?? request.model;
     if (result.usage !== undefined && model !== undefined) {
       this.tracer.recordUsage(span, runner.name, model, result.usage);

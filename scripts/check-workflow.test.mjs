@@ -199,7 +199,7 @@ test('checkStructure finds unregistered skills, unknown stages and missing files
 });
 
 test('agent file limits use the smallest limit among the loading agents', () => {
-    const agents = [{ id: 'a', loads: ['AGENTS.md'], max_chars: 100, verified: 'x' }, { id: 'b', loads: ['AGENTS.md'], max_chars: 0, verified: 'x' }];
+    const agents = [{ id: 'a', loads: ['AGENTS.md'], max_bytes: 100, verified: 'x' }, { id: 'b', loads: ['AGENTS.md'], max_bytes: 0, verified: 'x' }];
     assert.deepEqual(checkAgents(agents, { 'AGENTS.md': 100 }), []);
     assert.match(checkAgents(agents, { 'AGENTS.md': 101 }).join(), /over the 100/);
     assert.ok(matchesLoad('.agents/rules/*.md', '.agents/rules/a.md'));

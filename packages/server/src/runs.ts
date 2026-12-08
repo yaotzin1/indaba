@@ -19,6 +19,7 @@ function cleanRunner(runner: RunnerView): RunnerView {
     name: clean(runner.name),
     operation: clean(runner.operation),
     model: cleanOptional(runner.model),
+    ...(runner.requestedModel === undefined ? {} : { requestedModel: clean(runner.requestedModel) }),
     ...(runner.participant === undefined ? {} : { participant: clean(runner.participant) }),
   };
 }

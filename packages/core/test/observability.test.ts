@@ -79,7 +79,7 @@ describe('Tracer', () => {
     expect(call.durationMs()).toBe(1500);
     expect(call.attributes['gen_ai.usage.input_tokens']).toBe(1_000_000);
     expect(call.attributes['gen_ai.usage.output_tokens']).toBe(500_000);
-    expect(call.attributes['gen_ai.request.model']).toBe('m/x');
+    expect(call.attributes['gen_ai.request.model']).toBeUndefined();
     expect(call.attributes['gen_ai.provider.name']).toBe('openrouter');
     expect(call.attributes['indaba.cost.usd']).toBe(2.0);
     expect(step.status).toBe(SpanStatus.Error);

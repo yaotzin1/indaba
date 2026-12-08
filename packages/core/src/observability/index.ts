@@ -192,7 +192,10 @@ export class BoardRecorded {
 export class Tracer {
   static readonly ATTR_OPERATION = 'gen_ai.operation.name';
   static readonly ATTR_PROVIDER = 'gen_ai.provider.name';
+  /** The model the call asked for (specs/model-mismatch-notice, C-01); absent when it named none. */
   static readonly ATTR_MODEL = 'gen_ai.request.model';
+  /** The model the tool reported it ran; absent when it reported none. */
+  static readonly ATTR_RESPONSE_MODEL = 'gen_ai.response.model';
   static readonly ATTR_INPUT_TOKENS = 'gen_ai.usage.input_tokens';
   static readonly ATTR_OUTPUT_TOKENS = 'gen_ai.usage.output_tokens';
   static readonly ATTR_COST_USD = 'indaba.cost.usd';
@@ -228,9 +231,22 @@ export class Tracer {
     await this.events.dispatch(new SpanEnded(span));
   }
 
+  /**
+   * Both models of a call, each only when known: the one asked for and the one the tool reported. Neither replaces the
+   * other, so a trace shows what was asked and what was used (specs/model-mismatch-notice, C-01).
+   */
+  recordModels(span: Span, requested: string | undefined, reported: string | undefined): void {
+    if (requested !== undefined) {
+      span.setAttribute(Tracer.ATTR_MODEL, requested);
+    }
+    if (reported !== undefined) {
+      span.setAttribute(Tracer.ATTR_RESPONSE_MODEL, reported);
+    }
+  }
+
+  /** Tokens and their cost, priced as `model`; the models themselves are recorded by `recordModels`. */
   recordUsage(span: Span, provider: string, model: string, usage: TokenUsage): void {
     span.setAttribute(Tracer.ATTR_PROVIDER, provider);
-    span.setAttribute(Tracer.ATTR_MODEL, model);
     span.setAttribute(Tracer.ATTR_INPUT_TOKENS, usage.inputTokens);
     span.setAttribute(Tracer.ATTR_OUTPUT_TOKENS, usage.outputTokens);
     if (usage.reasoningTokens !== undefined) {

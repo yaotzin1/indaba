@@ -1,4 +1,13 @@
-import { type Logger, SpanEnded, SpanStatus, StepOutput, StepStatus, StepStatusChanged } from '@indaba/core';
+import {
+  type Logger,
+  modelsDiffer,
+  SpanEnded,
+  SpanStatus,
+  StepOutput,
+  StepStatus,
+  StepStatusChanged,
+  Tracer,
+} from '@indaba/core';
 import { sanitize } from '../trace/sanitize.js';
 
 /** Anything engine events can be listened to on: the dispatcher of a run, or the `PluginHost` a plugin receives. */
@@ -20,6 +29,7 @@ function plain(text: string): string {
  *
  * - every step state change: `info`, with `taskId` and `stepId` in the context and the reason as a field;
  * - a span that ends with an error: `info`, with `traceId` in the context;
+ * - an agent call whose tool ran another model than the one asked for: `info` (specs/model-mismatch-notice);
  * - what a step streams: `debug` only, printable-filtered (and cut by the logger) (AC-05).
  *
  * Nothing here is `warn`: the outcome of a run is already on the screen, and `warn` is printed on standard error
@@ -38,6 +48,18 @@ export function logEngineEvents(events: EventSource, logger: Logger): void {
   });
   events.addListener(SpanEnded, (event) => {
     const span = event.span;
+    const requested = span.attributes[Tracer.ATTR_MODEL];
+    const reported = span.attributes[Tracer.ATTR_RESPONSE_MODEL];
+    if (typeof requested === 'string' && typeof reported === 'string' && modelsDiffer(requested, reported)) {
+      logger
+        .child({ traceId: span.traceId })
+        .info('engine.model', 'a tool ran another model than the one asked for', {
+          runner: plain(String(span.attributes['indaba.runner'] ?? span.name)),
+          requested: plain(requested),
+          reported: plain(reported),
+          spanId: span.spanId,
+        });
+    }
     if (span.status !== SpanStatus.Error) {
       return;
     }

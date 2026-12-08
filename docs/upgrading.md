@@ -9,6 +9,15 @@ npm view indaba dist-tags      # where `next` and `latest` point
 npx indaba@next validate workflow.ai.yml   # runs the newest preview
 ```
 
+## To the next release
+
+**`gen_ai.request.model` now means the model asked for.** On an agent call's span it held the model the tool reported
+(or the one asked for when it reported none). It now holds the model the workflow asked for, and the new
+`gen_ai.response.model` holds the model the tool says it ran; each is absent when unknown. `indaba.cost.usd` is still
+priced as the model that ran. If a cost report or dashboard groups by `gen_ai.request.model`, group by
+`gen_ai.response.model` instead, falling back to `gen_ai.request.model` for traces written before. An embedder calling
+`Tracer.recordUsage` no longer gets the model attribute from it: call `Tracer.recordModels` too.
+
 ## To 0.4.0-alpha.0
 
 **Why.** Indaba named the programs it started (git, an agent, the command interpreter) without a folder and started them in

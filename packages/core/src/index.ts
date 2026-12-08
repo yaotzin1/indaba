@@ -147,6 +147,7 @@ export {
   TokenUsage,
   Tracer,
 } from './observability/index.js';
+export { modelsDiffer } from './observability/models.js';
 export type {
   RegistryAnnotation,
   RegistryCopy,
@@ -169,6 +170,8 @@ export { DEFAULT_TIMEOUT_SECONDS, RunResult, runnerChain } from './runner/index.
 export { matchesAny, matchesGlob } from './support/glob.js';
 export type { Clock, EventDispatcher, IdGenerator } from './support/index.js';
 export { SimpleEventDispatcher } from './support/index.js';
+export type { ModelNotice } from './text/model-notice.js';
+export { formatModelNotice, modelNotices } from './text/model-notice.js';
 export type { OutputBlockHeader } from './text/output-blocks.js';
 export { formatOutputBlockHeader, outputBlockBody, outputBlockHeaders } from './text/output-blocks.js';
 export type {

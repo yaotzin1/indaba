@@ -81,6 +81,37 @@ describe('logEngineEvents', () => {
     ]);
   });
 
+  it('records a call whose tool ran another model, once, at info (specs/model-mismatch-notice)', async () => {
+    const { records, events } = bridged();
+    const call = (requested: string | undefined, reported: string | undefined): Span => {
+      const s = new Span('ab'.repeat(16), 'ef'.repeat(8), undefined, 'invoke_agent claude-code', AT, {
+        'indaba.runner': 'claude-code',
+        ...(requested === undefined ? {} : { 'gen_ai.request.model': requested }),
+        ...(reported === undefined ? {} : { 'gen_ai.response.model': reported }),
+      });
+      s.end(AT, SpanStatus.Ok);
+      return s;
+    };
+    await events.dispatch(new SpanEnded(call('haiku', `claude-sonnet-5-5${ESC}[31m`)));
+    await events.dispatch(new SpanEnded(call('haiku', 'claude-haiku-5-5')));
+    await events.dispatch(new SpanEnded(call(undefined, 'claude-sonnet-5-5')));
+    await events.dispatch(new SpanEnded(call('haiku', undefined)));
+    expect(records.map((r) => [r.level, r.component, r.message, r.context])).toEqual([
+      [
+        'info',
+        'engine.model',
+        'a tool ran another model than the one asked for',
+        { traceId: 'ab'.repeat(16) },
+      ],
+    ]);
+    expect(records[0]?.fields).toMatchObject({
+      runner: 'claude-code',
+      requested: 'haiku',
+      spanId: 'ef'.repeat(8),
+    });
+    expect(JSON.stringify(records[0]?.fields)).not.toContain(ESC);
+  });
+
   it('leaves out a span that has not ended', async () => {
     const { records, events } = bridged();
     const open = new Span('ab'.repeat(16), 'cd'.repeat(8), undefined, 'open', AT);

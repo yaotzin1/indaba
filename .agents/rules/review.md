@@ -17,7 +17,8 @@ Does decision logic read a clock, randomness or the environment instead of takin
 Are ties broken by declaration order? Is a retry bounded, and does the next attempt receive only the
 last failure? Does every started process and created worktree have an owner that removes it on
 success, failure and abort? Does the runner honour the deadline and the `AbortSignal` in its
-`RunRequest`?
+`RunRequest`? Does a runner add a flag, switch a mode, pick another model or write the tool's
+configuration that the workflow did not declare, instead of reporting the mismatch?
 
 ## 3. Public surface and semver
 

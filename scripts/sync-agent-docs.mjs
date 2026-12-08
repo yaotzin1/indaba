@@ -7,11 +7,12 @@
  * Claude Code. So the cycle has to be *inside* AGENTS.md, and it has to be generated rather than
  * retyped. A hand-copied table drifts within a week, and the copy that drifts is the one agents obey.
  *
- * Two files carry it, because Antigravity reads at most 12,000 characters of any rules file,
- * `AGENTS.md` included, and the whole cycle is about twice that. `AGENTS.md` gets the part an agent
- * needs before it starts (precedence, tracks, gates, one line per rule); `.agents/rules/workflow_cycle.md`
- * gets the tables (stages, skills, required checks, every rule with what enforces it). Both are
- * generated from the same YAML, and `check-workflow.mjs` holds both under their limit.
+ * Two files carry it, because Antigravity truncates any rules file over 24,000 bytes, `AGENTS.md`
+ * included, and all its always-on rules share one token budget, so `AGENTS.md` stays short.
+ * `AGENTS.md` gets the part an agent needs before it starts (precedence, tracks, gates, one line per
+ * rule); `.agents/rules/workflow_cycle.md` gets the tables (stages, skills, required checks, every
+ * rule with what enforces it). Both are generated from the same YAML, and `check-workflow.mjs` holds
+ * both under their limit.
  *
  *   node scripts/sync-agent-docs.mjs           write the generated files
  *   node scripts/sync-agent-docs.mjs --check   fail if one is stale (CI)
