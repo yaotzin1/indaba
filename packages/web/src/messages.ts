@@ -602,6 +602,9 @@ export const messages = {
     outputLive: 'live',
     outputNothing: 'Nothing yet.',
     outputCut: 'Only the last part is shown.',
+    /** A call whose agent tool ran another model than the one asked for (specs/model-mismatch-notice). */
+    modelNotice: (participant: string | undefined, requested: string, runner: string, ran: string) =>
+      `${participant === undefined ? '' : `${participant}: `}asked for ${requested}; ${runner} ran ${ran}`,
     callsDropped: (n: number) => `${n} earlier call${n === 1 ? ' was' : 's were'} not kept.`,
     reasoning: 'Reasoning',
     reasoningHint: 'What the model wrote while thinking, apart from its answer. It can be incomplete.',

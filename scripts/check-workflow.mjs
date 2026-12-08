@@ -403,8 +403,8 @@ export function matchesLoad(pattern, file) {
 /**
  * Instruction files against the agents that read them.
  *
- * `files` maps a repository-relative path to its length in characters. A file is held to the
- * smallest `max_chars` among the agents that load it, because a file too long for one supported
+ * `files` maps a repository-relative path to its size in UTF-8 bytes. A file is held to the
+ * smallest `max_bytes` among the agents that load it, because a file too long for one supported
  * agent is broken for that agent; 0 means no limit is enforced.
  */
 export function checkAgents(agents, files) {
@@ -415,18 +415,18 @@ export function checkAgents(agents, files) {
         else if (seen.has(agent.id)) errors.push(`agent "${agent.id}" is listed twice`);
         seen.add(agent.id);
         if (!Array.isArray(agent.loads) || agent.loads.length === 0) errors.push(`agent "${agent.id}" lists no files it loads`);
-        if (typeof agent.max_chars !== 'number' || agent.max_chars < 0) errors.push(`agent "${agent.id}" needs max_chars, a number (0 for none enforced)`);
+        if (typeof agent.max_bytes !== 'number' || agent.max_bytes < 0) errors.push(`agent "${agent.id}" needs max_bytes, a number (0 for none enforced)`);
         if (!agent.verified) errors.push(`agent "${agent.id}" does not say how its facts were learned (verified)`);
     }
 
     for (const [file, length] of Object.entries(files)) {
         const limits = (agents ?? [])
-            .filter((agent) => (agent.loads ?? []).some((pattern) => matchesLoad(pattern, file)) && agent.max_chars > 0)
-            .map((agent) => ({ id: agent.id, max: agent.max_chars }));
+            .filter((agent) => (agent.loads ?? []).some((pattern) => matchesLoad(pattern, file)) && agent.max_bytes > 0)
+            .map((agent) => ({ id: agent.id, max: agent.max_bytes }));
         if (limits.length === 0) continue;
         const smallest = limits.reduce((a, b) => (b.max < a.max ? b : a));
         if (length > smallest.max) {
-            errors.push(`${file} is ${length} characters, over the ${smallest.max} that ${smallest.id} reads; split it or shorten it`);
+            errors.push(`${file} is ${length} bytes, over the ${smallest.max} that ${smallest.id} reads; split it or shorten it`);
         }
     }
     return errors;
@@ -477,7 +477,7 @@ function instructionFiles(agents) {
             }
         }
     }
-    return Object.fromEntries([...names].map((file) => [file, [...read(file)].length]));
+    return Object.fromEntries([...names].map((file) => [file, Buffer.byteLength(read(file), 'utf8')]));
 }
 
 const WORKFLOW_REFERENCE = /\.agents\/workflows\b/;

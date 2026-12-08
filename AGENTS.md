@@ -160,6 +160,7 @@ One line each. The reason and what enforces it are in `.agents/rules/workflow_ru
 - The engine is deterministic.
 - Retry-loop isolation.
 - One runner contract.
+- Agent tools are used as they are.
 - Secrets are never logged.
 - Logging is a must for the whole project.
 - No shell string interpolation of untrusted data.

@@ -1,6 +1,8 @@
 import {
   type DiscussionView,
   formatOutputBlockHeader,
+  type ModelNotice,
+  modelNotices,
   outputBlockHeaders,
   type StepFailureRoute,
   type StepView,
@@ -197,6 +199,17 @@ function happened(node: GraphNode): ReactNode[] {
   return parts;
 }
 
+/** Indaba's own words, never the agent's: the tool ran another model than the one asked for (C-02). */
+function noticesOf(notices: readonly ModelNotice[]): ReactElement[] {
+  return notices.map((n) =>
+    h(
+      'p',
+      { key: `model-${n.spanId}`, className: 'note' },
+      messages.step.modelNotice(n.participant, n.requested, n.runner, n.ran),
+    ),
+  );
+}
+
 function outputOf(step: StepView | undefined): ReactElement {
   if (step === undefined || (step.output.length === 0 && step.partialLine === '')) {
     return h('p', { className: 'muted' }, messages.step.outputNothing);
@@ -211,6 +224,7 @@ function outputOf(step: StepView | undefined): ReactElement {
   return h(
     'div',
     null,
+    ...noticesOf(modelNotices(step)),
     cut ? h('p', { className: 'muted' }, messages.step.outputCut) : null,
     // Text from a run is shown as text: React escapes it, and the server has already dropped escape sequences (AC-16).
     h('pre', { 'aria-live': 'off', tabIndex: 0 }, text),
@@ -224,6 +238,7 @@ function outputOf(step: StepView | undefined): ReactElement {
  */
 function callsOf(step: StepView, headers: ReturnType<typeof outputBlockHeaders>): ReactElement {
   const blocks = step.blocks ?? [];
+  const notices = modelNotices(step);
   let room = OUTPUT_LINES_SHOWN;
   const shown: ReactElement[] = [];
   for (let index = blocks.length - 1; index >= 0 && room > 0; index -= 1) {
@@ -244,15 +259,19 @@ function callsOf(step: StepView, headers: ReturnType<typeof outputBlockHeaders>)
         { key: block.spanId, className: 'call' },
         // Text from a run is shown as text: React escapes it, and the server has already dropped escape sequences.
         h('h5', null, formatOutputBlockHeader(header, false)),
+        ...noticesOf(notices.filter((n) => n.spanId === block.spanId)),
         h('pre', { 'aria-live': 'off', tabIndex: 0 }, lines.join('\n')),
       ),
     );
   }
   const dropped = step.blocksDropped ?? 0;
   const cut = step.outputTruncated || room <= 0;
+  // A notice whose call is not shown here stays visible above the calls.
+  const placed = new Set(shown.map((section) => section.key));
   return h(
     'div',
     null,
+    ...noticesOf(notices.filter((n) => !placed.has(n.spanId))),
     dropped > 0 ? h('p', { className: 'muted' }, messages.step.callsDropped(dropped)) : null,
     cut ? h('p', { className: 'muted' }, messages.step.outputCut) : null,
     ...shown,

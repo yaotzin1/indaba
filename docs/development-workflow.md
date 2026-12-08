@@ -49,7 +49,7 @@ otherwise write it as guidance.
 | `governance` | the order of authority: this file first, then `.agents/rules` and `.agents/skills`, `AGENTS.md`, `GEMINI.md`, `CLAUDE.md`, a feature's `specs/`, and `docs/vision.md`; what to do on a conflict | enforced where checked |
 | `project` | facts about the repository: packages, the runtime and optional dependencies, the toolchain versions, the strictness flags, the scripts, the coverage floor, the operating systems | enforced: compared with `package.json`, each `packages/*/package.json`, `tsconfig.base.json`, `biome.json` and the CI file on every commit |
 | `tracks` | `feature`, `fix`, `chore`, `release`: when each applies, its stages and its deliverables | guidance |
-| `agents` | which agent reads which file, and the largest file each takes (`max_chars`) | enforced: a file is held to the smallest limit of the agents that load it |
+| `agents` | which agent reads which file, and the largest file each takes, in bytes (`max_bytes`) | enforced: a file is held to the smallest limit of the agents that load it |
 | `stages` | the eight stages, from Specify to Review and ship: the leading skills, the deliverables, the procedure each follows | guidance |
 | `enforcement` | the part of the tracks a script can check: the baseline commit, the paths that count as source, tests, changelog and release, and the protected paths | enforced by `scripts/check-track.mjs` |
 | `spec_kit` | what a `specs/<feature>/` directory must contain: `spec.md`, `api-surface.md`, `review.md` required; `plan.md`, `tasks.md`, `data-model.md`, `research.md`, `events.md` optional, or named under `## Artifacts not written` with the reason | enforced by `check-workflow.mjs` |

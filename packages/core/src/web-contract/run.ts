@@ -37,7 +37,13 @@ export interface RunnerView {
   readonly startedAt: string;
   readonly endedAt: string | undefined;
   readonly exitCode: number | undefined;
+  /** The model that ran, as far as known: the one the tool reported, or the one asked for when it reported none. */
   readonly model: string | undefined;
+  /**
+   * The model the call asked for, set only when the tool also reported the one it ran, so the two can be compared
+   * (specs/model-mismatch-notice). Absent in a trace written before that feature.
+   */
+  readonly requestedModel?: string | undefined;
   /** What the runner or the pricing table gave. Undefined means unknown, never zero. */
   readonly costUsd: number | undefined;
   readonly inputTokens: number | undefined;

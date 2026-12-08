@@ -86,6 +86,7 @@ import {
   openCommandLogger,
   testSink,
 } from './log.js';
+import { listenForModelNotices } from './model-notice-line.js';
 import type { BrowserOpener } from './open-browser.js';
 import { parallelNotice, parseParallelFlag, planGroupLines, resolveLimit } from './parallel.js';
 import { describePermissionFinding, describeUncheckedRead, runnerDefaultWords } from './permission-report.js';
@@ -1571,6 +1572,8 @@ async function run(parsed: Parsed, projectDir: string, io: Io, logger: CommandLo
     const reason = e.reason === undefined ? '' : ` (${e.reason.split('\n')[0] ?? ''})`;
     screen.line(`  ${e.stepId.padEnd(14)} ${e.from} -> ${e.to}${reason}\n`);
   });
+  // At every verbosity: the tool ran another model than the one asked for (specs/model-mismatch-notice).
+  listenForModelNotices(events, (line) => screen.line(line));
   if (parsed.verbosity >= 1) {
     events.addListener(SpanEnded, (e) => {
       const cost = e.span.attributes[Tracer.ATTR_COST_USD];

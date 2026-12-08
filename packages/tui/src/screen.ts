@@ -1,7 +1,9 @@
 import {
   attemptLines,
   formatHeader,
+  formatModelNotice,
   formatOutputBlockHeader,
+  modelNotices,
   outputBlockHeaders,
   type RunState,
   runnerLines,
@@ -209,15 +211,37 @@ function outputWrapped(step: StepView, width: number, ascii = false): Row[] {
     lines.flatMap((line) => wrap(flatLine(line), width)).map((text) => row(text, 'normal'));
   const headers = outputBlockHeaders(step);
   const blocks = step.blocks ?? [];
+  // Indaba's own words, never the agent's: a call whose tool ran another model (specs/model-mismatch-notice, C-02).
+  const notices = modelNotices(step);
+  const noticeRows = (spanIds: ReadonlySet<string> | undefined): Row[] =>
+    notices
+      .filter((notice) => spanIds === undefined || spanIds.has(notice.spanId))
+      .flatMap((notice) => wrap(`! ${safe(formatModelNotice(notice))}`, width))
+      .map((text) => row(text, 'warn'));
   if (headers.every((header) => header === undefined)) {
-    return lineRows([...step.output, ...(step.partialLine === '' ? [] : [step.partialLine])]);
+    return [
+      ...noticeRows(undefined),
+      ...lineRows([...step.output, ...(step.partialLine === '' ? [] : [step.partialLine])]),
+    ];
   }
   const mark = ascii ? '-' : '─';
   const dropped = step.blocksDropped ?? 0;
-  const rows: Row[] =
-    dropped > 0
+  const shown = new Set(
+    blocks
+      .filter(
+        (block, index) =>
+          headers[index] !== undefined && [...block.lines, block.partialLine].some((l) => l.trim() !== ''),
+      )
+      .map((block) => block.spanId),
+  );
+  // A notice whose call has no block on screen is shown above the blocks, so none is lost.
+  const unplaced = new Set(notices.map((notice) => notice.spanId).filter((id) => !shown.has(id)));
+  const rows: Row[] = [
+    ...noticeRows(unplaced),
+    ...(dropped > 0
       ? [row(clip(`(${dropped} earlier call${dropped === 1 ? '' : 's'} not kept)`, width, ascii), 'dim')]
-      : [];
+      : []),
+  ];
   blocks.forEach((block, index) => {
     const header = headers[index];
     const lines = [...block.lines, ...(block.partialLine === '' ? [] : [block.partialLine])];
@@ -228,6 +252,7 @@ function outputWrapped(step: StepView, width: number, ascii = false): Row[] {
     rows.push(
       row(clip(title + mark.repeat(Math.max(0, width - Array.from(title).length)), width, ascii), 'accent'),
     );
+    rows.push(...noticeRows(new Set([block.spanId])));
     rows.push(...lineRows(lines));
   });
   return rows;

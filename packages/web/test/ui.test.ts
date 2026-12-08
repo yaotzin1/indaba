@@ -1903,3 +1903,67 @@ describe('the output of a debate, one call at a time (specs/message-rendering, A
     expect(container.querySelector('pre')?.textContent).toBe('done');
   });
 });
+
+describe('the model notice (specs/model-mismatch-notice, C-02)', () => {
+  const graph = buildGraph(liveRun());
+  const node = (id: string) => {
+    const found = graph.nodes.find((n) => n.id === id);
+    if (found === undefined) throw new Error(id);
+    return found;
+  };
+
+  it('says above a single call that the tool ran another model', () => {
+    const single = {
+      ...node('code'),
+      step: step('code', {
+        status: 'COMPLETED',
+        output: ['done'],
+        runners: [runner({ spanId: 'c1', requestedModel: 'haiku', model: 'claude-sonnet-5-5' })],
+        blocks: [{ spanId: 'c1', lines: ['done'], partialLine: '' }],
+      }),
+    };
+    const { container } = render(
+      h(StepPanel, { node: single, structureKnown: true, retriedBy: [], now: NOW }),
+    );
+    expect(container.querySelector('p.note')?.textContent).toBe(
+      'asked for haiku; claude-code ran claude-sonnet-5-5',
+    );
+  });
+
+  it('puts a debate call notice under that call heading only', () => {
+    const debate = {
+      ...node('code'),
+      step: step('code', {
+        status: 'COMPLETED',
+        output: ['PROPOSAL: a', 'AGREEMENT: b'],
+        runners: [
+          runner({
+            spanId: 'c1',
+            participant: 'agent1',
+            requestedModel: 'sonnet',
+            model: 'claude-sonnet-5-5',
+          }),
+          runner({
+            spanId: 'c2',
+            participant: 'agent2',
+            requestedModel: 'haiku',
+            model: 'claude-sonnet-5-5',
+          }),
+        ],
+        blocks: [
+          { spanId: 'c1', lines: ['PROPOSAL: a'], partialLine: '' },
+          { spanId: 'c2', lines: ['AGREEMENT: b'], partialLine: '' },
+        ],
+      }),
+    };
+    const { container } = render(
+      h(StepPanel, { node: debate, structureKnown: true, retriedBy: [], now: NOW }),
+    );
+    const sections = [...container.querySelectorAll('section.call')];
+    expect(sections[0]?.querySelector('p.note')).toBeNull();
+    expect(sections[1]?.querySelector('p.note')?.textContent).toBe(
+      'agent2: asked for haiku; claude-code ran claude-sonnet-5-5',
+    );
+    expect(container.querySelectorAll('p.note')).toHaveLength(1);
+  });
+});

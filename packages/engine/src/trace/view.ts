@@ -264,7 +264,11 @@ function endedSpan(state: RunState, record: SpanEndedRecord): RunState {
               status: record.status === 'error' ? 'error' : 'ok',
               endedAt: record.at,
               exitCode: exit,
-              model: text(attributes['gen_ai.request.model']),
+              // The model that ran; a trace written before gen_ai.response.model holds it in gen_ai.request.model.
+              model: text(attributes['gen_ai.response.model']) ?? text(attributes['gen_ai.request.model']),
+              ...(text(attributes['gen_ai.response.model']) === undefined
+                ? {}
+                : { requestedModel: text(attributes['gen_ai.request.model']) }),
               costUsd: cost,
               inputTokens: number(attributes['gen_ai.usage.input_tokens']),
               outputTokens: number(attributes['gen_ai.usage.output_tokens']),

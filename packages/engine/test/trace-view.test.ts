@@ -364,6 +364,29 @@ describe('reduceRun: runners, cost and ACP events', () => {
     });
   });
 
+  it('reads the model that ran and the one asked for (specs/model-mismatch-notice)', () => {
+    const base = reduceAll([root(), stepStart('a'), runnerStart('a', 'claude-code')]);
+    const both = reduceRun(
+      base,
+      runnerEnd('a', 'claude-code', {
+        'gen_ai.request.model': 'haiku',
+        'gen_ai.response.model': 'claude-sonnet-5-5',
+      }),
+    );
+    expect(stepOf(both, 'a').runners[0]).toMatchObject({
+      model: 'claude-sonnet-5-5',
+      requestedModel: 'haiku',
+    });
+
+    // Nothing reported, or a trace written before both attributes: the one model is what ran, with nothing to compare.
+    const older = reduceRun(
+      base,
+      runnerEnd('a', 'claude-code', { 'gen_ai.request.model': 'claude-sonnet-5-5' }),
+    );
+    expect(stepOf(older, 'a').runners[0]?.model).toBe('claude-sonnet-5-5');
+    expect(stepOf(older, 'a').runners[0]?.requestedModel).toBeUndefined();
+  });
+
   it('marks a runner span that ended in error', () => {
     const state = reduceAll([
       root(),

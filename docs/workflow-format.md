@@ -254,6 +254,14 @@ permissions: { level: full }                                      # no limit fro
   refusal does not say which command it was. **That file holds `agy`'s own rules for every session**, not only Indaba's:
   allow only commands that change nothing, since a `read` step is checked afterwards only in a git repository and only
   for what git sees.
+- `claude-code` at `read` runs in its plan mode, and there it may do the work on another model than the one a role or
+  `--agent <runner>:<model>` names. Tried on 2026-12-08 with Claude Code 2.1.339: with `--model haiku` its stream started
+  on `claude-haiku-5-5` and the work and the cost were on `claude-sonnet-5-5` (about ten times the price of the same call
+  outside plan mode); with the model in its own settings set to `haiku`, the same. Claude Code's documentation mentions
+  "A Haiku session that would normally upgrade to Sonnet in plan mode" without saying when it happens. Indaba passes the
+  model you name, records both on the call (`gen_ai.request.model` asked for, `gen_ai.response.model` ran), says so in
+  the terminal, the dashboard and the web view when they differ, and changes none of the tool's settings: an agent tool
+  is used as it is.
 - `full` is acknowledged once per run: `indaba run` lists the steps and asks at a terminal, or refuses to start without one unless
   `--allow-full-access` is given. In `indaba ui` the Run confirmation lists the steps every time a run starts, even for a file confirmed before.
 - `indaba catalog` says, per runner and level, the mode, the scope and a note id; the editor reads it, so it refuses a level the step's runner (for a debate, any participant's) cannot hold

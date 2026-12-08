@@ -57,7 +57,10 @@ output on the right (stacked below 80 columns).
 - **Following.** `f` follows the newest output; `PgUp` and `PgDn` scroll; `g` and `G` go to the first or last step.
 - **A debate step** shows its outcome and rounds in both the output and the reasoning view. Its output is shown one call at
   a time, each under a header that names who spoke, the runner and model, the round and the kind of message, such as
-  `── agent1 · claude-code (sonnet) · round 2 · AGREEMENT`. A step with one call has no header.
+  `── agent1 · claude-code (sonnet) · round 2 · AGREEMENT`. A step with one call has no header. When the agent tool ran
+  another model than the one the workflow asked for, a line marked `!` says so, such as
+  `! agent2: asked for haiku; claude-code ran claude-sonnet-5-5`, under that call's header (or above the output of a
+  single call). `indaba run` and `indaba quick` print the same line under the step, at every verbosity.
 
 The full table of keys is in the [playbook](playbook.md#reading-the-board), and `?` lists them in the terminal.
 

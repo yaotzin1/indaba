@@ -185,10 +185,59 @@ describe('StepExecutor.run', () => {
     await executor.run(step({ id: 's', runner: 'plain' }), wf, '.', root);
 
     expect(spans[0]?.attributes[Tracer.ATTR_MODEL]).toBe('m-b');
-    expect(spans[1]?.attributes[Tracer.ATTR_MODEL]).toBe('reported');
+    expect(spans[0]?.attributes[Tracer.ATTR_RESPONSE_MODEL]).toBeUndefined();
+    expect(spans[1]?.attributes[Tracer.ATTR_MODEL]).toBeUndefined();
+    expect(spans[1]?.attributes[Tracer.ATTR_RESPONSE_MODEL]).toBe('reported');
     expect(spans[2]?.attributes[Tracer.ATTR_MODEL]).toBeUndefined();
     expect(spans[2]?.attributes[Tracer.ATTR_INPUT_TOKENS]).toBeUndefined();
     expect(spans[0]?.attributes['indaba.exit_code']).toBe(0);
+  });
+
+  it('keeps the model asked for and the one that ran, and prices the one that ran (specs/model-mismatch-notice)', async () => {
+    const usage = new TokenUsage(1_000_000, 0);
+    const swapped = new FakeRunner(
+      'other',
+      () => new RunResult({ exitCode: 0, output: 'done', usage, model: 'claude-sonnet-5-5' }),
+    );
+    const silent = new FakeRunner(
+      'agent',
+      () => new RunResult({ exitCode: 0, output: 'done', model: 'x-1' }),
+    );
+    const spans: Span[] = [];
+    const tracer = new Tracer(
+      new FixedClock(),
+      new SimpleEventDispatcher(),
+      new SequenceIds(),
+      new PricingTable({ 'claude-sonnet-5-5': { input: 3, output: 15 }, 'm-b': { input: 1, output: 1 } }),
+    );
+    const original = tracer.endSpan.bind(tracer);
+    tracer.endSpan = async (span, status, message) => {
+      spans.push(span);
+      await original(span, status, message);
+    };
+    const executor = new StepExecutor({
+      runners: new FakeRegistry([swapped, silent]),
+      guards: new GuardRegistry(),
+      tracer,
+    });
+    const root = await tracer.startTrace('root');
+    const wf = workflow([], {
+      roles: {
+        a: { name: 'a', runner: 'agent', model: 'x', mcp: [] },
+        b: { name: 'b', runner: 'other', model: 'm-b', mcp: [] },
+      },
+    });
+
+    const outcome = await executor.run(step({ id: 's', role: 'b' }), wf, '.', root);
+    await executor.run(step({ id: 't', role: 'a' }), wf, '.', root);
+
+    expect(outcome.ok).toBe(true);
+    expect(spans[0]?.attributes[Tracer.ATTR_MODEL]).toBe('m-b');
+    expect(spans[0]?.attributes[Tracer.ATTR_RESPONSE_MODEL]).toBe('claude-sonnet-5-5');
+    expect(spans[0]?.attributes[Tracer.ATTR_COST_USD]).toBe(3);
+    // No usage reported: both models are still kept.
+    expect(spans[1]?.attributes[Tracer.ATTR_MODEL]).toBe('x');
+    expect(spans[1]?.attributes[Tracer.ATTR_RESPONSE_MODEL]).toBe('x-1');
   });
 
   it('rethrows what is not an Indaba error and reports cancellation when aborted', async () => {
