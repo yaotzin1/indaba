@@ -1930,6 +1930,24 @@ describe('the model notice (specs/model-mismatch-notice, C-02)', () => {
     );
   });
 
+  it('keeps the notice when the call printed nothing (review finding)', () => {
+    const silent = {
+      ...node('code'),
+      step: step('code', {
+        status: 'FAILED',
+        output: [],
+        runners: [runner({ spanId: 'c1', requestedModel: 'haiku', model: 'claude-sonnet-5-5' })],
+      }),
+    };
+    const { container } = render(
+      h(StepPanel, { node: silent, structureKnown: true, retriedBy: [], now: NOW }),
+    );
+    expect(container.querySelector('p.note')?.textContent).toBe(
+      'asked for haiku; claude-code ran claude-sonnet-5-5',
+    );
+    expect(screen.getByText('Nothing yet.')).toBeTruthy();
+  });
+
   it('puts a debate call notice under that call heading only', () => {
     const debate = {
       ...node('code'),
