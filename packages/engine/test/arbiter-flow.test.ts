@@ -419,3 +419,69 @@ describe('the kept discussion of a debate', () => {
     expect((await store.read(span.traceId, 'debate'))?.outcome).toBeDefined();
   });
 });
+
+describe('a debate that an error stops before it finishes (fix/failed-debate-transcript)', () => {
+  /** Answers once, then cannot start, as a command line too long for the system did. */
+  const failingSecond = (): FakeRunner => {
+    let calls = 0;
+    return new FakeRunner('agent', () => {
+      calls += 1;
+      if (calls > 1) {
+        throw new Error(`Cannot start "claude": ENAMETOOLONG ${SECRET}`);
+      }
+      return new RunResult({ exitCode: 0, output: `CRITIQUE: fix the loop ${SECRET}` });
+    });
+  };
+
+  it('still writes the transcript of what was said, and why it stopped, redacted', async () => {
+    const repo = await makeGitRepo();
+    const store = new DiscussionStore(join(repo, 'kept'));
+    const { run, span } = await fixture({ agent: failingSecond(), repo, discussions: store });
+
+    await expect(run(withoutArbiter())).rejects.toThrow('ENAMETOOLONG');
+
+    const transcript = await readFile(join(repo, '.indaba', 'artifacts', 'debate.transcript.md'), 'utf8');
+    expect(transcript).toContain('Outcome: failed in round 1, before the debate finished.');
+    expect(transcript).toContain('ENAMETOOLONG');
+    expect(transcript).toContain('fix the loop [redacted]');
+    expect(transcript).not.toContain(SECRET);
+
+    const kept = await store.read(span.traceId, 'debate');
+    expect(kept?.outcome).toBe('failed');
+    expect(kept?.rounds).toBe(1);
+    expect(kept?.messages).toHaveLength(1);
+    expect(JSON.stringify(kept)).not.toContain(SECRET);
+  });
+
+  it('reports the error that stopped it even when the record cannot be written', async () => {
+    const repo = await makeGitRepo();
+    // A file where the artifacts folder must go: the transcript cannot be written.
+    await writeFile(join(repo, '.indaba'), 'not a folder');
+    const { run } = await fixture({ agent: failingSecond(), repo });
+
+    await expect(run(withoutArbiter())).rejects.toThrow('ENAMETOOLONG');
+  });
+
+  it('marks a cancelled debate as cancelled', async () => {
+    const repo = await makeGitRepo();
+    const store = new DiscussionStore(join(repo, 'kept'));
+    const controller = new AbortController();
+    let calls = 0;
+    const agent = new FakeRunner('agent', () => {
+      calls += 1;
+      if (calls > 1) {
+        controller.abort();
+        throw new Error('aborted');
+      }
+      return new RunResult({ exitCode: 0, output: 'CRITIQUE: one more thing' });
+    });
+    const { run, span } = await fixture({ agent, repo, discussions: store });
+
+    await run(withoutArbiter(), controller.signal);
+
+    expect((await store.read(span.traceId, 'debate'))?.outcome).toBe('cancelled');
+    expect(await readFile(join(repo, '.indaba', 'artifacts', 'debate.transcript.md'), 'utf8')).toContain(
+      'Outcome: cancelled in round 1',
+    );
+  });
+});

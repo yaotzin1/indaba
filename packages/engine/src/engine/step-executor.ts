@@ -58,9 +58,15 @@ import {
   Tracer,
   WorkspaceError,
 } from '@indaba/core';
-import { type DiscussionStore, discussionOf } from '../arbiter/discussions.js';
+import { type DiscussionStore, discussionOf, unfinishedDiscussionOf } from '../arbiter/discussions.js';
 import type { DecisionLedger, MemoKey } from '../arbiter/ledger.js';
-import { rulingMarkdown, transcriptMarkdown, writeDebateArtifact } from '../arbiter/records.js';
+import {
+  rulingMarkdown,
+  transcriptMarkdown,
+  type Unfinished,
+  unfinishedTranscriptMarkdown,
+  writeDebateArtifact,
+} from '../arbiter/records.js';
 import type { GuardRegistry } from '../guard/registry.js';
 import { buildInputsSection } from '../inputs/section.js';
 import { SystemClock } from '../observability/system.js';
@@ -784,6 +790,36 @@ ${this.prompts.tail(result.failureText())}`,
     return outcome;
   }
 
+  /**
+   * Writes the transcript and the discussion of a debate an error or a cancel stopped. Writing them must not hide the
+   * error that stopped the debate: that error is what the step reports, so a failure to write is dropped here.
+   */
+  private async keepUnfinished(
+    stepId: string,
+    workdir: string,
+    span: Span,
+    ending: Unfinished,
+    error: unknown,
+    heard: readonly AgentMessage[],
+  ): Promise<void> {
+    const reason = error instanceof Error ? error.message : String(error);
+    try {
+      await writeDebateArtifact(
+        workdir,
+        stepId,
+        'transcript',
+        unfinishedTranscriptMarkdown(stepId, ending, reason, heard, this.redact),
+      );
+    } catch {
+      // The step's own error is reported; see above.
+    }
+    try {
+      await this.discussions?.save(span.traceId, unfinishedDiscussionOf(stepId, ending, heard, this.redact));
+    } catch {
+      // As above.
+    }
+  }
+
   private engineNote(
     step: StepDefinition,
     options: StepRunOptions,
@@ -893,24 +929,41 @@ ${this.prompts.tail(result.failureText())}`,
 
     // The notes go to the participants only: the memo key and a ruling are about the question, not about the board.
     const digest = this.digestFor(step, workflow, span, options);
-    const result = await this.arbiter.deliberate(
-      digest === undefined
-        ? topic
-        : `${topic}
+    // What was said is kept even when the debate does not finish: those calls were made and paid for.
+    const heard: AgentMessage[] = [];
+    let result: ConsensusResult;
+    try {
+      result = await this.arbiter.deliberate(
+        digest === undefined
+          ? topic
+          : `${topic}
 
 ${digest}`,
-      participants,
-      step.decisionType ?? DecisionType.Consensus,
-      (message) =>
-        this.engineNote(
-          step,
-          options,
-          BOARD_KIND_OF[message.type],
-          message.sender,
-          message.content,
-          message.round,
-        ),
-    );
+        participants,
+        step.decisionType ?? DecisionType.Consensus,
+        (message) => {
+          heard.push(message);
+          this.engineNote(
+            step,
+            options,
+            BOARD_KIND_OF[message.type],
+            message.sender,
+            message.content,
+            message.round,
+          );
+        },
+      );
+    } catch (error) {
+      await this.keepUnfinished(
+        step.id,
+        workdir,
+        span,
+        options.signal?.aborted === true ? 'cancelled' : 'failed',
+        error,
+        heard,
+      );
+      throw error;
+    }
     this.engineNote(
       step,
       options,

@@ -1,6 +1,12 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { type ConsensusResult, IndabaError, type Ruling, type RulingRequest } from '@indaba/core';
+import {
+  type AgentMessage,
+  type ConsensusResult,
+  IndabaError,
+  type Ruling,
+  type RulingRequest,
+} from '@indaba/core';
 import { sanitize } from '../trace/sanitize.js';
 
 /** Where a step's debate record goes, inside the step's working directory. */
@@ -24,17 +30,51 @@ function fenced(text: string): string {
   return `${fence}text\n${text}\n${fence}`;
 }
 
-/** Every message of the debate in the order it was posted. */
-export function transcriptMarkdown(stepId: string, result: ConsensusResult, redact: Redact): string {
+function transcriptOf(
+  stepId: string,
+  headline: string,
+  messages: readonly AgentMessage[],
+  redact: Redact,
+): string {
   const parts = [
     `# Debate: ${stepId}`,
-    `Outcome: ${result.outcome} after ${result.rounds} round(s).`,
-    ...result.transcript.map(
+    headline,
+    ...messages.map(
       (message) =>
         `## Round ${message.round}: ${clean(message.sender, redact)} (${message.type})\n\n${fenced(clean(message.content, redact))}`,
     ),
   ];
   return `${parts.join('\n\n')}\n`;
+}
+
+/** Every message of the debate in the order it was posted. */
+export function transcriptMarkdown(stepId: string, result: ConsensusResult, redact: Redact): string {
+  return transcriptOf(
+    stepId,
+    `Outcome: ${result.outcome} after ${result.rounds} round(s).`,
+    result.transcript,
+    redact,
+  );
+}
+
+/** How a debate that did not finish ended: an error stopped it, or it was cancelled. */
+export type Unfinished = 'failed' | 'cancelled';
+
+/** The round a debate had reached: that of its last message, 0 before the first. */
+export function roundReached(messages: readonly AgentMessage[]): number {
+  return messages.at(-1)?.round ?? 0;
+}
+
+/** What a debate that did not finish had said: everything posted before it stopped, and why it stopped. */
+export function unfinishedTranscriptMarkdown(
+  stepId: string,
+  ending: Unfinished,
+  reason: string,
+  messages: readonly AgentMessage[],
+  redact: Redact,
+): string {
+  const headline = `Outcome: ${ending} in round ${roundReached(messages)}, before the debate finished.\n\n${fenced(clean(reason, redact))}`;
+  return transcriptOf(stepId, headline, messages, redact);
 }
 
 /** The ruling and the situation it settled. */
