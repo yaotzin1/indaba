@@ -1,0 +1,76 @@
+name: Release PR
+
+# Opens the pull request that prepares a release: the version in every package, the peer range of
+# `indaba` on @indaba/server, and the CHANGELOG section cut from Unreleased (scripts/prepare-release.mjs).
+# It does not tag and does not publish. After the pull request is merged, the maintainer pushes the v* tag
+# and .github/workflows/release.yml stages the packages; approving them on npm stays the maintainer's.
+#
+# The pull request is opened with RELEASE_PR_TOKEN, a fine-grained token (or a GitHub App's) with
+# contents and pull requests write on this repository, and not with GITHUB_TOKEN: a pull request opened by
+# GITHUB_TOKEN starts no workflows, so the required checks would never run on it.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'The version to release, for example 0.5.0-alpha.0'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    name: Open the release pull request
+    runs-on: ubuntu-latest
+    steps:
+      - name: Only the default branch is released from
+        if: github.ref_name != github.event.repository.default_branch
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          echo "Run this workflow on $DEFAULT_BRANCH, not on $REF_NAME."
+          exit 1
+
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.RELEASE_PR_TOKEN }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Prepare the release
+        env:
+          VERSION: ${{ inputs.version }}
+        run: node scripts/prepare-release.mjs "$VERSION" | tee "$RUNNER_TEMP/prepared.txt"
+
+      - name: Commit and open the pull request
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ secrets.RELEASE_PR_TOKEN }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          BRANCH="release/v$VERSION"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git add -A
+          git commit -m "chore(release): $VERSION" -m "Track: release"
+          git push origin "$BRANCH"
+          {
+            echo "Prepares \`v$VERSION\`: versions, the peer range and the CHANGELOG section (\`scripts/prepare-release.mjs\`)."
+            echo
+            echo "Still to do before merging, by hand:"
+            echo
+            echo '```'
+            sed -n '/Still to write by hand/,$p' "$RUNNER_TEMP/prepared.txt"
+            echo '```'
+            echo
+            echo "After the merge: push the tag \`v$VERSION\` (release.yml stages the packages), then approve them on npm, core first."
+            echo
+            echo "Fill in \`.github/PULL_REQUEST_TEMPLATE.md\` (semver classification and the review answers) before merging."
+          } > "$RUNNER_TEMP/body.md"
+          gh pr create --base "$DEFAULT_BRANCH" --head "$BRANCH" \
+            --title "chore(release): $VERSION" --body-file "$RUNNER_TEMP/body.md"
