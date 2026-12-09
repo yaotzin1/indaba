@@ -7,8 +7,8 @@
 
 **minor** (provisional): a new view and a new key, below 1.0.
 
-Reasoning: no existing key, option or output changes. The key letter is fixed in the plan and checked against the key
-table so that no existing key moves.
+Reasoning: no existing key, option or output changes. The key is `alt+t` (C-06), checked against the key table so that no existing key moves; a plain-letter alternate is
+added only if the plan finds a terminal where `alt+t` does not arrive.
 
 ## Public symbols added
 

@@ -385,10 +385,10 @@ Every feature carries a parity table (dashboard, web view, `--plain`/CLI), per t
 | `message-rendering` | Specified (C-01 to C-09 confirmed 2026-12-05; builds on `tui`, `tui-agent-panes`, `run-blackboard`, `web-app`, `agent-mesh`, all implemented). Four slices: message blocks with headers, Markdown, the board in full, Mermaid diagrams (web view only); in the dashboard and the web view | `@indaba/core` (Markdown reader, run view fields), `@indaba/engine` (blocks, round and participant on a debate call), `@indaba/tui`, `@indaba/web` (via `@indaba/server`). One dependency planned: Mermaid 11 in `@indaba/web` only |
 | `model-mismatch-notice` | Implemented on `feat/model-mismatch-notice` (C-01 to C-04 confirmed 2026-12-08; builds on `claude-code-usage` and `observability`, both implemented). Keeps the model asked for and the one the tool ran on each agent call, and says when they differ; never changes the tool | `@indaba/core` (`modelsDiffer`, `modelNotices`, `Tracer.recordModels`), `@indaba/engine` (both attributes, the run view, the log record), `@indaba/cli`, `@indaba/tui`, `@indaba/web` (via `@indaba/server`). No dependency added |
 | `prompt-on-stdin` | Implemented on `feat/prompt-on-stdin` (builds on `agent-cli-runners`, implemented). The `claude-code` runner sends the prompt on standard input; other CLI runners are follow-ups | `@indaba/runners` (`ProcessSpec.input`, `PreparedCommand`, `ClaudeRunner`). No dependency added |
-| `telemetry-epic` | Epic. Specified (stage 1, 2026-12-09; questions C-01 to C-06 open; no code) | orders `TEL-1` to `TEL-4`; `@indaba/core`, `@indaba/engine`, `@indaba/tui`, `@indaba/web`, `indaba` |
-| `telemetry-model` | Feature `TEL-1`. Specified (stage 1) | `@indaba/core` (`telemetryOf`), the run view; optional cache-token attributes if C-02 is yes |
+| `telemetry-epic` | Epic. Specified (stages 1 and 2; C-01 to C-06 confirmed 2026-12-09; no code) | orders `TEL-1` to `TEL-4`; `@indaba/core`, `@indaba/engine`, `@indaba/tui`, `@indaba/web`, `indaba` |
+| `telemetry-model` | Feature `TEL-1`. Specified (stage 1) | `@indaba/core` (`telemetryOf`), the run view; optional cache-token attributes (C-02) |
 | `telemetry-tui` | Feature `TEL-2`. Specified (stage 1; needs `telemetry-model`) | `@indaba/tui` |
-| `telemetry-web` | Feature `TEL-3`. Specified (stage 1; needs `telemetry-model`) | `@indaba/web`, `@indaba/server` (only if C-02) |
+| `telemetry-web` | Feature `TEL-3`. Specified (stage 1; needs `telemetry-model`) | `@indaba/web`, `@indaba/server` (optional cache-token fields, C-02) |
 | `telemetry-history` | Feature `TEL-4`. Specified (stage 1; needs `TEL-1` to `TEL-3`) | `@indaba/core`, `@indaba/engine`, `indaba` (`indaba telemetry`) |
 | `desktop-app` | Dropped | kept for history |
 

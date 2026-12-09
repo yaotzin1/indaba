@@ -1,6 +1,6 @@
 # Specification: a rich telemetry view in the dashboard and the web view (`telemetry-epic`)
 
-> **Status**: Stage 1 done (2026-12-09), stage 2 open: section 8 holds the questions for the maintainer. No code.
+> **Status**: Stages 1 and 2 done (2026-12-09): section 8 confirmed by the maintainer. Stages 3 to 5 (plan, tasks, analysis) next. No code.
 > **Stage entry**: 1
 > **Semver impact**: minor (provisional; each feature confirms its own in its `api-surface.md`): new optional fields
 > on the run view, new exports, new views, perhaps new span attributes. Below 1.0.
@@ -111,26 +111,29 @@ ships alone; the first release of the epic is `TEL-1` plus whichever of them is 
 - **R-02 No chart library in the terminal.** Terminal charts are drawn from the model by Indaba's own code with the
   glyphs of the `tui` safe subset (see `TEL-2`).
 - **R-03 The web charts are drawn from the model as SVG by Indaba's own code, or by one pinned MIT-licensed library**;
-  which, is question C-03. Any library follows the rule of the repository: open source, MIT-compatible, its whole tree
+  which, was decided in C-03: no library. Should that change, any library follows the rule of the repository: open source, MIT-compatible, its whole tree
   checked and recorded in `research.md` before it is added.
 - **R-04 Every feature carries a parity table** (dashboard, web view, `--plain`/CLI), like the epic `TUI-EPIC`.
 
 ## Artifacts not written
 
 - `data-model.md`: the shapes are in `telemetry-model/api-surface.md`; the epic adds no value object of its own.
-- `events.md`: the epic adds no span or event; a feature that does (`telemetry-model`, for cache tokens, if C-02 says so)
+- `events.md`: the epic adds no span or event; a feature that does (`telemetry-model`, for cache tokens, C-02)
   names it in its own `events.md`.
-- `research.md`: written by the feature that adds a dependency (`telemetry-web`, if C-03 says a library).
+- `research.md`: no dependency is added (C-03: the web charts are drawn by Indaba's own code).
 - `plan.md`: written for each feature at stages 3 and 4, after section 8 is answered.
 - `tasks.md`: written for each feature at stages 3 and 4, after section 8 is answered.
 
-## 8. Questions for the maintainer (stage 2)
+## 8. Decisions of the maintainer (stage 2, confirmed 2026-12-09)
 
-| # | Question | Recommendation |
+| # | Question | Decision |
 | :--- | :--- | :--- |
-| C-01 | The numbers arrive when a call ends (Claude Code reports usage in its final message), so a live curve moves in steps, not smoothly. Accept that, or also read partial usage from a stream where a runner offers it? | Accept steps; add partial usage only for a runner that already streams it, as a later slice. |
-| C-02 | Cache tokens (read and written) are not recorded today, so a Claude Code run's real cost split is invisible. Record them as new optional span attributes (`indaba.usage.cache_read_tokens`, `indaba.usage.cache_creation_tokens`), when a runner reports them? | Yes, as an optional addition in `TEL-1`; absent means `not recorded`. |
-| C-03 | Web charts: hand-drawn SVG (no dependency, full control, more code) or one MIT-licensed library? | Hand-drawn SVG: the charts needed (line, stacked bar, timeline bars, heat strip) are simple and keep the bundle and the licence tree unchanged. |
-| C-04 | History across runs reads the trace files of the project's `.indaba/`. How far back, and is a run from another folder included? | The runs the project already lists; no other folder. |
-| C-05 | Export formats: JSON and CSV only, from `indaba report` or a new command? | A new `indaba telemetry <run>` command with `--json` and `--csv`; `report` stays what it is. |
-| C-06 | Key and tab names. | Dashboard: a key not used by any view today, chosen in the plan; web view: a `Telemetry` tab on the Run screen, route `/runs/<id>/telemetry`. |
+| C-01 | The numbers arrive when a call ends, so a live curve moves in steps. Accept that, or also read partial usage from a stream? | **Accepted.** Steps; partial usage is a later slice for a runner that already streams it. |
+| C-02 | Record cache tokens (read and written) as new optional span attributes when a runner reports them? | **Yes.** `indaba.usage.cache_read_tokens` and `indaba.usage.cache_creation_tokens`, optional; absent means `not recorded`. In `TEL-1`. |
+| C-03 | Web charts: hand-drawn SVG or one MIT-licensed library? | **Hand-drawn SVG**, no dependency. |
+| C-04 | History across runs: how far back, and other folders? | **The runs the project already lists**; no other folder. |
+| C-05 | Export formats and command. | **A new `indaba telemetry <run>`** with `--json` and `--csv`; `report` stays what it is. |
+| C-06 | Key and tab names. | **Dashboard: `alt+t`**, web view: a `Telemetry` tab at `/runs/<id>/telemetry`. `alt+t` is the key table's entry; if the plan finds a terminal where it does not arrive (a macOS terminal sends no Alt unless set to), a plain-letter alternate that no view uses is added to the same entry and listed in `?`. |
+
+The model is a plain value that crosses the server unchanged and takes no front end's types, so any other consumer
+can read it (R-01). Nothing else about who consumes it is written in this repository.

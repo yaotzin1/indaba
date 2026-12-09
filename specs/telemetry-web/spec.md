@@ -1,6 +1,6 @@
 # Specification: the telemetry view in the web view (`telemetry-web`)
 
-> **Status**: Stage 1 done (2026-12-09). No code.
+> **Status**: Stages 1 and 2 done (2026-12-09; epic C-01 to C-06 confirmed). Stages 3 to 5 next. No code.
 > **Stage entry**: 1
 > **Semver impact**: minor (provisional): a new screen in the page of `indaba ui`; the page is not a public API, but a
 > route is added.
@@ -45,10 +45,10 @@ tables. A person who opens `indaba ui` to see where a run's money went finds a t
 - [ ] AC-06 (US-05) Contrast, text alternatives and the table of every chart meet the existing page's accessibility
   rules; mark colours come from a palette whose colours differ in lightness as well as hue, and each series also has its
   own shape or pattern; light and dark themes both work.
-- [ ] AC-07 Charts are drawn as SVG by Indaba's own code from the model (epic R-03; C-03 may change that). No agent text is
+- [ ] AC-07 Charts are drawn as SVG by Indaba's own code from the model (epic R-03; C-03: no library). No agent text is
   ever inserted as markup; names go in as text.
 - [ ] AC-08 A trace missing a field (epic AC-07) shows `not recorded` in the place of the chart that needs it.
-- [ ] AC-09 The server and the CLI do not change: the page reads the run view it reads today. If C-02 adds cache tokens,
+- [ ] AC-09 The server and the CLI do not change: the page reads the run view it reads today. C-02 adds cache tokens, so
   the server's cleaning of text fields is extended to the new fields.
 
 ## 4. Parity
@@ -63,6 +63,6 @@ No chart editing, saved dashboards or layouts; no remote data; no change to the 
 
 - `data-model.md`: no new state beyond the route's filter, in the address.
 - `events.md`: no span or event.
-- `research.md`: written at stage 3 only if C-03 chooses a library (licence tree recorded first).
+- `research.md`: no dependency is added (C-03).
 - `plan.md`: written at stages 3 and 4.
 - `tasks.md`: written at stages 3 and 4.

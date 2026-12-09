@@ -7,8 +7,8 @@
 
 **minor** (provisional): a new route of the page of `indaba ui`, below 1.0.
 
-Reasoning: `@indaba/web` is private and never published; the server's HTTP surface is unchanged unless C-02 adds
-fields, which are optional. No dependency is added unless C-03 says so.
+Reasoning: `@indaba/web` is private and never published; the server's HTTP surface is unchanged except for the
+optional cache-token fields of C-02. No dependency is added (C-03).
 
 ## Public symbols added
 

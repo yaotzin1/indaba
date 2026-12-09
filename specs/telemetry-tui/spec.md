@@ -1,6 +1,6 @@
 # Specification: the telemetry view in the dashboard (`telemetry-tui`)
 
-> **Status**: Stage 1 done (2026-12-09). No code.
+> **Status**: Stages 1 and 2 done (2026-12-09; epic C-01 to C-06 confirmed). Stages 3 to 5 next. No code.
 > **Stage entry**: 1
 > **Semver impact**: minor (provisional): a new view and one key in `@indaba/tui`; no change to existing keys.
 > **Epic**: [`telemetry-epic`](../telemetry-epic/spec.md), feature `TEL-2`. **Needs**: [`telemetry-model`](../telemetry-model/spec.md).
@@ -27,8 +27,8 @@ spending?" beyond one cost word per step.
 
 ## 3. Acceptance criteria
 
-- [ ] AC-01 (US-01) A key (chosen in the plan; one that no view uses today) opens the telemetry view from the run
-  screen and from a run opened out of Home; it is in the key table with its label, so the key line, the `?` overlay and
+- [ ] AC-01 (US-01) `alt+t` (C-06) opens the telemetry view from the run
+  screen and from a run opened out of Home; it is in the key table with its label, and a plain-letter alternate that no view uses is added to the same entry if the plan finds a terminal where `alt+t` does not arrive; so the key line, the `?` overlay and
   the documentation come from one table, as in `tui-home` AC-03. The view is read-only and starting or stopping a run
   is unaffected.
 - [ ] AC-02 (US-02) All figures come from `telemetryOf` (epic AC-01). The header strip shows cost, tokens (input, output,

@@ -1,6 +1,6 @@
 # Specification: the telemetry model (`telemetry-model`)
 
-> **Status**: Stage 1 done (2026-12-09). No code.
+> **Status**: Stages 1 and 2 done (2026-12-09; epic C-01 to C-06 confirmed). Stages 3 to 5 next. No code.
 > **Stage entry**: 1
 > **Semver impact**: minor (provisional; `api-surface.md`): new exports in `@indaba/core`, new optional fields on the
 > run view, optionally two new span attributes.
@@ -44,7 +44,7 @@ many more figures (by agent, round, attempt, time) and must not add a fifth way 
 - [ ] AC-08 Total and deterministic: never throws on a run view of any shape, the same view gives the same model, and
   the cost of one call in a trace written before this feature is read as the run view reads it today.
 - [ ] AC-09 (C-02) When a runner reports cache tokens, they are recorded as the optional span attributes and carried
-  into `RunnerView` and the model; absent means `not recorded`, never zero. Written only if C-02 is answered yes.
+  into `RunnerView` and the model; absent means `not recorded`, never zero (C-02, confirmed).
 - [ ] AC-10 The engine's reducer, the web `cost.ts` and the dashboard's `stepCost` call the model's functions for the sums
   they show, so there is one way of adding. Their output does not change (a test compares before and after).
 
@@ -58,4 +58,4 @@ No drawing; no history across runs (`telemetry-history`); no new price source; n
 - `data-model.md`: the shapes are the contract in `api-surface.md`.
 - `plan.md`: written at stages 3 and 4.
 - `tasks.md`: written at stages 3 and 4.
-- `events.md`: written only if C-02 is answered yes (the two attributes); until then the feature adds no span attribute.
+- `events.md`: the two cache-token attributes (C-02) are named in `api-surface.md`; the feature adds no other attribute and no event.

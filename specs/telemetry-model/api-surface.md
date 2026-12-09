@@ -24,8 +24,8 @@ attribute changes. The names below are provisional and are fixed at stage 3.
 
 | Name | Before | After | Impact |
 | :--- | :--- | :--- | :--- |
-| `RunnerView` | no cache members | optional `cacheReadTokens?`, `cacheCreationTokens?` (only if C-02 is yes) | additive, optional |
-| `Tracer` | no cache attributes | `ATTR_CACHE_READ_TOKENS`, `ATTR_CACHE_CREATION_TOKENS` (only if C-02 is yes) | additive |
+| `RunnerView` | no cache members | optional `cacheReadTokens?`, `cacheCreationTokens?` (C-02) | additive, optional |
+| `Tracer` | no cache attributes | `ATTR_CACHE_READ_TOKENS`, `ATTR_CACHE_CREATION_TOKENS` (C-02) | additive |
 
 ## Removed or deprecated
 
@@ -35,7 +35,7 @@ None.
 
 | Surface | Name | Change |
 | :--- | :--- | :--- |
-| Span attributes | `indaba.usage.cache_read_tokens`, `indaba.usage.cache_creation_tokens` | new and optional, only if C-02 is yes |
+| Span attributes | `indaba.usage.cache_read_tokens`, `indaba.usage.cache_creation_tokens` | new and optional (C-02) |
 
 ## Defaults introduced or changed
 

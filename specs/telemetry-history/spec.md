@@ -1,6 +1,6 @@
 # Specification: telemetry across runs, and export (`telemetry-history`)
 
-> **Status**: Stage 1 done (2026-12-09). No code.
+> **Status**: Stages 1 and 2 done (2026-12-09; epic C-01 to C-06 confirmed). Stages 3 to 5 next. No code.
 > **Stage entry**: 1
 > **Semver impact**: minor (provisional): a new command `indaba telemetry`, a history panel in both views.
 > **Epic**: [`telemetry-epic`](../telemetry-epic/spec.md), feature `TEL-4`. **Needs**: [`telemetry-model`](../telemetry-model/spec.md);
