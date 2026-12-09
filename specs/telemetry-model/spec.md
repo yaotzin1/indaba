@@ -1,6 +1,6 @@
 # Specification: the telemetry model (`telemetry-model`)
 
-> **Status**: Stages 1 and 2 done (2026-12-09; epic C-01 to C-06 confirmed). Stages 3 to 5 next. No code.
+> **Status**: Stages 1 and 2 done (2026-12-09; epic C-01 to C-06 confirmed). Stages 3 to 5 done (plan, tasks, analysis). No code.
 > **Stage entry**: 1
 > **Semver impact**: minor (provisional; `api-surface.md`): new exports in `@indaba/core`, new optional fields on the
 > run view, optionally two new span attributes.
@@ -22,7 +22,7 @@ many more figures (by agent, round, attempt, time) and must not add a fifth way 
 
 ## 3. Acceptance criteria
 
-- [ ] AC-01 (US-01) `@indaba/core` exports `telemetryOf(run: RunView, options?)` returning a `TelemetryModel`, a plain
+- [ ] AC-01 (US-01) `@indaba/core` exports `telemetryOf(run: RunSnapshot, options?)` (a `RunState` is accepted too: the snapshot is the state without its internal bookkeeping) returning a `TelemetryModel`, a plain
   readonly value with no function, no `Date` and no class instance, so it can cross the server to the page unchanged. It
   reads only fields the run view already has, plus the optional ones this feature adds.
 - [ ] AC-02 (US-01) The model holds: **totals** (cost, input, output and reasoning tokens, calls, wall time, agent time,
@@ -39,12 +39,18 @@ many more figures (by agent, round, attempt, time) and must not add a fifth way 
   counted in the timeline with its end open, in no total of tokens or cost.
 - [ ] AC-06 Parallel steps. Agent time is the sum of the calls' durations; wall time is the run's; the model also gives
   the largest number of calls running at once, so a view can say how parallel a run was.
-- [ ] AC-07 Bounded. A series has at most a stated number of points (set in the plan from measurement); a longer run is
-  reduced by merging neighbours, and the totals are never taken from the reduced series.
-- [ ] AC-08 Total and deterministic: never throws on a run view of any shape, the same view gives the same model, and
+- [ ] AC-07 Bounded. A series has at most a stated number of points, and the call list at most a stated number of calls
+  (both set in the plan from measurement); a longer run is reduced by merging neighbours, or keeps the newest calls and
+  says how many it dropped (`callsDropped`), and the totals are never taken from the reduced data.
+- [ ] AC-11 Attempts. A call belongs to the attempt of its step whose time window holds its start. The run view keeps a
+  bounded number of attempts, so a call older than the oldest kept attempt is counted in an `unattributed` row, never
+  in an attempt it may not belong to.
+- [ ] AC-08 Total and deterministic: never throws on a run of any shape, the same run gives the same model, and
   the cost of one call in a trace written before this feature is read as the run view reads it today.
 - [ ] AC-09 (C-02) When a runner reports cache tokens, they are recorded as the optional span attributes and carried
-  into `RunnerView` and the model; absent means `not recorded`, never zero (C-02, confirmed).
+  into `RunnerView` and the model; absent means `not recorded`, never zero (C-02, confirmed). They are **parts of**
+  the input tokens, never added to them (Claude Code's input figure already includes them, as the output figure
+  includes the reasoning tokens), so no total counts them twice.
 - [ ] AC-10 The engine's reducer, the web `cost.ts` and the dashboard's `stepCost` call the model's functions for the sums
   they show, so there is one way of adding. Their output does not change (a test compares before and after).
 
@@ -56,6 +62,4 @@ No drawing; no history across runs (`telemetry-history`); no new price source; n
 
 - `research.md`: no dependency and no option weighed beyond the epic's questions.
 - `data-model.md`: the shapes are the contract in `api-surface.md`.
-- `plan.md`: written at stages 3 and 4.
-- `tasks.md`: written at stages 3 and 4.
 - `events.md`: the two cache-token attributes (C-02) are named in `api-surface.md`; the feature adds no other attribute and no event.

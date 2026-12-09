@@ -1,6 +1,6 @@
 # Specification: telemetry across runs, and export (`telemetry-history`)
 
-> **Status**: Stages 1 and 2 done (2026-12-09; epic C-01 to C-06 confirmed). Stages 3 to 5 next. No code.
+> **Status**: Stages 1 and 2 done (2026-12-09; epic C-01 to C-06 confirmed). Stages 3 to 5 done (plan, tasks, analysis). No code.
 > **Stage entry**: 1
 > **Semver impact**: minor (provisional): a new command `indaba telemetry`, a history panel in both views.
 > **Epic**: [`telemetry-epic`](../telemetry-epic/spec.md), feature `TEL-4`. **Needs**: [`telemetry-model`](../telemetry-model/spec.md);
@@ -40,6 +40,8 @@ except as raw trace files.
   user-supplied name).
 - [ ] AC-06 Nothing is written except to standard output, or to `--out <file>` inside the project (never over an existing
   file; the path confined as every other path). No secret, prompt or output text is in the export (epic AC-06).
+- [ ] AC-08 The web view gets the history from the local server through one read-only, token-protected endpoint,
+  like the runs list; the dashboard reads the files itself. The endpoint returns the same `TelemetryHistory`.
 - [ ] AC-07 Reading many traces is bounded and does not hold them all in memory at once; the plan states the bound from
   measurement.
 
@@ -52,5 +54,3 @@ No cross-folder history, no database, no upload, no scheduled reports, no budget
 - `data-model.md`: the shapes are in `api-surface.md`.
 - `events.md`: no span or event.
 - `research.md`: no dependency.
-- `plan.md`: written at stages 3 and 4.
-- `tasks.md`: written at stages 3 and 4.

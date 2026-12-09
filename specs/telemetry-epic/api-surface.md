@@ -19,6 +19,7 @@ None by the epic itself. See [`telemetry-model`](../telemetry-model/api-surface.
 | Surface | Name | Change |
 | :--- | :--- | :--- |
 | CLI | `indaba telemetry <run>` | new, `telemetry-history` |
+| HTTP | `GET /api/v1/telemetry/history` | new, read-only, `telemetry-history` |
 | Span attributes | `indaba.usage.cache_read_tokens`, `indaba.usage.cache_creation_tokens` | new and optional, `telemetry-model` (C-02) |
 
 ## Defaults introduced or changed

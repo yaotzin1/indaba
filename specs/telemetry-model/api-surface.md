@@ -14,16 +14,17 @@ attribute changes. The names below are provisional and are fixed at stage 3.
 
 | Export (package, module) | Kind | Signature |
 | :--- | :--- | :--- |
-| `@indaba/core` `telemetryOf` | function | `(run: RunView, options?: TelemetryOptions) => TelemetryModel` |
+| `@indaba/core` `telemetryOf` | function | `(run: RunSnapshot, options?: TelemetryOptions) => TelemetryModel` |
 | `@indaba/core` `TelemetryModel` | interface | totals, breakdowns, timeline, series, rates, attempt waste (all readonly) |
 | `@indaba/core` `TelemetryTotals`, `TelemetryRow`, `TelemetryCall`, `TelemetryPoint` | interfaces | the parts of the model |
-| `@indaba/core` `TelemetryOptions` | interface | `{ readonly maxPoints?: number }` |
-| `@indaba/core` `Money`/`Count` helper shape | interface | `{ total: number \| undefined; known: number; unknown: number }` |
+| `@indaba/core` `TelemetryOptions` | interface | `{ readonly maxPoints?: number; readonly maxCalls?: number }` |
+| `@indaba/core` `TelemetryAmount` | interface | `{ total: number \| undefined; known: number; unknown: number }` |
 
 ## Public symbols changed
 
 | Name | Before | After | Impact |
 | :--- | :--- | :--- | :--- |
+| `TokenUsage` (`@indaba/core`, runner contract) | `inputTokens`, `outputTokens` | plus optional `cacheReadTokens`, `cacheCreationTokens`, parts of `inputTokens` (C-02) | additive, optional |
 | `RunnerView` | no cache members | optional `cacheReadTokens?`, `cacheCreationTokens?` (C-02) | additive, optional |
 | `Tracer` | no cache attributes | `ATTR_CACHE_READ_TOKENS`, `ATTR_CACHE_CREATION_TOKENS` (C-02) | additive |
 
