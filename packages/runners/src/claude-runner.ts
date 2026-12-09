@@ -91,6 +91,7 @@ export class ClaudeRunner extends AbstractCliRunner implements McpCapable, Stall
         command: prepared.command,
         request: quiet,
         usePty: false,
+        ...(prepared.input === undefined ? {} : { input: prepared.input }),
         clean: stripAnsi,
         signal,
         environment: this.environmentPolicy(),
@@ -147,10 +148,15 @@ export class ClaudeRunner extends AbstractCliRunner implements McpCapable, Stall
 
   protected override async prepare(request: RunRequest): Promise<PreparedCommand> {
     if (request.mcpServers === undefined || request.mcpServers.length === 0) {
-      return new PreparedCommand(this.build(request, undefined));
+      return new PreparedCommand(this.build(request, undefined), [], [], request.prompt);
     }
     const config = await McpConfigWriter.writeClaudeFile(request.mcpServers);
-    return new PreparedCommand(this.build(request, config.file), [config.file], [config.directory]);
+    return new PreparedCommand(
+      this.build(request, config.file),
+      [config.file],
+      [config.directory],
+      request.prompt,
+    );
   }
 
   /** The flags that make the CLI print the usage; a `--verbose` the embedder already passed is not repeated. */
@@ -173,8 +179,9 @@ export class ClaudeRunner extends AbstractCliRunner implements McpCapable, Stall
           ];
     const command = [
       this.binary,
+      // The prompt goes on standard input, which `-p` reads: a command line has a length limit and a debate's prompt grows
+      // each round (specs/prompt-on-stdin).
       '-p',
-      request.prompt,
       ...(this.reportsUsage ? this.usageArguments() : []),
       // Before the permission flags: a written level always comes last.
       ...(this.blocksSubagents ? ['--disallowedTools', 'Task'] : []),

@@ -31,6 +31,8 @@ export interface ExecuteOptions {
   readonly request: RunRequest;
   readonly usePty: boolean;
   readonly verbatimArguments?: boolean;
+  /** Written to the child's standard input (specs/prompt-on-stdin); the call then runs on pipes. */
+  readonly input?: string;
   readonly clean?: (text: string) => string;
   readonly signal?: AbortSignal | undefined;
   /** Which host variables the child receives. Absent: only the baseline. */
@@ -73,6 +75,7 @@ async function runProcess(options: ExecuteOptions, tempDir: string): Promise<Pro
       timeoutSeconds,
       ...(request.stallSeconds !== undefined ? { stallSeconds: request.stallSeconds } : {}),
       ...(options.verbatimArguments === true ? { verbatimArguments: true } : {}),
+      ...(options.input === undefined ? {} : { input: options.input }),
       onData: (stream, chunk) => {
         if (stream === 'stderr') {
           stderr += chunk;

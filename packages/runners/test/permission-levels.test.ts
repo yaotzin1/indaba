@@ -42,18 +42,10 @@ const agy = (spawner: FakeSpawner) => new AntigravityRunner({ spawner, usePty: f
 
 describe('claude-code levels (specs/agent-permissions AC-07, AC-08)', () => {
   it('passes the permission mode of each written level', async () => {
-    expect(await commandOf(claude, 'read')).toEqual([
-      'claude',
-      '-p',
-      'p',
-      ...USAGE,
-      '--permission-mode',
-      'plan',
-    ]);
+    expect(await commandOf(claude, 'read')).toEqual(['claude', '-p', ...USAGE, '--permission-mode', 'plan']);
     expect(await commandOf(claude, 'edit')).toEqual([
       'claude',
       '-p',
-      'p',
       ...USAGE,
       '--permission-mode',
       'acceptEdits',
@@ -61,7 +53,6 @@ describe('claude-code levels (specs/agent-permissions AC-07, AC-08)', () => {
     expect(await commandOf(claude, 'full')).toEqual([
       'claude',
       '-p',
-      'p',
       ...USAGE,
       '--permission-mode',
       'bypassPermissions',
@@ -69,14 +60,7 @@ describe('claude-code levels (specs/agent-permissions AC-07, AC-08)', () => {
   });
 
   it('keeps its built-in default for a step that writes no level', async () => {
-    expect(await commandOf(claude)).toEqual([
-      'claude',
-      '-p',
-      'p',
-      ...USAGE,
-      '--permission-mode',
-      'acceptEdits',
-    ]);
+    expect(await commandOf(claude)).toEqual(['claude', '-p', ...USAGE, '--permission-mode', 'acceptEdits']);
   });
 
   it('puts the written level after extraArgs so an embedder cannot widen it', async () => {
@@ -89,7 +73,7 @@ describe('claude-code levels (specs/agent-permissions AC-07, AC-08)', () => {
 
   it('keeps extraArgs as the replacement default when no level is written', async () => {
     const make = (spawner: FakeSpawner) => new ClaudeRunner({ spawner, usePty: false, extraArgs: ['--x'] });
-    expect(await commandOf(make)).toEqual(['claude', '-p', 'p', ...USAGE, '--x']);
+    expect(await commandOf(make)).toEqual(['claude', '-p', ...USAGE, '--x']);
   });
 });
 
@@ -212,7 +196,6 @@ describe('extraArgs can never widen a written level (AC-07)', () => {
     expect(await commandOf(make, 'read')).toEqual([
       'claude',
       '-p',
-      'p',
       '--output-format',
       'stream-json',
       '--disallowedTools',
