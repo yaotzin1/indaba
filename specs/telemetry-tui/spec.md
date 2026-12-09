@@ -1,6 +1,6 @@
 # Specification: the telemetry view in the dashboard (`telemetry-tui`)
 
-> **Status**: Stages 1 and 2 done (2026-12-09; epic C-01 to C-06 confirmed). Stages 3 to 5 next. No code.
+> **Status**: Stages 1 and 2 done (2026-12-09; epic C-01 to C-06 confirmed). Stages 3 to 5 done (plan, tasks, analysis). No code.
 > **Stage entry**: 1
 > **Semver impact**: minor (provisional): a new view and one key in `@indaba/tui`; no change to existing keys.
 > **Epic**: [`telemetry-epic`](../telemetry-epic/spec.md), feature `TEL-2`. **Needs**: [`telemetry-model`](../telemetry-model/spec.md).
@@ -71,5 +71,3 @@ No mouse requirement; no chart library; no editing; no history across runs (`tel
 - `data-model.md`: no new state beyond the view's selected panel, sort and frozen flag, which live in `ui-state`.
 - `events.md`: no span or event.
 - `research.md`: no dependency.
-- `plan.md`: written at stages 3 and 4.
-- `tasks.md`: written at stages 3 and 4.

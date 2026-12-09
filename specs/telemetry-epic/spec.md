@@ -1,6 +1,6 @@
 # Specification: a rich telemetry view in the dashboard and the web view (`telemetry-epic`)
 
-> **Status**: Stages 1 and 2 done (2026-12-09): section 8 confirmed by the maintainer. Stages 3 to 5 (plan, tasks, analysis) next. No code.
+> **Status**: Stages 1 to 5 done (2026-12-09): section 8 confirmed by the maintainer; plan, tasks and analysis written. Implementation (stage 6) next, `telemetry-model` first. No code.
 > **Stage entry**: 1
 > **Semver impact**: minor (provisional; each feature confirms its own in its `api-surface.md`): new optional fields
 > on the run view, new exports, new views, perhaps new span attributes. Below 1.0.
@@ -55,7 +55,7 @@ charts and tables, in the terminal and in the web view, from one shared set of n
 Epic level (each feature adds its own in its `spec.md`):
 
 - [ ] AC-01 (US-01, US-02, US-03, US-04, US-05) One set of numbers. Every figure in the dashboard and the web view comes
-  from one pure function in `@indaba/core` that reads the run view and returns the telemetry model
+  from one pure function in `@indaba/core` that reads the run (`RunSnapshot`) and returns the telemetry model
   (`telemetry-model`). Neither front end adds up a token or a price itself, so the two cannot disagree and the totals
   equal the totals the run view already shows.
 - [ ] AC-02 (US-02) Honesty about missing data. A call with no reported cost or tokens is counted as unknown and never
@@ -121,15 +121,13 @@ ships alone; the first release of the epic is `TEL-1` plus whichever of them is 
 - `events.md`: the epic adds no span or event; a feature that does (`telemetry-model`, for cache tokens, C-02)
   names it in its own `events.md`.
 - `research.md`: no dependency is added (C-03: the web charts are drawn by Indaba's own code).
-- `plan.md`: written for each feature at stages 3 and 4, after section 8 is answered.
-- `tasks.md`: written for each feature at stages 3 and 4, after section 8 is answered.
 
 ## 8. Decisions of the maintainer (stage 2, confirmed 2026-12-09)
 
 | # | Question | Decision |
 | :--- | :--- | :--- |
 | C-01 | The numbers arrive when a call ends, so a live curve moves in steps. Accept that, or also read partial usage from a stream? | **Accepted.** Steps; partial usage is a later slice for a runner that already streams it. |
-| C-02 | Record cache tokens (read and written) as new optional span attributes when a runner reports them? | **Yes.** `indaba.usage.cache_read_tokens` and `indaba.usage.cache_creation_tokens`, optional; absent means `not recorded`. In `TEL-1`. |
+| C-02 | Record cache tokens (read and written) as new optional span attributes when a runner reports them? | **Yes.** `indaba.usage.cache_read_tokens` and `indaba.usage.cache_creation_tokens`, optional; absent means `not recorded`. They are parts of the input tokens, never added to them. In `TEL-1`. |
 | C-03 | Web charts: hand-drawn SVG or one MIT-licensed library? | **Hand-drawn SVG**, no dependency. |
 | C-04 | History across runs: how far back, and other folders? | **The runs the project already lists**; no other folder. |
 | C-05 | Export formats and command. | **A new `indaba telemetry <run>`** with `--json` and `--csv`; `report` stays what it is. |

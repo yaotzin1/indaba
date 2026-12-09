@@ -28,6 +28,7 @@ None.
 
 | Surface | Name | Change |
 | :--- | :--- | :--- |
+| HTTP (`@indaba/server`) | `GET /api/v1/telemetry/history` with an optional `workflow` query | new, read-only, behind the same token as the other endpoints |
 | CLI | `indaba telemetry [run]` with `--json`, `--csv`, `--out <file>`, `--workflow <name>` | new |
 | Exit codes | 0 done, 1 run not found or unreadable, 2 usage | as the other commands |
 

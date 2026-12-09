@@ -304,6 +304,44 @@ graph LR
 
 Every feature carries a parity table (dashboard, web view, `--plain`/CLI), per the epic's rule R-04.
 
+### Proposed epic `DOCS-SITE`: a cleaner documentation site and the rules that keep it clean
+
+Not specified yet: no `specs/` directory exists for it, and none of its features is a commitment. It comes from an Indaba
+debate (`indaba quick`, run `quick_ab5938ee`, 2026-12-09: `antigravity:gemini-4-neon-high` against
+`claude-code:claude-fable-5-2`, both at `read`). The run ended as failed in round 3 because of the command-line limit that
+`prompt-on-stdin` (#202) since fixed, but the two agents had reached the same answer by round 2, so the table below is
+what they agreed. Each feature would get its own spec before any code, as every feature does.
+
+```mermaid
+graph LR
+    Epic(["DOCS-SITE (proposed)"])
+    D1["DOCS-1: link, anchor and asset checks, redirects, generated README block"]
+    D2["DOCS-2: regroup PAGES into six groups"]
+    D3["DOCS-3: split cli.md and runners.md out of getting-started.md"]
+    D4["DOCS-4: release facts to whats-new.md, working notes to specs/"]
+    D5["DOCS-5: cookbook order and openings"]
+    Epic --> D1 & D2 & D3 & D4 & D5
+    D1 --> D2 & D3
+    D3 --> D4
+    D4 --> D5
+    D4 -.-> WF["workflow.ai.yml rule on the npm table: needs a Workflow-Change trailer"]
+```
+
+| Feature | What | Why this order |
+| :--- | :--- | :--- |
+| `DOCS-1` | `build-site.mjs --check` also fails on a broken relative link, a missing `#anchor`, a missing asset or repo path (read with a line scan, so it still runs without `node_modules`); a `REDIRECTS` map for removed pages; a generated block in `docs/README.md`; `llmsFull: false` for pages kept out of `llms-full.txt`; at most 8 pages in a group | the later splits move anchors; this check catches what they break |
+| `DOCS-2` | six groups (Start here, Cookbooks, Reference, Run and watch, Guides and patterns, Releases and project); a Releases link in the top bar; the `documentation` skill and the pull request template describe what exists | moves no content and no URL |
+| `DOCS-3` | `cli.md` and `runners.md` split from `getting-started.md` (526 lines); `using-the-alpha.md` folded into `runners.md` with a redirect (the two pages contradict each other on ACP); a length cap for start pages set after the split | needs `DOCS-1` for the 16 anchors that point into `getting-started.md` |
+| `DOCS-4` | the npm table and release history live on `whats-new.md` and `upgrading.md`; release strings checked outside them; the roadmap keeps its phases and the maintainer's working notes move to `specs/`; the maintainer decides what happens to `hosted-service.md` | touches a rule of `workflow.ai.yml`, so it carries a `Workflow-Change:` trailer |
+| `DOCS-5` | cookbooks ordered by track (demo, spec-first, agent-written), distinct titles, each opening with where it sits; stale statements fixed | last, content only |
+
+Rules the agents proposed, with their enforcement: one navigation source (enforced); no broken link, anchor or asset
+(enforced); one owner page per fact (partly enforced by tests, the rest review); no release strings outside the release
+pages (enforced); a published URL never disappears (enforced once redirects exist); no working notes on the site (review);
+a new page is the exception (review). The group limit and the length cap are judgements and are written as such.
+
+Open for the maintainer: whether to specify this epic, and what to do with `hosted-service.md`.
+
 ## Feature to package
 
 | Feature (spec) | Status | Packages |
@@ -385,7 +423,7 @@ Every feature carries a parity table (dashboard, web view, `--plain`/CLI), per t
 | `message-rendering` | Specified (C-01 to C-09 confirmed 2026-12-05; builds on `tui`, `tui-agent-panes`, `run-blackboard`, `web-app`, `agent-mesh`, all implemented). Four slices: message blocks with headers, Markdown, the board in full, Mermaid diagrams (web view only); in the dashboard and the web view | `@indaba/core` (Markdown reader, run view fields), `@indaba/engine` (blocks, round and participant on a debate call), `@indaba/tui`, `@indaba/web` (via `@indaba/server`). One dependency planned: Mermaid 11 in `@indaba/web` only |
 | `model-mismatch-notice` | Implemented on `feat/model-mismatch-notice` (C-01 to C-04 confirmed 2026-12-08; builds on `claude-code-usage` and `observability`, both implemented). Keeps the model asked for and the one the tool ran on each agent call, and says when they differ; never changes the tool | `@indaba/core` (`modelsDiffer`, `modelNotices`, `Tracer.recordModels`), `@indaba/engine` (both attributes, the run view, the log record), `@indaba/cli`, `@indaba/tui`, `@indaba/web` (via `@indaba/server`). No dependency added |
 | `prompt-on-stdin` | Implemented on `feat/prompt-on-stdin` (builds on `agent-cli-runners`, implemented). The `claude-code` runner sends the prompt on standard input; other CLI runners are follow-ups | `@indaba/runners` (`ProcessSpec.input`, `PreparedCommand`, `ClaudeRunner`). No dependency added |
-| `telemetry-epic` | Epic. Specified (stages 1 and 2; C-01 to C-06 confirmed 2026-12-09; no code) | orders `TEL-1` to `TEL-4`; `@indaba/core`, `@indaba/engine`, `@indaba/tui`, `@indaba/web`, `indaba` |
+| `telemetry-epic` | Epic. Specified (stages 1 to 5, plan, tasks and analysis; C-01 to C-06 confirmed 2026-12-09; no code) | orders `TEL-1` to `TEL-4`; `@indaba/core`, `@indaba/engine`, `@indaba/tui`, `@indaba/web`, `indaba` |
 | `telemetry-model` | Feature `TEL-1`. Specified (stage 1) | `@indaba/core` (`telemetryOf`), the run view; optional cache-token attributes (C-02) |
 | `telemetry-tui` | Feature `TEL-2`. Specified (stage 1; needs `telemetry-model`) | `@indaba/tui` |
 | `telemetry-web` | Feature `TEL-3`. Specified (stage 1; needs `telemetry-model`) | `@indaba/web`, `@indaba/server` (optional cache-token fields, C-02) |
