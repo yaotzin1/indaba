@@ -125,8 +125,8 @@ tracks:
 # Which agents read which files, and the largest file each will take. A file is held to the smallest
 # limit among the agents that load it, because a file too long for one supported agent is broken
 # for that agent. Sizes are in UTF-8 bytes. `max_bytes: 0` means no limit is enforced, not that none exists. Every fact says
-# how it was learned and when. These three entries were carried over from the sibling project
-# apsw-gridwright and have not been re-verified for this repository.
+# how it was learned and when. The claude_code and gemini_cli entries were carried over from the sibling
+# project apsw-gridwright and have not been re-verified here; the antigravity limit was re-read on 2026-12-08.
 agents:
   - id: antigravity
     loads: ["AGENTS.md", "GEMINI.md", ".agents/rules/*.md"]

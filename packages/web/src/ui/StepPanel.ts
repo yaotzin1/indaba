@@ -211,8 +211,17 @@ function noticesOf(notices: readonly ModelNotice[]): ReactElement[] {
 }
 
 function outputOf(step: StepView | undefined): ReactElement {
-  if (step === undefined || (step.output.length === 0 && step.partialLine === '')) {
+  if (step === undefined) {
     return h('p', { className: 'muted' }, messages.step.outputNothing);
+  }
+  if (step.output.length === 0 && step.partialLine === '') {
+    // A call that printed nothing can still have run another model than the one asked for.
+    return h(
+      'div',
+      null,
+      ...noticesOf(modelNotices(step)),
+      h('p', { className: 'muted' }, messages.step.outputNothing),
+    );
   }
   const headers = outputBlockHeaders(step);
   if (headers.some((header) => header !== undefined)) {
