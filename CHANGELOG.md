@@ -15,6 +15,16 @@ port". The PHP prototype that preceded them was never published.
 
 ## [Unreleased]
 
+## [0.5.0-alpha.0] - 2026-12-09
+
+The ninth preview, published under the `next` tag. `indaba quick` runs one goal, or a debate of several agents, without a
+workflow file; a debate's output is shown one call at a time in the dashboard and the web view; and Indaba says when an agent
+tool ran another model than the one asked for. **Breaking, hence the minor:** `gen_ai.request.model` is now the model asked for,
+a role's `model` now holds for the `acp` and `openclaw` runners, a permission level written on a debate step now holds every
+participant, a participant refused a permission now fails, and a step at `read` is judged by what changed during it; each
+"Breaking" entry below has its before and after, and `docs/upgrading.md` the steps. `indaba`'s optional peer range for
+`@indaba/server` is now `>=0.5.0-alpha.0`.
+
 ### Added
 
 - **A script and a workflow that prepare a release** (patch; track `chore`; `scripts/prepare-release.mjs`, `.github/workflows/release-pr.yml`, `.github/workflows/release.yml`). `node scripts/prepare-release.mjs <version>` sets the version in every package and the peer range of `indaba` on `@indaba/server`, cuts Unreleased into a section of its own with the compare links, lists the pages that still name the previous version, and refuses a version that does not raise the minor while Unreleased holds a breaking change. The new `Release PR` workflow runs it and opens the pull request; it needs a `RELEASE_PR_TOKEN` secret, because a pull request opened by `GITHUB_TOKEN` starts no checks. The tag and the approval on npm stay the maintainer's. The release workflow now creates a version with a hyphen as a GitHub prerelease, so an alpha is no longer shown as the latest release. Nothing a consumer installs changes.
@@ -845,6 +855,7 @@ published, so nothing below was ever released.
 - Development governance: `workflow.ai.yml` (the *development* workflow, not the format Indaba
   executes), the agent instruction set, skills, rules, hooks and CI.
 
-[Unreleased]: https://github.com/yaotzin1/indaba/compare/v0.4.0-alpha.0...HEAD
+[Unreleased]: https://github.com/yaotzin1/indaba/compare/v0.5.0-alpha.0...HEAD
+[0.5.0-alpha.0]: https://github.com/yaotzin1/indaba/compare/v0.4.0-alpha.0...v0.5.0-alpha.0
 [0.4.0-alpha.0]: https://github.com/yaotzin1/indaba/compare/v0.3.0-alpha.0...v0.4.0-alpha.0
 [0.3.0-alpha.0]: https://github.com/yaotzin1/indaba/compare/v0.2.0-alpha.0...v0.3.0-alpha.0

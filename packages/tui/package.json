@@ -1,6 +1,6 @@
 {
   "name": "@indaba/tui",
-  "version": "0.4.0-alpha.0",
+  "version": "0.5.0-alpha.0",
   "description": "A terminal dashboard for Indaba runs, built on Ink: follow a run live, or replay one. Installed with indaba.",
   "license": "MIT",
   "repository": {

@@ -1,6 +1,6 @@
 {
   "name": "@indaba/core",
-  "version": "0.4.0-alpha.0",
+  "version": "0.5.0-alpha.0",
   "description": "Pure domain of the Indaba orchestration engine: workflow model, DAG, mesh, runner contract. No dependencies.",
   "license": "MIT",
   "repository": {
