@@ -1,6 +1,6 @@
 {
   "name": "@indaba/web",
-  "version": "0.4.0-alpha.0",
+  "version": "0.5.0-alpha.0",
   "private": true,
   "description": "The page of `indaba ui`: a React application built into static files that @indaba/server serves. Not published; its libraries are bundled at build time, so nothing here enters a consumer's dependency tree.",
   "license": "MIT",
