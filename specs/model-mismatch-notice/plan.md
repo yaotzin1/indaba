@@ -4,10 +4,10 @@ One pull request. The contract is `api-surface.md`; the attributes and the log r
 
 ## 1. Core (`@indaba/core`, pure)
 
-- `observability/models.ts`: `modelsDiffer`. The parts rule of C-03, so `haiku` and `claude-haiku-5-5` match,
-  `claude-sonnet-4.5` and `claude-sonnet-4-5` match, `anthropic/claude-sonnet-5` matches a reported `claude-sonnet-5`
-  only if every requested part is present in order (it is not: `anthropic` is missing, so they differ; a tool reporting
-  its own id without the provider prefix gives a notice, and that is accepted as the cost of keeping no alias table).
+- `observability/models.ts`: `modelsDiffer`. The parts rule of C-03, in both directions (a review finding: a dated or
+  provider-prefixed id asked for, and the shorter name a tool reports, would otherwise give a false notice). So `haiku`
+  and `claude-haiku-5-5` match, `claude-sonnet-4.5` and `claude-sonnet-4-5` match, and `anthropic/claude-sonnet-5` or
+  `claude-sonnet-4-5-20250929` asked for matches `claude-sonnet-5` or `claude-sonnet-4-5` reported.
 - `Tracer`: `ATTR_RESPONSE_MODEL`, `recordModels`; `recordUsage` keeps the pricing and stops writing `ATTR_MODEL`.
 - `web-contract/run.ts`: `RunnerView.requestedModel?`.
 - `text/model-notice.ts`: `modelNotices`, `formatModelNotice`, next to `output-blocks.ts` (the same reason: the web

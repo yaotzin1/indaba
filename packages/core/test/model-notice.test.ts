@@ -67,8 +67,17 @@ describe('modelsDiffer (specs/model-mismatch-notice, C-03)', () => {
 
   it('tells a different model apart', () => {
     expect(modelsDiffer('haiku', 'claude-sonnet-5-5')).toBe(true);
-    expect(modelsDiffer('anthropic/claude-sonnet-5', 'claude-sonnet-5')).toBe(true);
     expect(modelsDiffer('sonnet-haiku', 'claude-haiku-sonnet')).toBe(true);
+  });
+
+  it('matches a dated or longer requested id against the shorter name a tool reports', () => {
+    expect(modelsDiffer('claude-sonnet-4-5-20250929', 'claude-sonnet-4-5')).toBe(false);
+    expect(modelsDiffer('claude-haiku-5-5', 'haiku')).toBe(false);
+    expect(modelsDiffer('anthropic/claude-sonnet-5', 'claude-sonnet-5')).toBe(false);
+  });
+
+  it('treats a reported name of separators only as different', () => {
+    expect(modelsDiffer('haiku', '--')).toBe(true);
   });
 
   it('accepts the documented miss of a longer reported name', () => {

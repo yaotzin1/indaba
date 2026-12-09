@@ -219,10 +219,10 @@ function outputWrapped(step: StepView, width: number, ascii = false): Row[] {
       .flatMap((notice) => wrap(`! ${safe(formatModelNotice(notice))}`, width))
       .map((text) => row(text, 'warn'));
   if (headers.every((header) => header === undefined)) {
-    return [
-      ...noticeRows(undefined),
-      ...lineRows([...step.output, ...(step.partialLine === '' ? [] : [step.partialLine])]),
-    ];
+    const output = lineRows([...step.output, ...(step.partialLine === '' ? [] : [step.partialLine])]);
+    // A call with a notice and no output still says it printed nothing, and how it exited.
+    const empty = notices.length > 0 && output.length === 0 ? [row(emptyOutputText(step), 'dim')] : [];
+    return [...noticeRows(undefined), ...output, ...empty];
   }
   const mark = ascii ? '-' : '─';
   const dropped = step.blocksDropped ?? 0;

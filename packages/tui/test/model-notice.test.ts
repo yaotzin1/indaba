@@ -79,6 +79,18 @@ describe('the model notice in the output pane (specs/model-mismatch-notice, C-02
     expect(lines[header + 1]).toContain('agent2: asked for haiku');
   });
 
+  it('keeps the notice and still says a call printed nothing (review finding)', () => {
+    const shown = text(
+      screenOf([
+        root(),
+        stepStart('debate'),
+        ...call('one', '', { requested: 'haiku', reported: 'claude-sonnet-5-5' }),
+      ]).detail,
+    );
+    expect(shown).toContain('asked for haiku; claude-code ran claude-sonnet-5-5');
+    expect(shown).toContain('(no output');
+  });
+
   it('shows no notice when nothing differs or nothing was reported', () => {
     const shown = text(
       screenOf([
