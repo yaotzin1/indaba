@@ -153,6 +153,7 @@ gantt
     message-rendering        :active, 2026-12-05, 1d
     model-mismatch-notice    :active, 2026-12-08, 1d
     prompt-on-stdin          :active, 2026-12-08, 1d
+    telemetry-epic           :active, 2026-12-09, 1d
 ```
 
 `desktop-app` was dropped and is left out of the chart.
@@ -278,6 +279,31 @@ graph LR
 
 Both features carry a parity table, per the epic's rule R-04.
 
+### Epic `TEL-EPIC`: a rich telemetry view in the dashboard and the web view
+
+```mermaid
+graph LR
+    Epic(["TEL-EPIC: telemetry-epic"])
+    M["TEL-1: telemetry-model"]
+    T["TEL-2: telemetry-tui"]
+    W["TEL-3: telemetry-web"]
+    H["TEL-4: telemetry-history"]
+    Epic --> M & T & W & H
+    M --> T & W & H
+    T --> H
+    W --> H
+    H -.-> ST["step-budgets (not started)"]
+```
+
+| Epic | Feature | Stories | Ships without an unimplemented spec |
+| :--- | :--- | :--- | :--- |
+| `TEL-EPIC` | `TEL-1` `telemetry-model` | 1 to 3 | yes (changes nothing a person sees) |
+| | `TEL-2` `telemetry-tui` | 1 to 4 | yes, after `TEL-1` |
+| | `TEL-3` `telemetry-web` | 1 to 5 | yes, after `TEL-1` |
+| | `TEL-4` `telemetry-history` | 1 to 4 | yes, after `TEL-1`, `TEL-2` and `TEL-3` |
+
+Every feature carries a parity table (dashboard, web view, `--plain`/CLI), per the epic's rule R-04.
+
 ## Feature to package
 
 | Feature (spec) | Status | Packages |
@@ -359,6 +385,11 @@ Both features carry a parity table, per the epic's rule R-04.
 | `message-rendering` | Specified (C-01 to C-09 confirmed 2026-12-05; builds on `tui`, `tui-agent-panes`, `run-blackboard`, `web-app`, `agent-mesh`, all implemented). Four slices: message blocks with headers, Markdown, the board in full, Mermaid diagrams (web view only); in the dashboard and the web view | `@indaba/core` (Markdown reader, run view fields), `@indaba/engine` (blocks, round and participant on a debate call), `@indaba/tui`, `@indaba/web` (via `@indaba/server`). One dependency planned: Mermaid 11 in `@indaba/web` only |
 | `model-mismatch-notice` | Implemented on `feat/model-mismatch-notice` (C-01 to C-04 confirmed 2026-12-08; builds on `claude-code-usage` and `observability`, both implemented). Keeps the model asked for and the one the tool ran on each agent call, and says when they differ; never changes the tool | `@indaba/core` (`modelsDiffer`, `modelNotices`, `Tracer.recordModels`), `@indaba/engine` (both attributes, the run view, the log record), `@indaba/cli`, `@indaba/tui`, `@indaba/web` (via `@indaba/server`). No dependency added |
 | `prompt-on-stdin` | Implemented on `feat/prompt-on-stdin` (builds on `agent-cli-runners`, implemented). The `claude-code` runner sends the prompt on standard input; other CLI runners are follow-ups | `@indaba/runners` (`ProcessSpec.input`, `PreparedCommand`, `ClaudeRunner`). No dependency added |
+| `telemetry-epic` | Epic. Specified (stages 1 and 2; C-01 to C-06 confirmed 2026-12-09; no code) | orders `TEL-1` to `TEL-4`; `@indaba/core`, `@indaba/engine`, `@indaba/tui`, `@indaba/web`, `indaba` |
+| `telemetry-model` | Feature `TEL-1`. Specified (stage 1) | `@indaba/core` (`telemetryOf`), the run view; optional cache-token attributes (C-02) |
+| `telemetry-tui` | Feature `TEL-2`. Specified (stage 1; needs `telemetry-model`) | `@indaba/tui` |
+| `telemetry-web` | Feature `TEL-3`. Specified (stage 1; needs `telemetry-model`) | `@indaba/web`, `@indaba/server` (optional cache-token fields, C-02) |
+| `telemetry-history` | Feature `TEL-4`. Specified (stage 1; needs `TEL-1` to `TEL-3`) | `@indaba/core`, `@indaba/engine`, `indaba` (`indaba telemetry`) |
 | `desktop-app` | Dropped | kept for history |
 
 ## What breaks what
