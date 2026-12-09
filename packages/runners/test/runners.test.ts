@@ -104,7 +104,6 @@ describe('CLI runner command lines', () => {
     expect(spawner.last.command).toEqual([
       'claude',
       '-p',
-      hostile,
       '--output-format',
       'stream-json',
       '--verbose',
@@ -115,6 +114,9 @@ describe('CLI runner command lines', () => {
       '--model',
       'opus',
     ]);
+    // The prompt is on standard input, never in the argument vector (specs/prompt-on-stdin).
+    expect(spawner.last.input).toBe(hostile);
+    expect(spawner.last.command).not.toContain(hostile);
     expect(spawner.last.usePty).toBe(false);
   });
 

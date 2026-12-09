@@ -29,6 +29,12 @@ export interface ProcessSpec {
   readonly stallSeconds?: number;
   /** Windows only: pass the arguments without quoting. Used by ShellRunner for `cmd.exe /s /c`. */
   readonly verbatimArguments?: boolean;
+  /**
+   * Text written to the child's standard input, which is then closed (specs/prompt-on-stdin). A command line has a length
+   * limit (on Windows about 32,000 characters) and a prompt has none. A process given input always runs on pipes: a
+   * pseudo-terminal's input is a keyboard. Absent: the child's standard input is closed from the start.
+   */
+  readonly input?: string;
   readonly onData: (stream: 'stdout' | 'stderr', chunk: string) => void;
 }
 
@@ -221,7 +227,7 @@ function runPiped(spec: ProcessSpec, signal: AbortSignal | undefined): Promise<P
         ...(process.platform === 'win32' ? { argv0: file } : {}),
         cwd: spec.cwd,
         env,
-        stdio: ['ignore', 'pipe', 'pipe'],
+        stdio: [spec.input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
         // Own process group on POSIX so the whole tree can be signalled.
         detached: process.platform !== 'win32',
         windowsHide: true,
@@ -272,6 +278,11 @@ function runPiped(spec: ProcessSpec, signal: AbortSignal | undefined): Promise<P
       }
     });
     child.once('close', (code) => settle(code ?? 1));
+    if (spec.input !== undefined && child.stdin !== null) {
+      // A child that exits without reading all of it closes the pipe: that is its answer, not a failure of the run.
+      child.stdin.on('error', () => undefined);
+      child.stdin.end(spec.input, 'utf8');
+    }
   });
 }
 
@@ -361,7 +372,7 @@ export class NodeProcessSpawner implements ProcessSpawner {
       refuseBatchFile(file);
     }
     refuseNul(spec.command);
-    if (spec.usePty && ptyCarries(spec.command)) {
+    if (spec.usePty && spec.input === undefined && ptyCarries(spec.command)) {
       const pty = await this.loadPty();
       if (pty !== undefined) {
         const result = await runPty(pty, spec, signal);

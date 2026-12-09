@@ -16,6 +16,8 @@ export class PreparedCommand {
     readonly command: readonly string[],
     readonly temporaryFiles: readonly string[] = [],
     readonly temporaryDirectories: readonly string[] = [],
+    /** Text for the child's standard input, such as a prompt too long for a command line (specs/prompt-on-stdin). */
+    readonly input?: string,
   ) {}
 
   async cleanup(): Promise<void> {
@@ -106,6 +108,7 @@ export abstract class AbstractCliRunner implements Runner, PermissionCapable {
         command: prepared.command,
         request,
         usePty: this.usePty,
+        ...(prepared.input === undefined ? {} : { input: prepared.input }),
         clean: stripAnsi,
         signal,
         environment: this.environmentPolicy(),

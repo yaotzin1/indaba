@@ -51,7 +51,6 @@ describe('ClaudeRunner usage reporting (specs/claude-code-usage)', () => {
     expect(spawner.last.command).toEqual([
       'claude',
       '-p',
-      'go',
       '--output-format',
       'stream-json',
       '--verbose',
@@ -187,7 +186,6 @@ describe('ClaudeRunner usage reporting (specs/claude-code-usage)', () => {
     expect(spawner.last.command).toEqual([
       'claude',
       '-p',
-      'go',
       '--disallowedTools',
       'Task',
       '--permission-mode',
@@ -212,7 +210,7 @@ describe('ClaudeRunner usage reporting (specs/claude-code-usage)', () => {
       const spawner = printing('plain\n');
       const result = await new ClaudeRunner({ spawner, extraArgs }).run({ prompt: 'go', workdir: TMP });
 
-      expect(spawner.last.command).toEqual(['claude', '-p', 'go', '--disallowedTools', 'Task', ...extraArgs]);
+      expect(spawner.last.command).toEqual(['claude', '-p', '--disallowedTools', 'Task', ...extraArgs]);
       expect(spawner.last.command).not.toContain('--verbose');
       expect(result.output).toBe('plain\n');
       expect(result.usage).toBeUndefined();
@@ -228,14 +226,7 @@ describe('ClaudeRunner usage reporting (specs/claude-code-usage)', () => {
     });
 
     const command = spawner.last.command;
-    expect(command.slice(0, 6)).toEqual([
-      'claude',
-      '-p',
-      'go',
-      '--output-format',
-      'stream-json',
-      '--verbose',
-    ]);
+    expect(command.slice(0, 5)).toEqual(['claude', '-p', '--output-format', 'stream-json', '--verbose']);
     expect(command).toContain('--permission-mode');
     expect(command[command.indexOf('--permission-mode') + 1]).toBe('plan');
   });
@@ -253,7 +244,7 @@ describe('ClaudeRunner usage reporting (specs/claude-code-usage)', () => {
 
     const command = spawner.last.command;
     expect(command.filter((arg) => arg === '--verbose')).toHaveLength(1);
-    expect(command.slice(0, 5)).toEqual(['claude', '-p', 'go', '--output-format', 'stream-json']);
+    expect(command.slice(0, 4)).toEqual(['claude', '-p', '--output-format', 'stream-json']);
     expect(command.slice(-2)).toEqual(['--permission-mode', 'plan']);
   });
 

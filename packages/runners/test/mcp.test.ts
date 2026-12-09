@@ -94,7 +94,7 @@ describe('MCP in the runners', () => {
 
     const command = spawner.last.command;
     const file = command[command.indexOf('--mcp-config') + 1] ?? '';
-    expect(command.slice(0, 3)).toEqual(['claude', '-p', 'go']);
+    expect(command.slice(0, 2)).toEqual(['claude', '-p']);
     expect(command.at(-1)).toBe('--strict-mcp-config');
     expect(existedDuringRun).toBe(true);
     expect(Number(content)).toBeGreaterThan(0);
@@ -123,7 +123,6 @@ describe('MCP in the runners', () => {
     expect(spawner.last.command).toEqual([
       'claude',
       '-p',
-      'go',
       '--output-format',
       'stream-json',
       '--verbose',
