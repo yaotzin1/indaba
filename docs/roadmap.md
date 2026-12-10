@@ -58,7 +58,7 @@ says when each shipped.
 `path-ownership`, `workflow-assistant`, `workflow-supervisor` (an advisory
 model for a workflow), `run-handover`, `landing-recheck`, `arbiter-send-back`, `limit-handoff`, `diff-comments`,
 `tracker-triggers`, `run-preview`, `run-integration`, `agent-cli-runners`, `runner-env-passthrough` and
-`telemetry-epic` (`telemetry-model`, `telemetry-tui`, `telemetry-web`, `telemetry-history`; stages 1 to 5 done, first
+`harness-epic` (one source for every rule, an index in `AGENTS.md`, a digest per spec; specified, section 8 awaits the maintainer), `telemetry-epic` (`telemetry-model`, `telemetry-tui`, `telemetry-web`, `telemetry-history`; stages 1 to 5 done, first
 slice `telemetry-model`), `tui-questions`, `tui-editing`, and slices 2 to 4 of `message-rendering` (slice 1, a debate's replies as
 blocks under a header, shipped in `0.5.0-alpha.0`; next are Markdown drawn in the dashboard and the web view, the whole board,
 and Mermaid diagrams in the web view). The order in which
