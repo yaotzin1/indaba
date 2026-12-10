@@ -1,6 +1,6 @@
 # Specification: the harness of this repository, one source and the right amount at the right moment (`harness-epic`)
 
-> **Status**: Stages 1 and 2 written (2026-12-10). Section 8 is **proposed**, not confirmed: the maintainer decides. No code.
+> **Status**: Stages 1 to 4 written (2026-12-10). Section 8 is decided (C-01 verified, C-02 to C-07 confirmed by the maintainer). No code.
 > **Stage entry**: 1
 > **Semver impact**: none for a consumer of the packages. Changes the development workflow, its generated files and its
 > checks; a commit touching `workflow.ai.yml` or the gates carries `Workflow-Change:`.
@@ -125,8 +125,6 @@ Five chore pull requests, in this order; each leaves every rule reachable (AC-06
 
 ## Artifacts not written
 
-- `plan.md`: stage 3 follows once the maintainer confirms section 8; the order of the five pull requests is in section 5.
-- `tasks.md`: stage 4 follows the plan.
 - `data-model.md`: no value object; no code of the packages changes.
 - `events.md`: no span or event is added.
 - `research.md`: no dependency is added; the facts about each agent are in section 1 and C-01.
