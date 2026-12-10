@@ -15,6 +15,10 @@ port". The PHP prototype that preceded them was never published.
 
 ## [Unreleased]
 
+### Added
+
+- **A cookbook for reviewing every change** (patch; track `chore`; `docs/cookbook-review.md`, `examples/review/`). An agent reviews what is staged in a git hook (`pre-commit`, advisory by default, a refusal only on an explicit `VERDICT: BLOCK` with `INDABA_REVIEW_BLOCK=1`) and each pull request in GitHub Actions, as one `indaba quick` run at `read`; the workflow edits one comment and appends "Reviewed using Indaba" itself, skips fork pull requests and empty or long diffs. `review-output.mjs` reads a single agent's reply from the run's trace, because `quick` prints it only with `-vv`, mixed with status lines. The hook was run live; the workflow was parsed but has not run on GitHub. Nothing a consumer installs changes.
+
 ## [0.5.0-alpha.0] - 2026-12-09
 
 The ninth preview, published under the `next` tag. `indaba quick` runs one goal, or a debate of several agents, without a
