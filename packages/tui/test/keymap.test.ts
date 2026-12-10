@@ -9,7 +9,9 @@ describe('the key table of Home', () => {
   it('hides a key whose option was not wired, and shows it when it was', () => {
     expect(shippedKeys({ openRun: false }).map((k) => k.id)).not.toContain('open');
     expect(shippedKeys({ openRun: true, runs: true }).map((k) => k.id)).toContain('open');
-    expect(shippedKeys({ openRun: true, runs: true })).toHaveLength(KEYS.length);
+    expect(shippedKeys({ openRun: true, runs: true })).toHaveLength(KEYS.length - 1);
+    expect(shippedKeys({ openRun: true, runs: true, workflows: true })).toHaveLength(KEYS.length);
+    expect(shippedKeys({ openRun: true, runs: true }).map((k) => k.id)).not.toContain('workflows');
   });
 
   it('is plain ASCII, so it reads on any terminal', () => {

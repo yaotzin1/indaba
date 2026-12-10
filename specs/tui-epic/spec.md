@@ -1,7 +1,7 @@
 # Epic: `@indaba/tui` as the real terminal application (TUI-EPIC)
 
 > **Level**: epic. Features below are specs of their own; stories live inside each feature's `spec.md`.
-> **Status**: Draft, specification only: nothing here is implemented and this change adds no code.
+> **Status**: Epic releases 1 and 2 are implemented (`TUI-1`, `TUI-2`, `TUI-3` slice 3a, `TUI-5`). Not done, and why: `TUI-3` slice 3b and `TUI-4` are blocked on engine specs that have not started; `TUI-6` is deferred behind a demand check (2026-12-10).
 > **Stage entry**: 1 (revised 2026-11-06 after an independent review by two reviewers and a debate between them; see "Review" below)
 > **Semver impact**: minor, per feature (below 1.0); each feature classifies its own in `api-surface.md`.
 > **Decided by the maintainer, 2026-11-06**: the TUI is a real interface for the terminal and for servers: the user selects a

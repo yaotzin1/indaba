@@ -11,6 +11,8 @@ export interface HomeScreenOptions {
   readonly canOpen: boolean;
   /** A control that starts and stops runs was supplied, so the keys `n` and `s` are named. */
   readonly canControl?: boolean;
+  /** A registry control was supplied, so the key `w` is named. */
+  readonly canManage?: boolean;
 }
 
 const row = (text: string, tone: Tone = 'normal', selected = false): Row => ({ text, tone, selected });
@@ -66,9 +68,11 @@ function runLine(run: RunSummary, width: number, ascii: boolean): string {
 function helpRows(options: HomeScreenOptions): Row[] {
   return [
     row('Keys', 'accent'),
-    ...shippedKeys({ openRun: options.canOpen, runs: options.canControl === true }).map((key) =>
-      row(`${fit(key.keys, 10)}${key.label}`),
-    ),
+    ...shippedKeys({
+      openRun: options.canOpen,
+      runs: options.canControl === true,
+      workflows: options.canManage === true,
+    }).map((key) => row(`${fit(key.keys, 10)}${key.label}`)),
   ];
 }
 
@@ -97,7 +101,11 @@ function keyLine(state: HomeState, options: HomeScreenOptions, width: number): R
   if (state.confirmQuit) {
     return row(clip('d detach (the run goes on)   c stop the run   n stay', width, options.ascii), 'warn');
   }
-  const text = shippedKeys({ openRun: options.canOpen, runs: options.canControl === true })
+  const text = shippedKeys({
+    openRun: options.canOpen,
+    runs: options.canControl === true,
+    workflows: options.canManage === true,
+  })
     .filter((key) => key.id !== 'up' && key.id !== 'down')
     .map((key) => `${key.keys} ${key.label}`)
     .join('   ');

@@ -1,8 +1,8 @@
 # Feature TUI-5: registry management in the terminal (`tui-workflows`)
 
-> **Level**: feature of [`tui-epic`](../tui-epic/spec.md) (TUI-5). **Status**: Draft, specification only (revised 2026-11-06 after review).
+> **Level**: feature of [`tui-epic`](../tui-epic/spec.md) (TUI-5). **Status**: Implemented on `feat/tui-workflows` (2026-12-10); one real-terminal check is left to the maintainer (see `review.md`) (clarified 2026-12-10: it was never blocked, see section 8).
 > **Stage entry**: 1 · **Semver impact**: minor (provisional)
-> **Depends on**: `tui-run-control` (it owns the read-only list and the picker); implemented `workflow-registry`, `web-app-registry`.
+> **Depends on**: `tui-run-control` (it owns the read-only list and the picker); implemented `workflow-registry`, `web-app-registry`. All three are implemented: nothing blocks this feature.
 
 ---
 
@@ -50,8 +50,17 @@ with subcommands) and by the web view. The terminal application has no screen fo
 
 ## Artifacts not written
 
-- `plan.md`: written when scheduled.
-- `tasks.md`: written when scheduled.
 - `research.md`: nothing external is relied on.
 - `data-model.md`: the registry's data belongs to `workflow-registry`.
 - `events.md`: the feature emits no event.
+
+## 8. Clarifications (2026-12-10)
+
+- **C-01 Where it opens.** From Home, key `w` ("workflows") when the caller supplied a registry control; absent without one, as `n` is absent without a run control. One screen, `Esc` returns to the runs.
+- **C-02 Keys on the screen.** `j k` move, `h` shows or hides the hidden entries (off at the start, AC-03), `/` filters, `x` hides or shows the selected entry, `e` edits its name, project and tags, `c` copies it, `a` adds a folder, `s` looks at every folder again, `d` removes a missing or path-added entry, `r` reloads. Each action is one key then, where a value or a confirmation is needed, a short dialog.
+- **C-03 Clearing a value.** In the edit dialog an emptied name or project is sent as `null` (the default shows again, `workflow-registry` AC-02); emptied tags are sent as an empty list. Only the members that changed are sent.
+- **C-04 Limits.** The same starting values as the web view: a name or project of 1 to 120 characters, at most 20 tags of 1 to 40, a folder path of at most 1024, a copy name matching `^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$`. The screen checks them before it calls, and the control stays the authority.
+- **C-05 Adding a folder takes two steps**, as in the web view: the typed path is resolved and shown back (folder, how many workflows it holds, "already covered"), and only a `y` adds it. The person never types a path that is then used unshown.
+- **C-06 A refusal** is shown by its code in plain words (`not_found`, `outside_roots`, `exists`, `would_return`, `not_a_workflow`, `store_failed`, `not_a_folder`); an unknown code shows the control's message, sanitised and bounded. The list is reloaded after a refusal of `not_found`.
+- **C-07 Redaction.** The command line wraps the control as it wraps the run control: every string it returns is cleared of the values of credentials in the environment, and a refusal is made again with its message cleared.
+- **C-08 No page is shown for hidden state.** Hidden and missing entries are listed with a word (`hidden`, `missing`), never colour alone; a missing entry cannot be copied or edited, only removed.

@@ -99,6 +99,27 @@ export {
 } from './settings-state.js';
 export type { KeyName, UiContext, UiState } from './ui-state.js';
 export { areaOrder, clampUi, initialUi, reduceUi } from './ui-state.js';
+export type {
+  ManageEdit,
+  ManageEffect,
+  ManageEvent,
+  ManageList,
+  ManageState,
+  ManageStep,
+  RegistryControlPort,
+  RegistryControlRefusal,
+} from './workflows-flow.js';
+export {
+  isRegistryControlError,
+  MAX_ENTRY_TEXT,
+  MAX_FOLDER_LENGTH,
+  MAX_TAG_LENGTH,
+  MAX_TAGS,
+  openManage,
+  reduceManage,
+  visibleRegistryEntries,
+} from './workflows-flow.js';
+export { buildManageScreen } from './workflows-screen.js';
 
 export interface WatchOptions {
   /** `.indaba/traces` of the project. */
