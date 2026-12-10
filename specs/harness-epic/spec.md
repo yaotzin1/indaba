@@ -131,14 +131,14 @@ Five chore pull requests, in this order; each leaves every rule reachable (AC-06
 - `events.md`: no span or event is added.
 - `research.md`: no dependency is added; the facts about each agent are in section 1 and C-01.
 
-## 8. Decisions (proposed, not confirmed)
+## 8. Decisions (C-02 and C-04 to C-07 confirmed by the maintainer on 2026-12-10; C-01 and C-03 still proposed)
 
 | # | Question | Proposal |
 | :--- | :--- | :--- |
 | C-01 | How does each agent load rule files? | **Asked Antigravity directly on 2026-12-10** (`agy --mode plan -p`, no command, no file read; through `indaba quick` the step was refused at `read` and at `edit`: a headless step cannot prompt for a permission). Verified by it: `AGENTS.md` and `GEMINI.md` always on; no file of `.agents/rules/` in its context; skills by name, path and description only; an `@path` include is **not expanded** (it stayed a literal path). Stated by it as the standard triggers but **not verified for this CLI build**: `always_on`, `model_decision` (description first), `glob`, `manual`. **Not verified**: how a rule file without frontmatter is treated, the size limit and the combined budget (the documentation read on 2026-12-08 says 24,000 bytes a file and 20,000 tokens shared; not re-read). Before `H-3`, re-read the documentation for those three. |
-| C-02 | Track of the pull requests. | **`chore`**, each with `Workflow-Change:` where it touches `workflow.ai.yml`, the gates or the checks. The epic has a spec because a spec directory is required for a feature; the work changes no consumer. |
+| C-02 | Track of the pull requests. | **Confirmed 2026-12-10.** **`chore`**, each with `Workflow-Change:` where it touches `workflow.ai.yml`, the gates or the checks. The epic has a spec because a spec directory is required for a feature; the work changes no consumer. |
 | C-03 | Size target of `AGENTS.md` after `H-2`. | **At most 14,000 bytes**, the figure the debate agreed on; the always-on budget Antigravity documents is shared, so it is measured in `H-4`, not assumed. |
-| C-04 | Delete `workflow_rules.md` (12.5 KB, generated)? | **Yes**, once the index in `AGENTS.md` holds each rule's id and enforcer and `workflow.ai.yml` holds the text. |
-| C-05 | Claude Code and Gemini CLI see only `AGENTS.md`. Is that a gap? | **Not for the index**; for topic text they read the named file on demand. `H-3` writes the index line so it says which file. |
-| C-06 | `H-5` (digests): in this epic or its own spec? | **In this epic**, as the last and independent feature: it is the spec-side half of "the right amount at the right moment". |
-| C-07 | Where does context selection per step go? | **A separate spec after `H-3`**, as the maintainer asked on 2026-12-08. |
+| C-04 | Delete `workflow_rules.md` (12.5 KB, generated)? | **Confirmed 2026-12-10.** **Yes**, once the index in `AGENTS.md` holds each rule's id and enforcer and `workflow.ai.yml` holds the text. |
+| C-05 | Claude Code and Gemini CLI see only `AGENTS.md`. Is that a gap? | **Confirmed 2026-12-10.** **Not for the index**; for topic text they read the named file on demand. `H-3` writes the index line so it says which file. |
+| C-06 | `H-5` (digests): in this epic or its own spec? | **Confirmed 2026-12-10.** **In this epic**, as the last and independent feature: it is the spec-side half of "the right amount at the right moment". |
+| C-07 | Where does context selection per step go? | **Confirmed 2026-12-10.** **A separate spec after `H-3`**, as the maintainer asked on 2026-12-08. |
