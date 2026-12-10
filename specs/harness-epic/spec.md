@@ -35,7 +35,10 @@ Problems:
    skill. Generated copies cannot drift (`sync-agent-docs --check`); the hand-written ones can.
 2. **Two of three agents do not see the topic rules at all.** Per the debate, which read the agent's documentation, no
    agent loads `.agents/rules/*.md` as intended: Antigravity discards a rule file that has no `trigger` frontmatter,
-   Claude Code and Gemini CLI never read the folder. *(Not re-verified: see C-01.)*
+   Claude Code and Gemini CLI never read the folder. On 2026-12-10 Antigravity itself confirmed, asked directly in plan
+   mode (`agy --mode plan -p`, answering from its context only), that in a session here **none** of `.agents/rules/*.md`
+   was in its context, that `AGENTS.md` and `GEMINI.md` were (always on), and that skills came by name, path and
+   description only. What it could not verify is in C-01.
 3. **The size limits are measured for one agent only** (`agents[].max_bytes`: Antigravity 24,000 per file); the shared
    always-on token budget the same documentation states is not measured at all.
 4. **Nothing bounds what is read of `specs/`.** An agent that opens a whole spec to answer one question spends tens of
@@ -132,7 +135,7 @@ Five chore pull requests, in this order; each leaves every rule reachable (AC-06
 
 | # | Question | Proposal |
 | :--- | :--- | :--- |
-| C-01 | The facts about how each agent loads rules come from the 2026-12-08 debate and the documentation read that day. Antigravity could not be asked on 2026-12-10: a headless `agy` step is refused at `read` and at `edit` (the refusal names a permission it cannot prompt for). Re-verify before `H-3`? | **Yes, before `H-3`**: by reading the documentation again, or by adding an allow rule to `agy`'s own `settings.json` (a file for every session, so the maintainer's choice). `H-1`, `H-2`, `H-4`, `H-5` do not depend on it. |
+| C-01 | How does each agent load rule files? | **Asked Antigravity directly on 2026-12-10** (`agy --mode plan -p`, no command, no file read; through `indaba quick` the step was refused at `read` and at `edit`: a headless step cannot prompt for a permission). Verified by it: `AGENTS.md` and `GEMINI.md` always on; no file of `.agents/rules/` in its context; skills by name, path and description only; an `@path` include is **not expanded** (it stayed a literal path). Stated by it as the standard triggers but **not verified for this CLI build**: `always_on`, `model_decision` (description first), `glob`, `manual`. **Not verified**: how a rule file without frontmatter is treated, the size limit and the combined budget (the documentation read on 2026-12-08 says 24,000 bytes a file and 20,000 tokens shared; not re-read). Before `H-3`, re-read the documentation for those three. |
 | C-02 | Track of the pull requests. | **`chore`**, each with `Workflow-Change:` where it touches `workflow.ai.yml`, the gates or the checks. The epic has a spec because a spec directory is required for a feature; the work changes no consumer. |
 | C-03 | Size target of `AGENTS.md` after `H-2`. | **At most 14,000 bytes**, the figure the debate agreed on; the always-on budget Antigravity documents is shared, so it is measured in `H-4`, not assumed. |
 | C-04 | Delete `workflow_rules.md` (12.5 KB, generated)? | **Yes**, once the index in `AGENTS.md` holds each rule's id and enforcer and `workflow.ai.yml` holds the text. |
