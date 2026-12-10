@@ -147,6 +147,8 @@ gantt
     workflow-supervisor      :active, 2026-11-22, 1d
     arbiter-send-back        :active, 2026-11-22, 1d
     landing-recheck          :active, 2026-11-22, 1d
+    landing-bisection        :active, 2026-12-10, 1d
+    resource-scopes          :active, 2026-12-10, 1d
     limit-handoff            :active, 2026-11-12, 1d
     agent-cli-runners        :active, 2026-11-19, 1d
     diff-comments            :active, 2026-11-19, 1d
@@ -257,6 +259,27 @@ graph LR
 | `tracker-triggers` | `TriggerSource`, `TriggerEvent`, `PluginHost.registerTriggerSource` | `indaba listen`, `indaba triggers` | `step-budgets`; `workflow-inputs` slices 1 and 2 are implemented |
 | `run-preview` | `PreviewSpec`, `PreviewHost`, `PluginHost.registerPreviewHost` | field `preview`, `indaba preview`, `indaba previews` | nothing |
 | `run-integration` | `IntegrationSpec`, `RunIntegrator`, `PluginHost.registerIntegrator` | field `integrate`, options `--integrate`, `--integrate-target` | `review-gate`, `ruling-channel`, `step-budgets` for the full conflict options; `off`, `branch` and `stop` ship without them |
+
+### Specs of 2026-12-10
+
+Two drafts with no code, from a review of where Indaba's deterministic checks and its isolation stop. Solid arrows are "needs
+before it can ship"; a dashed arrow is a dependency on a spec that is not implemented yet.
+
+```mermaid
+graph LR
+    LB["landing-bisection"]
+    RS["resource-scopes"]
+    LB --> PS["parallel-steps (in progress)"]
+    LB -.-> LR["landing-recheck (not started: the scratch fork, AC-02)"]
+    LB -.-> RI["run-integration (not started: the pre-swap check, AC-07)"]
+    RS --> PS
+    RS -. "container set-up stays out of scope" .-> AS["agent-sandbox (not started)"]
+```
+
+| Spec | Adds to `@indaba/core` | Adds a command or field | Waits for |
+| :--- | :--- | :--- | :--- |
+| `landing-bisection` | `WorkflowDefinition.landBisect`, the pure search over the landing order | field `land_bisect`, span `indaba.bisect` | `landing-recheck` (the scratch fork) and `run-integration` (the check that starts it) |
+| `resource-scopes` | `StepDefinition.resources`, the resources held as an input of the admission decision | field `resources`, lines in `indaba plan`, wait attributes | nothing: `parallel-steps` is implemented on `main` |
 
 ### Epic `RUN-ASSIST`: Indaba tells the person what a run needs and what is left
 
@@ -418,6 +441,8 @@ Open for the maintainer: whether to specify this epic, and what to do with `host
 | `workflow-supervisor` | Not started (specified; draft; decisions confirmed 2026-11-22; builds on `plan-explain` (implemented: its `--json` contract is the supervisor's input) and `workflow-assistant` (not implemented); shares `ProposedEdit` and `classifyEdit` with the assistant, whichever is built first adds them) | `@indaba/core` (`supervisor/` model and checks), `@indaba/engine` (repo facts, failure digest, `superviseOnce`), `indaba` (`supervise`). No dependency added |
 | `arbiter-send-back` | Not started (specified; draft; builds on `debate-arbiter` (implemented), `review-gate` and `step-verdicts` (neither implemented); implemented after them) | `@indaba/core` (`Ruling.label`, `RulingOptions`), `@indaba/engine` (ledger `label`), `indaba` (terminal arbiter). No dependency added |
 | `landing-recheck` | Not started (specified; draft; builds on `parallel-steps` and, for AC-07 only, `run-integration`; overlaps AC-22a of `parallel-steps`, to be reconciled) | `@indaba/core` (`WorkflowDefinition.landCheck`), `@indaba/engine` (landing), `indaba`. No dependency added |
+| `landing-bisection` | Not started (specified; draft; builds on `parallel-steps` (implemented), `landing-recheck` and `run-integration` (neither implemented); implemented after both) | `@indaba/core` (`WorkflowDefinition.landBisect`, the search), `@indaba/engine` (prefixes in the scratch fork, the culprit into `on_failure`), `indaba`. No dependency added |
+| `resource-scopes` | Not started (specified; draft; builds on `parallel-steps`; leaves container set-up to `agent-sandbox`) | `@indaba/core` (`StepDefinition.resources`, the admission decision), `@indaba/engine` (holding and releasing, spans), `indaba` (`plan`). No dependency added |
 | `quick-run` | Slices 1 to 3 implemented (a debate step's level reaches its participants; a `read` step is judged by what changed; the builder `quickWorkflow` and `quickWorkflowText`; the command `indaba quick`); one debate with the real `claude-code` and `antigravity` agreed in 3 rounds (T-16) (builds on `workflow-engine`, `debate-arbiter`, `agent-permissions`, `run-readiness` and `plan-explain`): a run of one agent or a debate from the command line, without a workflow file, and saving it as a file | `@indaba/core` (building the workflow from the options), `@indaba/engine` (the text, the level of a debate, the `read` check), `@indaba/runners`, `indaba` (`quick`). No dependency added |
 | `program-lookup` | Implemented (specified; C-01 to C-04 confirmed 2026-11-30; builds on `host-process-containment`, `runner-adapters` and `git-workspace`): which program a name means: `PATH` folders written in full and outside the project, the programs of Windows from its system folder, the empty folder of the `npx` presets of `acp` | `@indaba/engine`, `@indaba/runners`, `indaba`. No dependency added |
 | `acp-model-choice` | Implemented (builds on `transport-priority` and `openclaw`): a role's `model` is chosen through the ACP agent's model option, and the runner is unavailable before the prompt when the agent cannot take it | `@indaba/runners`. No dependency added |
