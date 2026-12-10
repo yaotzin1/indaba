@@ -425,6 +425,7 @@ On a terminal, `indaba` with no arguments opens the home screen (`@indaba/tui`):
 | `Enter` | open the run |
 | `n` | start a workflow |
 | `s` | stop a run started here |
+| `w` | manage the workflow list |
 | `r` | refresh the list |
 | `?` | show or hide this help |
 | `q` | quit |

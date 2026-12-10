@@ -3,12 +3,12 @@
  * when they differ (specs/tui-home, AC-03). A key whose feature has not shipped is not in the table at all.
  */
 export interface KeyDef {
-  readonly id: 'up' | 'down' | 'open' | 'new' | 'stop' | 'refresh' | 'help' | 'quit';
+  readonly id: 'up' | 'down' | 'open' | 'new' | 'stop' | 'workflows' | 'refresh' | 'help' | 'quit';
   /** As shown to the person. ASCII only, so it reads on any terminal. */
   readonly keys: string;
   readonly label: string;
   /** The key exists only when the caller supplied this option (a view that is not wired is absent, never empty). */
-  readonly needs?: 'openRun' | 'runs';
+  readonly needs?: 'openRun' | 'runs' | 'workflows';
 }
 
 export const KEYS: readonly KeyDef[] = [
@@ -17,6 +17,7 @@ export const KEYS: readonly KeyDef[] = [
   { id: 'open', keys: 'Enter', label: 'open the run', needs: 'openRun' },
   { id: 'new', keys: 'n', label: 'start a workflow', needs: 'runs' },
   { id: 'stop', keys: 's', label: 'stop a run started here', needs: 'runs' },
+  { id: 'workflows', keys: 'w', label: 'manage the workflow list', needs: 'workflows' },
   { id: 'refresh', keys: 'r', label: 'refresh the list' },
   { id: 'help', keys: '?', label: 'show or hide this help' },
   { id: 'quit', keys: 'q', label: 'quit' },
@@ -26,6 +27,7 @@ export const KEYS: readonly KeyDef[] = [
 export function shippedKeys(available: {
   readonly openRun: boolean;
   readonly runs?: boolean;
+  readonly workflows?: boolean;
 }): readonly KeyDef[] {
   return KEYS.filter((key) => key.needs === undefined || available[key.needs] === true);
 }

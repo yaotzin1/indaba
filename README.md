@@ -87,7 +87,8 @@ The site is built from [`docs/`](docs/README.md).
   agents resolve a landing that collides. The default limit is 1, so a workflow that does not ask for it runs as before
   ([docs/parallel-steps.md](docs/parallel-steps.md)).
 - **A home in the terminal.** Bare `indaba` on a terminal opens Home: your runs, start, stop and detach, a pane for each
-  running step with the agent's reasoning, and a readiness check before a run starts ([docs/terminal.md](docs/terminal.md)).
+  running step with the agent's reasoning, a readiness check before a run starts, and `w` to manage the workflow list
+  ([docs/terminal.md](docs/terminal.md)).
 - **Contained host processes.** An agent or shell command receives a short list of environment variables, not all of
   `process.env`, and a program named without a folder is looked up outside the project (see `0.2.0-alpha.0` and
   `0.4.0-alpha.0` in the [CHANGELOG](CHANGELOG.md)).

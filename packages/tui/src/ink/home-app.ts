@@ -4,6 +4,8 @@ import { type HomeContext, type HomeEvent, type HomeState, initialHome, reduceHo
 import { computeLayout } from '../layout.js';
 import { type FlowEvent, isRunControlError, type RunControlPort } from '../run-flow.js';
 import { buildFlowScreen, isDialog } from '../run-flow-screen.js';
+import { isRegistryControlError, type ManageEvent, type RegistryControlPort } from '../workflows-flow.js';
+import { buildManageScreen } from '../workflows-screen.js';
 import {
   h,
   type ReactElement,
@@ -32,6 +34,8 @@ export interface HomeAppProps {
   readonly openRun?: (runId: string, signal: AbortSignal) => RunFeed;
   /** Starts and stops runs; without it Home only lists and opens them. */
   readonly runs?: RunControlPort;
+  /** Lists and changes the workflow registry; without it Home has no `w`. */
+  readonly workflows?: RegistryControlPort;
   readonly pollMs?: number;
   readonly attached: boolean;
   readonly ascii: boolean;
@@ -61,6 +65,7 @@ export function HomeApp(props: HomeAppProps): ReactElement {
   const [opened, setOpened] = useState<Opened | undefined>(undefined);
   const reported = useRef(false);
   const control = props.runs;
+  const registry = props.workflows;
   const pollMs = props.pollMs ?? DEFAULT_POLL_MS;
 
   const layout = computeLayout(size.columns, size.rows, { titles: false });
@@ -75,6 +80,7 @@ export function HomeApp(props: HomeAppProps): ReactElement {
     canOpen: props.openRun !== undefined,
     pageSize: Math.max(1, layout.listRows - 1),
     canControl: control !== undefined,
+    canManage: registry !== undefined,
     canStop: isOwnedAndAlive,
   });
   const context = contextNow();
@@ -191,6 +197,93 @@ export function HomeApp(props: HomeAppProps): ReactElement {
     };
   }, [state.flow?.seq]);
 
+  // Does what the workflow list's screen asked for, once per ask; a late answer is dropped.
+  useEffect(() => {
+    const manage = state.manage;
+    if (manage === undefined || manage.effect === undefined || registry === undefined) {
+      return undefined;
+    }
+    const effect = manage.effect;
+    let current = true;
+    const send = (event: ManageEvent): void => {
+      if (current) {
+        dispatch({ event: { manage: event }, context });
+      }
+    };
+    const answer = <T>(call: () => Promise<T>, done: (value: T) => ManageEvent): void => {
+      void Promise.resolve()
+        .then(call)
+        .then(
+          (value) => send(done(value)),
+          (error: unknown) =>
+            send(isRegistryControlError(error) ? { refused: error } : { threw: messageOf(error) }),
+        );
+    };
+    // One record for each change, with ids and no free text: a name, a tag or a path typed by the person is not logged.
+    switch (effect.type) {
+      case 'list':
+        answer(
+          () => registry.list(),
+          (listed) => ({ listed }),
+        );
+        break;
+      case 'scan':
+        props.logger?.info('tui.workflows', 'the folders are being looked at again', { action: 'scan' });
+        answer(
+          () => registry.scan(),
+          (scanned) => ({ scanned }),
+        );
+        break;
+      case 'annotate':
+        props.logger?.info('tui.workflows', 'an entry is being changed', {
+          action: 'annotate',
+          id: effect.id,
+        });
+        answer(
+          () => registry.annotate(effect.id, effect.request),
+          (annotated) => ({ annotated }),
+        );
+        break;
+      case 'copy':
+        props.logger?.info('tui.workflows', 'an entry is being copied', {
+          action: 'copy',
+          id: effect.id,
+          rootId: effect.request.rootId,
+        });
+        answer(
+          () => registry.copy(effect.id, effect.request),
+          (copied) => ({ copied }),
+        );
+        break;
+      case 'remove':
+        props.logger?.info('tui.workflows', 'an entry is being taken off the list', {
+          action: 'remove',
+          id: effect.id,
+        });
+        answer(
+          () => registry.remove(effect.id),
+          () => ({ removed: true }),
+        );
+        break;
+      case 'resolveRoot':
+        answer(
+          () => registry.resolveRoot(effect.request),
+          (resolved) => ({ resolved }),
+        );
+        break;
+      case 'addRoot':
+        props.logger?.info('tui.workflows', 'a folder is being added', { action: 'addRoot' });
+        answer(
+          () => registry.addRoot(effect.request),
+          (rootAdded) => ({ rootAdded }),
+        );
+        break;
+    }
+    return () => {
+      current = false;
+    };
+  }, [state.manage?.seq]);
+
   // Open the run the person chose; leaving it stops following it.
   useEffect(() => {
     const runId = state.open;
@@ -278,6 +371,15 @@ export function HomeApp(props: HomeAppProps): ReactElement {
       },
     });
   }
+  if (state.manage !== undefined) {
+    return h(ScreenView, {
+      screen: buildManageScreen(state.manage, layout, { ascii: props.ascii }),
+      layout,
+      color: props.color,
+      ascii: props.ascii,
+      ...(state.manage.kind !== 'list' && layout.mode !== 'too-small' ? { dialog: true } : {}),
+    });
+  }
   if (state.flow !== undefined) {
     const screen = buildFlowScreen(state.flow, layout, { ascii: props.ascii });
     return h(ScreenView, {
@@ -292,6 +394,7 @@ export function HomeApp(props: HomeAppProps): ReactElement {
     ascii: props.ascii,
     canOpen: context.canOpen,
     canControl: context.canControl === true,
+    canManage: registry !== undefined,
   });
   return h(ScreenView, { screen, layout, color: props.color, ascii: props.ascii });
 }

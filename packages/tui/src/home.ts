@@ -2,6 +2,7 @@ import { type Logger, noopLogger, type RunSummary } from '@indaba/engine';
 import { h, type RenderOptions, render } from './ink/adapter.js';
 import { HomeApp, type RunFeed } from './ink/home-app.js';
 import type { RunControlPort } from './run-flow.js';
+import type { RegistryControlPort } from './workflows-flow.js';
 
 export type { RunFeed as HomeRunSource } from './ink/home-app.js';
 
@@ -12,6 +13,8 @@ export interface HomeOptions {
   readonly openRun?: (runId: string, signal: AbortSignal) => RunFeed;
   /** Starts, stops and releases runs: with it Home offers `n` and `s`, and quitting asks what to do with a run started here. */
   readonly runs?: RunControlPort;
+  /** Lists and changes the workflow registry: with it Home offers `w` (specs/tui-workflows). */
+  readonly workflows?: RegistryControlPort;
   /** How often a start or a stop is looked at while it is waited for, in milliseconds. Default 500. */
   readonly pollMs?: number;
   /** The screen started a run, so quitting asks what to do with it. Default false. */
@@ -53,6 +56,7 @@ export async function run(options: HomeOptions): Promise<HomeResult> {
       listRuns: options.listRuns,
       ...(options.openRun === undefined ? {} : { openRun: options.openRun }),
       ...(options.runs === undefined ? {} : { runs: options.runs }),
+      ...(options.workflows === undefined ? {} : { workflows: options.workflows }),
       ...(options.pollMs === undefined ? {} : { pollMs: options.pollMs }),
       attached: options.attached === true,
       ascii: options.ascii,

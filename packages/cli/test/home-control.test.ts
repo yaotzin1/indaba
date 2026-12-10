@@ -2,12 +2,12 @@ import { readFileSync } from 'node:fs';
 import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { createLogger, type LogRecord } from '@indaba/engine';
-import type { RunControlPort } from '@indaba/tui';
+import type { RegistryControlPort, RunControlPort } from '@indaba/tui';
 import { describe, expect, it, vi } from 'vitest';
-import { homeRunControl, redactDeep, runHome } from '../src/home.js';
+import { homeRegistryControl, homeRunControl, redactDeep, runHome } from '../src/home.js';
 import { type Io, main } from '../src/index.js';
 import { RunControlError } from '../src/run-control/index.js';
-import type { UiRunControl } from '../src/server-loader.js';
+import type { UiRegistryControl, UiRunControl } from '../src/server-loader.js';
 import type { TuiHomeOptions, TuiLoad } from '../src/tui-loader.js';
 import { captureIo, makeTempDir } from './support.js';
 
@@ -324,5 +324,89 @@ describe('readiness through the screen’s guard (specs/run-readiness, AC-13)', 
       .catch((e: unknown) => e);
     expect(error).toMatchObject({ name: 'RunControlError', code: 'workflow_invalid' });
     expect((error as Error).message).not.toContain(SECRET);
+  });
+});
+
+describe('what the workflow list gets of the registry control (tui-workflows, C-07)', () => {
+  const entry = (name: string) => ({
+    id: '1'.repeat(16),
+    name,
+    project: 'p',
+    tags: [],
+    hidden: false,
+    path: 'a.yml',
+    rootId: 'a'.repeat(16),
+    origin: 'scanned' as const,
+    validation: { state: 'valid' as const },
+    removable: false,
+  });
+  const control = (over: Partial<UiRegistryControl> = {}): UiRegistryControl => ({
+    list: async () => ({ entries: [entry(`n ${SECRET}`)], roots: [], truncated: false }),
+    scan: async () => ({ reports: [] }),
+    annotate: async (_id, _request) => entry('x'),
+    copy: async () => ({ entry: entry('x'), toReview: [`see ${SECRET}`] }),
+    remove: async () => undefined,
+    resolveRoot: async () => ({ folder: '/f', name: 'f', alreadyCovered: false, found: 0, atLeast: false }),
+    addRoot: async () => {
+      throw new Error('unused');
+    },
+    ...over,
+  });
+
+  it('satisfies the port the terminal application declares, and offers every call', () => {
+    const port: RegistryControlPort = homeRegistryControl(control(), ENV);
+    expect(Object.keys(port).sort()).toEqual(
+      ['addRoot', 'annotate', 'copy', 'list', 'remove', 'resolveRoot', 'scan'].sort(),
+    );
+  });
+
+  it('replaces a credential in what a call answers', async () => {
+    const port = homeRegistryControl(control(), ENV);
+    expect(JSON.stringify(await port.list())).not.toContain(SECRET);
+    expect(JSON.stringify(await port.copy('x', { rootId: 'r' }))).not.toContain(SECRET);
+  });
+
+  it('makes a refusal again with its name and code and a message without the credential', async () => {
+    const refusing = control({
+      annotate: async () => {
+        throw Object.assign(new Error(`bad ${SECRET}`), { name: 'RegistryControlError', code: 'not_found' });
+      },
+    });
+    const error = await homeRegistryControl(refusing, ENV)
+      .annotate('x', {})
+      .then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).name).toBe('RegistryControlError');
+    expect((error as { code?: string }).code).toBe('not_found');
+    expect((error as Error).message).not.toContain(SECRET);
+  });
+
+  it('reaches Home as the workflows option, only when a registry control was given', async () => {
+    const seen: TuiHomeOptions[] = [];
+    const captured = captureIo(await makeTempDir(), ENV);
+    const terminal = {
+      stdin: Object.assign(new PassThrough(), { setRawMode: () => undefined }),
+      stdout: new PassThrough(),
+    };
+    const gate = {
+      kind: 'open' as const,
+      terminal,
+      tui: {
+        watch: async () => ({ quit: 'close' as const, code: 0 }),
+        run: async (o: TuiHomeOptions) => {
+          seen.push(o);
+          return { quit: 'close' as const, code: 0 };
+        },
+      },
+    };
+    const io = { ...captured.io, terminal };
+    const logger = createLogger({ sinks: [], clock: () => new Date(0) });
+    await runHome(io, gate, logger, { ascii: true, color: false, environment: ENV, registry: control() });
+    await runHome(io, gate, logger, { ascii: true, color: false, environment: ENV });
+    expect(seen[0]?.workflows).toBeDefined();
+    expect(seen[1]?.workflows).toBeUndefined();
   });
 });

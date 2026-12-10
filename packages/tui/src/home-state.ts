@@ -9,6 +9,14 @@ import {
   reduceFlow,
 } from './run-flow.js';
 import type { KeyName } from './ui-state.js';
+import {
+  isManageBusy,
+  type ManageEvent,
+  type ManageState,
+  type ManageStep,
+  openManage,
+  reduceManage,
+} from './workflows-flow.js';
 
 /**
  * The state of Home: the runs, which one is selected, the help overlay and the question about quitting. Pure: an event
@@ -31,6 +39,8 @@ export interface HomeState {
   readonly quit: 'none' | 'close' | 'detach' | 'cancel';
   /** The dialog in front of Home (picker, confirmation, start, stop), when one is open (specs/tui-run-control). */
   readonly flow: FlowState | undefined;
+  /** The workflow list's screen, when it is open (specs/tui-workflows). Never open together with `flow`. */
+  readonly manage: ManageState | undefined;
   /** The runs this screen started, in order: only these can be stopped from here. */
   readonly owned: readonly string[];
   /** One line of news (a run stopped, a refusal); it goes with the next key. */
@@ -44,6 +54,7 @@ export interface HomeState {
 export type HomeEvent =
   | { readonly press: KeyName }
   | { readonly flow: FlowEvent }
+  | { readonly manage: ManageEvent }
   /** A run started here was asked to stop (from its dashboard). */
   | { readonly stopRequested: string }
   /** Stopping the runs for a quit failed: stay, and say so. */
@@ -62,6 +73,8 @@ export interface HomeContext {
   readonly pageSize: number;
   /** A control that starts and stops runs was supplied, so `n` and `s` work. */
   readonly canControl?: boolean;
+  /** A registry control was supplied, so `w` works. */
+  readonly canManage?: boolean;
   /** This run was started here and is still going. */
   readonly canStop?: (runId: string) => boolean;
 }
@@ -78,6 +91,7 @@ export function initialHome(): HomeState {
     open: undefined,
     quit: 'none',
     flow: undefined,
+    manage: undefined,
     owned: [],
     notice: undefined,
     stopping: [],
@@ -117,6 +131,11 @@ function applyStep(state: HomeState, step: FlowStep, context: HomeContext): Home
   return next;
 }
 
+/** What a step of the workflow list's screen does to Home: it moves on or closes. */
+function applyManage(state: HomeState, step: ManageStep): HomeState {
+  return { ...state, manage: step.state };
+}
+
 function pressed(state: HomeState, press: KeyName, context: HomeContext): HomeState {
   const char = typeof press === 'object' ? press.char : undefined;
   if (state.confirmQuit) {
@@ -127,6 +146,15 @@ function pressed(state: HomeState, press: KeyName, context: HomeContext): HomeSt
       return { ...state, quit: 'cancel' };
     }
     return char === 'n' || press === 'escape' ? { ...state, confirmQuit: false } : state;
+  }
+  if (state.manage !== undefined) {
+    if (press !== 'ctrl-c') {
+      return applyManage(state, reduceManage(state.manage, { press }));
+    }
+    if (isManageBusy(state.manage)) {
+      // the screen says "please wait": a change in flight is finished first, as a start is
+      return state;
+    }
   }
   if (state.flow !== undefined) {
     if (press !== 'ctrl-c') {
@@ -170,6 +198,9 @@ function pressed(state: HomeState, press: KeyName, context: HomeContext): HomeSt
   if (char === 'r') {
     return refetch(state);
   }
+  if (char === 'w' && context.canManage === true) {
+    return { ...state, manage: openManage() };
+  }
   if (char === 'n' && context.canControl === true) {
     return { ...state, flow: openPicker() };
   }
@@ -205,6 +236,9 @@ export function reduceHome(state: HomeState, event: HomeEvent, context: HomeCont
   }
   if ('quitFailed' in event) {
     return { ...state, quit: 'none', confirmQuit: false, notice: event.quitFailed };
+  }
+  if ('manage' in event) {
+    return state.manage === undefined ? state : applyManage(state, reduceManage(state.manage, event.manage));
   }
   if ('flow' in event) {
     return state.flow === undefined ? state : applyStep(state, reduceFlow(state.flow, event.flow), context);

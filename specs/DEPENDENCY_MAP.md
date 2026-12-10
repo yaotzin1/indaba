@@ -108,6 +108,7 @@ gantt
     tui-run-control (TUI-2) :done, 2026-11-13, 1d
     tui-agent-panes (TUI-3) :done, 2026-11-14, 1d
     tui-pane-focus (TUI-3.7) :done, 2026-11-15, 1d
+    tui-workflows (TUI-5)  :done, 2026-12-10, 1d
     host-process-containment :done, 2026-11-12, 1d
     openclaw               :done, 2026-11-23, 1d
     plan-explain           :done, 2026-11-22, 2026-11-27
@@ -135,7 +136,6 @@ gantt
     step-fanout            :active, 2026-10-27, 1d
     tui-epic the full terminal application :active, 2026-11-06, 1d
     tui-questions (TUI-4)  :active, 2026-11-06, 1d
-    tui-workflows (TUI-5)  :active, 2026-11-06, 1d
     tui-editing (TUI-6)    :active, 2026-11-06, 1d
     run-assist (RA-1, RA-2) :active, 2026-11-18, 1d
     run-handover (RA-2)    :active, 2026-11-20, 1d
@@ -202,7 +202,7 @@ graph LR
 | | `TUI-2` `tui-run-control` | 2.1 to 2.8 | yes (release 1) |
 | | `TUI-3` `tui-agent-panes` | 3.1 to 3.6 | slice 3a (3.1 to 3.4) yes (release 1); slice 3b (3.5, 3.6) no |
 | | `TUI-4` `tui-questions` | 4.1 to 4.6 | no (blocked) |
-| | `TUI-5` `tui-workflows` | 5.1 to 5.4 | yes (release 2) |
+| | `TUI-5` `tui-workflows` | 5.1 to 5.4 | yes (release 2), implemented |
 | | `TUI-6` `tui-editing` | 6.1 to 6.6 | 6.1 yes (release 3); 6.2 to 6.6 deferred behind a demand check |
 
 Every feature of the epic carries a parity table (web view, TUI, `--plain`/CLI), per the epic's rule R-01. The cut line is in the epic's section 3: release 1 is `TUI-1` + `TUI-2` + slice 3a.
@@ -390,7 +390,7 @@ Open for the maintainer: whether to specify this epic, and what to do with `host
 | `tui-agent-panes` | Feature `TUI-3`; slice 3a is epic release 1 and is implemented on `feat/tui-agent-panes` (reasoning view, a pane for each running step, focus and enlarge; stacked on `tui-run-control`); slice 3b waits for `parallel-steps` and `agent-conversation` | `@indaba/tui` |
 | `tui-pane-focus` | Follow-up `TUI-3.7` of `tui-agent-panes`: a title row and a `▶` mark for the area that has the arrow keys, `tab` and `shift-tab` over steps, detail and board at every width, a footer built from the focused area; implemented on `feat/tui-pane-focus` | `@indaba/tui` |
 | `tui-questions` | Feature `TUI-4`. Not started (specified; draft; blocked; waits for `agent-conversation`, `question-contract`, `review-gate`, `ruling-channel`) | `@indaba/tui`, `indaba` |
-| `tui-workflows` | Feature `TUI-5`, epic release 2. Not started (specified; draft; builds on `workflow-registry`) | `@indaba/tui`, `@indaba/engine`, `indaba` |
+| `tui-workflows` | Feature `TUI-5`, epic release 2. Implemented: `w` on Home opens the workflow list (edit, hide, copy, add a folder, rescan, remove) through the registry control `indaba ui` uses; it was never blocked | `@indaba/tui`, `@indaba/engine`, `indaba` |
 | `tui-editing` | Feature `TUI-6`; 6.1 is epic release 3, the rest deferred behind a demand check. Not started (specified; draft; builds on `workflow-editor`) | `@indaba/tui`, `@indaba/engine`, `indaba` |
 | `run-assist` | Epic. Draft (specified; no code) | orders `RA-1` and `RA-2`; `@indaba/core`, `@indaba/engine`, `indaba`, `@indaba/tui`, `@indaba/web`, `@indaba/server` |
 | `run-readiness` | Feature `RA-1`. Implemented (core, engine, `plan`, `run`, `--confirm`, the TUI Home start confirmation, the web Run panel and `GET /api/v1/workflows/{id}/readiness`), except AC-03 (the items for inputs; waits for slice 3 of `workflow-inputs`) (specified; draft): a readiness report before a run, computed, shown in the start confirmation | `@indaba/core`, `@indaba/engine`, `indaba`, `@indaba/tui`, `@indaba/web`, `@indaba/server` |

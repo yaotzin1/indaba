@@ -875,15 +875,23 @@ async function uiBackendsFor(io: Io, logger: Logger): Promise<UiBackends> {
 }
 
 /**
- * The control Home starts and stops runs with: the one `indaba ui` builds for the project, when this process can start runs.
- * Home without it still lists and opens runs, so a failure to build it is logged and not fatal.
+ * The controls Home works with, from the one set of backends `indaba ui` builds for the project, so the run control and the
+ * workflow list share one registry: the control that starts runs (when this process can start them) and the registry's
+ * (specs/tui-workflows). Home without either still lists and opens runs, so a failure to build them is logged and not fatal.
  */
-async function homeControl(io: Io, logger: Logger): Promise<{ control?: UiRunControl }> {
+async function homeControl(
+  io: Io,
+  logger: Logger,
+): Promise<{ control?: UiRunControl; registry?: UiRegistryControl }> {
   try {
-    const control = (await uiBackendsFor(io, logger)).runControl?.([io.cwd]);
-    return control === undefined ? {} : { control };
+    const backends = await uiBackendsFor(io, logger);
+    const control = backends.runControl?.([io.cwd]);
+    return {
+      ...(control === undefined ? {} : { control }),
+      registry: backends.registry([io.cwd]),
+    };
   } catch {
-    logger.info('cli.home', 'the control that starts runs could not be built; Home only lists runs');
+    logger.info('cli.home', 'the controls of Home could not be built; Home only lists runs');
     return {};
   }
 }
