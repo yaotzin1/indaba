@@ -26,7 +26,7 @@
 
 ## Slice 2: Markdown
 
-- [ ] T-20 core: `readMarkdown`, `markdownRunsText` and the types (AC-06 to AC-08). Tests: each block and run kind;
+- [x] T-20 core: `readMarkdown`, `markdownRunsText` and the types (AC-06 to AC-08). Tests: each block and run kind;
   unclosed marks; nested lists; a fence that never closes; the lossless property over a set of fixtures; a 1 MiB hostile
   input (`*` and `[` repeated, deep indentation) finishes and the time grows linearly between 256 KiB and 1 MiB. The
   timing test is a `*.timing.test.ts` so the mutation run leaves it out.

@@ -66,13 +66,13 @@ Slice 1, message blocks:
 
 Slice 2, Markdown:
 
-- [ ] AC-06 (US-02) One pure function in `@indaba/core` reads a reply into a document of blocks (heading, paragraph,
+- [x] AC-06 (US-02) One pure function in `@indaba/core` reads a reply into a document of blocks (heading, paragraph,
   list item with its depth and marker, quote, code block, rule) and inline runs (plain, bold, italic, code, link). Both
   front ends draw that document; neither parses Markdown itself.
-- [ ] AC-07 (US-02) Anything the function does not recognise is plain text, exactly as written, and nothing is dropped:
+- [x] AC-07 (US-02) Anything the function does not recognise is plain text, exactly as written, and nothing is dropped:
   joining the text of every run gives back every visible character of the source except the Markdown marks it consumed.
   An unclosed mark (`**bold`) is plain text.
-- [ ] AC-08 (US-02) The function is total and bounded: it never throws, it takes time linear in the length of its input
+- [x] AC-08 (US-02) The function is total and bounded: it never throws, it takes time linear in the length of its input
   (no backtracking on adversarial input), and a test with a long hostile input checks both.
 - [ ] AC-09 (US-02) In the dashboard, a wrapped list item continues under its text, not under its marker; a code block is
   indented and never re-wrapped inside a word unless it is wider than the pane; bold, italic and code are styled; a link
