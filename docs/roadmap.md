@@ -6,7 +6,7 @@ before it built. What Indaba is for, and which parts exist today, is in [positio
 
 ## How the order was chosen
 
-1. **A terminal dashboard people can use comes first.** The web view later shows what the dashboard already shows.
+1. **A terminal dashboard people can use comes first.** The web view came after it, and shows what the dashboard shows.
 2. **Each phase gives the next one something to show.** The dashboard cannot show a debate before the debate is
    recorded, and cannot be a conversation before there is something to answer.
 3. **Nothing is built before it has been used.** Each phase ends with a real task run through Indaba with the
@@ -19,14 +19,14 @@ before it built. What Indaba is for, and which parts exist today, is in [positio
 | Phase | Goal | Built from | Done when |
 | :--- | :--- | :--- | :--- |
 | 0 | A dashboard you can use today | `specs/tui` (already built), small fixes | A real run, started with `indaba run --tui` on Windows Terminal, can be followed to its end. The header shows tokens and cost (a figure that is unknown is shown as unknown, never as zero). A failed or escalated step says why. With several runs, you can choose one. Every item on the friction list is fixed or written down. **Done** (0.1.0-alpha.3) |
-| 1 | See the debate | `specs/run-blackboard` | A debate run writes `<traceId>.board.jsonl`; the dashboard has a board pane with filters and a detail view; `watch --plain` prints a board section; a retried step never sees its failed attempt's posts |
+| 1 | See the debate | `specs/run-blackboard` | A debate run writes `<traceId>.board.jsonl`; the dashboard has a board pane with filters and a detail view; `watch --plain` prints a board section; a retried step never sees its failed attempt's posts. **Done** (0.1.0-alpha.5) |
 | 2 | Talk and answer | smallest slice of `specs/agent-conversation` and `specs/ruling-channel` | A `BOARD question:` line from a step shows up in the dashboard; you answer, or a decider you named answers, and the step continues; the answer records who gave it; with nothing configured the question goes to the person (a test pins it) |
 | 3 | Safe to leave running | `specs/step-budgets`, `specs/step-verdicts` | A cap stops a step and asks whether to resume; costs show in their own currency and a chosen one; a review loop stops after its limit and ends `escalated` |
 | 4 | Not only code | `specs/workspace-without-git`, `specs/workflow-inputs` | A workflow runs on a folder that is not a git repository with `isolation: copy`; the result is applied only after you see the change list; `--input` and the prompt for missing inputs work |
 | 5 | Safe on the machine | `specs/agent-sandbox` | `sandbox: container` runs a step in a container that Indaba set up itself (image, agent, cleanup); a step never falls back to the host; `indaba sandbox doctor` says what to do when it cannot; tried on the maintainer's Windows machine |
 | 6 | The web view | `specs/web-app`, `specs/workflow-registry`, `specs/web-app-actions`, `specs/web-app-editing-core`, `specs/web-app-editing-forms`, `specs/web-app-editing-graph`, `specs/web-app-registry`, `specs/workflow-editor`; later `specs/single-step-run` | `indaba ui` serves a page on the local machine, with a token. **Built** (0.1.0-alpha.3), installable from npm since 0.1.0-alpha.4: Runs, Run (live graph, step panel, cost, a debate's discussion), Run and Stop, Workflows (the registry), editing as Form, Graph and Source, and Settings. **Not built**: health, run one step, answers, resume, apply or discard a change list |
 
-Phase 1 is built (`specs/run-blackboard`). Of phase 4, workflow inputs are partly built (0.3.0-alpha.0: the command
+Phase 1 is built (`specs/run-blackboard`, 0.1.0-alpha.5). Of phase 4, workflow inputs are partly built (0.3.0-alpha.0: the command
 line, the terminal questions and the `run --tui` form); `workspace-without-git` is not. Phases 2, 3 and 5 are
 specified and not built.
 
@@ -43,19 +43,25 @@ All previews are on npm under the `next` tag. The CHANGELOG has the detail and t
 | `0.4.0-alpha.0` | 2026-11-30 | Programs are looked up outside the project (a file in the project could run in place of git or an agent); a narrower `PATH` for agents; the pseudo-terminal keeps a command as written; `@indaba/server` carries the licence |
 | `0.5.0-alpha.0` | 2026-12-09 | `indaba quick`, one goal run by one agent or a debate without a workflow file; a debate's output shown one call at a time; a notice when an agent tool ran another model than asked; a role's `model` passed to ACP agents; a debate step's permission level held by every participant; a `read` step judged by what changed during it; a prompt sent on standard input to Claude Code; a script and a workflow that prepare a release. Five breaking entries |
 
-Merged since `0.5.0-alpha.0`: specifications only (a rich telemetry view, readable agent messages). The CHANGELOG's Unreleased
-section has the rest.
+Merged since `0.5.0-alpha.0`: documentation only (the version names on the pages, a cookbook for reviewing every change in a
+git hook and in GitHub Actions). The specifications for a rich telemetry view and for readable agent messages were merged before
+the release; the first slice of the latter is in it. The CHANGELOG's Unreleased section has the rest.
 
 **Built outside the phases** (0.1.0-alpha.3): logging, `indaba report` and `settings` (`specs/logging`); permission
 levels for agents (`specs/agent-permissions`); a debate arbiter and the decision ledger (`specs/debate-arbiter`); the
-OpenCode runner (`specs/opencode`).
+OpenCode runner (`specs/opencode`). Built later, also outside the phases: parallel steps, the terminal application
+(`specs/tui-epic`: Home, run control, a pane for each running step), step stalls, host process containment, program
+lookup, run readiness, `plan --explain`, `indaba quick`, the model notice, and the OpenClaw runner; the release table above
+says when each shipped.
 
 **Specified, not built**: `step-fanout`, `review-gate`, `question-contract`, `debate-findings`,
 `path-ownership`, `workflow-assistant`, `workflow-supervisor` (an advisory
 model for a workflow), `run-handover`, `landing-recheck`, `arbiter-send-back`, `limit-handoff`, `diff-comments`,
 `tracker-triggers`, `run-preview`, `run-integration`, `agent-cli-runners`, `runner-env-passthrough` and
-`message-rendering` (a debate's replies as blocks under a header, Markdown drawn in the dashboard and the web view, and
-Mermaid diagrams in the web view; planned, slice 1 next). The order in which
+`telemetry-epic` (`telemetry-model`, `telemetry-tui`, `telemetry-web`, `telemetry-history`; stages 1 to 5 done, first
+slice `telemetry-model`), `tui-questions`, `tui-editing`, and slices 2 to 4 of `message-rendering` (slice 1, a debate's replies as
+blocks under a header, shipped in `0.5.0-alpha.0`; next are Markdown drawn in the dashboard and the web view, the whole board,
+and Mermaid diagrams in the web view). The order in which
 they depend on each other is in [specs/DEPENDENCY_MAP.md](../specs/DEPENDENCY_MAP.md).
 
 Later and only if asked for: the debate prompt library, the asset helper for downloading skills and prompts, and downloading agents (`specs/acp-agent-install`).
@@ -134,7 +140,7 @@ checklist for the next phase; a fix is its own small pull request.
 
 - One real task per phase, run through Indaba, with notes. The review-specs helper is the first such task: it
   reviews our own specifications, and its first results (six findings each on `run-blackboard` and
-  `workspace-without-git`) are waiting to be checked and applied.
+  `workspace-without-git`) were never recorded as applied or dropped (not verified either way; the maintainer should check).
 - Keep the change small, the gates green, and the specification honest about what is built.
 - Prefer showing to two or three real people over adding another specification.
 
@@ -143,7 +149,7 @@ checklist for the next phase; a fix is its own small pull request.
 - **The same data as the dashboard.** The page reads the files a run writes. It is a second view, not a second
   engine, and nothing in the file formats is dashboard-shaped.
 - **The screens.** Runs: your runs and their cost. Run: the live steps, the cost and a debate's discussion; the board,
-  the conversation and a "needs you" list come with `specs/run-blackboard` and `specs/agent-conversation`. Workflows:
+  the conversation and a "needs you" list come with `specs/agent-conversation` (`specs/run-blackboard` is built, in the dashboard only; the web view has no board yet). Workflows:
   the registry. Workflow: the editor as a form, a graph or text. Settings: logging.
 - **Plain words first.** The default view says what is happening, what needs you, what it costs and the result. The
   technical view (steps, spans, kinds of board entry) is one click away.

@@ -15,8 +15,8 @@ graph BT
 
     Engine["@indaba/engine: parser (yaml), guards, WorkflowEngine, git workspaces, span exporter, log sinks, indaba.config"]
     Runners["@indaba/runners: ShellRunner, OpenAiCompatibleRunner, AcpRunner (presets: claude, codex, gemini, opencode), agent CLI runners incl. OpenCodeRunner (node-pty optional)"]
-    Cli["indaba: run, plan, validate, watch, report, settings, ui, workflows, schema, catalog, plugin loading, composition root"]
-    Tui["@indaba/tui: the Ink dashboard of a run (a run monitor today; the full terminal application is TUI-EPIC, not started)"]
+    Cli["indaba: run, quick, plan, validate, watch, report, settings, ui, workflows, schema, catalog, plugin loading, composition root"]
+    Tui["@indaba/tui: the Ink terminal application: Home, run control, a pane for each running step, the run dashboard (TUI-EPIC release 1 built; workflow list, questions and editing not started)"]
     Server["@indaba/server: the local server of indaba ui, HTTP and SSE over the traces; starts and stops runs through the CLI (optional)"]
     Web["@indaba/web: the page indaba ui serves; private, bundled into static files"]
     Plugin["a third-party plugin"]
@@ -65,7 +65,7 @@ and a test change second.
 ## Progress
 
 What is done and what is not, from the first day a spec was written to its last change. Last checked against
-`main` on 2026-11-30 (commit `38adebc`, release `0.4.0-alpha.0`). Every date is a commit date from git; a bar is the time the spec
+`main` on 2026-12-10 (commit `2d6dda0`, release `0.5.0-alpha.0`). Every date is a commit date from git; a bar is the time the spec
 directory was being worked on, not an estimate. Grey is implemented, at least in part (the Status column of the
 next table gives the exceptions); blue is specified and waiting.
 The Status column of the next table gives the same facts with the exceptions.
@@ -114,11 +114,17 @@ gantt
     plan-explain           :done, 2026-11-22, 2026-11-27
     program-lookup         :done, 2026-11-30, 1d
     acp-model-choice       :done, 2026-12-04, 1d
+    quick-run (slices 1 to 3) :done, 2026-11-29, 1d
+    model-mismatch-notice  :done, 2026-12-08, 1d
+    prompt-on-stdin        :done, 2026-12-08, 1d
     section Implemented in part
     web-app                :active, 2026-10-04, 2026-10-16
     parallel-steps (slices 1 to 4 on main) :active, 2026-10-27, 2026-11-12
     workflow-inputs (slices 1 and 2, slice 3 part 1) :active, 2026-10-11, 2026-11-24
     run-readiness (all but AC-03) :active, 2026-11-20, 1d
+    run-assist (RA-1 built, RA-2 not) :active, 2026-11-18, 1d
+    tui-epic (release 1 built) :active, 2026-11-06, 1d
+    message-rendering (slice 1 built) :active, 2026-12-05, 1d
     section Specified, not started
     acp-agent-install      :active, 2026-10-05, 2026-10-16
     debate-findings        :active, 2026-10-10, 2026-10-16
@@ -134,10 +140,8 @@ gantt
     agent-conversation     :active, 2026-10-22, 2026-10-23
     path-ownership         :active, 2026-10-27, 1d
     step-fanout            :active, 2026-10-27, 1d
-    tui-epic the full terminal application :active, 2026-11-06, 1d
     tui-questions (TUI-4)  :active, 2026-11-06, 1d
     tui-editing (TUI-6)    :active, 2026-11-06, 1d
-    run-assist (RA-1, RA-2) :active, 2026-11-18, 1d
     run-handover (RA-2)    :active, 2026-11-20, 1d
     runner-env-passthrough :active, 2026-11-13, 1d
     workflow-supervisor      :active, 2026-11-22, 1d
@@ -149,10 +153,6 @@ gantt
     tracker-triggers         :active, 2026-11-19, 1d
     run-preview              :active, 2026-11-19, 1d
     run-integration          :active, 2026-11-19, 1d
-    quick-run                :active, 2026-11-29, 1d
-    message-rendering        :active, 2026-12-05, 1d
-    model-mismatch-notice    :active, 2026-12-08, 1d
-    prompt-on-stdin          :active, 2026-12-08, 1d
     telemetry-epic           :active, 2026-12-09, 1d
 ```
 
@@ -362,17 +362,17 @@ Open for the maintainer: whether to specify this epic, and what to do with `host
 | `attempt-history` | Implemented | `@indaba/engine` (`AttemptView`, `StepView.history`, plain output), `@indaba/tui` (detail pane) |
 | `watch-workflow-name` | Implemented | `@indaba/engine` (`RunSummary.workflow`), `indaba` (`watch`) |
 | `logging` | Implemented, except the web Settings screen (T-12, `feat/web-app-logging`) | `@indaba/core` (contract, settings, redaction), `@indaba/engine` (file, GELF and HTTP-JSON sinks, `indaba.config`, the event bridge), `@indaba/runners` (process and HTTP records), `@indaba/tui` (the Settings screen), `indaba` (the composition root, `report`, `settings`). No dependency added |
-| `web-app` | In progress: delivery step 1 (the server, the page, Runs and Run, `indaba ui`) and the Settings screen are merged; step 2 has its first slice in `web-app-actions`; step 3 (editing) has 3a (`web-app-editing-core`), 3b (`web-app-editing-forms`) and 3c (`web-app-editing-graph`), planned in `plan-step-3.md` | `@indaba/core` (contract types, `RunState.structure`), `@indaba/engine` (`indaba.workflow.structure`), `@indaba/server`, `@indaba/web` (private), `indaba` (`ui`) |
+| `web-app` | In progress: delivery step 1 (the server, the page, Runs and Run, `indaba ui`) and the Settings screen are merged; step 2 has its first slice in `web-app-actions`; step 3 (editing) is implemented as 3a (`web-app-editing-core`), 3b (`web-app-editing-forms`) and 3c (`web-app-editing-graph`); not built: resume, run one step, answers, apply or discard a change list, health | `@indaba/core` (contract types, `RunState.structure`), `@indaba/engine` (`indaba.workflow.structure`), `@indaba/server`, `@indaba/web` (private), `indaba` (`ui`) |
 | `web-app-actions` | Implemented (merged, #59), except the real-browser check at 320 px (see its `review.md`) | `@indaba/core` (contract types, `canStop`), `@indaba/server` (`RunControl`, three resources, `Origin` required on writes), `@indaba/web` (Run a workflow panel, Stop), `indaba` (`run-control/`, `kill()` of the run child). No dependency added |
 | `web-app-editing-core` | Implemented (merged, #60), except the real-browser check (see its `review.md`) | `@indaba/core` (source types), `@indaba/server` (`WorkflowStore`, three resources), `@indaba/web` (the source view), `indaba` (`run-control/source.ts`). No dependency added |
 | `web-app-registry` | Implemented on `feat/web-app-registry-screens`, except the real-browser check (see its `review.md`) | `@indaba/core` (registry view types), `@indaba/engine` (`isWorkflowFileName`), `@indaba/server` (`RegistryControl`, seven resources), `@indaba/web` (the Workflows screen and its dialogs), `indaba` (`run-control/registry.ts`, `roots.ts`; `indaba ui` covers the per-user folders). No dependency added |
 | `web-app-editing-forms` | Implemented on `feat/web-app-editing-forms`, except the real-browser check (see its `review.md`) | `@indaba/core` (edit and editor types, `WorkflowProblem.path`), `@indaba/server` (`WorkflowEditor`, two resources), `@indaba/web` (the form), `indaba` (`run-control/editor.ts`, `problems.ts`). No dependency added |
 | `web-app-editing-graph` | Implemented on `feat/web-app-editing-graph`, except the real-browser check (see its `review.md`) | `@indaba/web` (`buildWorkflowGraph`, brick and connection edit helpers, edit mode on `RunGraph`, `GraphView`, **Graph** in `SourceScreen`). No dependency added |
 | `workflow-registry` | Implemented: slice 1 (#69, contract, file store, `indaba workflows`) and slice 2 (`feat/workflow-registry-ui`, `indaba ui` and the page) | `@indaba/core` (contract, `PluginHost.registerRegistry`), `@indaba/engine` (`FileWorkflowRegistry`, the walk of workflow files), `indaba` (`workflows`). No dependency added |
-| `single-step-run` | Not started (specified) | `@indaba/core`, `@indaba/engine`, `indaba` |
+| `single-step-run` | Not started (specified; builds on `workspace-without-git` and `step-budgets`, neither built) | `@indaba/core`, `@indaba/engine`, `indaba` |
 | `agent-sandbox` | Not started (specified) | `@indaba/core` (contracts), `@indaba/engine`, `@indaba/runners`, `indaba` (container backend; a `vm` backend is a plugin, not in this repository) |
 | `acp-agent-install` | Not started (specified) | `@indaba/core` (registry types), `@indaba/runners` (installer, store), `indaba` (`agents`, the consent prompt) |
-| `debate-findings` | Not started (specified) | `@indaba/core`, `@indaba/engine`, `indaba` |
+| `debate-findings` | Not started (specified; stacked on the private `voter-arbiter`) | `@indaba/core`, `@indaba/engine`, `indaba` |
 | `ruling-channel` | Not started (specified) | `@indaba/core`, `@indaba/engine`, `indaba` |
 | `voter-arbiter` | Specification moved to a private repository (see `specs/PRIVATE.md`); not started | `@indaba/core`, `@indaba/engine`, `indaba` |
 | `step-variants` | Specification moved to a private repository (see `specs/PRIVATE.md`); not started | `@indaba/core`, `@indaba/engine`, `indaba` |
@@ -384,23 +384,23 @@ Open for the maintainer: whether to specify this epic, and what to do with `host
 | `run-blackboard` | Implemented | `@indaba/core`, `@indaba/engine`, `indaba`, `@indaba/tui` |
 | `agent-reasoning` | Implemented (builds on `observability`, `runner-adapters` and `run-blackboard`) | `@indaba/core`, `@indaba/engine`, `@indaba/runners`, `indaba`, `@indaba/tui`, `@indaba/server`, `@indaba/web` |
 | `tui-default` | Implemented (a packaging change; no symbol added) | `indaba` (`@indaba/tui` becomes a dependency) |
-| `tui-epic` | Epic. Draft (specified; no code) | orders `TUI-1` to `TUI-6`; `@indaba/tui`, `indaba` |
+| `tui-epic` | Epic. Release 1 built (`TUI-1`, `TUI-2`, slice 3a of `TUI-3`); `TUI-5` (release 2) is next; slice 3b and `TUI-4` are blocked on specs with no code, `TUI-6` is deferred behind a demand check | orders `TUI-1` to `TUI-6`; `@indaba/tui`, `indaba` |
 | `tui-home` | Feature `TUI-1`, epic release 1. Implemented on `feat/tui-home` (bare `indaba` on a terminal opens Home; the key map, the run list and opening a run in the dashboard; `INDABA_NO_TUI`, `INDABA_ASCII`; the parity check of `check-workflow`); settings stays a command and starting a run is `tui-run-control` | `@indaba/tui`, `indaba` |
-| `tui-run-control` | Feature `TUI-2`, epic release 1. Implemented on `feat/tui-run-control` (picker, confirmation, full-access confirmation, start, stop, detach; stacked on `tui-home`); story 2.5 (inputs) is deferred to `tui-run-inputs`, which waits for `workflow-inputs` (not started) | `@indaba/tui`, `indaba` |
+| `tui-run-control` | Feature `TUI-2`, epic release 1. Implemented on `feat/tui-run-control` (picker, confirmation, full-access confirmation, start, stop, detach; stacked on `tui-home`); story 2.5 (inputs) is deferred to `tui-run-inputs`, which has no spec directory yet (`workflow-inputs` slices 1 and 2 are implemented) | `@indaba/tui`, `indaba` |
 | `tui-agent-panes` | Feature `TUI-3`; slice 3a is epic release 1 and is implemented on `feat/tui-agent-panes` (reasoning view, a pane for each running step, focus and enlarge; stacked on `tui-run-control`); slice 3b waits for `parallel-steps` and `agent-conversation` | `@indaba/tui` |
 | `tui-pane-focus` | Follow-up `TUI-3.7` of `tui-agent-panes`: a title row and a `▶` mark for the area that has the arrow keys, `tab` and `shift-tab` over steps, detail and board at every width, a footer built from the focused area; implemented on `feat/tui-pane-focus` | `@indaba/tui` |
 | `tui-questions` | Feature `TUI-4`. Not started (specified; draft; blocked; waits for `agent-conversation`, `question-contract`, `review-gate`, `ruling-channel`) | `@indaba/tui`, `indaba` |
 | `tui-workflows` | Feature `TUI-5`, epic release 2. Implemented: `w` on Home opens the workflow list (edit, hide, copy, add a folder, rescan, remove) through the registry control `indaba ui` uses; it was never blocked | `@indaba/tui`, `@indaba/engine`, `indaba` |
 | `tui-editing` | Feature `TUI-6`; 6.1 is epic release 3, the rest deferred behind a demand check. Not started (specified; draft; builds on `workflow-editor`) | `@indaba/tui`, `@indaba/engine`, `indaba` |
-| `run-assist` | Epic. Draft (specified; no code) | orders `RA-1` and `RA-2`; `@indaba/core`, `@indaba/engine`, `indaba`, `@indaba/tui`, `@indaba/web`, `@indaba/server` |
+| `run-assist` | Epic. `RA-1` is built except AC-03; `RA-2` is not started | orders `RA-1` and `RA-2`; `@indaba/core`, `@indaba/engine`, `indaba`, `@indaba/tui`, `@indaba/web`, `@indaba/server` |
 | `run-readiness` | Feature `RA-1`. Implemented (core, engine, `plan`, `run`, `--confirm`, the TUI Home start confirmation, the web Run panel and `GET /api/v1/workflows/{id}/readiness`), except AC-03 (the items for inputs; waits for slice 3 of `workflow-inputs`) (specified; draft): a readiness report before a run, computed, shown in the start confirmation | `@indaba/core`, `@indaba/engine`, `indaba`, `@indaba/tui`, `@indaba/web`, `@indaba/server` |
 | `run-handover` | Feature `RA-2`. Not started (specified; draft): open items and human-only checks after a run, answered fix / accept / defer | `@indaba/core`, `@indaba/engine`, `indaba`, `@indaba/tui`, `@indaba/web`, `@indaba/server` |
-| `question-contract` | Not started (specified; draft; builds on `agent-conversation` and `run-blackboard`, neither implemented yet, and ships with or before the question loop) | `@indaba/core`, `@indaba/engine`, `indaba` |
-| `review-gate` | Not started (specified; draft; builds on `step-verdicts`, `agent-conversation`, `run-blackboard` and `workspace-without-git`, none implemented yet) | `@indaba/core`, `@indaba/engine`, `indaba`, `@indaba/tui` |
-| `workflow-assistant` | Not started (specified; draft; free (MIT); builds on `workflow-editor`, `web-app-editing-core`, `web-app-editing-forms`, `question-contract` and `agent-permissions`, the last two not implemented yet) | `@indaba/core`, `@indaba/engine`, `indaba`, `@indaba/server`, `@indaba/web` |
+| `question-contract` | Not started (specified; draft; builds on `agent-conversation` (not implemented) and `run-blackboard` (implemented), and ships with or before the question loop) | `@indaba/core`, `@indaba/engine`, `indaba` |
+| `review-gate` | Not started (specified; draft; builds on `step-verdicts`, `agent-conversation` and `workspace-without-git` (none implemented) and `run-blackboard` (implemented)) | `@indaba/core`, `@indaba/engine`, `indaba`, `@indaba/tui` |
+| `workflow-assistant` | Not started (specified; draft; free (MIT); builds on `workflow-editor`, `web-app-editing-core`, `web-app-editing-forms`, `question-contract` (not implemented) and `agent-permissions` (implemented)) | `@indaba/core`, `@indaba/engine`, `indaba`, `@indaba/server`, `@indaba/web` |
 | `agent-permissions` | Implemented in `@indaba/core`, `@indaba/engine`, `@indaba/runners`, `indaba`, `@indaba/server` and `@indaba/web` (the catalog map, the `full` confirmation of the page, the editor presets; web contract 1.5.0) (specified; draft; the level `ask` is reserved for a later spec; removing the runners' hard-coded defaults is a later labelled minor) | `@indaba/core`, `@indaba/engine`, `@indaba/runners`, `indaba`, `@indaba/server`, `@indaba/web` |
 | `workflow-inputs` | Slices 1 and 2 implemented (declarations, references, checks, `resolveInputs`, the prompt section, the run record, `--input`, `--input-file`, the terminal questions, the form of `run --tui`, `examples/review-specs.workflow.ai.yml`); the readiness items, the Home and web dialogs and the channel are not done (specified) | `@indaba/core`, `@indaba/engine`, `indaba`, `@indaba/tui` |
-| `agent-conversation` | Not started (specified; draft, awaiting maintainer confirmation of the section 8 decisions) | `@indaba/core`, `@indaba/engine`, `indaba`, `@indaba/tui` |
+| `agent-conversation` | Not started (specified; draft, awaiting maintainer confirmation of the section 8 decisions; builds on `run-blackboard` and `debate-arbiter` (built) and on `ruling-channel`, `step-budgets`, `step-verdicts`, `debate-findings`, `acp-agent-install` (none built)) | `@indaba/core`, `@indaba/engine`, `indaba`, `@indaba/tui` |
 | `parallel-steps` | In progress, on `main` (a limit above 1 runs steps at the same time): slice 1 (#125), slice 2 (forks and landing, T-08 to T-10, #128 to #130) and slice 3 engine side (intents, contracts, negotiation, T-11 and T-12, #131 and #132); T-13 (the views show waiting steps, #134), T-14 (resolution of a conflicting landing, #136), T-15 (the release cap is lifted, #137) and T-16 (review, docs, positioning row, #138) are on `main` and in `0.2.0-alpha.0`; the intents and contracts are in the dashboard board pane, the web view has no board; only AC-21 (review before landing, waits for `step-verdicts`) and AC-22a (the guards run on the combined tip, added 2026-11-24, #159) are open. Specified; plan and tasks written, decisions C-01 to C-11 confirmed; replaces the `workflow-engine` non-goal "one step at a time") | `@indaba/core` (scheduling), `@indaba/engine` (run loop, step worktrees, landing), `indaba` (`--parallel`, `plan`), `@indaba/tui`, `@indaba/server`, `@indaba/web` (several running steps) |
 | `path-ownership` | Not started (specified; decisions C-01 to C-04 confirmed; builds on `parallel-steps` and `run-blackboard`) | `@indaba/core`, `@indaba/engine`, `indaba`, `@indaba/tui`, `@indaba/server`, `@indaba/web` |
 | `step-fanout` | Not started (specified; draft; builds on `parallel-steps` and `run-blackboard`; replaces the `workflow-engine` non-goal "dynamic graphs") | `@indaba/core` (`for_each`, `GraphExpander`, `PluginHost.registerGraphExpander`), `@indaba/engine`, `indaba`, `@indaba/tui`, `@indaba/server`, `@indaba/web` |
@@ -420,14 +420,14 @@ Open for the maintainer: whether to specify this epic, and what to do with `host
 | `quick-run` | Slices 1 to 3 implemented (a debate step's level reaches its participants; a `read` step is judged by what changed; the builder `quickWorkflow` and `quickWorkflowText`; the command `indaba quick`); one debate with the real `claude-code` and `antigravity` agreed in 3 rounds (T-16) (builds on `workflow-engine`, `debate-arbiter`, `agent-permissions`, `run-readiness` and `plan-explain`): a run of one agent or a debate from the command line, without a workflow file, and saving it as a file | `@indaba/core` (building the workflow from the options), `@indaba/engine` (the text, the level of a debate, the `read` check), `@indaba/runners`, `indaba` (`quick`). No dependency added |
 | `program-lookup` | Implemented (specified; C-01 to C-04 confirmed 2026-11-30; builds on `host-process-containment`, `runner-adapters` and `git-workspace`): which program a name means: `PATH` folders written in full and outside the project, the programs of Windows from its system folder, the empty folder of the `npx` presets of `acp` | `@indaba/engine`, `@indaba/runners`, `indaba`. No dependency added |
 | `acp-model-choice` | Implemented (builds on `transport-priority` and `openclaw`): a role's `model` is chosen through the ACP agent's model option, and the runner is unavailable before the prompt when the agent cannot take it | `@indaba/runners`. No dependency added |
-| `message-rendering` | Specified (C-01 to C-09 confirmed 2026-12-05; builds on `tui`, `tui-agent-panes`, `run-blackboard`, `web-app`, `agent-mesh`, all implemented). Four slices: message blocks with headers, Markdown, the board in full, Mermaid diagrams (web view only); in the dashboard and the web view | `@indaba/core` (Markdown reader, run view fields), `@indaba/engine` (blocks, round and participant on a debate call), `@indaba/tui`, `@indaba/web` (via `@indaba/server`). One dependency planned: Mermaid 11 in `@indaba/web` only |
+| `message-rendering` | Slice 1 implemented (#200, in `0.5.0-alpha.0`: message blocks with headers); slices 2 to 4 open (T-20 onward). Specified (C-01 to C-09 confirmed 2026-12-05; builds on `tui`, `tui-agent-panes`, `run-blackboard`, `web-app`, `agent-mesh`, all implemented). Four slices: message blocks with headers, Markdown, the board in full, Mermaid diagrams (web view only); in the dashboard and the web view | `@indaba/core` (Markdown reader, run view fields), `@indaba/engine` (blocks, round and participant on a debate call), `@indaba/tui`, `@indaba/web` (via `@indaba/server`). One dependency planned: Mermaid 11 in `@indaba/web` only |
 | `model-mismatch-notice` | Implemented on `feat/model-mismatch-notice` (C-01 to C-04 confirmed 2026-12-08; builds on `claude-code-usage` and `observability`, both implemented). Keeps the model asked for and the one the tool ran on each agent call, and says when they differ; never changes the tool | `@indaba/core` (`modelsDiffer`, `modelNotices`, `Tracer.recordModels`), `@indaba/engine` (both attributes, the run view, the log record), `@indaba/cli`, `@indaba/tui`, `@indaba/web` (via `@indaba/server`). No dependency added |
-| `prompt-on-stdin` | Implemented on `feat/prompt-on-stdin` (builds on `agent-cli-runners`, implemented). The `claude-code` runner sends the prompt on standard input; other CLI runners are follow-ups | `@indaba/runners` (`ProcessSpec.input`, `PreparedCommand`, `ClaudeRunner`). No dependency added |
+| `prompt-on-stdin` | Implemented (builds on `claude-code-usage` and the `claude-code` runner; its spec also names `agent-cli-runners`, which is a draft with no code, so that line is an open inconsistency in the spec). The `claude-code` runner sends the prompt on standard input; other CLI runners are follow-ups | `@indaba/runners` (`ProcessSpec.input`, `PreparedCommand`, `ClaudeRunner`). No dependency added |
 | `telemetry-epic` | Epic. Specified (stages 1 to 5, plan, tasks and analysis; C-01 to C-06 confirmed 2026-12-09; no code) | orders `TEL-1` to `TEL-4`; `@indaba/core`, `@indaba/engine`, `@indaba/tui`, `@indaba/web`, `indaba` |
-| `telemetry-model` | Feature `TEL-1`. Specified (stage 1) | `@indaba/core` (`telemetryOf`), the run view; optional cache-token attributes (C-02) |
-| `telemetry-tui` | Feature `TEL-2`. Specified (stage 1; needs `telemetry-model`) | `@indaba/tui` |
-| `telemetry-web` | Feature `TEL-3`. Specified (stage 1; needs `telemetry-model`) | `@indaba/web`, `@indaba/server` (optional cache-token fields, C-02) |
-| `telemetry-history` | Feature `TEL-4`. Specified (stage 1; needs `TEL-1` to `TEL-3`) | `@indaba/core`, `@indaba/engine`, `indaba` (`indaba telemetry`) |
+| `telemetry-model` | Feature `TEL-1`. Specified (stages 1 to 5; no code) | `@indaba/core` (`telemetryOf`), the run view; optional cache-token attributes (C-02) |
+| `telemetry-tui` | Feature `TEL-2`. Specified (stages 1 to 5; no code; needs `telemetry-model`) | `@indaba/tui` |
+| `telemetry-web` | Feature `TEL-3`. Specified (stages 1 to 5; no code; needs `telemetry-model`) | `@indaba/web`, `@indaba/server` (optional cache-token fields, C-02) |
+| `telemetry-history` | Feature `TEL-4`. Specified (stages 1 to 5; no code; needs `TEL-1` to `TEL-3`) | `@indaba/core`, `@indaba/engine`, `indaba` (`indaba telemetry`) |
 | `desktop-app` | Dropped | kept for history |
 
 ## What breaks what
@@ -452,7 +452,7 @@ Open for the maintainer: whether to specify this epic, and what to do with `host
 - Renaming a span attribute or an event breaks consumers' dashboards and listeners: a major.
 - Adding a member to a string-literal union (a step status, a failure action) breaks consumers who
   switch over it exhaustively. It is a major in practice; below 1.0 it takes the next minor and the changelog says so
-  (precedent: `Isolation.copy` in `workspace-without-git`). A union whose readers are required by their own spec to
+  (the rule `workspace-without-git` proposes for `Isolation.copy`; that spec is not built, so it is no precedent yet). A union whose readers are required by their own spec to
   treat an unknown member as unknown (the board's `BoardKind`, `run-blackboard` AC-30) is classified the same way:
   the reader rule protects the shipped readers, not a third party's exhaustive switch.
 - Adding a method to `PluginHost` for a new extension point (`registerTriggerSource`, `registerPreviewHost`,
