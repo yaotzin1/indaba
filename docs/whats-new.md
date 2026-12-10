@@ -5,6 +5,22 @@ brought, newest first, and what to do when you upgrade. The [CHANGELOG](../CHANG
 class; [upgrading.md](upgrading.md) has the steps. What `latest` points to is not the same thing as the newest release:
 `npm view indaba dist-tags` says where each tag is.
 
+## 0.5.0-alpha.0 (2026-12-09)
+
+A debate without a file, and five breaking changes. **Breaking, hence the minor.**
+
+- **`indaba quick "<goal>" --agent <runner>[:<model>]...`** runs one goal, or a debate of two or more agents, without a
+  workflow file. It prints what it will send before it starts; `--plan` starts nothing and `--save` writes the workflow.
+- **A debate's output is shown one call at a time** in the dashboard and the web view, under a header with the
+  participant, runner, model, round and message kind.
+- **A notice when an agent tool ran another model than the one asked for**, in `run`, `quick`, the dashboard and the web view.
+- **Breaking:** `gen_ai.request.model` is the model asked for, and `gen_ai.response.model` the one that ran; a role's `model`
+  now holds for `acp` and `openclaw`; a permission level on a debate step holds every participant; a participant refused a
+  permission fails; a step at `read` is judged by what changed during it.
+- Claude Code gets its prompt on standard input, so a long prompt no longer fails on Windows.
+
+Steps: [upgrading.md](upgrading.md#to-050-alpha0). The CHANGELOG has the before and after of each.
+
 ## 0.4.0-alpha.0 (2026-11-30)
 
 A fix, and a breaking minor because of it. **A file in your project folder could run in place of git, an agent or the

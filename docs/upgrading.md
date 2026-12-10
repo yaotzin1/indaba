@@ -9,7 +9,15 @@ npm view indaba dist-tags      # where `next` and `latest` point
 npx indaba@next validate workflow.ai.yml   # runs the newest preview
 ```
 
-## To the next release
+## To 0.5.0-alpha.0
+
+Five entries are marked "Breaking" in the [CHANGELOG](../CHANGELOG.md#050-alpha0---2026-12-09), each with its before and after. In short:
+
+- **A role's `model` for `acp` and `openclaw`** is now chosen through the agent's model option; an agent that does not list it makes the runner unavailable. Remove the `model` or write a value the agent lists.
+- **A permission level written on a debate step** now reaches every participant, and `validate`, `plan` and `run` refuse a level a participant's runner cannot hold (for example `read` with `codex`). Choose a runner that holds it, or remove the level.
+- **A participant refused a permission** now fails instead of counting as a proposal, unless the step is at `full`.
+- **A step at `read`** fails only if the commit, branch, staged files or a listed path differ afterwards; outside a git repository nothing checks it, and `plan` says so.
+- **`gen_ai.request.model`**, described next.
 
 **`gen_ai.request.model` now means the model asked for.** On an agent call's span it held the model the tool reported
 (or the one asked for when it reported none). It now holds the model the workflow asked for, and the new

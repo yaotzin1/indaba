@@ -10,7 +10,7 @@ Indaba is a preview. What npm has today, and what only a checkout of the reposit
 
 | | npm | A checkout of `main` |
 | :--- | :--- | :--- |
-| Version | `next`: `0.4.0-alpha.0` (2026-11-30); `latest` is moved after a release is checked (`npm view indaba dist-tags`) | everything merged since `0.4.0-alpha.0` (the CHANGELOG's Unreleased section) |
+| Version | `next`: `0.5.0-alpha.0` (2026-12-09); `latest` is moved after a release is checked (`npm view indaba dist-tags`) | everything merged since `0.5.0-alpha.0` (the CHANGELOG's Unreleased section) |
 | `indaba validate`, `plan`, `run` | yes | yes |
 | `indaba watch`, `report`, `settings`, `schema`, `catalog`, `workflows` | yes | yes |
 | `indaba ui` (the web view) | yes, with `@indaba/server` next to `indaba` (`npx -p indaba@next -p @indaba/server@next indaba ui`) | yes |
@@ -276,7 +276,7 @@ runner of the step's chain cannot hold. A step with no level keeps its runner's 
 itself, which then holds every participant.
 
 A step at `read` fails if anything in the working tree changes while it runs; changes you had before do not count. Outside a git
-repository nothing can check that, and `plan` and `run` say so. Both of these are on `main` and not in `0.4.0-alpha.0` or
+repository nothing can check that, and `plan` and `run` say so. Both of these are in `0.5.0-alpha.0` and not in `0.4.0-alpha.0` or
 earlier, where a debate's level does not reach its participants and a `read` step fails when the tree already has changes.
 
 Steps at `full` are acknowledged once per run: at a terminal `indaba run` lists them and asks; without one it refuses to
