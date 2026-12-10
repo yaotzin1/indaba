@@ -10,7 +10,7 @@ export interface FlowScreenOptions {
 const row = (text: string, tone: Tone = 'normal', selected = false): Row => ({ text, tone, selected });
 
 /** Text from a workflow file or the control: no control sequence, one line, and (in ASCII mode) 7-bit only. */
-function safe(text: string, ascii: boolean, limit = 200): string {
+export function safe(text: string, ascii: boolean, limit = 200): string {
   const flat = plain(text, limit);
   return ascii ? flat.replace(/[^\x20-\x7e]/g, '?') : flat;
 }
@@ -99,7 +99,7 @@ function pickerRows(state: Picking, layout: Layout, ascii: boolean): { list: Row
   return { list: rows, detail };
 }
 
-function lines(
+export function lines(
   title: string,
   tone: Tone,
   body: readonly Row[],

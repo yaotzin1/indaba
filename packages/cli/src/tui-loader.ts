@@ -1,6 +1,6 @@
 import type { InputDescription, Logger, LoggingSettings, SinkSettings } from '@indaba/core';
 import type { BoardFileRecord, RunRecord, RunSummary } from '@indaba/engine';
-import type { UiRunControl } from './server-loader.js';
+import type { UiRegistryControl, UiRunControl } from './server-loader.js';
 
 /** What the command line needs of `@indaba/tui`. The package is optional, so its types are not imported. */
 export interface TuiWatchOptions {
@@ -41,6 +41,9 @@ export interface TuiSettingsOptions {
 /** What Home may do with runs: the control `indaba ui` uses, plus letting go of the runs started here. */
 export type HomeRunControl = UiRunControl & { detach(): void };
 
+/** What Home may do with the workflow registry (specs/tui-workflows): the control `indaba ui` uses. */
+export type HomeRegistryControl = UiRegistryControl;
+
 export interface TuiHomeOptions {
   readonly listRuns: () => Promise<readonly RunSummary[]>;
   readonly openRun?: (
@@ -48,6 +51,7 @@ export interface TuiHomeOptions {
     signal: AbortSignal,
   ) => { readonly source: AsyncIterable<RunRecord>; readonly board?: AsyncIterable<BoardFileRecord> };
   readonly runs?: HomeRunControl;
+  readonly workflows?: HomeRegistryControl;
   readonly pollMs?: number;
   readonly attached?: boolean;
   readonly ascii: boolean;

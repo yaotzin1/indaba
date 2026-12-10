@@ -3,8 +3,15 @@ import type { Logger } from '@indaba/core';
 import { BoardReader, TraceReader } from '@indaba/engine';
 import type { Io } from './main.js';
 import { redact } from './redact.js';
-import type { UiRunControl } from './server-loader.js';
-import type { HomeRunControl, TuiHomeOptions, TuiHomeResult, TuiLoad, TuiModule } from './tui-loader.js';
+import type { UiRegistryControl, UiRunControl } from './server-loader.js';
+import type {
+  HomeRegistryControl,
+  HomeRunControl,
+  TuiHomeOptions,
+  TuiHomeResult,
+  TuiLoad,
+  TuiModule,
+} from './tui-loader.js';
 
 /** What bare `indaba` does on a terminal (specs/tui-home): open Home, or fall back to the usage error it has always had. */
 export type HomeGate =
@@ -65,6 +72,8 @@ export interface HomeSettings {
   readonly environment: Readonly<Record<string, string | undefined>>;
   /** The control that starts and stops runs, when this command can start runs (the same one `indaba ui` uses). */
   readonly control?: UiRunControl;
+  /** The registry's control, when it could be built: with it Home offers `w` (specs/tui-workflows). */
+  readonly registry?: UiRegistryControl;
 }
 
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -86,10 +95,13 @@ export function redactDeep(value: unknown, environment: Environment): unknown {
 }
 
 /**
- * What the screen gets of the control: the same answers, with every string cleared of credentials before it can be drawn,
- * and a refusal re-made with its name, code and detail redacted. `detach` is the control's, or nothing when it has none.
+ * Every call a screen makes of a control is guarded the same way: what it returns is cleared of credentials, and what it
+ * throws is made again with its message and detail cleared, so nothing a control says can reach the screen as it was.
  */
-export function homeRunControl(control: UiRunControl, environment: Environment): HomeRunControl {
+function clearingGuards(environment: Environment): {
+  guarded: <T>(call: () => Promise<T>) => Promise<T>;
+  guardedNow: <T>(call: () => T) => T;
+} {
   const clear = <T>(value: T): T => redactDeep(value, environment) as T;
   const remake = (error: unknown): Error => {
     if (!(error instanceof Error)) {
@@ -119,6 +131,15 @@ export function homeRunControl(control: UiRunControl, environment: Environment):
       throw remake(error);
     }
   };
+  return { guarded, guardedNow };
+}
+
+/**
+ * What the screen gets of the control: the same answers, with every string cleared of credentials before it can be drawn,
+ * and a refusal re-made with its name, code and detail redacted. `detach` is the control's, or nothing when it has none.
+ */
+export function homeRunControl(control: UiRunControl, environment: Environment): HomeRunControl {
+  const { guarded, guardedNow } = clearingGuards(environment);
   return {
     list: () => guarded(() => control.list()),
     start: (request) => guarded(() => control.start(request)),
@@ -133,6 +154,23 @@ export function homeRunControl(control: UiRunControl, environment: Environment):
     isAlive: (runId) => guardedNow(() => control.isAlive(runId)),
     stopAll: () => guarded(() => control.stopAll()),
     detach: () => guardedNow(() => control.detach?.()),
+  };
+}
+
+/** What the workflow list's screen gets of the registry's control: the same answers and refusals, cleared of credentials (specs/tui-workflows, C-07). */
+export function homeRegistryControl(
+  control: UiRegistryControl,
+  environment: Environment,
+): HomeRegistryControl {
+  const { guarded } = clearingGuards(environment);
+  return {
+    list: () => guarded(() => control.list()),
+    scan: () => guarded(() => control.scan()),
+    annotate: (id, request) => guarded(() => control.annotate(id, request)),
+    copy: (id, request) => guarded(() => control.copy(id, request)),
+    remove: (id) => guarded(() => control.remove(id)),
+    resolveRoot: (request) => guarded(() => control.resolveRoot(request)),
+    addRoot: (request) => guarded(() => control.addRoot(request)),
   };
 }
 
@@ -154,6 +192,9 @@ export async function runHome(
       ...(settings.control === undefined
         ? {}
         : { runs: homeRunControl(settings.control, settings.environment) }),
+      ...(settings.registry === undefined
+        ? {}
+        : { workflows: homeRegistryControl(settings.registry, settings.environment) }),
       listRuns: async () => {
         try {
           return await traces.listRuns();

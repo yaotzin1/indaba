@@ -16,6 +16,7 @@ list.
 | `Enter` | open the run in the dashboard |
 | `n` | start a workflow |
 | `s` | stop a run started here |
+| `w` | manage the workflow list |
 | `r` | refresh the list |
 | `?` | show or hide the keys |
 | `q` | quit |
@@ -38,6 +39,31 @@ symbol and a word, never colour alone.
 The run starts as a program of its own and opens in the dashboard. Leaving that dashboard with `q` asks whether to detach
 (`d`, the run keeps going; `indaba watch <run>` picks it up again), cancel it (`c`) or stay (`n`). A workflow that needs
 inputs cannot be started from Home yet: use `indaba run`, which asks for them.
+
+## The workflow list: `w`
+
+`w` opens the list of every workflow Indaba knows of in the folders it covers, the same list as `indaba workflows` and the
+**Workflows** screen of the web view, and it makes the same changes through the same control, so the three agree. Hidden
+entries are off the list until `h` shows them; a hidden, missing or invalid entry says so in a word. A line of news about
+the last change stays at the bottom until the next key.
+
+| Key | Does |
+| :--- | :--- |
+| `j` `k` | move |
+| `/` | filter by name, project, file or tag |
+| `h` | show or hide the hidden entries |
+| `x` | hide or show the selected entry |
+| `e` | edit its name, project and tags (`Tab` moves between them, `Enter` saves, `Esc` cancels) |
+| `c` | copy it into another folder of the list, under a name you may choose, and see what to review in the copy |
+| `a` | add a folder: the path is shown back as Indaba resolved it, with how many workflows it holds, and `y` adds it |
+| `s` | look at every folder again and say what changed |
+| `d` | take a missing entry (or one added by path) off the list; `y` confirms |
+| `r` | read the list again |
+| `Esc` | back to the runs |
+
+In the edit dialog an emptied name or project goes back to its default (the workflow's own name, the folder's name); only
+what you changed is saved. Nothing here writes to a workflow file: the list keeps its own notes beside it, and a copy is a new
+file made by the registry. Taking an entry off the list never deletes the file.
 
 ## The dashboard of a run
 

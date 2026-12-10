@@ -1,0 +1,263 @@
+import type { RegistryEntryView } from '@indaba/engine';
+import { clip, type Layout } from './layout.js';
+import { lines, safe } from './run-flow-screen.js';
+import { type Row, type Screen, type Tone, tooSmallRows } from './screen.js';
+import {
+  type ManageEdit,
+  type ManageList,
+  type ManageState,
+  visibleRegistryEntries,
+} from './workflows-flow.js';
+
+export interface ManageScreenOptions {
+  readonly ascii: boolean;
+}
+
+const row = (text: string, tone: Tone = 'normal', selected = false): Row => ({ text, tone, selected });
+
+/** A word for the state, so colour is never the only sign (epic R-03). */
+function stateWord(entry: RegistryEntryView): string {
+  if (entry.validation.state === 'missing') {
+    return 'missing';
+  }
+  if (entry.validation.state === 'invalid') {
+    return 'invalid';
+  }
+  return entry.hidden ? 'hidden' : 'valid';
+}
+
+function stateTone(entry: RegistryEntryView): Tone {
+  if (entry.validation.state === 'missing') {
+    return 'warn';
+  }
+  if (entry.validation.state === 'invalid') {
+    return 'bad';
+  }
+  return entry.hidden ? 'dim' : 'normal';
+}
+
+function entryLine(entry: RegistryEntryView, width: number, ascii: boolean): string {
+  const word = stateWord(entry);
+  const flag = word === 'valid' ? '' : ` (${word})`;
+  return clip(`${safe(entry.project, ascii, 30)} / ${safe(entry.name, ascii, 60)}${flag}`, width, ascii);
+}
+
+function listScreen(state: ManageList, layout: Layout, ascii: boolean): Screen {
+  const shown = visibleRegistryEntries(state);
+  const hiddenCount = state.entries.filter((e) => e.hidden).length;
+  const width = layout.mode === 'split' ? layout.listWidth : layout.columns;
+  const rows: Row[] = [];
+  if (state.editing || state.filter !== '') {
+    rows.push(
+      row(
+        clip(`filter: ${safe(state.filter, ascii, 40)}${state.editing ? '_' : ''}`, width, ascii),
+        'accent',
+      ),
+    );
+  }
+  if (state.loading) {
+    rows.push(row('looking at the workflows...', 'dim'));
+  } else if (state.error !== undefined) {
+    rows.push(row(clip(safe(state.error, ascii), width, ascii), 'bad'));
+  }
+  if (!state.loading && shown.length === 0 && state.error === undefined) {
+    rows.push(
+      row(
+        state.entries.length === 0 ? 'no workflows in the list' : 'nothing to show (h shows hidden ones)',
+        'dim',
+      ),
+    );
+  }
+  const height = Math.max(
+    1,
+    (layout.mode === 'split' ? layout.listRows : layout.listRows + layout.detailRows) - rows.length,
+  );
+  const start = Math.max(0, Math.min(state.selected - Math.floor(height / 2), shown.length - height));
+  shown.slice(start, start + height).forEach((entry, index) => {
+    rows.push(row(entryLine(entry, width, ascii), stateTone(entry), start + index === state.selected));
+  });
+  if (state.truncated) {
+    rows.push(row('the list may be incomplete', 'warn'));
+  }
+  const chosen = shown[state.selected];
+  const detail: Row[] =
+    layout.mode !== 'split' || chosen === undefined
+      ? []
+      : detailRows(chosen, state, layout.detailWidth, ascii);
+  const hiddenNote = state.showHidden ? 'h hide hidden' : `h show hidden (${hiddenCount})`;
+  return {
+    header: row(clip(`Workflows (${shown.length})`, layout.columns, ascii), 'accent'),
+    list: rows,
+    detail,
+    dock: [],
+    // a line of news takes the whole bottom line, which is wider than the list, until the next key
+    footer:
+      state.notice !== undefined
+        ? row(clip(safe(state.notice, ascii, 200), layout.columns, ascii), 'info')
+        : row(
+            clip(
+              state.editing
+                ? 'type to filter   Enter or Esc done   Backspace delete'
+                : `j k move  e edit  x hide/show  c copy  a add folder  s rescan  d remove  / filter  ${hiddenNote}  Esc back`,
+              layout.columns,
+              ascii,
+            ),
+            'dim',
+          ),
+    outputLines: 0,
+  };
+}
+
+function detailRows(entry: RegistryEntryView, state: ManageList, width: number, ascii: boolean): Row[] {
+  const root = state.roots.find((r) => r.id === entry.rootId);
+  const validation = entry.validation;
+  return [
+    row(clip(safe(entry.name, ascii, 80), width, ascii), 'accent'),
+    row(clip(`project  ${safe(entry.project, ascii, 60)}`, width, ascii)),
+    row(clip(`file     ${safe(entry.path, ascii, 120)}`, width, ascii)),
+    ...(root === undefined ? [] : [row(clip(`folder   ${safe(root.name, ascii, 60)}`, width, ascii), 'dim')]),
+    ...(entry.tags.length > 0
+      ? [row(clip(`tags     ${entry.tags.map((t) => safe(t, ascii, 30)).join(', ')}`, width, ascii), 'dim')]
+      : []),
+    row(stateWord(entry), stateTone(entry)),
+    ...(validation.state === 'invalid'
+      ? [row(clip(`- ${safe(validation.message, ascii, 160)}`, width, ascii), 'bad')]
+      : []),
+    ...(validation.state === 'missing'
+      ? [row(clip(`- ${safe(validation.reason, ascii, 160)}`, width, ascii), 'warn')]
+      : []),
+    ...(entry.removable ? [row('d takes it off the list', 'dim')] : []),
+  ];
+}
+
+const FIELD_LABELS = ['name   ', 'project', 'tags   '] as const;
+
+function editRows(state: ManageEdit, width: number, ascii: boolean): Row[] {
+  const out: Row[] = [
+    row('Empty a name or a project to use the default again. Tags are separated by commas.', 'dim'),
+  ];
+  state.fields.forEach((value, index) => {
+    const here = index === state.focus;
+    out.push(
+      row(
+        clip(
+          `${here ? '>' : ' '} ${FIELD_LABELS[index]}  ${safe(value, ascii, 200)}${here ? '_' : ''}`,
+          width,
+          ascii,
+        ),
+        'normal',
+        here,
+      ),
+    );
+  });
+  if (state.problem !== undefined) {
+    out.push(row(state.problem, 'bad'));
+  }
+  return out;
+}
+
+export function buildManageScreen(state: ManageState, layout: Layout, options: ManageScreenOptions): Screen {
+  const { ascii } = options;
+  if (layout.mode === 'too-small') {
+    return {
+      header: row('Indaba', 'accent'),
+      list: [],
+      detail: tooSmallRows(layout),
+      dock: [],
+      footer: row(''),
+      outputLines: 0,
+    };
+  }
+  const width = layout.columns;
+  switch (state.kind) {
+    case 'list':
+      return listScreen(state, layout, ascii);
+    case 'edit':
+      return lines(
+        `Edit ${safe(state.entry.name, ascii, 60)}`,
+        'info',
+        editRows(state, width, ascii),
+        'type to change   Tab next field   Enter save   Esc cancel',
+        width,
+        ascii,
+      );
+    case 'copyTo': {
+      const body: Row[] = state.naming
+        ? [
+            row(`into ${safe(state.roots[state.selected]?.name ?? '', ascii, 60)}`, 'dim'),
+            row(`file name (empty keeps the name)  ${safe(state.name, ascii, 80)}_`),
+            ...(state.problem === undefined ? [] : [row(state.problem, 'bad')]),
+          ]
+        : state.roots.length === 0
+          ? [row('no folder to copy into', 'warn')]
+          : state.roots.map((root, index) =>
+              row(clip(safe(root.name, ascii, 60), width, ascii), 'normal', index === state.selected),
+            );
+      return lines(
+        `Copy ${safe(state.entry.name, ascii, 60)} to another folder`,
+        'info',
+        body,
+        state.naming ? 'type a name   Enter copy   Esc back' : 'j k move   Enter choose   Esc cancel',
+        width,
+        ascii,
+      );
+    }
+    case 'copied':
+      return lines(
+        `Copied as ${state.name}`,
+        'good',
+        state.toReview.length === 0
+          ? [row('nothing to review', 'dim')]
+          : [row('Places you will usually change:', 'accent'), ...state.toReview.map((l) => row(`- ${l}`))],
+        'any key to go back',
+        width,
+        ascii,
+      );
+    case 'addPath':
+      return lines(
+        'Add a folder',
+        'info',
+        [
+          row('Type the folder. It is shown back to you resolved before anything is added.', 'dim'),
+          row(clip(`folder  ${safe(state.path, ascii, 400)}_`, width, ascii)),
+          ...(state.problem === undefined ? [] : [row(state.problem, 'bad')]),
+        ],
+        'Enter look at it   Esc cancel',
+        width,
+        ascii,
+      );
+    case 'addAsk': {
+      const r = state.resolved;
+      return lines(
+        'Add this folder?',
+        r.alreadyCovered ? 'warn' : 'info',
+        [
+          row(clip(safe(r.folder, ascii, 400), width, ascii), 'accent'),
+          row(`${r.atLeast ? 'at least ' : ''}${r.found} workflow${r.found === 1 ? '' : 's'} found`),
+          ...(r.alreadyCovered ? [row('already covered: nothing will change', 'warn')] : []),
+        ],
+        'y add   n cancel',
+        width,
+        ascii,
+      );
+    }
+    case 'removeAsk':
+      return lines(
+        `Take ${safe(state.entry.name, ascii, 60)} off the list?`,
+        'warn',
+        [row('The file is never deleted.', 'dim')],
+        'y take it off   n cancel',
+        width,
+        ascii,
+      );
+    case 'busy':
+      return lines(
+        'Workflows',
+        'info',
+        [row(state.words, 'dim')],
+        'please wait: Ctrl+C waits for this change',
+        width,
+        ascii,
+      );
+  }
+}
