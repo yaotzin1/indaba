@@ -23,6 +23,9 @@ agent; who makes each decision is still the person's choice.
 - **Developers and people who are not.** A folder does not have to be a git repository, and the interface should
   not assume a terminal. Today you still need Node. You write the workflow file by hand or edit it in the web
   view (`indaba ui`) as a form, a graph or text.
+- **Teams that want a review on every change.** An agent can review each commit in a git hook and each pull request
+  in CI, as a one-goal `indaba quick` run: see [Cookbook: review every change](cookbook-review.md). That is one use of
+  Indaba, not what it is.
 - **People who want to stay in charge without sitting watching.** You can take part in every decision, leave the
   agents to decide, or hand decisions to an agent you chose, and change your mind during the run.
 

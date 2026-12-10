@@ -40,6 +40,7 @@ export const PAGES = [
             { file: 'agent-patterns.md', label: 'Agent patterns', blurb: 'How to arrange agents: in order, at once, in debate, self-healing, with a person; which work today and which are only specified' },
             { file: 'sdd-patterns.md', label: 'SDD a year on: patterns and a choice matrix', blurb: 'Four pattern families of spec-driven frameworks, what was measured, a matrix by kind of change, and how Indaba supports each' },
             { file: 'cookbook-spec-first.md', label: 'Cookbook: you write the specs', blurb: 'Spec-driven by hand: agents review each spec and its code, then the process is kept as a workflow.ai.yml' },
+            { file: 'cookbook-review.md', label: 'Cookbook: review every change', blurb: 'An agent reviews each commit in a git hook and each pull request in GitHub Actions, with one comment that says it was reviewed using Indaba' },
             { file: 'cookbook-spec-first-tutorial.md', label: 'Tutorial: every spec, step by step', blurb: 'The constitution, AGENTS.md and four specs word for word (login, list, contact window, export), with the commands' },
             { file: 'cookbook-tutorial.md', label: 'Tutorial: get the best result', blurb: 'A guided tutorial for new users: what to write in the idea, rules, specs and skills, how to check them, and how to fix a bad result' },
             { file: 'ai-playbook.md', label: 'Playbook for AI agents', blurb: 'For an agent that uses Indaba: the loop, exit codes, files, the board grammar' },
