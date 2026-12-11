@@ -17,18 +17,18 @@
 
 ## H-2 `harness-agents-index` (`chore/harness-agents-index`)
 
-- [ ] T-20 list every paragraph of `AGENTS.md` section 4 against a rule id; write the table in the pull request. Any
+- [x] T-20 list every paragraph of `AGENTS.md` section 4 against a rule id; write the table in the pull request. Any
   paragraph with no rule is kept and raised to the maintainer, not dropped.
-- [ ] T-21 `sync-agent-docs.mjs`: the `rules-index` generated block (one line per rule: id, binding, headline, up to two
+- [x] T-21 `sync-agent-docs.mjs`: the `rules-index` generated block (one line per rule: id, binding, headline, up to two
   enforcer files); `AGENTS.md` section 4 replaced by it (AC-02). Test: a rule without a headline fails, the line is
   deterministic, `--check` fails on a stale block.
-- [ ] T-22 stop writing `workflow_rules.md`; delete it; `--check` fails if it exists; remove every reference (C-04):
+- [x] T-22 stop writing `workflow_rules.md`; delete it; `--check` fails if it exists; remove every reference (C-04):
   `AGENTS.md`, `GEMINI.md` template, `workflow_cycle.md`, `docs/development-workflow.md`, `review.md` if it names it.
   Test: `grep -r workflow_rules` over tracked files finds nothing outside `CHANGELOG.md` and history.
-- [ ] T-23 `check-workflow.mjs`: `AGENTS.md` over 14,000 bytes fails (C-03); the measured size is in the pull request.
+- [x] T-23 `check-workflow.mjs`: `AGENTS.md` over 14,000 bytes fails (C-03); the measured size is in the pull request.
   Test: a 14,001-byte file fails, 14,000 passes.
-- [ ] T-24 the id coverage test passes; the generated index lists every id (AC-06).
-- [ ] T-25 docs: `docs/development-workflow.md`, `docs/playbook.md`, `docs/ai-playbook.md` where they name the deleted
+- [x] T-24 the id coverage test passes; the generated index lists every id (AC-06).
+- [x] T-25 docs: `docs/development-workflow.md`, `docs/playbook.md`, `docs/ai-playbook.md` where they name the deleted
   file; `build-site --check`.
 
 ## H-3 `harness-topic-rules` (`chore/harness-topic-rules`)

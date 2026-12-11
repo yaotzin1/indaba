@@ -17,6 +17,7 @@
  * - `spec_kit`: every feature directory has the required files and accounts for the optional ones
  * - `architectural_rules`: each names its enforcement, and every file it names exists; each has a
  *   unique kebab-case `id` and a `binding` (enforced, review or both) that matches what it names
+ * - `harness`: AGENTS.md stays under its byte limit, and the retired workflow_rules.md is gone
  * - `agents`: no instruction file is longer than the smallest limit among the agents that load it,
  *   and no `.agents/workflows/` directory or reference to one exists (Antigravity stops reading
  *   workflows on 2026-11-01; procedures are skills)
@@ -430,6 +431,23 @@ export function checkRules(rules, { fileExists = exists } = {}) {
     return errors;
 }
 
+/**
+ * The harness files an agent loads before it works: `AGENTS.md` stays at or under
+ * `harness.agents_md_max_bytes` (specs/harness-epic C-03), and the retired
+ * `.agents/rules/workflow_rules.md` does not come back (C-04).
+ */
+export function checkHarness(harness, { agentsMdBytes, retiredFiles = [] }) {
+    const errors = [];
+    const max = harness?.agents_md_max_bytes;
+    if (typeof max !== 'number' || !Number.isInteger(max) || max <= 0) {
+        errors.push('harness.agents_md_max_bytes must be a positive whole number of bytes');
+    } else if (agentsMdBytes > max) {
+        errors.push(`AGENTS.md is ${agentsMdBytes} bytes, over the ${max} that harness.agents_md_max_bytes allows`);
+    }
+    for (const file of retiredFiles) errors.push(`${file} was retired by harness-epic H-2 and must not exist; the rules are indexed in AGENTS.md and written in workflow.ai.yml`);
+    return errors;
+}
+
 /** Whether a repository-relative path matches a `loads` pattern: an exact name, or `dir/*.ext`. */
 export function matchesLoad(pattern, file) {
     const star = pattern.indexOf('*');
@@ -571,6 +589,10 @@ export function runChecks({ remote = false } = {}) {
         ...checkEnforcement(workflow.enforcement, workflow.tracks),
         ...checkCi(workflow.ci, ciText, workflow.project),
         ...checkRules(workflow.architectural_rules),
+        ...checkHarness(workflow.harness, {
+            agentsMdBytes: fs.statSync(path.join(ROOT_DIR, 'AGENTS.md')).size,
+            retiredFiles: ['.agents/rules/workflow_rules.md'].filter((file) => exists(file)),
+        }),
         ...checkAgents(workflow.agents, instructionFiles(workflow.agents)),
         ...checkNoWorkflowDirectory({ directoryExists: exists('.agents/workflows'), references: filesReferringToWorkflows() }),
     ];

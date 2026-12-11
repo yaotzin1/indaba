@@ -10,7 +10,7 @@ It imports `AGENTS.md` and stops, so an agent that loads only this file still ge
 
 **`workflow.ai.yml` is the supreme instruction source.** `AGENTS.md` carries the precedence, the
 tracks, the blocking gates and one line per architectural rule; the stages, the skill registry and
-what enforces each rule are in `.agents/rules/workflow_cycle.md` and `.agents/rules/workflow_rules.md`.
+the full text of every rule are in `.agents/rules/workflow_cycle.md` and `workflow.ai.yml`.
 
 Project skills live in `.agents/skills/<name>/SKILL.md` and are discovered natively, procedures
 (`spec_driven_development`, `verification`, `branching`, `release`) included. Workspace rules live in

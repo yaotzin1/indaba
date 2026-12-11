@@ -5,6 +5,7 @@ import {
     checkCi,
     checkEnforcement,
     checkGates,
+    checkHarness,
     checkProject,
     checkParity,
     checkRules,
@@ -327,4 +328,14 @@ test('workflow.ai.yml keeps every rule id, each valid, and passes checkRules', (
         RULE_IDS,
     );
     assert.deepEqual(checkRules(rules), []);
+});
+
+test('checkHarness holds AGENTS.md to its limit and refuses the retired rules file', () => {
+    const harness = { agents_md_max_bytes: 14000 };
+    assert.deepEqual(checkHarness(harness, { agentsMdBytes: 14000 }), []);
+    assert.match(checkHarness(harness, { agentsMdBytes: 14001 }).join(), /14001 bytes, over the 14000/);
+    assert.match(checkHarness(undefined, { agentsMdBytes: 1 }).join(), /must be a positive whole number/);
+    assert.match(checkHarness({ agents_md_max_bytes: 0 }, { agentsMdBytes: 1 }).join(), /must be a positive whole number/);
+    assert.match(checkHarness({ agents_md_max_bytes: 1.5 }, { agentsMdBytes: 1 }).join(), /must be a positive whole number/);
+    assert.match(checkHarness(harness, { agentsMdBytes: 1, retiredFiles: ['.agents/rules/workflow_rules.md'] }).join(), /workflow_rules\.md was retired/);
 });
