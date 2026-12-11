@@ -1,3 +1,8 @@
+---
+trigger: model_decision
+description: "Banned constructs, untrusted data, paths, secrets, HTTP, install scripts and published files. Read before touching processes, paths, files, HTTP, logs or dependencies."
+---
+
 # Security Rules
 
 Binding, blocking, and without exceptions. The detail and the reasons are in
@@ -24,20 +29,28 @@ randomness and the environment, except in the three engine edge files the audit 
 
 ## 2. Untrusted data never becomes a command line
 
-Processes take an argument array. The one place a declared command string reaches a shell is
-`ShellRunner`, and what it runs is what the workflow author wrote, never something composed from a
+<!-- rule:no-shell-interpolation -->
+- `no-shell-interpolation` (both): spawn or execFile with an argument array, shell: false; eval, new Function, vm, exec, execSync and shell: true are banned; the security audit blocks it. Enforcer: `scripts/security-audit.mjs`, review.
+<!-- /rule:no-shell-interpolation -->
+
+The one place a declared command string reaches a shell is `ShellRunner`, and what it runs is what the workflow author wrote, never something composed from a
 model's output, a file name or a branch name.
 
 ## 3. Paths are confined
 
-A path from a workflow, a guard, a model or an artifact name is resolved and checked to lie under its
-root before use (compare with `path.relative`, and resolve symlinks for artifacts). Worktrees live
-under `.indaba/worktrees/<taskId>`. Symlinks are not followed out of a root.
+<!-- rule:paths-confined -->
+- `paths-confined` (review): A path from a workflow, model, guard or artifact name is resolved against its root and rejected if it leaves it, before any read, write or git call. Enforcer: review.
+<!-- /rule:paths-confined -->
+
+Compare with `path.relative`, and resolve symlinks for artifacts. Worktrees live under `.indaba/worktrees/<taskId>`. Symlinks are not followed out of a root.
 
 ## 4. Secrets are never logged
 
-Keys come from the environment of the process that needs them. They are absent from traces, events,
-error messages, artifacts, prompts and the `RunResult`. Redaction is tested, not assumed.
+<!-- rule:secrets-never-logged -->
+- `secrets-never-logged` (both): Secrets reach a runner only through its own process environment or Authorization header; never in a trace, event, exception, artifact, prompt or log. Enforcer: `scripts/security-audit.mjs`, review.
+<!-- /rule:secrets-never-logged -->
+
+Absent also from the `RunResult`. Redaction is tested, not assumed.
 
 ## 5. HTTP is bounded
 

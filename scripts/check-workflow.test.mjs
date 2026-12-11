@@ -7,6 +7,8 @@ import {
     checkGates,
     checkHarness,
     checkProject,
+    checkRuleFiles,
+    ruleFrontmatter,
     checkParity,
     checkRules,
     checkSpecDirectory,
@@ -337,12 +339,69 @@ test('workflow.ai.yml keeps every rule id, each valid, and passes checkRules', (
 });
 
 test('checkHarness holds AGENTS.md to its limit and refuses the retired rules file', () => {
-    const harness = { agents_md_max_bytes: 14000 };
+    const harness = { agents_md_max_bytes: 14000, topic_max_bytes: 5000 };
     assert.deepEqual(checkHarness(harness, { agentsMdBytes: 14000 }), []);
     assert.match(checkHarness(harness, { agentsMdBytes: 14001 }).join(), /14001 bytes, over the 14000/);
     assert.match(checkHarness(harness, { agentsMdBytes: undefined }).join(), /not measured/);
     assert.match(checkHarness(undefined, { agentsMdBytes: 1 }).join(), /must be a positive whole number/);
     assert.match(checkHarness({ agents_md_max_bytes: 0 }, { agentsMdBytes: 1 }).join(), /must be a positive whole number/);
     assert.match(checkHarness({ agents_md_max_bytes: 1.5 }, { agentsMdBytes: 1 }).join(), /must be a positive whole number/);
+    assert.match(checkHarness({ agents_md_max_bytes: 14000 }, { agentsMdBytes: 1 }).join(), /topic_max_bytes must be a positive whole number/);
     assert.match(checkHarness(harness, { agentsMdBytes: 1, retiredFiles: ['.agents/rules/workflow_rules.md'] }).join(), /workflow_rules\.md was retired/);
+});
+
+const FRONT = (trigger = 'model_decision', description = 'When to read it.') => `---\ntrigger: ${trigger}\n${description === null ? '' : `description: "${description}"\n`}---\n\n# Title\n`;
+const RULES = [{ id: 'core-pure' }, { id: 'paths-confined' }];
+const rulesOf = (files, options = {}) => checkRuleFiles(new Map(Object.entries(files)), { rules: RULES, max: 5000, fileExists: () => true, ...options });
+
+test('ruleFrontmatter reads the fields, and is null when the file does not start with frontmatter', () => {
+    assert.deepEqual(ruleFrontmatter(FRONT()), { trigger: 'model_decision', description: 'When to read it.' });
+    assert.equal(ruleFrontmatter('# Title\n---\ntrigger: always_on\n---\n'), null);
+});
+
+test('checkRuleFiles accepts a file with valid frontmatter, a description and known blocks', () => {
+    const text = `${FRONT()}\n<!-- rule:core-pure -->\nx\n<!-- /rule:core-pure -->\n`;
+    assert.deepEqual(rulesOf({ 'a.md': text, 'b.md': FRONT('always_on', null) }), []);
+});
+
+test('checkRuleFiles fails a file with no frontmatter, a trigger Antigravity would discard, or no description', () => {
+    assert.match(rulesOf({ 'a.md': '# Title\n' }).join(), /a\.md has no frontmatter; Antigravity silently discards/);
+    assert.match(rulesOf({ 'a.md': FRONT('modelDecision') }).join(), /trigger "modelDecision"/);
+    assert.match(rulesOf({ 'a.md': FRONT('model_decision', null) }).join(), /needs a description/);
+    assert.match(rulesOf({ 'a.md': FRONT('model_decision', '') }).join(), /needs a description/);
+});
+
+test('checkRuleFiles holds a file to the size limit in bytes, not characters', () => {
+    assert.deepEqual(rulesOf({ 'a.md': `${FRONT()}${'x'.repeat(4000)}` }), []);
+    assert.match(rulesOf({ 'a.md': `${FRONT()}${'x'.repeat(5000)}` }).join(), /a\.md is 5\d\d\d bytes, over the 5000/);
+    assert.match(rulesOf({ 'a.md': `${FRONT()}${'\u00e9'.repeat(2500)}` }).join(), /over the 5000/);
+});
+
+test('checkRuleFiles fails an unclosed quote, a glob rule with no globs, a non-md file, and a dead root-file path', () => {
+    assert.match(rulesOf({ 'a.md': '---\ntrigger: model_decision\ndescription: "open\n---\n' }).join(), /quotes do not close/);
+    assert.match(rulesOf({ 'a.md': '---\ntrigger: model_decision\ndescription: "an "inner" quote"\n---\n' }).join(), /quotes do not close/);
+    assert.match(rulesOf({ 'a.md': FRONT('glob', null) }).join(), /is glob and needs globs/);
+    assert.match(rulesOf({}, { others: ['notes.txt'] }).join(), /notes\.txt is not a \.md file/);
+    assert.match(rulesOf({ 'a.md': `${FRONT()}\nSee \`workflow.ai.yml\`.\n` }, { fileExists: () => false }).join(), /names workflow\.ai\.yml/);
+});
+
+test('checkRuleFiles fails a rule block for an id that is no rule', () => {
+    const text = `${FRONT()}\n<!-- rule:made-up -->\n<!-- /rule:made-up -->\n`;
+    assert.match(rulesOf({ 'a.md': text }).join(), /rule block for "made-up", which is no architectural rule/);
+});
+
+test('checkRuleFiles fails a link and a repository path that do not resolve, and ignores URLs and anchors', () => {
+    const text = `${FRONT()}\nSee [x](missing.md), [y](https://example.org/a), [z](#top) and \`scripts/gone.mjs\`, \`scripts/here.mjs\`.\n`;
+    const errors = rulesOf({ 'a.md': text }, { fileExists: (file) => file === 'scripts/here.mjs' || file === '.agents/rules/a.md' }).join('\n');
+    assert.match(errors, /links to missing\.md/);
+    assert.match(errors, /names scripts\/gone\.mjs/);
+    assert.doesNotMatch(errors, /example\.org|#top|here\.mjs/);
+});
+
+test('every file of .agents/rules/ passes checkRuleFiles, and the rule topics name a file there', () => {
+    assert.deepEqual(runChecks().filter((error) => error.startsWith('.agents/rules/')), []);
+    const rules = readWorkflow().architectural_rules;
+    assert.ok(rules.filter((rule) => rule.topic !== undefined).length > 0);
+    assert.deepEqual(checkRules(rules).filter((error) => /topic/.test(error)), []);
+    assert.match(checkRules([{ ...rules[0], topic: 'no_such_file' }]).join(), /"topic" that is not the name of a file/);
 });

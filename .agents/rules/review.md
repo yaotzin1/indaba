@@ -1,3 +1,8 @@
+---
+trigger: model_decision
+description: "The seven-question self-review before declaring a change complete. Read before reporting a change done or opening a pull request."
+---
+
 # Self-Review Checklist
 
 Before declaring any change complete, answer all seven: in `specs/<feature>/review.md` on the feature

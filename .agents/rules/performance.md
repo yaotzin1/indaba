@@ -1,3 +1,8 @@
+---
+trigger: model_decision
+description: "Memory, process lifetime and trace volume in an orchestrator that mostly waits. Read when a run is slow, streams long output or spawns processes."
+---
+
 # Performance Rules
 
 Binding. Indaba spends nearly all of its time waiting on child processes and HTTP streams, so the

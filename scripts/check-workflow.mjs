@@ -17,7 +17,9 @@
  * - `spec_kit`: every feature directory has the required files and accounts for the optional ones
  * - `architectural_rules`: each names its enforcement, and every file it names exists; each has a
  *   unique kebab-case `id` and a `binding` (enforced, review or both) that matches what it names
- * - `harness`: AGENTS.md stays under its byte limit, and the retired workflow_rules.md is gone
+ * - `harness`: AGENTS.md stays under its byte limit, and the retired workflow_rules.md is gone; every file of
+ *   .agents/rules/ has the frontmatter Antigravity needs, a description, a size under `topic_max_bytes`, rule
+ *   blocks that name rules, and links that resolve
  * - `agents`: no instruction file is longer than the smallest limit among the agents that load it,
  *   and no `.agents/workflows/` directory or reference to one exists (Antigravity stops reading
  *   workflows on 2026-11-01; procedures are skills)
@@ -30,6 +32,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ruleBlockIds } from './lib/rules-index.mjs';
 import { ROOT_DIR, readWorkflow } from './lib/workflow-yaml.mjs';
 
 const read = (relative) => fs.readFileSync(path.join(ROOT_DIR, relative), 'utf8').replace(/\r\n/g, '\n');
@@ -420,6 +423,9 @@ export function checkRules(rules, { fileExists = exists } = {}) {
         if (typeof entry.summary !== 'string' || entry.summary.trim() === '' || /[\r\n]/.test(entry.summary) || entry.summary !== entry.summary.trim()) {
             errors.push(`${name} needs a one-line "summary" with no line break and no leading or trailing space (it is the line AGENTS.md carries)`);
         }
+        if (entry.topic !== undefined && (typeof entry.topic !== 'string' || !/^[a-z][a-z_]*$/.test(entry.topic) || !fileExists(`.agents/rules/${entry.topic}.md`))) {
+            errors.push(`${name} has a "topic" that is not the name of a file in .agents/rules/ (without .md)`);
+        }
         if (!RULE_BINDINGS.includes(entry.binding)) {
             errors.push(`${name} needs "binding" to be one of ${RULE_BINDINGS.join(', ')}`);
             continue;
@@ -449,7 +455,71 @@ export function checkHarness(harness, { agentsMdBytes, retiredFiles = [] }) {
     } else if (agentsMdBytes > max) {
         errors.push(`AGENTS.md is ${agentsMdBytes} bytes, over the ${max} that harness.agents_md_max_bytes allows`);
     }
+    const topicMax = harness?.topic_max_bytes;
+    if (typeof topicMax !== 'number' || !Number.isInteger(topicMax) || topicMax <= 0) {
+        errors.push('harness.topic_max_bytes must be a positive whole number of bytes');
+    }
     for (const file of retiredFiles) errors.push(`${file} was retired by harness-epic H-2 and must not exist; the rules are indexed in AGENTS.md and written in workflow.ai.yml`);
+    return errors;
+}
+
+/** The triggers Antigravity accepts in the frontmatter of a rule file (its rules page, read 2026-12-10 and 2026-12-11). */
+export const RULE_TRIGGERS = ['always_on', 'model_decision', 'glob', 'manual'];
+
+/** The frontmatter of a rule file as `{ trigger, description, ... }`, or null when the file does not start with one. */
+export function ruleFrontmatter(text) {
+    const match = /^---\n([\s\S]*?)\n---\n/.exec(text);
+    if (match === null) return null;
+    const fields = {};
+    for (const line of match[1].split('\n')) {
+        const pair = /^([a-z_]+):\s*(.*)$/.exec(line);
+        if (pair === null) continue;
+        const raw = pair[2];
+        // A quoted value is closed and holds no quote of its own, or a reader of the frontmatter would cut it short.
+        fields[pair[1]] = raw.startsWith('"') ? (/^"[^"]*"$/.test(raw) ? raw.slice(1, -1) : `${raw}\u0000unclosed`) : raw;
+    }
+    return fields;
+}
+
+/**
+ * The files of `.agents/rules/` (harness-epic H-3). Antigravity silently discards one with no valid frontmatter, so each
+ * starts with one: a `trigger` it accepts, and a `description` for `model_decision`. A file is at most `harness.topic_max_bytes`.
+ * A `<!-- rule:<id> -->` block names a rule that exists, and a link or a path in backticks that names a repository file resolves.
+ * That a block holds what the generator writes is `sync-agent-docs --check`.
+ *
+ * `files` maps a name (`security.md`) to its text; `fileExists` takes a repository-relative path.
+ */
+export function checkRuleFiles(files, { rules = [], max, fileExists = exists, others = [] } = {}) {
+    const errors = [];
+    for (const name of others) errors.push(`.agents/rules/${name} is not a .md file, which Antigravity does not load as a rule`);
+    const ids = new Set(rules.map((entry) => entry?.id));
+    for (const [name, text] of files) {
+        const label = `.agents/rules/${name}`;
+        const front = ruleFrontmatter(text);
+        if (front === null) {
+            errors.push(`${label} has no frontmatter; Antigravity silently discards a rule file without it`);
+        } else {
+            if (!RULE_TRIGGERS.includes(front.trigger)) errors.push(`${label} has trigger "${front.trigger ?? ''}", which is not one of ${RULE_TRIGGERS.join(', ')}`);
+            for (const [key, value] of Object.entries(front)) {
+                if (value.endsWith('\u0000unclosed')) errors.push(`${label} has a ${key} whose quotes do not close, or that holds a quote of its own`);
+            }
+            if (front.trigger === 'glob' && (front.globs ?? front.glob ?? '') === '') errors.push(`${label} is glob and needs globs`);
+            if (front.trigger === 'model_decision' && (front.description ?? '') === '') errors.push(`${label} is model_decision and needs a description: it is all the agent sees until it reads the file`);
+        }
+        const bytes = Buffer.byteLength(text, 'utf8');
+        if (typeof max === 'number' && bytes > max) errors.push(`${label} is ${bytes} bytes, over the ${max} that harness.topic_max_bytes allows`);
+        for (const id of ruleBlockIds(text)) {
+            if (!ids.has(id)) errors.push(`${label} has a rule block for "${id}", which is no architectural rule`);
+        }
+        const body = text.replace(/^---\n[\s\S]*?\n---\n/, '');
+        for (const [, target] of body.matchAll(/\]\(([^)\s]+)\)/g)) {
+            const file = target.split('#')[0];
+            if (file !== '' && !/^[a-z]+:/.test(file) && !fileExists(path.posix.normalize(`.agents/rules/${file}`))) errors.push(`${label} links to ${target}, which does not exist`);
+        }
+        for (const [, file] of body.matchAll(/`((?:(?:packages|scripts|docs|specs|\.agents|\.github|\.githooks)\/[\w./-]+\.[a-z]+)|(?:workflow\.ai\.yml|AGENTS\.md|CLAUDE\.md|GEMINI\.md|README\.md|CHANGELOG\.md|SECURITY\.md))`/g)) {
+            if (!fileExists(file)) errors.push(`${label} names ${file}, which does not exist`);
+        }
+    }
     return errors;
 }
 
@@ -598,6 +668,20 @@ export function runChecks({ remote = false } = {}) {
             agentsMdBytes: Buffer.byteLength(read('AGENTS.md').replace(/\r\n/g, '\n'), 'utf8'),
             retiredFiles: ['.agents/rules/workflow_rules.md'].filter((file) => exists(file)),
         }),
+        ...checkRuleFiles(
+            new Map(
+                fs
+                    .readdirSync(path.join(ROOT_DIR, '.agents', 'rules'))
+                    .filter((name) => name.endsWith('.md'))
+                    .sort()
+                    .map((name) => [name, read(`.agents/rules/${name}`)]),
+            ),
+            {
+                rules: workflow.architectural_rules,
+                max: workflow.harness?.topic_max_bytes,
+                others: fs.readdirSync(path.join(ROOT_DIR, '.agents', 'rules')).filter((name) => !name.endsWith('.md')),
+            },
+        ),
         ...checkAgents(workflow.agents, instructionFiles(workflow.agents)),
         ...checkNoWorkflowDirectory({ directoryExists: exists('.agents/workflows'), references: filesReferringToWorkflows() }),
     ];

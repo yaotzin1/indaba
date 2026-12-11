@@ -1,3 +1,8 @@
+---
+trigger: model_decision
+description: "What counts as the public API and how to classify a change as patch, minor or major. Read before adding, renaming or changing an export, option, event or default."
+---
+
 # Public API Rules
 
 Binding.
