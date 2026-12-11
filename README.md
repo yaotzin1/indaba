@@ -155,7 +155,7 @@ For one question and no file, `npx indaba@next quick "Is plan.md ready to build?
 what would run, and the same line without `--plan` runs it.
 
 In a clone of this repository `indaba` is not a command on your path. Run `pnpm install` and `pnpm build` once, then
-write `pnpm indaba <command>` wherever these pages say `npx indaba <command>`, for example
+write `pnpm indaba <command>` wherever these pages say `npx indaba@next <command>`, for example
 `pnpm indaba run examples/task-pipeline.workflow.ai.yml --tui`.
 
 More in `examples/`: `hello.workflow.ai.yml` (shell only, no key or agent; the first run of
@@ -243,7 +243,7 @@ endpoint unreachable). A runner that started and failed is a failed task, never 
 [docs/workflow-format.md](docs/workflow-format.md#transports-and-fallback) for the rules.
 
 The agent CLIs run in a pseudo-terminal when the optional `node-pty` package is available, and over
-plain pipes otherwise, or when the pseudo-terminal could not carry an argument as written. The prompt is always a single argument, never composed into a shell string. On
+plain pipes otherwise, or when the pseudo-terminal could not carry an argument as written. `claude-code` receives the prompt on standard input (since `0.5.0-alpha.0`) and `antigravity` will in the next release; the other agent CLIs get it as one argument. It is never composed into a shell string. On
 Windows a CLI that is only a `.cmd` shim cannot be started; use a native executable.
 
 ## Extension
@@ -253,7 +253,7 @@ default-exports `{ name, register(host) }` and load it with `--plugin`. The cont
 `@indaba/core`, and the built-ins register through the same host a plugin gets.
 
 ```bash
-npx indaba run workflow.ai.yml --plugin ./plugins/demo.js
+npx indaba@next run workflow.ai.yml --plugin ./plugins/demo.js
 ```
 
 See [`docs/extending.md`](docs/extending.md) for a complete example.

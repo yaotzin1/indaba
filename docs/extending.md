@@ -221,8 +221,8 @@ Pass `--plugin` to `validate`, `plan`, `run`, `catalog` and `workflows`; `indaba
 (relative paths resolve against the directory you run in) or an installed package name:
 
 ```bash
-npx indaba validate workflow.ai.yml --plugin ./plugins/demo.js
-npx indaba run workflow.ai.yml --plugin ./plugins/demo.js --plugin my-indaba-plugin
+npx indaba@next validate workflow.ai.yml --plugin ./plugins/demo.js
+npx indaba@next run workflow.ai.yml --plugin ./plugins/demo.js --plugin my-indaba-plugin
 ```
 
 The module must default-export a `Plugin`. If it does not, or cannot be imported, the command stops with
