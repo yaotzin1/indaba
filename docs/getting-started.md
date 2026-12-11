@@ -65,14 +65,15 @@ The goal, as it is sent:
   | Is plan.md ready to build? List what is missing.
 ```
 
-Leave `--plan` out to run it. Name a second agent and they debate the goal instead, and you rule at the terminal when they do
+Leave `--plan` out to run it, and add `-vv` to see the agent's reply: with one agent, `quick` prints only the step states
+unless you ask for the output (`-vv`, or `--tui` for the dashboard). Name a second agent and they debate the goal instead, and you rule at the terminal when they do
 not agree:
 
 ```bash
 npx indaba@next quick "Is plan.md ready to build?" --agent claude-code --agent antigravity:<model>
 ```
 
-`--save review.workflow.ai.yml` keeps what ran as a workflow file you can edit and run again with `indaba run`. Every
+A debate ends by printing where its transcript is (`.indaba/artifacts/quick_<8 hex>.transcript.md`). `--save review.workflow.ai.yml` keeps what ran as a workflow file you can edit and run again with `indaba run`. Every
 option, the permission levels and the exit codes are in [One goal without a file](#one-goal-without-a-file-indaba-quick) below
 and in [the command line](cli.md#quick). To write a workflow file yourself, go on to the next section.
 
