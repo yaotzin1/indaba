@@ -19,6 +19,7 @@ process's argument vector no longer holds the prompt, which only a test that ins
 | Name | Before | After | Impact |
 | :--- | :--- | :--- | :--- |
 | `ClaudeRunner` command line | `claude -p <prompt> ...` | `claude -p ...`, the prompt on standard input | none for a workflow; an embedder's spawner now receives `input` |
+| `AntigravityRunner` command line | `agy [--mode ...] [--model m] -p <prompt>` | `agy [--mode ...] [--model m] --input-format stream-json --output-format stream-json -p=`, the prompt on standard input | none for a workflow; the call now reports the tokens `agy` prints and a status `ERROR` is a failure (addendum 2026-12-11) |
 
 ## Removed or deprecated
 
