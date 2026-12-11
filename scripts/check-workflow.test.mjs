@@ -285,16 +285,22 @@ const RULE_IDS = [
 ];
 
 const present = { fileExists: () => true };
-const goodRule = { id: 'a-rule', binding: 'both', rule: 'r', enforced_by: '`scripts/x.mjs` and review (.agents/rules/review.md)' };
+const goodRule = { id: 'a-rule', binding: 'both', summary: 'A summary.', rule: 'r', enforced_by: '`scripts/x.mjs` and review (.agents/rules/review.md)' };
 
 test('checkRules accepts a well-formed list', () => {
     const rules = [
         goodRule,
-        { id: 'only-review', binding: 'review', rule: 'r', enforced_by: 'review (.agents/rules/review.md, dimension 2)' },
-        { id: 'only-file', binding: 'enforced', rule: 'r', enforced_by: '`scripts/y.mjs` (the flags)' },
+        { id: 'only-review', binding: 'review', summary: 's', rule: 'r', enforced_by: 'review (.agents/rules/review.md, dimension 2)' },
+        { id: 'only-file', binding: 'enforced', summary: 's', rule: 'r', enforced_by: '`scripts/y.mjs` (the flags)' },
     ];
     assert.deepEqual(checkRules(rules, present), []);
     assert.deepEqual(checkRules(undefined), []);
+});
+
+test('checkRules fails a missing, multi-line or padded summary', () => {
+    for (const summary of [undefined, '', '   ', 'two\nlines', ' padded', 'padded ', 7]) {
+        assert.match(checkRules([{ ...goodRule, summary }], present).join(), /needs a one-line "summary"/, String(summary));
+    }
 });
 
 test('checkRules fails a missing, malformed or repeated id', () => {
