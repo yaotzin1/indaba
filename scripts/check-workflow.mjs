@@ -400,9 +400,10 @@ export const RULE_BINDINGS = ['enforced', 'review', 'both'];
  * stops a breach: `enforced` (a named file fails), `review` (only a reviewer does) or `both`. The
  * binding is held to what `enforced_by` says, so the index generated from it cannot overclaim.
  */
-export function checkRules(rules) {
+export function checkRules(rules, { fileExists = exists } = {}) {
     const errors = [];
     const seen = new Set();
+    if (rules !== undefined && !Array.isArray(rules)) return ['architectural_rules must be a list'];
     for (const [index, entry] of (rules ?? []).entries()) {
         if (typeof entry !== 'object' || entry === null) continue;
         const label = `architectural_rules[${index}]`;
@@ -420,11 +421,11 @@ export function checkRules(rules) {
             continue;
         }
         const enforcedBy = typeof entry.enforced_by === 'string' ? entry.enforced_by : '';
-        const namesFile = /`[\w./-]+\.[a-z]+`/.test(enforcedBy);
-        const namesReview = /review/.test(enforcedBy);
-        if (entry.binding !== 'review' && !namesFile) errors.push(`${name} is bound "${entry.binding}" but enforced_by names no file in backticks`);
+        const files = [...enforcedBy.matchAll(/`([\w./-]+\.[a-z]+)`/g)].map((match) => match[1]);
+        const namesFile = files.some((file) => fileExists(file));
+        const namesReview = /\breview(ed)?\b/.test(enforcedBy);
+        if (entry.binding !== 'review' && !namesFile) errors.push(`${name} is bound "${entry.binding}" but enforced_by names no existing file in backticks`);
         if (entry.binding !== 'enforced' && !namesReview) errors.push(`${name} is bound "${entry.binding}" but enforced_by does not mention review`);
-        if (entry.binding === 'review' && namesFile && !namesReview) errors.push(`${name} is bound "review" but enforced_by does not mention review`);
     }
     return errors;
 }

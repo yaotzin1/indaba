@@ -283,6 +283,7 @@ const RULE_IDS = [
     'no-invented-numbers',
 ];
 
+const present = { fileExists: () => true };
 const goodRule = { id: 'a-rule', binding: 'both', rule: 'r', enforced_by: '`scripts/x.mjs` and review (.agents/rules/review.md)' };
 
 test('checkRules accepts a well-formed list', () => {
@@ -291,7 +292,7 @@ test('checkRules accepts a well-formed list', () => {
         { id: 'only-review', binding: 'review', rule: 'r', enforced_by: 'review (.agents/rules/review.md, dimension 2)' },
         { id: 'only-file', binding: 'enforced', rule: 'r', enforced_by: '`scripts/y.mjs` (the flags)' },
     ];
-    assert.deepEqual(checkRules(rules), []);
+    assert.deepEqual(checkRules(rules, present), []);
     assert.deepEqual(checkRules(undefined), []);
 });
 
@@ -304,12 +305,19 @@ test('checkRules fails a missing, malformed or repeated id', () => {
 });
 
 test('checkRules fails a binding that is missing or that enforced_by does not support', () => {
-    assert.match(checkRules([{ ...goodRule, binding: undefined }]).join(), /"binding" to be one of/);
+    assert.match(checkRules([{ ...goodRule, binding: undefined }], present).join(), /"binding" to be one of/);
     assert.match(checkRules([{ ...goodRule, binding: 'maybe' }]).join(), /"binding" to be one of/);
-    assert.match(checkRules([{ ...goodRule, binding: 'enforced', enforced_by: 'review (x)' }]).join(), /names no file/);
-    assert.match(checkRules([{ ...goodRule, binding: 'both', enforced_by: '`scripts/x.mjs`' }]).join(), /does not mention review/);
-    assert.match(checkRules([{ ...goodRule, binding: 'review', enforced_by: '`scripts/x.mjs`' }]).join(), /does not mention review/);
-    assert.match(checkRules([{ ...goodRule, binding: 'both', enforced_by: 'review (x)' }]).join(), /names no file/);
+    assert.match(checkRules([{ ...goodRule, binding: 'enforced', enforced_by: 'review (x)' }], present).join(), /no existing file/);
+    assert.match(checkRules([{ ...goodRule, binding: 'both', enforced_by: '`scripts/x.mjs`' }], present).join(), /does not mention review/);
+    const reviewOnly = checkRules([{ ...goodRule, binding: 'review', enforced_by: '`scripts/x.mjs`' }], present);
+    assert.equal(reviewOnly.length, 1);
+    assert.match(reviewOnly[0], /does not mention review/);
+    assert.match(checkRules([{ ...goodRule, enforced_by: '`scripts/x.mjs` previewed' }], present).join(), /does not mention review/);
+    assert.match(checkRules([goodRule], { fileExists: () => false }).join(), /no existing file/);
+    assert.match(checkRules([{ ...goodRule, binding: 'enforced', enforced_by: '`CHANGELOG.md`' }], { fileExists: () => false }).join(), /no existing file/);
+    assert.match(checkRules([{ ...goodRule, enforced_by: 42 }], present).join(), /names no existing file/);
+    assert.deepEqual(checkRules({ a: 1 }), ['architectural_rules must be a list']);
+    assert.match(checkRules([{ ...goodRule, binding: 'both', enforced_by: 'review (x)' }], present).join(), /no existing file/);
 });
 
 test('workflow.ai.yml keeps every rule id, each valid, and passes checkRules', () => {
