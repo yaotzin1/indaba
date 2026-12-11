@@ -7,13 +7,13 @@
 
 ## H-1 `harness-rule-source` (`chore/harness-rule-ids`)
 
-- [ ] T-10 `workflow.ai.yml`: `id` and `binding` on each of the 20 rules; the rule and enforcer text byte-identical
+- [x] T-10 `workflow.ai.yml`: `id` and `binding` on each of the 20 rules; the rule and enforcer text byte-identical
   (`git diff` shows only added lines under `architectural_rules`). `Workflow-Change:`.
-- [ ] T-11 `check-workflow.mjs`: `checkRules`, exported and called from the main run (AC-01). Tests in
+- [x] T-11 `check-workflow.mjs`: `checkRules`, exported and called from the main run (AC-01). Tests in
   `check-workflow.test.mjs`: missing id, bad slug, duplicate id, bad binding, `enforced` with no existing file, `review`
   without the word, a good list passes.
-- [ ] T-12 the id list as a literal in `check-workflow.test.mjs` and the test that the workflow's list equals it (AC-06).
-- [ ] T-13 docs: `docs/development-workflow.md` (the new fields under `architectural_rules`); `build-site --check`.
+- [x] T-12 the id list as a literal in `check-workflow.test.mjs` and the test that the workflow's list equals it (AC-06).
+- [x] T-13 docs: `docs/development-workflow.md` (the new fields under `architectural_rules`); `build-site --check`.
 
 ## H-2 `harness-agents-index` (`chore/harness-agents-index`)
 
