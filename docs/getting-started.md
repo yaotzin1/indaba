@@ -254,7 +254,7 @@ A runner is what a role's `runner:` (or a step's) names.
 | `openclaw` | OpenClaw through its ACP bridge, `openclaw acp`. It acts with its own tools and approvals: no `read` or `edit` level and no MCP from the workflow (see [OpenClaw](#openclaw)) | the `openclaw` program, and the OpenClaw Gateway running and signed in on this machine |
 | `claude-code` | `claude -p --output-format stream-json --verbose --permission-mode acceptEdits` (plus `--model`, MCP config; with a `permissions.level`: `plan`, `acceptEdits` or `bypassPermissions`), the prompt on its standard input, so no command-line length limit applies. It reports the tokens and the cost the CLI prints (see below), and can report activity for a step's [`stall`](workflow-format.md#stalls-stall) while it reads that stream. A last resort | the `claude` CLI, logged in |
 | `codex` | `codex exec --sandbox workspace-write <prompt>` | the `codex` CLI, logged in (`codex login`) |
-| `antigravity` | `agy -p <prompt>` | the `agy` CLI |
+| `antigravity` | `agy --input-format stream-json --output-format stream-json -p=` (plus `--model`; with a `permissions.level`: `--mode plan`, `--mode accept-edits` or `--dangerously-skip-permissions`), the prompt on its standard input as one stream-json message, so no command-line length limit applies. It reports the tokens the CLI prints, not a cost | the `agy` CLI |
 | `cursor` | `cursor-agent -p <prompt>` | the `cursor-agent` CLI |
 | `opencode` | `opencode run [--model <m>] <prompt>`. A last resort; Indaba adds `--auto` only for `permissions: { level: full }`, otherwise pass it in `extraArgs` if you want it | the `opencode` CLI, logged in (`opencode auth login`) or a provider key in the environment |
 

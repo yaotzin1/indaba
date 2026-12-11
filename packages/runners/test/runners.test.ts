@@ -143,7 +143,19 @@ describe('CLI runner command lines', () => {
       model: 'some-model',
     });
 
-    expect(spawner.last.command).toEqual(['agy', '--model', 'some-model', '-p', 'review this']);
+    expect(spawner.last.command).toEqual([
+      'agy',
+      '--model',
+      'some-model',
+      '--input-format',
+      'stream-json',
+      '--output-format',
+      'stream-json',
+      '-p=',
+    ]);
+    expect(spawner.last.input).toBe(
+      `${JSON.stringify({ event: 'user', message: { content: 'review this' } })}\n`,
+    );
   });
 
   it('AntigravityRunner never skips permissions unless asked', async () => {
