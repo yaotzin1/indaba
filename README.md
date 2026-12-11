@@ -20,10 +20,14 @@ Windows, macOS and Linux. The name is Zulu for a gathering convened to resolve a
 reaching consensus.
 
 ```bash
+npx indaba@next quick "Is plan.md ready to build?" --agent claude-code --plan   # one goal, no file; --plan starts nothing
 npx indaba@next validate workflow.ai.yml
 npx indaba@next plan workflow.ai.yml
 npx indaba@next run workflow.ai.yml
 ```
+
+The first line needs no workflow file: name one agent to ask it, or two to have them debate. See
+[Fastest start](docs/getting-started.md#fastest-start-one-goal-no-file).
 
 > **Status.** A preview: `0.5.0-alpha.0` (2026-12-09) is the newest published version, under the `next` tag. The
 > `latest` tag is moved after a release is checked, so `npm view indaba dist-tags` says where each one points. The API
@@ -68,7 +72,7 @@ The site is built from [`docs/`](docs/README.md).
 - **No file for a one-off.** `indaba quick "Is plan.md ready?" --agent claude-code --agent antigravity:<model>` runs one
   goal with the agents and models you name: one agent runs it, two or more debate it, at `read` unless you allow more.
   It shows the folder, the commit and the full text before it starts, `--plan` starts nothing, and `--save` keeps it as
-  a workflow file ([docs/getting-started.md](docs/getting-started.md#one-goal-without-a-file-indaba-quick)).
+  a workflow file ([docs/getting-started.md](docs/getting-started.md#fastest-start-one-goal-no-file)).
 - **Ready before it runs.** `indaba plan` and `indaba run` print a readiness report: which runner programs and keys are
   missing (names only, never values), which files a workflow declares under `requires`, and what needs your
   confirmation (`indaba run --confirm <id>`). It informs and never blocks a run

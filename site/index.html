@@ -47,6 +47,25 @@
 
 <section class="split">
   <div>
+    <h2>Start with one sentence, no file.</h2>
+    <p>Name the agents and say what you want. One agent answers; name two and they debate it, and you rule when they do not
+      agree. <code>--plan</code> shows the folder, the files they will read, the level they are held to and the exact text
+      first, and starts nothing. <code>--save</code> keeps what ran as a workflow file.</p>
+    <p><a href="getting-started.html#fastest-start-one-goal-no-file">Fastest start</a> ·
+      <a href="cli.html#quick">Every option of quick</a></p>
+  </div>
+  <pre><code><span># one agent, preview only</span>
+indaba quick "Is plan.md ready to build?" \
+  --agent claude-code --plan
+
+<span># two agents debate it</span>
+indaba quick "Is plan.md ready to build?" \
+  --agent claude-code \
+  --agent antigravity:&lt;model&gt;</code></pre>
+</section>
+
+<section class="split">
+  <div>
     <h2>A workflow is one file you can read.</h2>
     <p>Roles name the runner behind each agent. Steps say what to do, who checks it, and what happens when it fails.
       <code>indaba validate</code> lists every problem at once, <code>indaba plan</code> shows the order, and
