@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+    agentSizeReport,
+    formatSizeReport,
     checkAgents,
     checkCi,
     checkEnforcement,
@@ -404,4 +406,61 @@ test('every file of .agents/rules/ passes checkRuleFiles, and the rule topics na
     assert.ok(rules.filter((rule) => rule.topic !== undefined).length > 0);
     assert.deepEqual(checkRules(rules).filter((error) => /topic/.test(error)), []);
     assert.match(checkRules([{ ...rules[0], topic: 'no_such_file' }]).join(), /"topic" that is not the name of a file/);
+});
+
+const sizeAgents = [
+    { id: 'big', loads: ['A.md', 'rules/*.md'], max_bytes: 50, budget_tokens: 100, includes: '@[label](path)', verified: 'x' },
+    { id: 'plain', loads: ['B.md'], max_bytes: 0, includes: '@path', verified: 'x' },
+];
+
+test('the size report counts bytes after the agent include form is expanded, once, with frontmatter stripped', () => {
+    const files = {
+        'A.md': 'x'.repeat(10) + ' @[r](rules/one.md)\n',
+        'B.md': 'see @A.md\n',
+        'rules/one.md': '---\ntrigger: always_on\ndescription: "d"\n---\nabcd',
+        'rules/two.md': '---\ntrigger: model_decision\ndescription: "d"\n---\n12345678',
+    };
+    const [big, plain] = agentSizeReport(sizeAgents, files);
+    const a = big.rows.find((row) => row.file === 'A.md');
+    assert.equal(a.bytes, Buffer.byteLength(files['A.md']) + 4);
+    assert.equal(big.rows.find((row) => row.file === 'rules/two.md').alwaysOn, false);
+    assert.equal(big.rows.find((row) => row.file === 'rules/two.md').bytes, 8);
+    // rules/one.md is pulled in by A.md, so the sum counts it once
+    assert.equal(big.totalBytes, a.bytes + 8);
+    assert.equal(big.alwaysOnBytes, a.bytes);
+    assert.equal(big.estimateTokens, Math.ceil(a.bytes / 4));
+    // the other agent imports A.md with its own form (@path) and does not expand A.md's @[label](path)
+    assert.equal(plain.rows[0].bytes, Buffer.byteLength(files['B.md']) + Buffer.byteLength(files['A.md']));
+    assert.equal(plain.estimateTokens, undefined);
+});
+
+test('the size report labels the token figure an estimate and prints none for an agent without a budget', () => {
+    const lines = formatSizeReport(agentSizeReport(sizeAgents, { 'A.md': 'aaaa', 'B.md': 'bb' })).join('\n');
+    assert.match(lines, /big: 1 file/);
+    assert.match(lines, /an estimate/);
+    assert.equal((lines.match(/always-on estimate/g) ?? []).length, 1);
+    assert.match(lines, /plain: 1 file/);
+});
+
+test('an include loop and a missing include target do not hang or fail the report', () => {
+    const files = { 'A.md': '@[x](A.md) @[y](gone.md)' };
+    const [big] = agentSizeReport([sizeAgents[0]], files);
+    assert.equal(big.rows[0].bytes, Buffer.byteLength(files['A.md']));
+});
+
+test('agents with a bad budget_tokens or an unknown include form are refused', () => {
+    const errors = checkAgents(
+        [{ id: 'a', loads: ['A.md'], max_bytes: 0, verified: 'x', budget_tokens: 0, includes: '@@' }],
+        {},
+    ).join('\n');
+    assert.match(errors, /budget_tokens/);
+    assert.match(errors, /includes/);
+    assert.deepEqual(checkAgents(sizeAgents, {}), []);
+});
+
+test('a file over max_bytes after its includes are expanded fails', () => {
+    const files = { 'A.md': `${'x'.repeat(30)} @[r](rules/one.md)`, 'rules/one.md': 'y'.repeat(30) };
+    const sizes = {};
+    for (const row of agentSizeReport([sizeAgents[0]], files)[0].rows) sizes[row.file] = row.bytes;
+    assert.match(checkAgents([sizeAgents[0]], sizes).join(), /A\.md is \d+ bytes, over the 50/);
 });
