@@ -21,10 +21,10 @@ Indaba is a preview. What npm has today, and what only a checkout of the reposit
 | `@indaba/tui` (the terminal dashboard) | yes, it comes with `indaba` | yes |
 
 Write `npx indaba@next` for the newest preview: a release is published under `next` first, and `latest`, which plain
-`npx indaba` resolves to, is moved afterwards. Versions `0.2.0-alpha.0` and older are deprecated: in them the text of a
+`npx indaba@next` resolves to, is moved afterwards. Versions `0.2.0-alpha.0` and older are deprecated: in them the text of a
 prompt could run as commands on your machine, so upgrade from any of them (the CHANGELOG, "Security" under
 `0.3.0-alpha.0`). Upgrade from `0.3.0-alpha.0` too: until `0.4.0-alpha.0`, a file in the project folder could run in
-place of git, an agent or the command interpreter. The rest of this page writes `npx indaba` for short; from a checkout, write `pnpm indaba` (see
+place of git, an agent or the command interpreter. The rest of this page writes `npx indaba@next` for short; from a checkout, write `pnpm indaba` (see
 [Running from a checkout](#running-from-a-checkout)). The [CHANGELOG](../CHANGELOG.md) lists what `main` has gained.
 
 ### Upgrading to `0.4.0-alpha.0`
@@ -134,17 +134,17 @@ Windows, macOS and Linux.
 ## The three commands
 
 ```bash
-npx indaba validate workflow.ai.yml   # check the file; lists every problem at once
-npx indaba plan workflow.ai.yml       # show the order steps will run in, and MCP findings
-npx indaba plan workflow.ai.yml --explain   # and, per step, what each default means and where it comes from
-npx indaba run workflow.ai.yml        # execute it
+npx indaba@next validate workflow.ai.yml   # check the file; lists every problem at once
+npx indaba@next plan workflow.ai.yml       # show the order steps will run in, and MCP findings
+npx indaba@next plan workflow.ai.yml --explain   # and, per step, what each default means and where it comes from
+npx indaba@next run workflow.ai.yml        # execute it
 ```
 
-`npx indaba schema` prints the JSON Schema of the file, for an editor that completes and checks it as you type.
-`npx indaba catalog` lists the runners, guard types and arbiters this installation offers, each in one line
+`npx indaba@next schema` prints the JSON Schema of the file, for an editor that completes and checks it as you type.
+`npx indaba@next catalog` lists the runners, guard types and arbiters this installation offers, each in one line
 (`--plugin <spec>` to include a plugin's, `--json` for a program).
 
-`npx indaba workflows list` lists the workflow files of this folder and of the folders you add
+`npx indaba@next workflows list` lists the workflow files of this folder and of the folders you add
 (`indaba workflows add <folder>`), each valid or with its first problem, and its last run. The list is kept in
 `.indaba/registry/` of each folder, on this machine only (it ignores itself in git); the files stay the workflows.
 `annotate <id>` gives an entry your name, project and tags or hides it, `copy <id> --to <folder>` copies a file and
@@ -155,14 +155,14 @@ The file argument is optional and defaults to `.indaba/workflow.ai.yml`. On Wind
 Command Prompt the same way; paths may use either slash. On macOS and Linux any shell works.
 
 ```powershell
-npx indaba validate .\workflow.ai.yml
+npx indaba@next validate .\workflow.ai.yml
 $env:OPENROUTER_API_KEY = "sk-or-..."
-npx indaba run .\workflow.ai.yml
+npx indaba@next run .\workflow.ai.yml
 ```
 
 ```bash
 export OPENROUTER_API_KEY="sk-or-..."
-npx indaba run ./workflow.ai.yml
+npx indaba@next run ./workflow.ai.yml
 ```
 
 `validate` prints `<name> is valid (N steps, M roles).` or `<file> is invalid:` followed by one line per
@@ -174,8 +174,8 @@ problem, and exits 1 on an invalid file. `plan` prints a numbered list such as
 For a one-off task, or one question put to two models, you do not need a workflow file:
 
 ```bash
-npx indaba quick "Is plan.md ready to build?" --agent claude-code
-npx indaba quick "Which of the two designs in docs/ is simpler?" \
+npx indaba@next quick "Is plan.md ready to build?" --agent claude-code
+npx indaba@next quick "Which of the two designs in docs/ is simpler?" \
   --agent claude-code:sonnet --agent antigravity:gemini-3.8-flash-high --file docs/design-a.md --file docs/design-b.md
 ```
 
@@ -199,9 +199,10 @@ npx indaba quick "Which of the two designs in docs/ is simpler?" \
 A wrong option, an unknown runner or a level a runner cannot hold is a usage error (exit 2) before anything starts.
 Exit codes are otherwise those of `run`.
 
-The workflow file format is described in [workflow-format.md](workflow-format.md). Six examples to start
-from are in [`examples/`](../examples/), from `hello.workflow.ai.yml` (shell only) to `review-debate.workflow.ai.yml`
-(a debate).
+The workflow file format is described in [workflow-format.md](workflow-format.md). The examples to start
+from are in [`examples/`](../examples/): `hello.workflow.ai.yml` is shell only, `review-debate.workflow.ai.yml` is a debate,
+`parallel-modules.workflow.ai.yml` runs steps at once, `cost-tiers.workflow.ai.yml` compares three tiers of model, and
+`review/` has a pre-commit hook and a GitHub Actions review.
 
 ### `run` options
 
@@ -242,9 +243,9 @@ The level, the files and other destinations (Graylog over GELF, any JSON collect
 [logging.md](logging.md).
 
 ```bash
-npx indaba settings                # the Settings screen with @indaba/tui on a terminal; otherwise prints the settings
-npx indaba settings --plain        # print the settings in use (-w <dir> for another project, --ascii without box characters)
-npx indaba report latest           # one redacted folder under .indaba/reports/ with the run's log, trace and environment
+npx indaba@next settings                # the Settings screen with @indaba/tui on a terminal; otherwise prints the settings
+npx indaba@next settings --plain        # print the settings in use (-w <dir> for another project, --ascii without box characters)
+npx indaba@next report latest           # one redacted folder under .indaba/reports/ with the run's log, trace and environment
 ```
 
 `report` takes `--workflow <file>` to include a workflow other than `.indaba/workflow.ai.yml` and `--out <dir>` for
@@ -471,10 +472,10 @@ On a terminal, `indaba` with no arguments opens the home screen (`@indaba/tui`):
 ## Watching a run
 
 ```bash
-npx indaba watch                  # list the runs, newest first, with the workflow of each
-npx indaba watch latest           # follow the newest, or read it if it has finished
-npx indaba watch latest --replay  # replay a finished run with its original timing (--speed 10 for ten times faster)
-npx indaba watch latest --plain   # lines instead of the dashboard (also the default without a terminal)
+npx indaba@next watch                  # list the runs, newest first, with the workflow of each
+npx indaba@next watch latest           # follow the newest, or read it if it has finished
+npx indaba@next watch latest --replay  # replay a finished run with its original timing (--speed 10 for ten times faster)
+npx indaba@next watch latest --plain   # lines instead of the dashboard (also the default without a terminal)
 ```
 
 Open a second terminal, or run it after the fact: `watch` only reads the files above, so it never touches the run.
@@ -500,7 +501,7 @@ The same runs can be followed in a browser: see [The web view](#the-web-view-ind
 ### Starting a run and watching it at once
 
 ```bash
-npx indaba run my.workflow.ai.yml --tui
+npx indaba@next run my.workflow.ai.yml --tui
 ```
 
 `--tui` starts the run as a process of its own and opens the dashboard on it. It needs a terminal and
@@ -535,7 +536,7 @@ dashboard, which comes with `indaba`, the web view is a second package, so with 
 
 ## Running from a checkout
 
-For `indaba ui`, and for whatever has merged since the last release (the table at the top), run the CLI from the
+For whatever has merged since the last release (the table at the top), run the CLI from the
 repository:
 
 ```bash
