@@ -54,30 +54,10 @@ node scripts/check-workflow.mjs          # the node gates
 
 `pnpm qa` plus the node gates is the definition of done. Report their actual output.
 
-## 4. The rules that are easiest to skip
+## 4. Branches and commits
 
-**The domain imports no `node:` module.** `packages/core/src` imports only itself.
-`packages/core/test/architecture.test.ts` fails the build; the `layers.test.ts` files do the same
-for engine and runners.
-
-**TypeScript strict, no escape hatch.** No `any`, no `!` non-null assertion, no `@ts-ignore`,
-`@ts-expect-error`, `biome-ignore` or `eslint-disable`. Fix the type.
-
-**Determinism.** Decision logic gets the clock, ids and configuration injected; it reads no
-`Date.now()`, `Math.random()` or `process.env`.
-
-**Untrusted data never reaches a shell, a path or a log.** Argument arrays only (`spawn`, never a
-shell string); paths are confined to their root; secrets are in no trace, event, exception or
-artifact. `eval`, `new Function`, `vm`, `exec`, `execSync` and `shell: true` are banned and
-`scripts/security-audit.mjs` blocks the commit.
-
-**Retries are isolated and bounded**: the next prompt carries only the last failure.
-
-**Extension contracts live in `@indaba/core`.** A runner, a guard type or a listener is added through
-`Plugin` and `PluginHost` without editing core, engine or runners; built-ins get no privileged access.
-
-**Classify the semver impact before writing the code.** A changed default, workflow field meaning,
-CLI option, event or span attribute is a major. See `.agents/skills/api_surface/SKILL.md`.
+Every architectural rule, with its id and what enforces it, is indexed in section 6 and written in full in
+`workflow.ai.yml`. These two do not belong to an architectural rule: they come from `enforcement` and `ci` there.
 
 **Every feature has `specs/<name>/`**, and every commit declares `Track: feature|fix|chore|release`,
 checked by `scripts/check-track.mjs`. A commit touching the workflow, its checks, the hooks, CI or
@@ -86,8 +66,6 @@ the compiler and linter configuration also carries `Workflow-Change: <why>`.
 **GitHub flow, `main` is protected.** Never commit or push to `main`. Branch (`feat/`, `fix/`, `chore/`,
 `docs/`, `release/`), open a pull request, and squash-merge when every check in `ci.required_checks`
 is green. No direct pushes for anyone, administrators included; see `.agents/skills/branching`.
-
-**Nothing is published or tagged unless the maintainer asks.** A pushed `v*` tag publishes to npm.
 
 ## 5. Agent skills
 
@@ -100,7 +78,7 @@ editing anything under `.agents/skills/`, run `node scripts/sync-claude-skills.m
 <!-- BEGIN GENERATED: ai-workflow-cycle (scripts/sync-agent-docs.mjs) -->
 
 > Generated from `workflow.ai.yml`. Do not edit by hand: run `node scripts/sync-agent-docs.mjs`.
-> Each track's deliverables, the stage table and the skill table are in `.agents/rules/workflow_cycle.md`; every rule with what enforces it is in `.agents/rules/workflow_rules.md`.
+> Each track's deliverables, the stage table and the skill table are in `.agents/rules/workflow_cycle.md`; the text of every rule is in `workflow.ai.yml`.
 
 ### Precedence
 
@@ -153,27 +131,27 @@ all run on the host, on any OS; a missing `node_modules` fails the hook instead 
 
 ### Architectural rules
 
-One line each. The reason and what enforces it are in `.agents/rules/workflow_rules.md`.
+One line each: the id, the binding (`enforced`, `review` or `both`), the rule and what enforces it. The full text and the reason are in `workflow.ai.yml`, under `architectural_rules`, by id.
 
-- The core is framework-agnostic and platform-agnostic.
-- TypeScript runs strict with no escape hatch.
-- The engine is deterministic.
-- Retry-loop isolation.
-- One runner contract.
-- Agent tools are used as they are.
-- Secrets are never logged.
-- Logging is a must for the whole project.
-- No shell string interpolation of untrusted data.
-- Paths are confined.
-- Observability follows the OpenTelemetry GenAI semantic conventions.
-- Every feature has a specs/&lt;feature-name&gt;/ directory containing spec.md, api-surface.md and review.md.
-- Runtime dependencies are a recorded decision.
-- Public API changes are classified before they are written.
-- Extension contracts live in @indaba/core, and built-ins get no privileged access.
-- One command, any OS.
-- Nothing is published or tagged unless the maintainer asks.
-- Documentation moves with the change, and the docs site is a must.
-- Everything is tested, and coverage is at least 85% on statements, branches, functions and lines, measured by Vitest with the v8 provider over packages/*/src.
-- No invented numbers.
+- `core-pure` (both): The core is framework-agnostic and platform-agnostic. Nothing under packages/core/src may import a node: module, a third-party package or another... Enforced by `packages/core/test/architecture.test.ts`, review.
+- `typescript-strict` (enforced): TypeScript runs strict with no escape hatch. tsconfig.base.json keeps strict, noUncheckedIndexedAccess, exactOptionalPropertyTypes and... Enforced by `scripts/security-audit.mjs`.
+- `engine-deterministic` (both): The engine is deterministic. Given the same workflow, the same runner outputs and the same injected Clock and IdGenerator, a run takes the same... Enforced by `scripts/security-audit.mjs`, review.
+- `retry-isolation` (review): Retry-loop isolation. When a step fails and on_failure retries a target, the next prompt receives only the isolated failure of the last attempt... Enforced by review.
+- `one-runner-contract` (both): One runner contract. Every way of running an agent or a command implements the Runner interface from @indaba/core and returns a RunResult; the... Enforced by `packages/engine/test/layers.test.ts`, review.
+- `tools-as-they-are` (review): Agent tools are used as they are. Indaba invokes a tool with its documented flags for what the workflow declares (such as prompt, model... Enforced by review.
+- `secrets-never-logged` (both): Secrets are never logged. API keys and tokens reach a runner through the environment of its own process or its own Authorization header and... Enforced by `scripts/security-audit.mjs`, review.
+- `logging-required` (both): Logging is a must for the whole project. A package that starts a process, reads or writes a file, calls HTTP, loads a plugin, parses a workflow or... Enforced by `packages/core/test/architecture.test.ts`, review.
+- `no-shell-interpolation` (both): No shell string interpolation of untrusted data. Processes are started with spawn or execFile and an argument array, with shell: false. Enforced by `scripts/security-audit.mjs`, review.
+- `paths-confined` (review): Paths are confined. A path taken from a workflow file, a model, a guard or an artifact name is resolved against its root and rejected if it leaves... Enforced by review.
+- `otel-genai` (review): Observability follows the OpenTelemetry GenAI semantic conventions. Enforced by review.
+- `spec-directory` (enforced): Every feature has a specs/&lt;feature-name&gt;/ directory containing spec.md, api-surface.md and review.md. Enforced by `scripts/check-workflow.mjs`.
+- `runtime-dependencies` (enforced): Runtime dependencies are a recorded decision. The dependencies and optionalDependencies of the packages, apart from links between them, are... Enforced by `scripts/check-workflow.mjs`.
+- `api-surface-classified` (review): Public API changes are classified before they are written. Adding an export, an optional parameter or option with a default, or a method is a... Enforced by review.
+- `extension-contracts` (both): Extension contracts live in @indaba/core, and built-ins get no privileged access. Enforced by `packages/cli/test/plugins.test.ts`, review.
+- `one-command-any-os` (enforced): One command, any OS. `pnpm qa` (Biome, tsc strict, Vitest) plus the node gates is the definition of done, and it runs natively on Windows, macOS... Enforced by `scripts/check-workflow.mjs`.
+- `no-publish-without-ask` (review): Nothing is published or tagged unless the maintainer asks. A pushed v* tag runs the release workflow, which publishes the packages to npm with... Enforced by review.
+- `docs-move-with-change` (both): Documentation moves with the change, and the docs site is a must. Enforced by `scripts/build-site.mjs`, review.
+- `tested-coverage` (both): Everything is tested, and coverage is at least 85% on statements, branches, functions and lines, measured by Vitest with the v8 provider over... Enforced by `scripts/check-workflow.mjs`, review.
+- `no-invented-numbers` (review): No invented numbers. A token count, a cost or a duration that Indaba reports was measured or received from the provider, or is labelled an... Enforced by review.
 
 <!-- END GENERATED: ai-workflow-cycle -->

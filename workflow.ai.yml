@@ -147,6 +147,11 @@ agents:
     source: "GEMINI.md imports AGENTS.md with @AGENTS.md; no size limit found"
     verified: "not tested"
 
+# The index AGENTS.md carries is held to a size of its own (specs/harness-epic C-03, confirmed
+# 2026-12-10 "for now"; the size report of H-4 may lower it). It is checked by scripts/check-workflow.mjs.
+harness:
+  agents_md_max_bytes: 14000
+
 # ------------------------------------------------------------------------------
 # 3. Stages (guidance; procedure in .agents/skills/spec_driven_development/SKILL.md)
 # ------------------------------------------------------------------------------

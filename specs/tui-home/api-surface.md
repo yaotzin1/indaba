@@ -6,7 +6,7 @@
 
 **Minor below 1.0, labelled as a changed default; a major from 1.0.** No export changes incompatibly. What changes is the behaviour of the
 command `indaba` with no arguments **on a terminal**: today a usage error (stderr, exit 2), after this a full-screen application.
-`AGENTS.md` section 4 classes a changed default or CLI behaviour as a major, and below 1.0 a major takes the next minor and says so.
+The rule `api-surface-classified` in `workflow.ai.yml` (indexed in `AGENTS.md` section 6) classes a changed default or CLI behaviour as a major, and below 1.0 a major takes the next minor and says so.
 Without a terminal, or with `INDABA_NO_TUI=1`, the behaviour is byte-for-byte unchanged and `main.test.ts` and `basics.e2e.test.ts` stay as they are.
 
 ## Surface
