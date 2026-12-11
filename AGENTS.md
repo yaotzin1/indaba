@@ -146,7 +146,7 @@ Id, binding (`enforced`, `review`, `both`), summary, enforcer, topic (a file in 
 - `extension-contracts` (both): Runner, Guard, Plugin and PluginHost live in @indaba/core; built-ins register through the same PluginHost as a third party; extending never edits core, engine or runners. Enforcer: `packages/cli/test/plugins.test.ts`, review. Topic: api_surface.
 - `one-command-any-os` (enforced): pnpm qa plus the node gates is the definition of done, natively on Windows, macOS and Linux (Node 22, pnpm 9); a stale node_modules is no evidence. Enforcer: `scripts/check-workflow.mjs`.
 - `no-publish-without-ask` (review): Never push a v* tag (it publishes to npm, irreversibly) or run npm publish; say what a tag would start first. See the release skill. Enforcer: review.
-- `docs-move-with-change` (both): AGENTS.md, README.md, CHANGELOG.md, DEPENDENCY_MAP.md and docs/ change with the public surface, architecture and releases; the docs site is a must. Enforcer: `scripts/build-site.mjs`, review.
+- `docs-move-with-change` (both): AGENTS.md, README.md, CHANGELOG.md, DEPENDENCY_MAP.md and docs/ change with the public surface, architecture and releases; every CLI option is in docs/cli.md (a test fails otherwise); the docs site is a must. Enforcer: `scripts/build-site.mjs`, review.
 - `tested-coverage` (both): Everything is tested: 85% or more on statements, branches, functions and lines; tests assert behaviour; the threshold is never lowered. Enforcer: `scripts/check-workflow.mjs`, review. Topic: testing.
 - `no-invented-numbers` (review): A reported token count, cost or duration was measured or received from the provider, or is labelled an estimate with its source; unknown is unknown, never zero. Enforcer: review. Topic: review.
 
