@@ -441,6 +441,8 @@ export function checkHarness(harness, { agentsMdBytes, retiredFiles = [] }) {
     const max = harness?.agents_md_max_bytes;
     if (typeof max !== 'number' || !Number.isInteger(max) || max <= 0) {
         errors.push('harness.agents_md_max_bytes must be a positive whole number of bytes');
+    } else if (!Number.isInteger(agentsMdBytes)) {
+        errors.push('the size of AGENTS.md was not measured');
     } else if (agentsMdBytes > max) {
         errors.push(`AGENTS.md is ${agentsMdBytes} bytes, over the ${max} that harness.agents_md_max_bytes allows`);
     }
@@ -590,7 +592,7 @@ export function runChecks({ remote = false } = {}) {
         ...checkCi(workflow.ci, ciText, workflow.project),
         ...checkRules(workflow.architectural_rules),
         ...checkHarness(workflow.harness, {
-            agentsMdBytes: fs.statSync(path.join(ROOT_DIR, 'AGENTS.md')).size,
+            agentsMdBytes: Buffer.byteLength(read('AGENTS.md').replace(/\r\n/g, '\n'), 'utf8'),
             retiredFiles: ['.agents/rules/workflow_rules.md'].filter((file) => exists(file)),
         }),
         ...checkAgents(workflow.agents, instructionFiles(workflow.agents)),

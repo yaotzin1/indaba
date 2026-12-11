@@ -334,6 +334,7 @@ test('checkHarness holds AGENTS.md to its limit and refuses the retired rules fi
     const harness = { agents_md_max_bytes: 14000 };
     assert.deepEqual(checkHarness(harness, { agentsMdBytes: 14000 }), []);
     assert.match(checkHarness(harness, { agentsMdBytes: 14001 }).join(), /14001 bytes, over the 14000/);
+    assert.match(checkHarness(harness, { agentsMdBytes: undefined }).join(), /not measured/);
     assert.match(checkHarness(undefined, { agentsMdBytes: 1 }).join(), /must be a positive whole number/);
     assert.match(checkHarness({ agents_md_max_bytes: 0 }, { agentsMdBytes: 1 }).join(), /must be a positive whole number/);
     assert.match(checkHarness({ agents_md_max_bytes: 1.5 }, { agentsMdBytes: 1 }).join(), /must be a positive whole number/);

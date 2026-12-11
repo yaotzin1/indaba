@@ -133,25 +133,25 @@ all run on the host, on any OS; a missing `node_modules` fails the hook instead 
 
 One line each: the id, the binding (`enforced`, `review` or `both`), the rule and what enforces it. The full text and the reason are in `workflow.ai.yml`, under `architectural_rules`, by id.
 
-- `core-pure` (both): The core is framework-agnostic and platform-agnostic. Nothing under packages/core/src may import a node: module, a third-party package or another I... Enforced by `packages/core/test/architecture.test.ts`, review.
-- `typescript-strict` (enforced): TypeScript runs strict with no escape hatch. tsconfig.base.json keeps strict, noUncheckedIndexedAccess, exactOptionalPropertyTypes and verbatimModu... Enforced by `scripts/security-audit.mjs`.
-- `engine-deterministic` (both): The engine is deterministic. Given the same workflow, the same runner outputs and the same injected Clock and IdGenerator, a run takes the same ste... Enforced by `scripts/security-audit.mjs`, review.
-- `retry-isolation` (review): Retry-loop isolation. When a step fails and on_failure retries a target, the next prompt receives only the isolated failure of the last attempt (th... Enforced by review.
-- `one-runner-contract` (both): One runner contract. Every way of running an agent or a command implements the Runner interface from @indaba/core and returns a RunResult; the engi... Enforced by `packages/engine/test/layers.test.ts`, review.
-- `tools-as-they-are` (review): Agent tools are used as they are. Indaba invokes a tool with its documented flags for what the workflow declares (such as prompt, model, permission... Enforced by review.
-- `secrets-never-logged` (both): Secrets are never logged. API keys and tokens reach a runner through the environment of its own process or its own Authorization header and nowhere... Enforced by `scripts/security-audit.mjs`, review.
-- `logging-required` (both): Logging is a must for the whole project. A package that starts a process, reads or writes a file, calls HTTP, loads a plugin, parses a workflow or ... Enforced by `packages/core/test/architecture.test.ts`, review.
+- `core-pure` (both): The core is framework-agnostic and platform-agnostic. Nothing under packages/core/src may import a node: module, a third-party package or another... Enforced by `packages/core/test/architecture.test.ts`, review.
+- `typescript-strict` (enforced): TypeScript runs strict with no escape hatch. tsconfig.base.json keeps strict, noUncheckedIndexedAccess, exactOptionalPropertyTypes and... Enforced by `scripts/security-audit.mjs`.
+- `engine-deterministic` (both): The engine is deterministic. Given the same workflow, the same runner outputs and the same injected Clock and IdGenerator, a run takes the same... Enforced by `scripts/security-audit.mjs`, review.
+- `retry-isolation` (review): Retry-loop isolation. When a step fails and on_failure retries a target, the next prompt receives only the isolated failure of the last attempt... Enforced by review.
+- `one-runner-contract` (both): One runner contract. Every way of running an agent or a command implements the Runner interface from @indaba/core and returns a RunResult; the... Enforced by `packages/engine/test/layers.test.ts`, review.
+- `tools-as-they-are` (review): Agent tools are used as they are. Indaba invokes a tool with its documented flags for what the workflow declares (such as prompt, model... Enforced by review.
+- `secrets-never-logged` (both): Secrets are never logged. API keys and tokens reach a runner through the environment of its own process or its own Authorization header and... Enforced by `scripts/security-audit.mjs`, review.
+- `logging-required` (both): Logging is a must for the whole project. A package that starts a process, reads or writes a file, calls HTTP, loads a plugin, parses a workflow or... Enforced by `packages/core/test/architecture.test.ts`, review.
 - `no-shell-interpolation` (both): No shell string interpolation of untrusted data. Processes are started with spawn or execFile and an argument array, with shell: false. Enforced by `scripts/security-audit.mjs`, review.
-- `paths-confined` (review): Paths are confined. A path taken from a workflow file, a model, a guard or an artifact name is resolved against its root and rejected if it leaves ... Enforced by review.
+- `paths-confined` (review): Paths are confined. A path taken from a workflow file, a model, a guard or an artifact name is resolved against its root and rejected if it leaves... Enforced by review.
 - `otel-genai` (review): Observability follows the OpenTelemetry GenAI semantic conventions. Enforced by review.
 - `spec-directory` (enforced): Every feature has a specs/&lt;feature-name&gt;/ directory containing spec.md, api-surface.md and review.md. Enforced by `scripts/check-workflow.mjs`.
-- `runtime-dependencies` (enforced): Runtime dependencies are a recorded decision. The dependencies and optionalDependencies of the packages, apart from links between them, are exactly... Enforced by `scripts/check-workflow.mjs`.
-- `api-surface-classified` (review): Public API changes are classified before they are written. Adding an export, an optional parameter or option with a default, or a method is a minor... Enforced by review.
+- `runtime-dependencies` (enforced): Runtime dependencies are a recorded decision. The dependencies and optionalDependencies of the packages, apart from links between them, are... Enforced by `scripts/check-workflow.mjs`.
+- `api-surface-classified` (review): Public API changes are classified before they are written. Adding an export, an optional parameter or option with a default, or a method is a... Enforced by review.
 - `extension-contracts` (both): Extension contracts live in @indaba/core, and built-ins get no privileged access. Enforced by `packages/cli/test/plugins.test.ts`, review.
-- `one-command-any-os` (enforced): One command, any OS. `pnpm qa` (Biome, tsc strict, Vitest) plus the node gates is the definition of done, and it runs natively on Windows, macOS an... Enforced by `scripts/check-workflow.mjs`.
-- `no-publish-without-ask` (review): Nothing is published or tagged unless the maintainer asks. A pushed v* tag runs the release workflow, which publishes the packages to npm with prov... Enforced by review.
+- `one-command-any-os` (enforced): One command, any OS. `pnpm qa` (Biome, tsc strict, Vitest) plus the node gates is the definition of done, and it runs natively on Windows, macOS... Enforced by `scripts/check-workflow.mjs`.
+- `no-publish-without-ask` (review): Nothing is published or tagged unless the maintainer asks. A pushed v* tag runs the release workflow, which publishes the packages to npm with... Enforced by review.
 - `docs-move-with-change` (both): Documentation moves with the change, and the docs site is a must. Enforced by `scripts/build-site.mjs`, review.
-- `tested-coverage` (both): Everything is tested, and coverage is at least 85% on statements, branches, functions and lines, measured by Vitest with the v8 provider over packa... Enforced by `scripts/check-workflow.mjs`, review.
-- `no-invented-numbers` (review): No invented numbers. A token count, a cost or a duration that Indaba reports was measured or received from the provider, or is labelled an estimate... Enforced by review.
+- `tested-coverage` (both): Everything is tested, and coverage is at least 85% on statements, branches, functions and lines, measured by Vitest with the v8 provider over... Enforced by `scripts/check-workflow.mjs`, review.
+- `no-invented-numbers` (review): No invented numbers. A token count, a cost or a duration that Indaba reports was measured or received from the provider, or is labelled an... Enforced by review.
 
 <!-- END GENERATED: ai-workflow-cycle -->
