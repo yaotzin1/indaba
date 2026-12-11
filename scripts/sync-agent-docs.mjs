@@ -106,7 +106,7 @@ const block = [
     '',
     '### Architectural rules',
     '',
-    'One line each: the id, the binding (`enforced`, `review` or `both`), the rule and what enforces it. The full text and the reason are in `workflow.ai.yml`, under `architectural_rules`, by id.',
+    'Id, binding (`enforced`, `review`, `both`), summary, enforcer. The full text is in `workflow.ai.yml`, by id.',
     '',
     ...ruleIndex(rules, prose),
     '',

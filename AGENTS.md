@@ -56,16 +56,14 @@ node scripts/check-workflow.mjs          # the node gates
 
 ## 4. Branches and commits
 
-Every architectural rule, with its id and what enforces it, is indexed in section 6 and written in full in
-`workflow.ai.yml`. These two do not belong to an architectural rule: they come from `enforcement` and `ci` there.
+The architectural rules are indexed in section 6. These two come from `enforcement` and `ci` in `workflow.ai.yml`.
 
-**Every feature has `specs/<name>/`**, and every commit declares `Track: feature|fix|chore|release`,
-checked by `scripts/check-track.mjs`. A commit touching the workflow, its checks, the hooks, CI or
-the compiler and linter configuration also carries `Workflow-Change: <why>`.
+**Every commit declares `Track: feature|fix|chore|release`**, checked by `scripts/check-track.mjs`. A commit touching the
+workflow, its checks, the hooks, CI or the compiler and linter configuration also carries `Workflow-Change: <why>`.
 
 **GitHub flow, `main` is protected.** Never commit or push to `main`. Branch (`feat/`, `fix/`, `chore/`,
 `docs/`, `release/`), open a pull request, and squash-merge when every check in `ci.required_checks`
-is green. No direct pushes for anyone, administrators included; see `.agents/skills/branching`.
+is green. No direct pushes, administrators included; see `.agents/skills/branching`.
 
 ## 5. Agent skills
 
@@ -131,27 +129,27 @@ all run on the host, on any OS; a missing `node_modules` fails the hook instead 
 
 ### Architectural rules
 
-One line each: the id, the binding (`enforced`, `review` or `both`), the rule and what enforces it. The full text and the reason are in `workflow.ai.yml`, under `architectural_rules`, by id.
+Id, binding (`enforced`, `review`, `both`), summary, enforcer. The full text is in `workflow.ai.yml`, by id.
 
-- `core-pure` (both): The core is framework-agnostic and platform-agnostic. Nothing under packages/core/src may import a node: module, a third-party package or another... Enforced by `packages/core/test/architecture.test.ts`, review.
-- `typescript-strict` (enforced): TypeScript runs strict with no escape hatch. tsconfig.base.json keeps strict, noUncheckedIndexedAccess, exactOptionalPropertyTypes and... Enforced by `scripts/security-audit.mjs`.
-- `engine-deterministic` (both): The engine is deterministic. Given the same workflow, the same runner outputs and the same injected Clock and IdGenerator, a run takes the same... Enforced by `scripts/security-audit.mjs`, review.
-- `retry-isolation` (review): Retry-loop isolation. When a step fails and on_failure retries a target, the next prompt receives only the isolated failure of the last attempt... Enforced by review.
-- `one-runner-contract` (both): One runner contract. Every way of running an agent or a command implements the Runner interface from @indaba/core and returns a RunResult; the... Enforced by `packages/engine/test/layers.test.ts`, review.
-- `tools-as-they-are` (review): Agent tools are used as they are. Indaba invokes a tool with its documented flags for what the workflow declares (such as prompt, model... Enforced by review.
-- `secrets-never-logged` (both): Secrets are never logged. API keys and tokens reach a runner through the environment of its own process or its own Authorization header and... Enforced by `scripts/security-audit.mjs`, review.
-- `logging-required` (both): Logging is a must for the whole project. A package that starts a process, reads or writes a file, calls HTTP, loads a plugin, parses a workflow or... Enforced by `packages/core/test/architecture.test.ts`, review.
-- `no-shell-interpolation` (both): No shell string interpolation of untrusted data. Processes are started with spawn or execFile and an argument array, with shell: false. Enforced by `scripts/security-audit.mjs`, review.
-- `paths-confined` (review): Paths are confined. A path taken from a workflow file, a model, a guard or an artifact name is resolved against its root and rejected if it leaves... Enforced by review.
-- `otel-genai` (review): Observability follows the OpenTelemetry GenAI semantic conventions. Enforced by review.
-- `spec-directory` (enforced): Every feature has a specs/&lt;feature-name&gt;/ directory containing spec.md, api-surface.md and review.md. Enforced by `scripts/check-workflow.mjs`.
-- `runtime-dependencies` (enforced): Runtime dependencies are a recorded decision. The dependencies and optionalDependencies of the packages, apart from links between them, are... Enforced by `scripts/check-workflow.mjs`.
-- `api-surface-classified` (review): Public API changes are classified before they are written. Adding an export, an optional parameter or option with a default, or a method is a... Enforced by review.
-- `extension-contracts` (both): Extension contracts live in @indaba/core, and built-ins get no privileged access. Enforced by `packages/cli/test/plugins.test.ts`, review.
-- `one-command-any-os` (enforced): One command, any OS. `pnpm qa` (Biome, tsc strict, Vitest) plus the node gates is the definition of done, and it runs natively on Windows, macOS... Enforced by `scripts/check-workflow.mjs`.
-- `no-publish-without-ask` (review): Nothing is published or tagged unless the maintainer asks. A pushed v* tag runs the release workflow, which publishes the packages to npm with... Enforced by review.
-- `docs-move-with-change` (both): Documentation moves with the change, and the docs site is a must. Enforced by `scripts/build-site.mjs`, review.
-- `tested-coverage` (both): Everything is tested, and coverage is at least 85% on statements, branches, functions and lines, measured by Vitest with the v8 provider over... Enforced by `scripts/check-workflow.mjs`, review.
-- `no-invented-numbers` (review): No invented numbers. A token count, a cost or a duration that Indaba reports was measured or received from the provider, or is labelled an... Enforced by review.
+- `core-pure` (both): Nothing in packages/core/src imports a node: module, a third-party package or another Indaba package; the architecture and layers tests fail the build. Enforcer: `packages/core/test/architecture.test.ts`, review.
+- `typescript-strict` (enforced): Strict TypeScript, no escape hatch: no any, no ! non-null assertion, no @ts-ignore, @ts-expect-error, biome-ignore or eslint-disable. Fix the type. Enforcer: `scripts/security-audit.mjs`.
+- `engine-deterministic` (both): Decision logic gets the clock, ids and configuration injected and reads no Date.now(), Math.random() or process.env; DAG ties break by declaration order. Enforcer: `scripts/security-audit.mjs`, review.
+- `retry-isolation` (review): Retries are isolated and bounded by max_retries: the next prompt carries only the last attempt's failure, never the accumulated history. Enforcer: review.
+- `one-runner-contract` (both): Every runner implements Runner and returns a RunResult; the engine depends on the interface and registry; a runner honours timeout and AbortSignal. Enforcer: `packages/engine/test/layers.test.ts`, review.
+- `tools-as-they-are` (review): Use an agent tool with its documented flags and report what it did, mismatches included; add no workaround flags, switch no modes, edit no tool config. Enforcer: review.
+- `secrets-never-logged` (both): Secrets reach a runner only through its own process environment or Authorization header; never in a trace, event, exception, artifact, prompt or log. Enforcer: `scripts/security-audit.mjs`, review.
+- `logging-required` (both): Log through the injected Logger, never console.* or a direct stdout or stderr write; fixed sentences, untrusted text in fields, redaction before any sink. Enforcer: `packages/core/test/architecture.test.ts`, review.
+- `no-shell-interpolation` (both): spawn or execFile with an argument array, shell: false; eval, new Function, vm, exec, execSync and shell: true are banned; the security audit blocks it. Enforcer: `scripts/security-audit.mjs`, review.
+- `paths-confined` (review): A path from a workflow, model, guard or artifact name is resolved against its root and rejected if it leaves it, before any read, write or git call. Enforcer: review.
+- `otel-genai` (review): OpenTelemetry GenAI conventions: a task is a trace, a step a span, a call a child span, gen_ai.* attribute names, cost a separate attribute. Enforcer: review.
+- `spec-directory` (enforced): Every feature has specs/&lt;feature-name&gt;/ with spec.md, api-surface.md and review.md; any other artifact is written or named under Artifacts not written. Enforcer: `scripts/check-workflow.mjs`.
+- `runtime-dependencies` (enforced): A runtime dependency is a recorded decision: project lists match every package.json, pnpm audit is clean, a new one needs a decision in its spec. Enforcer: `scripts/check-workflow.mjs`.
+- `api-surface-classified` (review): Classify semver before coding: an export, optional option or method is a minor; a changed signature, default, union member, workflow field, CLI option, event or span attribute is a major. Enforcer: review.
+- `extension-contracts` (both): Runner, Guard, Plugin and PluginHost live in @indaba/core; built-ins register through the same PluginHost as a third party; extending never edits core, engine or runners. Enforcer: `packages/cli/test/plugins.test.ts`, review.
+- `one-command-any-os` (enforced): pnpm qa plus the node gates is the definition of done, natively on Windows, macOS and Linux (Node 22, pnpm 9); a stale node_modules is no evidence. Enforcer: `scripts/check-workflow.mjs`.
+- `no-publish-without-ask` (review): Never push a v* tag (it publishes to npm, irreversibly) or run npm publish; say what a tag would start first. See the release skill. Enforcer: review.
+- `docs-move-with-change` (both): AGENTS.md, README.md, CHANGELOG.md, DEPENDENCY_MAP.md and docs/ change with the public surface, architecture and releases; the docs site is a must. Enforcer: `scripts/build-site.mjs`, review.
+- `tested-coverage` (both): Everything is tested: 85% or more on statements, branches, functions and lines; tests assert behaviour; the threshold is never lowered. Enforcer: `scripts/check-workflow.mjs`, review.
+- `no-invented-numbers` (review): A reported token count, cost or duration was measured or received from the provider, or is labelled an estimate with its source; unknown is unknown, never zero. Enforcer: review.
 
 <!-- END GENERATED: ai-workflow-cycle -->

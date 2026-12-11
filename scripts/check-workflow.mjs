@@ -417,6 +417,9 @@ export function checkRules(rules, { fileExists = exists } = {}) {
             seen.add(id);
         }
         const name = typeof id === 'string' ? `rule "${id}"` : label;
+        if (typeof entry.summary !== 'string' || entry.summary.trim() === '' || /[\r\n]/.test(entry.summary) || entry.summary !== entry.summary.trim()) {
+            errors.push(`${name} needs a one-line "summary" with no line break and no leading or trailing space (it is the line AGENTS.md carries)`);
+        }
         if (!RULE_BINDINGS.includes(entry.binding)) {
             errors.push(`${name} needs "binding" to be one of ${RULE_BINDINGS.join(', ')}`);
             continue;
