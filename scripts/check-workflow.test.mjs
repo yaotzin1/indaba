@@ -7,6 +7,7 @@ import {
     checkGates,
     checkProject,
     checkParity,
+    checkRules,
     checkSpecDirectory,
     checkStructure,
     ciJobNames,
@@ -15,7 +16,7 @@ import {
     runChecks,
     runsCommand,
 } from './check-workflow.mjs';
-import { parseWorkflowYaml } from './lib/workflow-yaml.mjs';
+import { parseWorkflowYaml, readWorkflow } from './lib/workflow-yaml.mjs';
 
 const manifests = {
     root: {
@@ -255,4 +256,67 @@ test('checkParity does not read a table past the next heading', () => {
 
 test('this repository passes its own checks', () => {
     assert.deepEqual(runChecks(), []);
+});
+
+// AC-06 of specs/harness-epic: no rule is lost. A rule is removed or renamed only by editing this list in the same
+// commit, where a reviewer sees it.
+const RULE_IDS = [
+    'core-pure',
+    'typescript-strict',
+    'engine-deterministic',
+    'retry-isolation',
+    'one-runner-contract',
+    'tools-as-they-are',
+    'secrets-never-logged',
+    'logging-required',
+    'no-shell-interpolation',
+    'paths-confined',
+    'otel-genai',
+    'spec-directory',
+    'runtime-dependencies',
+    'api-surface-classified',
+    'extension-contracts',
+    'one-command-any-os',
+    'no-publish-without-ask',
+    'docs-move-with-change',
+    'tested-coverage',
+    'no-invented-numbers',
+];
+
+const goodRule = { id: 'a-rule', binding: 'both', rule: 'r', enforced_by: '`scripts/x.mjs` and review (.agents/rules/review.md)' };
+
+test('checkRules accepts a well-formed list', () => {
+    const rules = [
+        goodRule,
+        { id: 'only-review', binding: 'review', rule: 'r', enforced_by: 'review (.agents/rules/review.md, dimension 2)' },
+        { id: 'only-file', binding: 'enforced', rule: 'r', enforced_by: '`scripts/y.mjs` (the flags)' },
+    ];
+    assert.deepEqual(checkRules(rules), []);
+    assert.deepEqual(checkRules(undefined), []);
+});
+
+test('checkRules fails a missing, malformed or repeated id', () => {
+    assert.match(checkRules([{ ...goodRule, id: undefined }]).join(), /needs an "id"/);
+    for (const id of ['Upper', '1abc', 'with space', 'under_score', '']) {
+        assert.match(checkRules([{ ...goodRule, id }]).join(), /needs an "id"/, id);
+    }
+    assert.match(checkRules([goodRule, { ...goodRule }]).join(), /repeats the id "a-rule"/);
+});
+
+test('checkRules fails a binding that is missing or that enforced_by does not support', () => {
+    assert.match(checkRules([{ ...goodRule, binding: undefined }]).join(), /"binding" to be one of/);
+    assert.match(checkRules([{ ...goodRule, binding: 'maybe' }]).join(), /"binding" to be one of/);
+    assert.match(checkRules([{ ...goodRule, binding: 'enforced', enforced_by: 'review (x)' }]).join(), /names no file/);
+    assert.match(checkRules([{ ...goodRule, binding: 'both', enforced_by: '`scripts/x.mjs`' }]).join(), /does not mention review/);
+    assert.match(checkRules([{ ...goodRule, binding: 'review', enforced_by: '`scripts/x.mjs`' }]).join(), /does not mention review/);
+    assert.match(checkRules([{ ...goodRule, binding: 'both', enforced_by: 'review (x)' }]).join(), /names no file/);
+});
+
+test('workflow.ai.yml keeps every rule id, each valid, and passes checkRules', () => {
+    const rules = readWorkflow().architectural_rules;
+    assert.deepEqual(
+        rules.map((rule) => rule.id),
+        RULE_IDS,
+    );
+    assert.deepEqual(checkRules(rules), []);
 });

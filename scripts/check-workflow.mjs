@@ -15,7 +15,8 @@
  * - `ci.required_checks`: exactly the job names the CI file produces (a matrix is expanded), with the
  *   `os` matrix equal to `project.supported_os`
  * - `spec_kit`: every feature directory has the required files and accounts for the optional ones
- * - `architectural_rules`: each names its enforcement, and every file it names exists
+ * - `architectural_rules`: each names its enforcement, and every file it names exists; each has a
+ *   unique kebab-case `id` and a `binding` (enforced, review or both) that matches what it names
  * - `agents`: no instruction file is longer than the smallest limit among the agents that load it,
  *   and no `.agents/workflows/` directory or reference to one exists (Antigravity stops reading
  *   workflows on 2026-11-01; procedures are skills)
@@ -391,6 +392,43 @@ export function checkStructure(workflow, { fileExists = exists, skillDirectories
     return errors;
 }
 
+/** The values `binding` of an architectural rule can take. */
+export const RULE_BINDINGS = ['enforced', 'review', 'both'];
+
+/**
+ * Architectural rules: each has a stable `id` (unique, kebab-case) and a `binding` that says what
+ * stops a breach: `enforced` (a named file fails), `review` (only a reviewer does) or `both`. The
+ * binding is held to what `enforced_by` says, so the index generated from it cannot overclaim.
+ */
+export function checkRules(rules) {
+    const errors = [];
+    const seen = new Set();
+    for (const [index, entry] of (rules ?? []).entries()) {
+        if (typeof entry !== 'object' || entry === null) continue;
+        const label = `architectural_rules[${index}]`;
+        const id = entry.id;
+        if (typeof id !== 'string' || !/^[a-z][a-z0-9-]*$/.test(id)) {
+            errors.push(`${label} needs an "id" in kebab-case (letters, digits and hyphens, starting with a letter)`);
+        } else if (seen.has(id)) {
+            errors.push(`${label} repeats the id "${id}"`);
+        } else {
+            seen.add(id);
+        }
+        const name = typeof id === 'string' ? `rule "${id}"` : label;
+        if (!RULE_BINDINGS.includes(entry.binding)) {
+            errors.push(`${name} needs "binding" to be one of ${RULE_BINDINGS.join(', ')}`);
+            continue;
+        }
+        const enforcedBy = typeof entry.enforced_by === 'string' ? entry.enforced_by : '';
+        const namesFile = /`[\w./-]+\.[a-z]+`/.test(enforcedBy);
+        const namesReview = /review/.test(enforcedBy);
+        if (entry.binding !== 'review' && !namesFile) errors.push(`${name} is bound "${entry.binding}" but enforced_by names no file in backticks`);
+        if (entry.binding !== 'enforced' && !namesReview) errors.push(`${name} is bound "${entry.binding}" but enforced_by does not mention review`);
+        if (entry.binding === 'review' && namesFile && !namesReview) errors.push(`${name} is bound "review" but enforced_by does not mention review`);
+    }
+    return errors;
+}
+
 /** Whether a repository-relative path matches a `loads` pattern: an exact name, or `dir/*.ext`. */
 export function matchesLoad(pattern, file) {
     const star = pattern.indexOf('*');
@@ -531,6 +569,7 @@ export function runChecks({ remote = false } = {}) {
         ...checkCommitMsgGates(workflow.quality_gates?.commit_msg, exists(commitMsgPath) ? read(commitMsgPath) : null, ciText),
         ...checkEnforcement(workflow.enforcement, workflow.tracks),
         ...checkCi(workflow.ci, ciText, workflow.project),
+        ...checkRules(workflow.architectural_rules),
         ...checkAgents(workflow.agents, instructionFiles(workflow.agents)),
         ...checkNoWorkflowDirectory({ directoryExists: exists('.agents/workflows'), references: filesReferringToWorkflows() }),
     ];

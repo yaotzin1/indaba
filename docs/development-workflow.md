@@ -56,7 +56,7 @@ otherwise write it as guidance.
 | `skills` | the registry of skills under `.agents/skills/`, and their mirror under `.claude/skills/` | enforced: the registry must match the directory |
 | `quality_gates` | the gates the pre-commit and commit-msg hooks run | enforced |
 | `ci` | the workflow file, the protected branch, and the checks a pull request needs before it merges | enforced: compared with the job names in the CI file |
-| `architectural_rules` | the rules about the design, each with what enforces it | enforced or review, per rule |
+| `architectural_rules` | the rules about the design. Each has a stable `id` (kebab-case, unique), a `binding` (`enforced`, `review` or `both`) and what enforces it; `scripts/check-workflow.mjs` fails on a missing or repeated id and on a binding that `enforced_by` does not support | enforced or review, per rule |
 
 ## Tracks: pick one before you start
 
