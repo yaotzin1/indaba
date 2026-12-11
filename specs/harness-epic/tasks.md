@@ -51,14 +51,14 @@
 
 ## H-4 `harness-size-report` (`chore/harness-size-report`)
 
-- [ ] T-40 `agents[]`: `budget_tokens`, `includes`, and `source` and `verified` rewritten to C-01 (2026-12-10).
+- [x] T-40 `agents[]`: `budget_tokens`, `includes`, and `source` and `verified` rewritten to C-01 (2026-12-10).
   `Workflow-Change:`.
-- [ ] T-41 `check-workflow.mjs`: resolve each agent's files, add what its include syntax pulls in, print bytes per
+- [x] T-41 `check-workflow.mjs`: resolve each agent's files, add what its include syntax pulls in, print bytes per
   file, the sum and the labelled `bytes / 4` estimate (AC-04). Tests: a glob, an include, a file over `max_bytes` fails,
   the estimate is labelled, a budget with no `budget_tokens` prints no token line.
-- [ ] T-42 run it on `main` plus `H-1` to `H-3`; put the table in the pull request; lower C-03's 14,000 if the report
+- [x] T-42 run it on `main` plus `H-1` to `H-3`; put the table in the pull request; lower C-03's 14,000 if the report
   says so, with the figure.
-- [ ] T-43 docs: `docs/development-workflow.md`; `build-site --check`.
+- [x] T-43 docs: `docs/development-workflow.md`; `build-site --check`.
 
 ## H-5 `harness-spec-digest` (`chore/harness-spec-digest`)
 

@@ -132,18 +132,22 @@ agents:
     loads: ["AGENTS.md", "GEMINI.md", ".agents/rules/*.md"]
     skills: ".agents/skills"
     max_bytes: 24000
-    source: "https://antigravity.google/docs/rules-workflows/, section Size limits and token budgets: it truncates any single rule file over 24,000 bytes, AGENTS.md and GEMINI.md included; all always-on rules also share a 20,000-token budget, over which the largest files are replaced by a pointer (not enforced here: no tokenizer)"
-    verified: "read on the documentation page 2026-12-08; the earlier 12,000-character figure (2026-09-15, a third-party report) is superseded"
+    budget_tokens: 20000
+    includes: "@[label](path)"
+    source: "https://antigravity.google/docs/rules-workflows/, section Size limits and token budgets: a rule file over 24,000 bytes is truncated, measured after includes are expanded; all active global and always_on rules share 20,000 tokens, over which the largest files become pointers"
+    verified: "documentation page re-read 2026-12-11; truncation, the frontmatter discard and the include form checked with canary tokens in a scratch repository 2026-12-10; the 20,000-token budget is the documented figure, not measured, and whether AGENTS.md counts in it is an inference"
   - id: claude_code
     loads: ["CLAUDE.md", "AGENTS.md"]
     skills: ".claude/skills"
     max_bytes: 0
+    includes: "@path"
     source: "CLAUDE.md imports AGENTS.md; skills are the generated pointers in .claude/skills"
     verified: "tested 2026-10-01 in apsw-gridwright, not re-run here"
   - id: gemini_cli
     loads: ["GEMINI.md"]
     skills: ""
     max_bytes: 0
+    includes: "@path"
     source: "GEMINI.md imports AGENTS.md with @AGENTS.md; no size limit found"
     verified: "not tested"
 

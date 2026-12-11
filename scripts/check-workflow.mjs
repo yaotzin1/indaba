@@ -549,6 +549,8 @@ export function checkAgents(agents, files) {
         if (!Array.isArray(agent.loads) || agent.loads.length === 0) errors.push(`agent "${agent.id}" lists no files it loads`);
         if (typeof agent.max_bytes !== 'number' || agent.max_bytes < 0) errors.push(`agent "${agent.id}" needs max_bytes, a number (0 for none enforced)`);
         if (!agent.verified) errors.push(`agent "${agent.id}" does not say how its facts were learned (verified)`);
+        if (agent.budget_tokens !== undefined && (!Number.isInteger(agent.budget_tokens) || agent.budget_tokens <= 0)) errors.push(`agent "${agent.id}" has a budget_tokens that is not a positive whole number; leave it out when no documentation states one`);
+        if (agent.includes !== undefined && !Object.hasOwn(INCLUDE_SYNTAXES, agent.includes)) errors.push(`agent "${agent.id}" has includes "${agent.includes}", which is not one of ${Object.keys(INCLUDE_SYNTAXES).join(' or ')}`);
     }
 
     for (const [file, length] of Object.entries(files)) {
@@ -562,6 +564,80 @@ export function checkAgents(agents, files) {
         }
     }
     return errors;
+}
+
+
+/** The include forms an agent can expand: the pattern captures the path, relative to the including file. */
+export const INCLUDE_SYNTAXES = {
+    '@[label](path)': /@\[[^\]\n]*\]\(([^)\s]+)\)/g,
+    '@path': /(?:^|\s)@([\w./-]+\.md)\b/g,
+};
+
+/** The text of a rule file without its frontmatter, and the frontmatter's `trigger`. */
+function splitFrontmatter(text) {
+    const match = /^---\n([\s\S]*?)\n---\n?/.exec(text);
+    if (!match) return { body: text, trigger: undefined };
+    const trigger = /^trigger:\s*"?([a-z_]+)"?\s*$/m.exec(match[1])?.[1];
+    return { body: text.slice(match[0].length), trigger };
+}
+
+/**
+ * What each agent loads (harness-epic H-4, AC-04): for every file its `loads` patterns match, the bytes it
+ * measures after the agent's own include form is expanded, whether the file is always on, and the sums.
+ * `files` maps a repository-relative path to its text. A token figure is `bytes / 4` and is labelled an
+ * estimate: there is no tokenizer here, and no budget is invented for an agent whose documentation states none.
+ */
+export function agentSizeReport(agents, files) {
+    const bytes = (text) => Buffer.byteLength(text, 'utf8');
+    return (agents ?? []).map((agent) => {
+        const include = INCLUDE_SYNTAXES[agent.includes];
+        const pulledIn = new Set();
+        const expandedBytes = (file, seen) => {
+            const text = files[file];
+            if (text === undefined) return 0;
+            const own = splitFrontmatter(text).body;
+            let total = bytes(own);
+            if (!include || seen.size > 8) return total;
+            for (const [, target] of own.matchAll(new RegExp(include.source, include.flags))) {
+                const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(file), target));
+                if (seen.has(resolved) || files[resolved] === undefined) continue;
+                pulledIn.add(resolved);
+                total += expandedBytes(resolved, new Set([...seen, resolved]));
+            }
+            return total;
+        };
+        const rows = Object.keys(files)
+            .filter((file) => (agent.loads ?? []).some((pattern) => matchesLoad(pattern, file)))
+            .sort()
+            .map((file) => {
+                const trigger = splitFrontmatter(files[file]).trigger;
+                return { file, bytes: expandedBytes(file, new Set([file])), alwaysOn: trigger === undefined || trigger === 'always_on' };
+            });
+        // A file another loaded file already includes is not counted twice in a sum.
+        const sum = (list) => list.filter((row) => !pulledIn.has(row.file)).reduce((total, row) => total + row.bytes, 0);
+        const alwaysOn = sum(rows.filter((row) => row.alwaysOn));
+        return {
+            id: agent.id,
+            rows,
+            totalBytes: sum(rows),
+            alwaysOnBytes: alwaysOn,
+            estimateTokens: agent.budget_tokens === undefined ? undefined : Math.ceil(alwaysOn / 4),
+            budgetTokens: agent.budget_tokens,
+        };
+    });
+}
+
+/** The report as lines for a terminal. */
+export function formatSizeReport(report) {
+    const lines = [];
+    for (const agent of report) {
+        lines.push(`${agent.id}: ${agent.rows.length} file(s), ${agent.totalBytes} bytes, ${agent.alwaysOnBytes} always on`);
+        for (const row of agent.rows) lines.push(`  ${String(row.bytes).padStart(6)}  ${row.file}${row.alwaysOn ? '' : '  (on demand)'}`);
+        if (agent.budgetTokens !== undefined) {
+            lines.push(`  always-on estimate: about ${agent.estimateTokens} tokens (bytes / 4, an estimate: no tokenizer) of a stated ${agent.budgetTokens}; not enforced`);
+        }
+    }
+    return lines;
 }
 
 /** A workflows directory, or a reference to one, in a file an agent reads. Specs are history and are skipped. */
@@ -589,6 +665,20 @@ export function checkRemote(ci) {
     for (const check of expected) if (!actual.has(check)) errors.push(`branch protection on ${ci.protected_branch} does not require "${check}"`);
     for (const check of actual) if (!expected.has(check)) errors.push(`branch protection on ${ci.protected_branch} requires "${check}", which ci.required_checks does not list; a check no job produces blocks every merge`);
     return errors;
+}
+
+/** The text of every file the agents load, by repository-relative path. */
+function loadedTexts(agents) {
+    return Object.fromEntries(Object.keys(instructionFiles(agents)).map((file) => [file, read(file).replace(/\r\n/g, '\n')]));
+}
+
+/** Each loaded file's size after the include forms are expanded: the larger of the sizes any agent measures. */
+function effectiveSizes(agents) {
+    const sizes = instructionFiles(agents);
+    for (const agent of agentSizeReport(agents, loadedTexts(agents))) {
+        for (const row of agent.rows) sizes[row.file] = Math.max(sizes[row.file] ?? 0, row.bytes);
+    }
+    return sizes;
 }
 
 /** The files that carry instructions to an agent, with their lengths in characters. */
@@ -682,7 +772,7 @@ export function runChecks({ remote = false } = {}) {
                 others: fs.readdirSync(path.join(ROOT_DIR, '.agents', 'rules')).filter((name) => !name.endsWith('.md')),
             },
         ),
-        ...checkAgents(workflow.agents, instructionFiles(workflow.agents)),
+        ...checkAgents(workflow.agents, effectiveSizes(workflow.agents)),
         ...checkNoWorkflowDirectory({ directoryExists: exists('.agents/workflows'), references: filesReferringToWorkflows() }),
     ];
 
@@ -717,4 +807,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
         process.exit(1);
     }
     console.log(`workflow.ai.yml matches the repository${remote ? ', including branch protection' : ''}`);
+    for (const line of formatSizeReport(agentSizeReport(readWorkflow().agents, loadedTexts(readWorkflow().agents)))) console.log(line);
 }

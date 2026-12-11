@@ -4,6 +4,20 @@
 
 Answers are written when the features are implemented. See `.agents/rules/review.md`.
 
+## H-4 `harness-size-report` (2026-12-11)
+
+`agents[]` carries `budget_tokens` (Antigravity 20,000; the others state none, so none is written) and `includes` (the form the agent
+expands: `@[label](path)` for Antigravity, `@path` for Claude Code and the Gemini CLI). `source` and `verified` for Antigravity now say
+what C-01 recorded, including that the 20,000 figure is documented and not measured. `check-workflow.mjs` prints each agent's files, the
+bytes after its own include form is expanded, the sum (a file another loaded file already includes is counted once), the always-on sum,
+and `bytes / 4` labelled an estimate. It fails a file over `max_bytes` after expansion; it does not fail on the token estimate (R-02).
+
+**Measured on `main` after H-3 (T-42).** Antigravity: 14 files, 54,498 bytes in all, of which 15,024 are always on (`AGENTS.md` 13,935 and
+`GEMINI.md` 1,089), about 3,756 tokens by the estimate, of a documented 20,000; the 12 rule files are on demand. Claude Code: `CLAUDE.md`
+with `AGENTS.md` imported, 19,431 bytes. Gemini CLI: `GEMINI.md` with its import, 15,024. The largest file any agent measures is far under
+Antigravity's 24,000 bytes. **C-03's 14,000 is not lowered:** the report gives no reason to. Not verified: that `AGENTS.md` counts in the
+20,000-token budget (an inference C-01 marks), the Gemini CLI import, and Claude Code's loading (last tested 2026-10-01).
+
 ## H-3 `harness-topic-rules` (2026-12-11)
 
 **T-30, the Antigravity rules page re-read on 2026-12-11.** Nothing differs from C-01 on the points H-3 depends on: a file in
