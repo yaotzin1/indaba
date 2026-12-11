@@ -1,3 +1,8 @@
+---
+trigger: model_decision
+description: "The spec-driven pipeline: pick the track, the stages and the spec directory artifacts. Read when starting a change or writing a spec."
+---
+
 # Spec-Driven Development Pipeline
 
 Elaborates the `tracks`, `stages` and `spec_kit` sections of `workflow.ai.yml`.

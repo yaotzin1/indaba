@@ -1,21 +1,25 @@
-# Architecture Rules
+---
+trigger: model_decision
+description: "Package layers, the pure core, where behaviour belongs, engine invariants. Read before moving code across packages."
+---
 
-Binding. Elaborates `workflow.ai.yml`; where the two disagree, the YAML wins.
+# Architecture Rules
 
 ## 1. The boundary
 
-The **pure domain** is `packages/core/src`. It imports no `node:` module, no third-party package and
-no other Indaba package: only its own relative modules. That is what lets `@indaba/core` run in a
-browser as well as in Node, and what lets a desktop app, a web app and a CLI share one engine
-vocabulary. `packages/core/test/architecture.test.ts` scans every import in the package and fails on
-a violation. An exception is not granted: the change belongs in infrastructure, behind an interface
-the domain owns.
+The **pure domain** is `packages/core/src`. That is what lets `@indaba/core` run in a browser as well
+as in Node, and what lets a desktop app, a web app and a CLI share one engine vocabulary. No
+exception is granted: the change belongs in infrastructure, behind an interface the domain owns.
+
+<!-- rule:core-pure -->
+- `core-pure` (both): Nothing in packages/core/src imports a node: module, a third-party package or another Indaba package; the architecture and layers tests fail the build. Enforcer: `packages/core/test/architecture.test.ts`, review.
+<!-- /rule:core-pure -->
 
 ## 2. Layers, one direction
 
 ```
 packages/core/src
-  errors/          IndabaError and its subclasses
+  errors/          IndabaError, subclasses
   workflow/        the model types, DagBuilder (topological order, cycle detection, ties by
                    declaration order), StepState and the legal transitions
   mesh/            AgentMessage, Blackboard, ConsensusArbiter, PingPongDetector, RunnerParticipant
@@ -37,8 +41,7 @@ packages/cli/src       indaba: run, plan, validate, plugin loading, the composit
 Imports point one way, toward core: `cli` imports `runners`, `engine` and `core`; `runners` and
 `engine` import `core` and never each other; `core` imports nothing. `packages/engine/test/layers.test.ts`
 and `packages/runners/test/layers.test.ts` hold engine and runners to it. Only the CLI (the
-composition root) names a concrete runner, and it registers the built-ins through the same
-`PluginHost` a third party's plugin receives.
+composition root) names a concrete runner.
 
 ## 3. Where a behaviour belongs
 
@@ -46,8 +49,7 @@ composition root) names a concrete runner, and it registers the built-ins throug
 2. Anything that touches the outside world (a process, a socket, git, a file, the clock, the
    environment) is infrastructure, reached through an interface the domain or the engine owns.
 3. Presentation (tables, colours, argument parsing, exit codes) is `packages/cli`.
-4. A contract a third party implements (`Runner`, `Guard`, `Plugin`) is defined in core, so
-   extending Indaba never means editing it.
+4. A contract a third party implements (`Runner`, `Guard`, `Plugin`) is defined in core.
 
 ## 4. Engine invariants
 
@@ -55,21 +57,19 @@ composition root) names a concrete runner, and it registers the built-ins throug
   illegal transition throws `InvalidTransitionError`; it is never coerced.
 - **The DAG is validated before anything runs.** Unknown `depends_on`, a cycle, a missing role or
   runner are `WorkflowValidationError`s at parse time, not failures at step nine.
-- **Retries are bounded and isolated** (see `workflow.ai.yml`). A retry carries the last failure
-  only.
 - **A guard decides, it does not act.** It returns a `GuardResult`; the engine changes state.
+- **Cancellation is cooperative.** A runner honours the `AbortSignal` and the deadline and stops its child.
 - **The engine owns teardown.** Whatever a run created (worktrees, processes) is removed in a
   `finally`, on completion, failure and cancellation alike.
-- **Cancellation is cooperative and prompt.** A runner honours the `AbortSignal` and the deadline in
-  its `RunRequest` and stops its child; nothing waits forever.
 
 ## 5. The clock, randomness and the environment are injected
 
-Decision logic takes a `Clock`, an `IdGenerator` and its configuration as constructor arguments.
-Reading `Date.now()`, `Math.random()` or `process.env` under `packages/core/src` or
-`packages/engine/src` is a defect, and `scripts/security-audit.mjs` fails it. The engine's edge
-files that own those things (`git.ts`, `system.ts`, `jsonl-span-exporter.ts`) are the only
-exceptions and are named in the audit.
+<!-- rule:engine-deterministic -->
+- `engine-deterministic` (both): Decision logic gets the clock, ids and configuration injected and reads no Date.now(), Math.random() or process.env; DAG ties break by declaration order. Enforcer: `scripts/security-audit.mjs`, review.
+<!-- /rule:engine-deterministic -->
+
+The engine's edge files that own those things (`git.ts`, `system.ts`, `jsonl-span-exporter.ts`) are
+the only exceptions and are named in the audit.
 
 ## 6. Failure is a value where the caller must decide, an exception where it cannot
 
@@ -80,8 +80,9 @@ error.
 
 ## 7. Dependencies
 
-The packages' `dependencies` and `optionalDependencies`, apart from links between them, are exactly
-`project.runtime_dependencies` and `project.optional_dependencies` in `workflow.ai.yml`
-(`yaml`, and optionally `node-pty`). `@indaba/core` has none. Adding one needs a recorded decision in
-the feature's spec and a change to that list. The supply-chain checks are in
-`.agents/skills/security_guard/SKILL.md`.
+<!-- rule:runtime-dependencies -->
+- `runtime-dependencies` (enforced): A runtime dependency is a recorded decision: project lists match every package.json, pnpm audit is clean, a new one needs a decision in its spec. Enforcer: `scripts/check-workflow.mjs`.
+<!-- /rule:runtime-dependencies -->
+
+The runtime lists are `yaml` and, optionally, `node-pty`; `@indaba/core` has none. The supply-chain
+checks are in `.agents/skills/security_guard/SKILL.md`.

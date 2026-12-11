@@ -1,3 +1,8 @@
+---
+trigger: model_decision
+description: "When and how to split work between agents: roles, contracts, worktrees. Read before delegating or running agents in parallel."
+---
+
 # Agent Orchestration Rules
 
 Guidance. No tool in this repository creates these agents, limits them to a scope or makes a

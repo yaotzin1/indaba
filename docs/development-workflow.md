@@ -22,7 +22,7 @@ repository is checked by scripts:
 
 | Generated or checked | By |
 | :--- | :--- |
-| the operating-cycle block of `AGENTS.md` (with one line per architectural rule: id, binding, enforcer), `GEMINI.md`, and `.agents/rules/workflow_cycle.md` | `node scripts/sync-agent-docs.mjs` (`--check` in the hook and CI) |
+| the operating-cycle block of `AGENTS.md` (with one line per architectural rule: id, binding, summary, enforcer, topic), `GEMINI.md`, and `.agents/rules/workflow_cycle.md`, `workflow_skills.md` and `workflow_delivery.md` (each with the frontmatter Antigravity needs), plus the `<!-- rule:<id> -->` blocks in the hand-written topic files | `node scripts/sync-agent-docs.mjs` (`--check` in the hook and CI) |
 | the pointers under `.claude/skills/` | `node scripts/sync-claude-skills.mjs` (`--check`) |
 | every statement about the repository: packages, dependencies, toolchain, scripts, coverage floor, CI jobs, the gates | `node scripts/check-workflow.mjs` |
 
@@ -56,8 +56,8 @@ otherwise write it as guidance.
 | `skills` | the registry of skills under `.agents/skills/`, and their mirror under `.claude/skills/` | enforced: the registry must match the directory |
 | `quality_gates` | the gates the pre-commit and commit-msg hooks run | enforced |
 | `ci` | the workflow file, the protected branch, and the checks a pull request needs before it merges | enforced: compared with the job names in the CI file |
-| `architectural_rules` | the rules about the design. Each has a stable `id` (kebab-case, unique), a `binding` (`enforced`, `review` or `both`), a one-line `summary` (the line `AGENTS.md` carries) and what enforces it; `scripts/check-workflow.mjs` fails on a missing or repeated id and on a binding that `enforced_by` does not support | enforced or review, per rule |
-| `harness` | the size `AGENTS.md` may reach (`agents_md_max_bytes`); `scripts/check-workflow.mjs` fails over it and fails if the retired `.agents/rules/workflow_rules.md` exists | enforced |
+| `architectural_rules` | the rules about the design. Each has a stable `id` (kebab-case, unique), a `binding` (`enforced`, `review` or `both`), a one-line `summary` (the line `AGENTS.md` carries), an optional `topic` (the file in `.agents/rules/` that holds the detail) and what enforces it; `scripts/check-workflow.mjs` fails on a missing or repeated id and on a binding that `enforced_by` does not support | enforced or review, per rule |
+| `harness` | the size `AGENTS.md` may reach (`agents_md_max_bytes`) and a file of `.agents/rules/` (`topic_max_bytes`); `scripts/check-workflow.mjs` fails over either, fails a rule file with no valid frontmatter (Antigravity discards it) or no `description`, a rule block naming no rule, a link that does not resolve, and the retired `.agents/rules/workflow_rules.md` | enforced |
 
 ## Tracks: pick one before you start
 
@@ -129,7 +129,9 @@ Two settings deserve care:
 
 | You want | Read |
 | :--- | :--- |
-| the tracks, the stage table and the skill table, generated | `.agents/rules/workflow_cycle.md` |
+| the stage table and the spec directory, generated | `.agents/rules/workflow_cycle.md` |
+| the skill table, generated | `.agents/rules/workflow_skills.md` |
+| what each track delivers and the required checks, generated | `.agents/rules/workflow_delivery.md` |
 | every rule, with its id, binding and what enforces it | the index in `AGENTS.md` section 6; the full text is in `workflow.ai.yml` |
 | how to run a change through the stages | `.agents/skills/spec_driven_development/SKILL.md` |
 | the seven review questions | `.agents/rules/review.md` |

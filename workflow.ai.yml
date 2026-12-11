@@ -43,9 +43,9 @@ governance:
   authority: "This file is the supreme instruction source for every agent working in this repository. Where any other document disagrees with it, this file wins, and the other document is a defect to be fixed rather than a rule to be followed."
   precedence:
     - "workflow.ai.yml (this file) - supreme. Tracks, stages, the skill registry, quality gates and architectural rules are defined here and nowhere else."
-    - ".agents/rules/** and .agents/skills/** - binding detail, procedures included (spec_driven_development, verification, branching, release, create_runner, create_guard). They elaborate this file and may not contradict it."
-    - "AGENTS.md - loaded automatically by AGENTS.md-aware agents. Its cycle section is generated from this file; never hand-edit the generated block."
-    - "GEMINI.md - generated, and it carries no rule of its own. Google documents no order between it and AGENTS.md, so neither may hold a rule the other lacks; it imports AGENTS.md and the order is then harmless."
+    - ".agents/rules/** and .agents/skills/** - binding detail, procedures included. They elaborate this file and may not contradict it."
+    - "AGENTS.md - loaded automatically by agents that read it; its cycle section is generated from this file, never hand-edited."
+    - "GEMINI.md - generated, no rule of its own: Google documents no order between it and AGENTS.md, so it imports AGENTS.md and the order does not matter."
     - "CLAUDE.md - Claude Code entry point. Imports AGENTS.md and may add tool-specific notes, never overrides."
     - "specs/<feature-name>/** - binding for one feature only, subordinate to everything above."
     - "docs/vision.md - the founding requirement, retargeted to TypeScript (the PHP original is in git history). Everything above outranks it where they differ."
@@ -151,6 +151,7 @@ agents:
 # 2026-12-10 "for now"; the size report of H-4 may lower it). It is checked by scripts/check-workflow.mjs.
 harness:
   agents_md_max_bytes: 14000
+  topic_max_bytes: 5000
 
 # ------------------------------------------------------------------------------
 # 3. Stages (guidance; procedure in .agents/skills/spec_driven_development/SKILL.md)
@@ -433,16 +434,19 @@ ci:
 architectural_rules:
   - id: core-pure
     binding: both
+    topic: "architecture"
     summary: "Nothing in packages/core/src imports a node: module, a third-party package or another Indaba package; the architecture and layers tests fail the build."
     rule: "The core is framework-agnostic and platform-agnostic. Nothing under packages/core/src may import a node: module, a third-party package or another Indaba package; it imports only its own relative modules, so it runs in a browser as well as in Node. Node and every dependency live at the edges: the YAML parser, git and the span exporter (engine), processes and HTTP (runners), the command line (cli). A change that needs an exception belongs in infrastructure, behind an interface the domain owns."
     enforced_by: "`packages/core/test/architecture.test.ts` (scans every import in the package), `packages/engine/test/layers.test.ts` and `packages/runners/test/layers.test.ts` (engine and runners may not reach upward), reviewed under dimension 1"
   - id: typescript-strict
     binding: enforced
+    topic: "security"
     summary: "Strict TypeScript, no escape hatch: no any, no ! non-null assertion, no @ts-ignore, @ts-expect-error, biome-ignore or eslint-disable. Fix the type."
     rule: "TypeScript runs strict with no escape hatch. tsconfig.base.json keeps strict, noUncheckedIndexedAccess, exactOptionalPropertyTypes and verbatimModuleSyntax on; Biome keeps noExplicitAny, noTsIgnore and noNonNullAssertion at error. No any, no non-null assertion, and no suppression comment of any tool (@ts-ignore, @ts-expect-error, @ts-nocheck, biome-ignore, eslint-disable). A type the compiler cannot follow is fixed in the code, with a precise type, a narrowing function or a check at the boundary, never silenced."
     enforced_by: "`scripts/security-audit.mjs` (suppression comments, any, non-null assertions, tsconfig and biome.json), `scripts/check-workflow.mjs` (the flags and rules stay as project states them), and CI (Verify on ubuntu-latest, windows-latest and macos-latest)"
   - id: engine-deterministic
     binding: both
+    topic: "architecture"
     summary: "Decision logic gets the clock, ids and configuration injected and reads no Date.now(), Math.random() or process.env; DAG ties break by declaration order."
     rule: "The engine is deterministic. Given the same workflow, the same runner outputs and the same injected Clock and IdGenerator, a run takes the same steps in the same order and ends in the same state. Decision logic under packages/core/src and packages/engine/src reads no wall clock, no randomness and no environment: time arrives as a Clock, ids as an IdGenerator, configuration as constructor arguments. The edge files that own the system clock, the id source and git (git.ts, system.ts, jsonl-span-exporter.ts in the engine) are the only exceptions. DAG ordering breaks ties by declaration order, never by hash order."
     enforced_by: "`scripts/security-audit.mjs` (determinism rules for those directories) and `packages/engine/test/layers.test.ts`; tie-breaking and replay by review (.agents/rules/review.md, dimension 2)"
@@ -463,6 +467,7 @@ architectural_rules:
     enforced_by: "review (.agents/rules/review.md, dimension 2)"
   - id: secrets-never-logged
     binding: both
+    topic: "security"
     summary: "Secrets reach a runner only through its own process environment or Authorization header; never in a trace, event, exception, artifact, prompt or log."
     rule: "Secrets are never logged. API keys and tokens reach a runner through the environment of its own process or its own Authorization header and nowhere else: not in a trace attribute, an event, an exception message, a result artifact, a prompt or a log line. Every outgoing representation of a request redacts them."
     enforced_by: "`scripts/security-audit.mjs` (credential shapes in source, committed .env files); redaction behaviour by review (dimension 4)"
@@ -473,11 +478,13 @@ architectural_rules:
     enforced_by: "`packages/core/test/architecture.test.ts`, `packages/engine/test/layers.test.ts`, `packages/runners/test/layers.test.ts`, `packages/tui/test/layers.test.ts` and `packages/cli/test/layers.test.ts` (no console, no direct stdout or stderr write); `packages/core/test/redaction.test.ts`; what is logged by review (dimension 4)"
   - id: no-shell-interpolation
     binding: both
+    topic: "security"
     summary: "spawn or execFile with an argument array, shell: false; eval, new Function, vm, exec, execSync and shell: true are banned; the security audit blocks it."
     rule: "No shell string interpolation of untrusted data. Processes are started with spawn or execFile and an argument array, with shell: false. The only code that may hand a string to a shell is the runner for commands the workflow author declared (ShellRunner), and nothing derived from a model's output, a file name, a branch name or an artifact path is concatenated into a command line. eval, new Function, the vm module, exec and execSync, and shell: true are banned everywhere."
     enforced_by: "`scripts/security-audit.mjs` (banned constructs, and the shell interpreter allowlist that names only the ShellRunner file); the data flow into ShellRunner by review (dimension 4)"
   - id: paths-confined
     binding: review
+    topic: "security"
     summary: "A path from a workflow, model, guard or artifact name is resolved against its root and rejected if it leaves it, before any read, write or git call."
     rule: "Paths are confined. A path taken from a workflow file, a model, a guard or an artifact name is resolved against its root and rejected if it leaves it, before it is read, written, diffed or handed to git. Worktrees live under .indaba/worktrees/<taskId> and nowhere else, and teardown removes only what the manager created."
     enforced_by: "review (.agents/rules/review.md, dimension 4); the confinement tests named in the owning spec"
@@ -488,21 +495,25 @@ architectural_rules:
     enforced_by: "review (.agents/rules/review.md, dimension 5); the span and attribute tests of the observability feature"
   - id: spec-directory
     binding: enforced
+    topic: "spec_pipeline"
     summary: "Every feature has specs/<feature-name>/ with spec.md, api-surface.md and review.md; any other artifact is written or named under Artifacts not written."
     rule: "Every feature has a specs/<feature-name>/ directory containing spec.md, api-surface.md and review.md. Each of plan.md, tasks.md, data-model.md, research.md and events.md is either written or named in spec.md under Artifacts not written, with the reason it does not apply."
     enforced_by: "`scripts/check-workflow.mjs`; the track check holds a feature commit to it (`scripts/check-track.mjs`)"
   - id: runtime-dependencies
     binding: enforced
+    topic: "architecture"
     summary: "A runtime dependency is a recorded decision: project lists match every package.json, pnpm audit is clean, a new one needs a decision in its spec."
     rule: "Runtime dependencies are a recorded decision. The dependencies and optionalDependencies of the packages, apart from links between them, are exactly the packages project.runtime_dependencies and project.optional_dependencies name, and pnpm audit is clean. A new entry requires the decision in the feature's spec, because every one is a version Indaba can force onto a consumer's tree. @indaba/core has none."
     enforced_by: "`scripts/check-workflow.mjs` (the lists against every package.json) and CI (Dependency audit)"
   - id: api-surface-classified
     binding: review
+    topic: "api_surface"
     summary: "Classify semver before coding: an export, optional option or method is a minor; a changed signature, default, union member, workflow field, CLI option, event or span attribute is a major."
     rule: "Public API changes are classified before they are written. Adding an export, an optional parameter or option with a default, or a method is a minor; changing a signature, a default, a member of a union, the workflow file schema, a CLI option or an emitted event or span attribute is a major. Record the classification in the spec and in CHANGELOG.md. Below 1.0 a major takes the next minor and says so."
     enforced_by: "review (.agents/rules/review.md, dimension 3)"
   - id: extension-contracts
     binding: both
+    topic: "api_surface"
     summary: "Runner, Guard, Plugin and PluginHost live in @indaba/core; built-ins register through the same PluginHost as a third party; extending never edits core, engine or runners."
     rule: "Extension contracts live in @indaba/core, and built-ins get no privileged access. Runner, Guard, Plugin, PluginHost, EventDispatcher and their types are defined in core; engine, runners and the command line only compose them. The built-in runners and the git-diff guard register through the same PluginHost a third party's plugin gets, so adding a runner, a guard type or a listener never edits core, engine or runners."
     enforced_by: "`packages/cli/test/plugins.test.ts` (a plugin registers a runner, a guard type and a listener from outside the packages) and `packages/core/test/extension.test.ts`, `packages/engine/test/layers.test.ts` and `packages/runners/test/layers.test.ts`; the no-privileged-access rule itself by review (dimension 1)"
@@ -523,11 +534,13 @@ architectural_rules:
     enforced_by: "`scripts/build-site.mjs` (--check, hook, CI); content by review (.github/PULL_REQUEST_TEMPLATE.md)"
   - id: tested-coverage
     binding: both
+    topic: "testing"
     summary: "Everything is tested: 85% or more on statements, branches, functions and lines; tests assert behaviour; the threshold is never lowered."
     rule: "Everything is tested, and coverage is at least 85% on statements, branches, functions and lines, measured by Vitest with the v8 provider over packages/*/src. New or changed behaviour ships with the tests that cover it, assertions of behaviour and not lines merely executed. The threshold is raised, never lowered, and an exclusion from coverage needs its reason written next to it in vitest.config.ts: a failing threshold is fixed with tests. Coverage is not the whole standard: end-to-end tests run the built CLI as a user does (pnpm e2e, in CI on every operating system), and mutation testing with StrykerJS (pnpm mutation, weekly and on demand) checks that the tests would notice a bug, a surviving mutant being fixed with a test."
     enforced_by: "`pnpm qa` (the coverage thresholds in vitest.config.ts) and `scripts/check-workflow.mjs` (the thresholds stay at or above project.coverage_threshold and qa runs coverage); the end-to-end tests by the Verify jobs in CI; the mutation score by the Mutation tests workflow; whether the tests assert anything by review (dimension 7)"
   - id: no-invented-numbers
     binding: review
+    topic: "review"
     summary: "A reported token count, cost or duration was measured or received from the provider, or is labelled an estimate with its source; unknown is unknown, never zero."
     rule: "No invented numbers. A token count, a cost or a duration that Indaba reports was measured or received from the provider, or is labelled an estimate with its source (the pricing table's date). A cost is never silently zero because a model is missing from the table: unknown is reported as unknown."
     enforced_by: "review (.agents/rules/review.md, dimension 5)"

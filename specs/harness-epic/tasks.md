@@ -33,21 +33,21 @@
 
 ## H-3 `harness-topic-rules` (`chore/harness-topic-rules`)
 
-- [ ] T-30 re-read the Antigravity rules page for anything that changed since 2026-12-10; note the date in `review.md`.
-- [ ] T-31 frontmatter (`trigger: model_decision`, `description`) on the nine hand-written topic files; the folder stays
+- [x] T-30 re-read the Antigravity rules page for anything that changed since 2026-12-10; note the date in `review.md`.
+- [x] T-31 frontmatter (`trigger: model_decision`, `description`) on the nine hand-written topic files; the folder stays
   flat.
-- [ ] T-32 `sync-agent-docs.mjs`: `<!-- rule:<id> -->` blocks written into topic files; a sentence that restates a rule is
+- [x] T-32 `sync-agent-docs.mjs`: `<!-- rule:<id> -->` blocks written into topic files; a sentence that restates a rule is
   replaced by its block, the topic's own text stays (AC-01, AC-03). Test: a block with an unknown id fails, a stale block
   fails `--check`.
-- [ ] T-33 cut each topic file to at most 5,000 bytes; `architecture.md` first (5,068 today). Nothing is removed that
+- [x] T-33 cut each topic file to at most 5,000 bytes; `architecture.md` first (5,068 today). Nothing is removed that
   is not a restatement of a rule or a procedure kept in a skill; anything else is listed in the pull request.
-- [ ] T-34 split the generated `workflow_cycle.md` into files of at most 5,000 bytes, or stop and report that it cannot
+- [x] T-34 split the generated `workflow_cycle.md` into files of at most 5,000 bytes, or stop and report that it cannot
   be split cleanly.
-- [ ] T-35 `check-workflow.mjs`: frontmatter, `description`, links, block ids, topic size 5,000. Tests for each failure.
-- [ ] T-36 the index line of `H-2` names the topic file (C-05); `--check` passes.
-- [ ] T-37 manual, no setting changed: `agy --mode plan -p`, no command and no file read, which topic rules it sees; the
+- [x] T-35 `check-workflow.mjs`: frontmatter, `description`, links, block ids, topic size 5,000. Tests for each failure.
+- [x] T-36 the index line of `H-2` names the topic file (C-05); `--check` passes.
+- [x] T-37 manual, no setting changed: `agy --mode plan -p`, no command and no file read, which topic rules it sees; the
   answer and date in `review.md`. A rule it does not see is a finding.
-- [ ] T-38 docs: `docs/development-workflow.md`, the playbooks, `build-site --check`.
+- [x] T-38 docs: `docs/development-workflow.md`, the playbooks, `build-site --check`.
 
 ## H-4 `harness-size-report` (`chore/harness-size-report`)
 
