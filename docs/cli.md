@@ -1,0 +1,214 @@
+# The command line: every command and option
+
+This page lists what `indaba <command> --help` prints, in one place. The help of the installed version is the final word:
+this page was taken from it, and `indaba <command> --help` is how to check it for the version you have.
+
+```bash
+indaba <command> [options]
+```
+
+The workflow file defaults to `.indaba/workflow.ai.yml`. A wrong option, an unknown runner or a level a runner cannot hold
+is a usage error: exit 2, before anything starts.
+
+## Options every command accepts
+
+| Option | Meaning |
+| :--- | :--- |
+| `--log-level <level>` | `error`, `warn`, `info` or `debug` (default `info`; or `INDABA_LOG_LEVEL`) |
+| `--log-dir <dir>` | Folder of the log files (default `.indaba/logs`; a relative one stays in the project) |
+| `-h`, `--help` | Show help |
+| `-V`, `--version` | Show the version |
+
+`--plugin <specifier>` is not on this list: it loads a plugin first (a file path, or a package name whose default export is an Indaba plugin; repeatable) and only `validate`, `plan`, `run`, `quick`, `catalog` and `workflows` accept it. `schema`, `watch`, `report`, `settings` and `ui` refuse it. The overview printed by `indaba --help` says "Every command accepts --plugin"; that sentence is wrong.
+
+More logging settings are in the `logging:` section of `indaba.config` ([logging.md](logging.md)).
+
+## Commands
+
+| Command | What it does |
+| :--- | :--- |
+| [`validate [file]`](#validate) | Check a workflow file and print every problem |
+| [`plan [file]`](#plan) | Show the execution order without running it |
+| [`run [file]`](#run) | Execute a workflow |
+| [`quick <goal>`](#quick) | Run one goal with the agents you name, without a workflow file |
+| [`watch [run]`](#watch) | Follow or read a run from the files it writes |
+| [`report [run]`](#report) | Gather the log, trace and environment of a run into a folder |
+| [`settings`](#settings) | Show or change the logging settings of the project |
+| [`ui`](#ui) | Open the web view of the runs on this machine |
+| [`schema`](#schema) | Print the JSON Schema of the workflow file |
+| [`catalog`](#catalog) | List the runners, guard types and arbiters this installation offers |
+| [`workflows`](#workflows) | List, scan, annotate and copy the workflows of your folders |
+
+## validate
+
+`indaba validate [file] [--input <name>=<value>]...`
+
+Checks a workflow file and prints every problem found. A workflow that asks for inputs needs no values to be checked;
+values given with `--input` are checked as `indaba run` would check them.
+
+| Option | Meaning |
+| :--- | :--- |
+| `--input <name>=<value>` | A value for an input the workflow asks for. Repeatable |
+| `--plugin <spec>` | Load a plugin. Repeatable |
+
+## plan
+
+`indaba plan [file] [--explain] [--json] [--input <name>=<value>]...`
+
+Shows the execution order, which inputs the workflow asks for and which are still missing.
+
+| Option | Meaning |
+| :--- | :--- |
+| `--explain` | Under each step, the value of each setting that decides what it may do and when it stops, where each value comes from (the file and its line, the role, the defaults block, or Indaba), and what the step does not have. A gap is a fact: it never changes the exit code |
+| `--json` | Print that explanation as JSON and nothing else on stdout (schema `indaba.plan-explain`, version 1); implies `--explain`. Problems go to stderr |
+| `--input <name>=<value>` | A value for an input. Repeatable |
+| `--plugin <spec>` | Load a plugin. Repeatable |
+
+## run
+
+`indaba run [file] [options]`
+
+Executes a workflow. Exit codes: 0 completed, 1 failed (also any error), 2 escalated or a usage error, 130 cancelled.
+
+| Option | Meaning |
+| :--- | :--- |
+| `-w`, `--workdir <dir>` | Project directory the workflow runs against (default `.`) |
+| `--task-id <id>` | Task id; names the worktree and the trace |
+| `--timeout <secs>` | Per-step timeout in seconds (default 900) |
+| `--parallel <n>` | How many steps may run at once (default 1; `INDABA_PARALLEL` or `parallel.max_steps` in `indaba.config` set it too) |
+| `--discussion-dir <dir>` | Where the messages of each debate are kept for the web view (default `.indaba/discussions`) |
+| `--plugin <spec>` | Load a plugin. Repeatable |
+| `-v`, `--verbose` | Print the cost of each span; `-vv` also streams agent output |
+| `--tui` | Run in a process of its own and show it as a dashboard (needs a terminal and `@indaba/tui`). Closing it asks whether to detach (the run goes on) or cancel |
+| `--permissions [<step>=]<level>` | Lower what agents may do in this run: `read`, `edit` or `full`. Repeatable. It never raises a level and never writes the file; a step with no level takes only `read` |
+| `--allow-full-access` | Acknowledge the steps at level `full` when there is no terminal to ask at |
+| `--confirm <id>` | Confirm an item of the readiness report that only you can judge. Repeatable; the run starts either way |
+| `--input <name>=<value>` | A value for an input the workflow asks for. Repeatable; a list input is given by repeating it. An input left out is asked for at a terminal; with none, the run does not start (exit 2) |
+| `--input-file <name>=<path>` | The value of a text input, read from a file inside the project |
+
+## quick
+
+`indaba quick <goal> --agent <runner>[:<model>]... [options]`
+
+Runs one goal without a workflow file. One agent runs it once; two or more debate it, and you rule when they do not
+agree. Indaba never chooses an agent or a model for you. The workflow is built from these options and checked like a file.
+Put `--` before a goal that starts with `-`.
+
+| Option | Meaning |
+| :--- | :--- |
+| `--agent <runner>[:<model>]` | An agent (repeatable, required): the runner, and the model after the first `:` |
+| `--goal-file <path>` | Read the goal from a file inside the project, instead of the argument |
+| `--file <path>` | A file inside the project every agent is told to read first. Repeatable |
+| `--permissions <level>` | What the agents may do: `read` (default), `edit` or `full`. `edit` and `full` are for one agent only |
+| `--write <glob>` | What an agent at `edit` may change. Repeatable; required by `edit`, refused otherwise |
+| `--plan` | Show what would run, and start nothing |
+| `--save <file>` | Write the workflow to a new file inside the project (never over an existing one); with `--plan`, only save and show |
+| `-w`, `--workdir <dir>` | Project directory the agents work in (default `.`) |
+| `--timeout <secs>` | The limit of each call to an agent, in a debate too (a whole number from 1 to 86400) |
+| `--tui` | Run it as a dashboard (needs a terminal and `@indaba/tui`) |
+| `--plugin <spec>` | Load a plugin. Repeatable |
+| `-v`, `--verbose` | Print the cost of each span; `-vv` also streams agent output |
+| `--allow-full-access` | Acknowledge `--permissions full` when there is no terminal to ask at |
+| `--confirm <id>` | Confirm an item of the readiness report that only you can judge. Repeatable |
+| `--discussion-dir <dir>` | Where the messages of a debate are kept for the web view (default `.indaba/discussions`) |
+
+## watch
+
+`indaba watch [run] [options]`
+
+Follows a run from the files it writes under `.indaba/traces`, or reads a finished one. With no run it lists them, newest
+first. A run is its 32-character id (printed when it ends), a unique start of it, or `latest`. On a terminal a run opens as
+a dashboard (`q` quits, `?` lists the keys); anywhere else, and with `--plain` or `--output`, it prints lines.
+
+Exit status mirrors the run: 0 completed, 1 failed, 2 escalated, 130 cancelled, 3 when the files end without a final state
+or the run goes quiet.
+
+| Option | Meaning |
+| :--- | :--- |
+| `-w`, `--workdir <dir>` | The project directory (default `.`) |
+| `--plain` | Line-oriented output, even on a terminal that could show the dashboard |
+| `--ascii` | Draw the dashboard without box or arrow characters |
+| `--output` | Also print each line of output a step streams |
+| `--thoughts` | Also print the model's reasoning, where the runner streams it, as `[thought]` lines (`--plain` only) |
+| `--replay` | Replay a finished run with its original timing |
+| `--speed <n>` | Replay speed: 1 (as it happened) or 10 (default 1) |
+| `--stale <secs>` | Give up on a run that writes nothing for this long (default 120) |
+| `--color` | Colour the states (never the only sign of one); `NO_COLOR` turns it off |
+
+## report
+
+`indaba report [run] [options]`
+
+Gathers what someone helping you needs about one run into a folder: the log lines of the processes that ran it, the run's
+trace and events, the workflow file, `indaba.config` and the environment. Everything is redacted the way the log is.
+Nothing is sent anywhere. A run is its 32-character id, a unique start of it, or `latest` (the default).
+
+| Option | Meaning |
+| :--- | :--- |
+| `-w`, `--workdir <dir>` | The project directory (default `.`) |
+| `--workflow <file>` | The workflow file to include (default `.indaba/workflow.ai.yml` when it exists) |
+| `--out <dir>` | Where the folder is made (default `.indaba/reports`; a relative one stays in the project) |
+
+## settings
+
+`indaba settings [options]`
+
+Shows and changes the logging settings of the project (the `logging:` section of `indaba.config`). On a terminal, with
+`@indaba/tui` installed, it opens the Settings screen; anywhere else, and with `--plain`, it prints the settings in use. A
+collector's credential is entered as the name of an environment variable; its value is never shown or saved.
+
+| Option | Meaning |
+| :--- | :--- |
+| `-w`, `--workdir <dir>` | The project directory (default `.`) |
+| `--plain` | Print the settings instead of opening the screen |
+| `--ascii` | Draw the screen without box characters |
+
+## ui
+
+`indaba ui [options]`
+
+Opens the web view of the runs on this machine ([web-view.md](web-view.md)). The address carries a token and works only on
+this machine. Stop with Ctrl+C; closing it stops the runs it started.
+
+| Option | Meaning |
+| :--- | :--- |
+| `--root <dir>` | A project whose runs to show. Repeatable (default: the current folder) |
+| `--discussion-dir <dir>` | Another folder with the kept messages of debates. Repeatable (default `.indaba/discussions`) |
+| `--port <n>` | The port to listen on (default: a free one) |
+| `--no-open` | Print the address and do not open the browser |
+
+## schema
+
+`indaba schema`
+
+Prints the JSON Schema (draft 2020-12) of the workflow file, for an editor or a form. It states the structure only; rules
+across fields (a role must exist, no cycle, a runner must be registered) are what `indaba validate` checks. No options.
+
+## catalog
+
+`indaba catalog [--json] [--plugin <specifier>]...`
+
+Prints what this installation offers a workflow: runners, guard types and arbiters, each with one line, and the values a
+workflow field may take. `--plugin` loads plugins first, so what they add is listed.
+
+| Option | Meaning |
+| :--- | :--- |
+| `--json` | Print JSON instead of text; its `catalog` field is the version of that shape |
+| `--plugin <spec>` | Load a plugin. Repeatable |
+
+## workflows
+
+`indaba workflows <list | scan | add | annotate | remove | copy> [options]`
+
+The workflows of this folder and of the folders you added, with their state and last run. The files stay the workflows: the
+list only points at them, and nothing here deletes or rewrites one. An `<id>` is the start of an entry's id, as `list`
+shows it. `--plugin <spec>` (repeatable) loads plugins first.
+
+| Subcommand | What it does |
+| :--- | :--- |
+| `list [--all] [--json]` | Scan, then list them (`--all` shows hidden ones) |
+| `scan [--json]` | Look at every folder again and say what changed |
+| `add <folder-or-file>` | Add a folder to look in, or list one file with another name |
+| `annotate <id> [--name <n>] [--project <p>] [--tag <t>]... [--no-tags] [--hide \| --show] [--clear-name] [--clear-project]` | Your name, project, tags or hidden flag for an entry; the file is untouched |
+| `remove <id>` | Take an entry out of the list (a missing file, or one added by path) |
+| `copy <id> --to <folder> [--name <n>]` | Copy the file into a folder, never over another, and say what to review |

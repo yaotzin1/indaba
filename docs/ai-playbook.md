@@ -140,5 +140,5 @@ step, that step's earlier notes are replaced.
 
 ## Where to read more
 
-[Workflow format](workflow-format.md) for every field, [Playbook](playbook.md) for the human recipes,
+[Command line](cli.md) for every command and option, [Workflow format](workflow-format.md) for every field, [Playbook](playbook.md) for the human recipes,
 [Extending](extending.md) for plugins, [Logging](logging.md) for logs and `indaba report`.

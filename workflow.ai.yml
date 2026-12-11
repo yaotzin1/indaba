@@ -533,9 +533,9 @@ architectural_rules:
     enforced_by: "review (.agents/skills/release/SKILL.md); the release workflow runs only on a pushed v* tag, and main is protected so the tag lands on a merged commit"
   - id: docs-move-with-change
     binding: both
-    summary: "AGENTS.md, README.md, CHANGELOG.md, DEPENDENCY_MAP.md and docs/ change with the public surface, architecture and releases; the docs site is a must."
-    rule: "Documentation moves with the change, and the docs site is a must. AGENTS.md, README.md, CHANGELOG.md and specs/DEPENDENCY_MAP.md follow the public surface, architecture and release contents; docs/ (the GitHub Pages site) changes with any code it describes, and docs/getting-started.md says what npm has and what only main has."
-    enforced_by: "`scripts/build-site.mjs` (--check, hook, CI); content by review (.github/PULL_REQUEST_TEMPLATE.md)"
+    summary: "AGENTS.md, README.md, CHANGELOG.md, DEPENDENCY_MAP.md and docs/ change with the public surface, architecture and releases; every CLI option is in docs/cli.md (a test fails otherwise); the docs site is a must."
+    rule: "Documentation moves with the change, and the docs site is a must. AGENTS.md, README.md, CHANGELOG.md and specs/DEPENDENCY_MAP.md follow the public surface, architecture and release contents; docs/ (the GitHub Pages site) changes with any code it describes, and docs/getting-started.md says what npm has and what only main has. docs/cli.md lists every command and option of the command line, so an option added to a command's help is added there in the same change."
+    enforced_by: "`scripts/build-site.mjs` (--check, hook, CI); `packages/cli/test/cli-reference.test.ts` (every command and option of the help is on docs/cli.md); the rest of the content by review (.github/PULL_REQUEST_TEMPLATE.md)"
   - id: tested-coverage
     binding: both
     topic: "testing"
