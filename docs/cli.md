@@ -14,11 +14,12 @@ is a usage error: exit 2, before anything starts.
 
 | Option | Meaning |
 | :--- | :--- |
-| `--plugin <specifier>` | Load a plugin first: a file path, or a package name whose default export is an Indaba plugin. Repeatable |
 | `--log-level <level>` | `error`, `warn`, `info` or `debug` (default `info`; or `INDABA_LOG_LEVEL`) |
 | `--log-dir <dir>` | Folder of the log files (default `.indaba/logs`; a relative one stays in the project) |
 | `-h`, `--help` | Show help |
 | `-V`, `--version` | Show the version |
+
+`--plugin <specifier>` is not on this list: it loads a plugin first (a file path, or a package name whose default export is an Indaba plugin; repeatable) and only `validate`, `plan`, `run`, `quick`, `catalog` and `workflows` accept it. `schema`, `watch`, `report`, `settings` and `ui` refuse it. The overview printed by `indaba --help` says "Every command accepts --plugin"; that sentence is wrong.
 
 More logging settings are in the `logging:` section of `indaba.config` ([logging.md](logging.md)).
 
@@ -48,6 +49,7 @@ values given with `--input` are checked as `indaba run` would check them.
 | Option | Meaning |
 | :--- | :--- |
 | `--input <name>=<value>` | A value for an input the workflow asks for. Repeatable |
+| `--plugin <spec>` | Load a plugin. Repeatable |
 
 ## plan
 
@@ -60,6 +62,7 @@ Shows the execution order, which inputs the workflow asks for and which are stil
 | `--explain` | Under each step, the value of each setting that decides what it may do and when it stops, where each value comes from (the file and its line, the role, the defaults block, or Indaba), and what the step does not have. A gap is a fact: it never changes the exit code |
 | `--json` | Print that explanation as JSON and nothing else on stdout (schema `indaba.plan-explain`, version 1); implies `--explain`. Problems go to stderr |
 | `--input <name>=<value>` | A value for an input. Repeatable |
+| `--plugin <spec>` | Load a plugin. Repeatable |
 
 ## run
 
@@ -74,6 +77,7 @@ Executes a workflow. Exit codes: 0 completed, 1 failed (also any error), 2 escal
 | `--timeout <secs>` | Per-step timeout in seconds (default 900) |
 | `--parallel <n>` | How many steps may run at once (default 1; `INDABA_PARALLEL` or `parallel.max_steps` in `indaba.config` set it too) |
 | `--discussion-dir <dir>` | Where the messages of each debate are kept for the web view (default `.indaba/discussions`) |
+| `--plugin <spec>` | Load a plugin. Repeatable |
 | `-v`, `--verbose` | Print the cost of each span; `-vv` also streams agent output |
 | `--tui` | Run in a process of its own and show it as a dashboard (needs a terminal and `@indaba/tui`). Closing it asks whether to detach (the run goes on) or cancel |
 | `--permissions [<step>=]<level>` | Lower what agents may do in this run: `read`, `edit` or `full`. Repeatable. It never raises a level and never writes the file; a step with no level takes only `read` |
@@ -102,6 +106,7 @@ Put `--` before a goal that starts with `-`.
 | `-w`, `--workdir <dir>` | Project directory the agents work in (default `.`) |
 | `--timeout <secs>` | The limit of each call to an agent, in a debate too (a whole number from 1 to 86400) |
 | `--tui` | Run it as a dashboard (needs a terminal and `@indaba/tui`) |
+| `--plugin <spec>` | Load a plugin. Repeatable |
 | `-v`, `--verbose` | Print the cost of each span; `-vv` also streams agent output |
 | `--allow-full-access` | Acknowledge `--permissions full` when there is no terminal to ask at |
 | `--confirm <id>` | Confirm an item of the readiness report that only you can judge. Repeatable |
@@ -197,7 +202,7 @@ workflow field may take. `--plugin` loads plugins first, so what they add is lis
 
 The workflows of this folder and of the folders you added, with their state and last run. The files stay the workflows: the
 list only points at them, and nothing here deletes or rewrites one. An `<id>` is the start of an entry's id, as `list`
-shows it.
+shows it. `--plugin <spec>` (repeatable) loads plugins first.
 
 | Subcommand | What it does |
 | :--- | :--- |
