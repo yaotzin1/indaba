@@ -172,6 +172,8 @@ Every command keeps a log in `.indaba/logs/`, redacted, and can also send it to 
 (`indaba.config`, or `indaba settings`). When something goes wrong, `indaba report` gathers the log, trace and
 environment of a run into one folder to attach to an issue; it sends nothing. See [`docs/logging.md`](docs/logging.md).
 
+Every command and option is listed in [`docs/cli.md`](docs/cli.md).
+
 [`docs/getting-started.md`](docs/getting-started.md) covers prerequisites, environment variables, each
 runner and what a run leaves on disk. [`docs/workflow-format.md`](docs/workflow-format.md) describes
 every field of a workflow file. The repository's own root `workflow.ai.yml` is a different thing: the

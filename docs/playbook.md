@@ -1,7 +1,7 @@
 # Playbook
 
 Recipes for working with Indaba, one way of working at a time. Each one says when to use it, the commands, what you
-should see, and what to do when you do not. The reference for every option is [Getting started](getting-started.md); the
+should see, and what to do when you do not. The reference for every option is [the command line](cli.md), with the runners and environment in [Getting started](getting-started.md); the
 workflow file is in [Workflow format](workflow-format.md).
 
 The examples below use [`examples/board-handoff.workflow.ai.yml`](../examples/board-handoff.workflow.ai.yml): two
