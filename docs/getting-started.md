@@ -44,6 +44,39 @@ It is a breaking minor, because what a program name means changed:
 
 The reasons and the full list are under "Security" and "Changed" in the CHANGELOG.
 
+## Fastest start: one goal, no file
+
+You do not need a workflow file to use agents. Name the agents, say what you want, and look at what would run first:
+
+```bash
+npx indaba@next quick "Is plan.md ready to build? List what is missing." --agent claude-code --plan
+```
+
+`--plan` starts nothing. It prints the folder, which commit the agents read, the agents and their models, the level
+they are held to (`read` unless you allow more) and the exact text that would be sent:
+
+```text
+Quick run quick_ecbaccab
+  folder: /your/project
+  reads:  no commit yet, with uncommitted changes: the agents read the files as they are now, not as committed
+  agents: agent1 = claude-code (the runner's own model)
+  level:  read
+The goal, as it is sent:
+  | Is plan.md ready to build? List what is missing.
+```
+
+Leave `--plan` out to run it, and add `-vv` to see the agent's reply: with one agent, `quick` prints only the step states
+unless you ask for the output (`-vv`, or `--tui` for the dashboard). Name a second agent and they debate the goal instead, and you rule at the terminal when they do
+not agree:
+
+```bash
+npx indaba@next quick "Is plan.md ready to build?" --agent claude-code --agent antigravity:<model>
+```
+
+A debate ends by printing where its transcript is (`.indaba/artifacts/quick_<8 hex>.transcript.md`). `--save review.workflow.ai.yml` keeps what ran as a workflow file you can edit and run again with `indaba run`. Every
+option, the permission levels and the exit codes are in [One goal without a file](#one-goal-without-a-file-indaba-quick) below
+and in [the command line](cli.md#quick). To write a workflow file yourself, go on to the next section.
+
 ## Your first run
 
 Make an empty folder, save [`examples/hello.workflow.ai.yml`](../examples/hello.workflow.ai.yml) in it, and run it:
@@ -82,6 +115,7 @@ ends `COMPLETED` with exit code 0. The commands are `node -e`, so the same file 
 What it left behind is under `.indaba/`: the trace of the run, the steps and the retry as OpenTelemetry spans
 (see [What a run leaves behind](#what-a-run-leaves-behind)). From here:
 
+- put a question to one agent or a debate of two without a file: [Fastest start](#fastest-start-one-goal-no-file);
 - give a step a `role` backed by an agent or a model: [Runners](#runners) and [workflow-format.md](workflow-format.md);
 - let two agents debate a decision: [consensus steps](workflow-format.md#consensus-steps);
 - build a whole application with agents, from an idea: [Cookbook: idea to app](cookbook-quick-start.md), or with every stage explained: [Cookbook: CRUD, step by step](cookbook-crud.md);
