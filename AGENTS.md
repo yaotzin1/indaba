@@ -70,6 +70,14 @@ Canonical text lives in `.agents/skills/<name>/SKILL.md`. Claude Code reads the 
 in `.claude/skills/`, where underscores become hyphens (`api_surface` is `/api-surface`). After
 editing anything under `.agents/skills/`, run `node scripts/sync-claude-skills.mjs`.
 
+## Prose & Communication Style
+- **Complete grammatical sentences only:** Every sentence in prose must contain a subject and a finite verb. Never use verbless fragments, telegraphic summaries, or staccato headline phrasing.
+- **No contrastive negation openers:** Do not open responses or sections with "[Thing], no [omission]" or "Not X, but Y" constructions.
+- **Connect related clauses:** Join scope and constraints with standard conjunctions ("without", "rather than", "although") instead of separating them with commas or periods for punchiness.
+- **Example:**
+  - *Bad:* "Two draft specifications, no code."
+  - *Good:* "I have drafted two specifications without implementation code."
+
 ## 6. Operating cycle
 
 <!-- BEGIN GENERATED: ai-workflow-cycle (scripts/sync-agent-docs.mjs) -->

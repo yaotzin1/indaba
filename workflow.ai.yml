@@ -152,9 +152,10 @@ agents:
     verified: "not tested"
 
 # The index AGENTS.md carries is held to a size of its own (specs/harness-epic C-03, confirmed
-# 2026-12-10 "for now"; the size report of H-4 may lower it). It is checked by scripts/check-workflow.mjs.
+# 2026-12-10 "for now"). The maintainer raised it from 14000 to 15000 on 2026-12-12, to make room for the prose
+# style section. It is checked by scripts/check-workflow.mjs.
 harness:
-  agents_md_max_bytes: 14000
+  agents_md_max_bytes: 15000
   topic_max_bytes: 5000
 
 # ------------------------------------------------------------------------------
