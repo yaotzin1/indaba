@@ -1,6 +1,7 @@
 # Specification: quick run (Indaba without writing a workflow file)
 
-> **Status**: Implemented, slices 1 to 3, and tried once with the real agents (T-16). C-01 to C-12 confirmed (section 8)
+> **Status**: Implemented, slices 1 to 3, and tried once with the real agents (T-16). C-01 to C-12 confirmed (section 8).
+> Slice 4 (AC-18, AC-19; C-13, C-14) added 2026-12-12
 > **Stage entry**: 6
 > **Semver impact**: minor, with a **breaking** change to what a level on a debate step does (api-surface.md)
 > **Builds on**: [`specs/workflow-engine`](../workflow-engine/spec.md) (the steps and the debate),
@@ -62,6 +63,11 @@ every such debate needs (what agreement means, how to answer first, not to chang
 - [ ] AC-17 A debate participant that was refused a permission and gave no reply fails with a fixed reason; what it
   printed is not taken as its answer. A reply that begins with a reply keyword is an answer, and so is any reply on the
   standard output when only the error output holds the refusal. Not at `full` (C-12).
+- [ ] AC-18 A quick run with one agent prints what the agent writes to its output, as it streams, without any option
+  (C-13). A debate is unchanged: it prints the step states and where the transcript is, not what the agents write.
+- [ ] AC-19 A credential in streamed output is shown as `[redacted]`, also when it arrives split across chunks. This
+  holds for every streamed output `run` and `quick` print as lines (C-14). The dashboard of `--tui` is not covered: it
+  reads the trace records, which are redacted a chunk at a time.
 
 ## 4. Non-goals
 
@@ -142,6 +148,13 @@ C-01 to C-08: **confirmed by the maintainer on 2026-11-29** as recommended. C-09
   was refused a shell command and printed only that: the participant fails with the reason. The other option,
   refusing `read` for such a runner before the start, was not taken: it would also refuse a person whose settings allow
   the command. Indaba changes no agent's settings.
+- **C-13. The reply.** Confirmed on 2026-12-12: with one agent, stream the agent's output by default, as `-vv` does but
+  without the cost lines. A runner that writes progress text to its output shows it too; nothing is filtered out. A
+  debate is not covered. The other option, printing only the final reply, was not taken: it needs a new engine option
+  and shows nothing while the agent works.
+- **C-14. Redaction of streamed output.** Found on 2026-12-12 while planning: streamed output was printed as it came,
+  although `docs/getting-started.md` says credentials are replaced in what Indaba prints. Output is now redacted before
+  it is printed, so it appears a line at a time.
 
 ## Found while specifying
 

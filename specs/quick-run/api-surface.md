@@ -24,6 +24,13 @@
 
 Exit codes as `indaba run`; 2 for a usage error, before anything exists.
 
+**Output (slice 4, AC-18, AC-19).** With one agent and without `--tui`, what the agent writes to its output is printed
+on standard output between the step's state lines, without `-vv`. With several agents it is not printed, as before (a debate's
+calls do not reach the terminal at any verbosity). Streamed output that `run` and `quick` print (not the `--tui`
+dashboard) is redacted and appears a line at a time. No option, export, workflow field,
+event or attribute changes. Semver: a changed default, so breaking: a minor below 1.0. A script that reads the standard
+output of a one-agent `quick` now finds the reply there.
+
 The step is named `quick_<8 hex>`, so a debate's transcript is `.indaba/artifacts/quick_<8 hex>.transcript.md` and is
 never overwritten. With `--tui`, the workflow that runs is written to `.indaba/quick/<step id>.workflow.ai.yml` first and
 started as `indaba run` in the dashboard.

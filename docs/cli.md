@@ -94,6 +94,9 @@ Runs one goal without a workflow file. One agent runs it once; two or more debat
 agree. Indaba never chooses an agent or a model for you. The workflow is built from these options and checked like a file.
 Put `--` before a goal that starts with `-`.
 
+With one agent, what it writes is printed as it arrives, redacted, a line at a time. A debate prints the step states and
+where its transcript is.
+
 | Option | Meaning |
 | :--- | :--- |
 | `--agent <runner>[:<model>]` | An agent (repeatable, required): the runner, and the model after the first `:` |
@@ -107,7 +110,7 @@ Put `--` before a goal that starts with `-`.
 | `--timeout <secs>` | The limit of each call to an agent, in a debate too (a whole number from 1 to 86400) |
 | `--tui` | Run it as a dashboard (needs a terminal and `@indaba/tui`) |
 | `--plugin <spec>` | Load a plugin. Repeatable |
-| `-v`, `--verbose` | Print the cost of each span; `-vv` also streams agent output |
+| `-v`, `--verbose` | Print the cost of each span; `-vv` also streams agent output, which one agent's run does anyway |
 | `--allow-full-access` | Acknowledge `--permissions full` when there is no terminal to ask at |
 | `--confirm <id>` | Confirm an item of the readiness report that only you can judge. Repeatable |
 | `--discussion-dir <dir>` | Where the messages of a debate are kept for the web view (default `.indaba/discussions`) |
