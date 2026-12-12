@@ -14,8 +14,8 @@ without you sitting at it.
    pull request. `--file` and `--goal-file` must be inside the project, so use `.indaba/review/` (it is gitignored).
 2. Run `indaba quick "<goal>" --agent <runner>[:<model>] --file <the diff>`. The agent reads at `read`: it can change
    nothing and run nothing.
-3. Take the reply from the run's trace. A single agent's reply is not printed at the default verbosity, and `-vv`
-   mixes it with status lines, so [`examples/review/review-output.mjs`](../examples/review/review-output.mjs) reads
+3. Take the reply from the run's trace. A single agent's reply is printed among the status
+   lines, so [`examples/review/review-output.mjs`](../examples/review/review-output.mjs) reads
    the `output` records of `.indaba/traces/<trace id>.events.jsonl` (the trace id is on the run's last line).
 4. Decide what to do with it: print it, post it, or refuse the commit.
 

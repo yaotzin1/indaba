@@ -2,8 +2,8 @@
 //
 //   node review-output.mjs <trace id> [project folder]
 //
-// `indaba quick` does not print a single agent's reply unless you ask for `-vv`, and then it is mixed with the
-// status lines. The reply is also written, as `output` records, to .indaba/traces/<trace id>.events.jsonl (see
+// `indaba quick` prints a single agent's reply among its status lines (a release before this behaviour prints it only
+// with `-vv`). The reply is also written, as `output` records, to .indaba/traces/<trace id>.events.jsonl (see
 // "What a run leaves behind" in docs/getting-started.md). The trace id is on the last line of the run:
 //   Task task-... finished: COMPLETED (trace <id>)
 // Exit code: 0 with the reply on standard output; 1 when the trace or its output is missing.

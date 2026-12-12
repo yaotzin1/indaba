@@ -65,8 +65,8 @@ The goal, as it is sent:
   | Is plan.md ready to build? List what is missing.
 ```
 
-Leave `--plan` out to run it, and add `-vv` to see the agent's reply: with one agent, `quick` prints only the step states
-unless you ask for the output (`-vv`, or `--tui` for the dashboard). Name a second agent and they debate the goal instead, and you rule at the terminal when they do
+Leave `--plan` out to run it. With one agent, what it writes is printed as it arrives, a line at a time, between the
+step's state lines (some agent tools write progress text there too; `--tui` shows the run as a dashboard). Name a second agent and they debate the goal instead, and you rule at the terminal when they do
 not agree:
 
 ```bash

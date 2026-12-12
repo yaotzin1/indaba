@@ -65,7 +65,7 @@ and a test change second.
 ## Progress
 
 What is done and what is not, from the first day a spec was written to its last change. Last checked against
-`main` on 2026-12-10 (commit `2d6dda0`, release `0.5.0-alpha.0`). Every date is a commit date from git; a bar is the time the spec
+`main` on 2026-12-12 (commit `67831a9`, release `0.5.0-alpha.0`), with `quick-run` slice 4, which arrives with this line. Every date is a commit date from git; a bar is the time the spec
 directory was being worked on, not an estimate. Grey is implemented, at least in part (the Status column of the
 next table gives the exceptions); blue is specified and waiting.
 The Status column of the next table gives the same facts with the exceptions.
@@ -114,7 +114,7 @@ gantt
     plan-explain           :done, 2026-11-22, 2026-11-27
     program-lookup         :done, 2026-11-30, 1d
     acp-model-choice       :done, 2026-12-04, 1d
-    quick-run (slices 1 to 3) :done, 2026-11-29, 1d
+    quick-run (slices 1 to 4) :done, 2026-11-29, 2026-12-12
     model-mismatch-notice  :done, 2026-12-08, 1d
     prompt-on-stdin        :done, 2026-12-08, 1d
     section Implemented in part
@@ -124,7 +124,8 @@ gantt
     run-readiness (all but AC-03) :active, 2026-11-20, 1d
     run-assist (RA-1 built, RA-2 not) :active, 2026-11-18, 1d
     tui-epic (release 1 built) :active, 2026-11-06, 1d
-    message-rendering (slice 1 built) :active, 2026-12-05, 1d
+    message-rendering (slice 1, and T-20 of slice 2) :active, 2026-12-05, 2026-12-10
+    harness-epic (H-1 to H-4 built) :active, 2026-12-10, 2026-12-11
     section Specified, not started
     acp-agent-install      :active, 2026-10-05, 2026-10-16
     debate-findings        :active, 2026-10-10, 2026-10-16
@@ -154,7 +155,6 @@ gantt
     run-preview              :active, 2026-11-19, 1d
     run-integration          :active, 2026-11-19, 1d
     telemetry-epic           :active, 2026-12-09, 1d
-    harness-epic             :active, 2026-12-10, 1d
 ```
 
 `desktop-app` was dropped and is left out of the chart.
@@ -418,18 +418,18 @@ Open for the maintainer: whether to specify this epic, and what to do with `host
 | `workflow-supervisor` | Not started (specified; draft; decisions confirmed 2026-11-22; builds on `plan-explain` (implemented: its `--json` contract is the supervisor's input) and `workflow-assistant` (not implemented); shares `ProposedEdit` and `classifyEdit` with the assistant, whichever is built first adds them) | `@indaba/core` (`supervisor/` model and checks), `@indaba/engine` (repo facts, failure digest, `superviseOnce`), `indaba` (`supervise`). No dependency added |
 | `arbiter-send-back` | Not started (specified; draft; builds on `debate-arbiter` (implemented), `review-gate` and `step-verdicts` (neither implemented); implemented after them) | `@indaba/core` (`Ruling.label`, `RulingOptions`), `@indaba/engine` (ledger `label`), `indaba` (terminal arbiter). No dependency added |
 | `landing-recheck` | Not started (specified; draft; builds on `parallel-steps` and, for AC-07 only, `run-integration`; overlaps AC-22a of `parallel-steps`, to be reconciled) | `@indaba/core` (`WorkflowDefinition.landCheck`), `@indaba/engine` (landing), `indaba`. No dependency added |
-| `quick-run` | Slices 1 to 3 implemented (a debate step's level reaches its participants; a `read` step is judged by what changed; the builder `quickWorkflow` and `quickWorkflowText`; the command `indaba quick`); one debate with the real `claude-code` and `antigravity` agreed in 3 rounds (T-16) (builds on `workflow-engine`, `debate-arbiter`, `agent-permissions`, `run-readiness` and `plan-explain`): a run of one agent or a debate from the command line, without a workflow file, and saving it as a file | `@indaba/core` (building the workflow from the options), `@indaba/engine` (the text, the level of a debate, the `read` check), `@indaba/runners`, `indaba` (`quick`). No dependency added |
+| `quick-run` | Slices 1 to 4 implemented (slice 4: a one-agent quick run prints the reply, and streamed output is redacted) (a debate step's level reaches its participants; a `read` step is judged by what changed; the builder `quickWorkflow` and `quickWorkflowText`; the command `indaba quick`); one debate with the real `claude-code` and `antigravity` agreed in 3 rounds (T-16) (builds on `workflow-engine`, `debate-arbiter`, `agent-permissions`, `run-readiness` and `plan-explain`): a run of one agent or a debate from the command line, without a workflow file, and saving it as a file | `@indaba/core` (building the workflow from the options), `@indaba/engine` (the text, the level of a debate, the `read` check), `@indaba/runners`, `indaba` (`quick`). No dependency added |
 | `program-lookup` | Implemented (specified; C-01 to C-04 confirmed 2026-11-30; builds on `host-process-containment`, `runner-adapters` and `git-workspace`): which program a name means: `PATH` folders written in full and outside the project, the programs of Windows from its system folder, the empty folder of the `npx` presets of `acp` | `@indaba/engine`, `@indaba/runners`, `indaba`. No dependency added |
 | `acp-model-choice` | Implemented (builds on `transport-priority` and `openclaw`): a role's `model` is chosen through the ACP agent's model option, and the runner is unavailable before the prompt when the agent cannot take it | `@indaba/runners`. No dependency added |
-| `message-rendering` | Slice 1 implemented (#200, in `0.5.0-alpha.0`: message blocks with headers); slices 2 to 4 open (T-20 onward). Specified (C-01 to C-09 confirmed 2026-12-05; builds on `tui`, `tui-agent-panes`, `run-blackboard`, `web-app`, `agent-mesh`, all implemented). Four slices: message blocks with headers, Markdown, the board in full, Mermaid diagrams (web view only); in the dashboard and the web view | `@indaba/core` (Markdown reader, run view fields), `@indaba/engine` (blocks, round and participant on a debate call), `@indaba/tui`, `@indaba/web` (via `@indaba/server`). One dependency planned: Mermaid 11 in `@indaba/web` only |
-| `model-mismatch-notice` | Implemented on `feat/model-mismatch-notice` (C-01 to C-04 confirmed 2026-12-08; builds on `claude-code-usage` and `observability`, both implemented). Keeps the model asked for and the one the tool ran on each agent call, and says when they differ; never changes the tool | `@indaba/core` (`modelsDiffer`, `modelNotices`, `Tracer.recordModels`), `@indaba/engine` (both attributes, the run view, the log record), `@indaba/cli`, `@indaba/tui`, `@indaba/web` (via `@indaba/server`). No dependency added |
+| `message-rendering` | Slice 1 implemented (#200, in `0.5.0-alpha.0`: message blocks with headers); T-20, the Markdown reader, merged 2026-12-10 (#212); the rest of slices 2 to 4 is open (T-21 onward). Specified (C-01 to C-09 confirmed 2026-12-05; builds on `tui`, `tui-agent-panes`, `run-blackboard`, `web-app`, `agent-mesh`, all implemented). Four slices: message blocks with headers, Markdown, the board in full, Mermaid diagrams (web view only); in the dashboard and the web view | `@indaba/core` (Markdown reader, run view fields), `@indaba/engine` (blocks, round and participant on a debate call), `@indaba/tui`, `@indaba/web` (via `@indaba/server`). One dependency planned: Mermaid 11 in `@indaba/web` only |
+| `model-mismatch-notice` | Implemented, in `0.5.0-alpha.0` (C-01 to C-04 confirmed 2026-12-08; builds on `claude-code-usage` and `observability`, both implemented). Keeps the model asked for and the one the tool ran on each agent call, and says when they differ; never changes the tool | `@indaba/core` (`modelsDiffer`, `modelNotices`, `Tracer.recordModels`), `@indaba/engine` (both attributes, the run view, the log record), `@indaba/cli`, `@indaba/tui`, `@indaba/web` (via `@indaba/server`). No dependency added |
 | `prompt-on-stdin` | Implemented (builds on `claude-code-usage` and the `claude-code` runner; its spec also names `agent-cli-runners`, which is a draft with no code, so that line is an open inconsistency in the spec). The `claude-code` runner sends the prompt on standard input, and since 2026-12-11 so does `antigravity` (through `--input-format stream-json`); `codex`, `cursor` and `opencode` are follow-ups | `@indaba/runners` (`ProcessSpec.input`, `PreparedCommand`, `ClaudeRunner`). No dependency added |
 | `telemetry-epic` | Epic. Specified (stages 1 to 5, plan, tasks and analysis; C-01 to C-06 confirmed 2026-12-09; no code) | orders `TEL-1` to `TEL-4`; `@indaba/core`, `@indaba/engine`, `@indaba/tui`, `@indaba/web`, `indaba` |
 | `telemetry-model` | Feature `TEL-1`. Specified (stages 1 to 5; no code) | `@indaba/core` (`telemetryOf`), the run view; optional cache-token attributes (C-02) |
 | `telemetry-tui` | Feature `TEL-2`. Specified (stages 1 to 5; no code; needs `telemetry-model`) | `@indaba/tui` |
 | `telemetry-web` | Feature `TEL-3`. Specified (stages 1 to 5; no code; needs `telemetry-model`) | `@indaba/web`, `@indaba/server` (optional cache-token fields, C-02) |
 | `telemetry-history` | Feature `TEL-4`. Specified (stages 1 to 5; no code; needs `TEL-1` to `TEL-3`) | `@indaba/core`, `@indaba/engine`, `indaba` (`indaba telemetry`) |
-| `harness-epic` | Epic. Specified (stages 1 and 2, 2026-12-10; section 8 proposed, not confirmed; no code). One source for every rule, `AGENTS.md` as a generated index, topic rules with triggers, a size report per agent, a digest per spec; five chore pull requests `H-1` to `H-5`. Context selection per step follows as its own spec | `workflow.ai.yml`, `AGENTS.md`, `.agents/rules`, `scripts/`; no package changes |
+| `harness-epic` | Epic. `H-1` to `H-4` merged 2026-12-11 (#217, #218, #220, #221, #222); `H-5` and the epic's close are open (specified 2026-12-10, section 8 decided). One source for every rule, `AGENTS.md` as a generated index, topic rules with triggers, a size report per agent, a digest per spec; five chore pull requests `H-1` to `H-5`. Context selection per step follows as its own spec | `workflow.ai.yml`, `AGENTS.md`, `.agents/rules`, `scripts/`; no package changes |
 | `desktop-app` | Dropped | kept for history |
 
 ## What breaks what

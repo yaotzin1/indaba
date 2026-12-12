@@ -38,3 +38,10 @@
 - [x] **T-14** an end-to-end test of the built command with a shell-free fake runner plugin.
 - [x] **T-15** documents, `CHANGELOG.md`, `specs/DEPENDENCY_MAP.md`, `review.md`.
 - [x] **T-16** by hand, with the maintainer's agreement: one debate with the real command-line agents at `read`.
+
+## Slice 4: the reply is printed
+
+- [x] **T-17** `indaba`: redacted, line-buffered printing of streamed output, with a test. (AC-19)
+- [x] **T-18** `indaba`: a one-agent quick run streams its output by default, with tests. (AC-18)
+- [x] **T-19** documents, `CHANGELOG.md`, `review.md`.
+
