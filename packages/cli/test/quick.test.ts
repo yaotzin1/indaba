@@ -33,6 +33,34 @@ const runner = (name, levels) => ({
       timeout: request.timeoutSeconds ?? null,
       prompt: request.prompt,
     }) + '\\n');
+    if (request.prompt.includes('SPEAK')) {
+      const key = process.env.QUICK_TEST_SECRET_KEY ?? 'none';
+      request.onOutput?.('the reply of ' + name + '\\nkey=' + key.slice(0, 6));
+      request.onOutput?.(key.slice(6) + ' end');
+    }
+    if (request.prompt.includes('ENDLESS')) {
+      // A line with no end, longer than what is held, with the credential across the cut.
+      const key = process.env.QUICK_TEST_SECRET_KEY ?? 'none';
+      request.onOutput?.('a'.repeat(70000) + key.slice(0, 6));
+      request.onOutput?.(key.slice(6) + 'z');
+    }
+    if (request.prompt.includes('HOSTILE')) {
+      const key = process.env.QUICK_TEST_SECRET_KEY ?? 'none';
+      // A control sequence inside the credential, a private key block in chunks, and a long line of words.
+      request.onOutput?.('k=' + key.slice(0, 5) + '\\u001b[0m' + key.slice(5) + '\\n');
+      const marks = '-'.repeat(5);
+      request.onOutput?.(marks + 'BEGIN PRIVATE KEY' + marks + '\\n');
+      request.onOutput?.('bodyofthekey\\n');
+      request.onOutput?.(marks + 'END PRIVATE KEY' + marks + '\\n');
+      request.onOutput?.('word '.repeat(20000));
+      request.onOutput?.('\\n' + marks + 'BEGIN PRIVATE KEY' + marks + '\\n' + 'b'.repeat(70000));
+      request.onOutput?.('stillthekey\\n');
+      return new RunResult({ exitCode: 0, output: 'done' });
+    }
+    if (request.prompt.includes('THROWS')) {
+      request.onOutput?.('partial diagnostic');
+      throw new Error('the plugin broke');
+    }
     return new RunResult({ exitCode: 0, output: request.prompt.includes('Before you start') ? '' : 'AGREEMENT: the same answer' });
   },
 });
@@ -55,6 +83,9 @@ interface Call {
   readonly prompt: string;
 }
 
+// Built from parts, so no file holds anything shaped like a credential.
+const secret = ['quick', 'test', 'secret', 'value'].join('-');
+
 async function setup(git = true) {
   const project = git ? await makeGitRepo() : await makeTempDir();
   const outside = await makeTempDir();
@@ -62,7 +93,7 @@ async function setup(git = true) {
   await writeFile(log, '');
   const plugin = await writePlugin(outside, 'quick-plugin.mjs', PLUGIN(log));
   const quick = async (...args: string[]) => {
-    const captured = captureIo(project);
+    const captured = captureIo(project, { QUICK_TEST_SECRET_KEY: secret });
     const code = await main(['quick', ...args, '--plugin', plugin], captured.io);
     return { code, out: captured.stdout(), err: captured.stderr() };
   };
@@ -283,6 +314,66 @@ describe('indaba quick: the run (AC-02, AC-04, AC-05, AC-13)', () => {
     expect(calls[0]).toMatchObject({ runner: 'fake', model: 'big', level: 'read', timeout: 120 });
     expect(calls[0]?.prompt).toContain('Is plan.md ready?');
     expect(result.out).not.toContain('Transcript:');
+  });
+
+  it('prints what one agent streams without -vv, with a credential redacted across chunks (AC-18, AC-19)', async () => {
+    const t = await setup();
+    process.env.QUICK_TEST_SECRET_KEY = secret;
+    try {
+      const result = await t.quick('SPEAK', '--agent', 'fake');
+      expect(result.code, result.out + result.err).toBe(0);
+      // Above the line that says the step moved on, not after it.
+      expect(result.out).toMatch(
+        /the reply of fake\nkey=\[redacted\] end\n +quick_\w+ RUNNING -> VALIDATING/,
+      );
+      expect(result.out).not.toContain(secret);
+      expect(result.out).not.toContain('$0');
+    } finally {
+      delete process.env.QUICK_TEST_SECRET_KEY;
+    }
+  });
+
+  it('prints a line with no end in parts, and keeps a credential on the cut redacted (AC-19)', async () => {
+    const t = await setup();
+    process.env.QUICK_TEST_SECRET_KEY = secret;
+    try {
+      const result = await t.quick('ENDLESS', '--agent', 'fake');
+      expect(result.code, result.out + result.err).toBe(0);
+      expect(result.out).toContain('aaaa[redacted]z\n');
+      expect(result.out).not.toContain(secret);
+      expect(result.out.match(/a/g)?.length).toBeGreaterThanOrEqual(70000);
+    } finally {
+      delete process.env.QUICK_TEST_SECRET_KEY;
+    }
+  });
+
+  it('redacts across control sequences, key blocks and long lines (AC-19)', async () => {
+    const t = await setup();
+    process.env.QUICK_TEST_SECRET_KEY = secret;
+    try {
+      const result = await t.quick('HOSTILE', '--agent', 'fake');
+      expect(result.code, result.out + result.err).toBe(0);
+      expect(result.out).toContain('k=[redacted]\n');
+      expect(result.out).not.toContain(secret);
+      expect(result.out).not.toContain('bodyofthekey');
+      expect(result.out).not.toContain('stillthekey');
+      expect(result.out.match(/word /g)).toHaveLength(20000);
+    } finally {
+      delete process.env.QUICK_TEST_SECRET_KEY;
+    }
+  });
+
+  it('prints what an agent wrote before its runner threw (AC-18)', async () => {
+    const t = await setup();
+    const result = await t.quick('THROWS', '--agent', 'fake');
+    expect(result.code).not.toBe(0);
+    expect(result.out).toContain('partial diagnostic');
+  });
+
+  it('does not print what the agents of a debate write (AC-18)', async () => {
+    const t = await setup();
+    const quiet = await t.quick('SPEAK', '--agent', 'fake', '--agent', 'other');
+    expect(quiet.out).not.toContain('the reply of');
   });
 
   it('debates with two agents, adds how to take part, and prints a transcript a later run does not overwrite', async () => {

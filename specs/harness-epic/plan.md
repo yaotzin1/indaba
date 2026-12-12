@@ -61,6 +61,13 @@ a hand-written section), never dropped. This is the AC-06 check done by hand for
 reference goes: `AGENTS.md` section 6 header and rules line, `GEMINI.md` (generated), `docs/development-workflow.md`
 (two rows), `workflow_cycle.md`, `.agents/rules/review.md` if it names it, the `agents[].loads` globs need no change.
 
+**The line.** Review of H-2 found that cutting the first sentence of each rule dropped the concrete bans the old
+section 4 held (`any`, the suppression comments, `Date.now`, the banned shell constructs, the semver major rule). The
+maintainer chose (2026-12-11) a hand-written one-line `summary` per rule, kept in `workflow.ai.yml` next to the rule
+text and checked (`checkRules`: present, one line, trimmed). A line is `` `id` (binding): summary Enforcer: <one file>, review. ``
+One enforcer file, not two, and summaries of about 150 characters, are what fit the 14,000 bytes of C-03 with the 20
+rules (13,933 measured on 2026-12-11); neither number is documented, both are a trade-off.
+
 **Size.** `check-workflow` fails `AGENTS.md` over 14,000 bytes (C-03). Today it is 11,961 bytes with section 4
 (2,051 bytes) in it; at about 200 bytes a line the index is about 4 KB, so about 2 KB more than section 4. The figure is measured in the task, not
 assumed (R-02).

@@ -26,6 +26,7 @@ documentation site, [yaotzin1.github.io/indaba](https://yaotzin1.github.io/indab
 | [cookbook-spec-first-tutorial.md](cookbook-spec-first-tutorial.md) | You want every document of that cookbook word for word: the constitution, `AGENTS.md` and the specs of a login window, a list window, a contact window and an export, with the commands between them |
 | [cookbook-tutorial.md](cookbook-tutorial.md) | You are new and want a guided tutorial for the best result: what to write in your idea, constitution, `AGENTS.md`, specs and skills, how to check them, and how to fix a bad result |
 | [ai-playbook.md](ai-playbook.md) | You are an AI agent that uses Indaba: the loop, the exit codes, the files to read, the board line grammar, failures and what to do. The site also serves it as `llms.txt` and `llms-full.txt` |
+| [cli.md](cli.md) | You want every command and option of `indaba` in one place, with the exit codes |
 | [workflow-format.md](workflow-format.md) | You are writing a workflow file: every field, guards, retries, MCP servers, with examples |
 | [web-view.md](web-view.md) | You want to use `indaba ui`: follow runs, start and stop them, list your workflows, edit a workflow as a form, a graph or text, change the logging settings, and how it keeps your work private |
 | [logging.md](logging.md) | You want to find what went wrong, change where logs go (`indaba.config`, `indaba settings`, Graylog, a collector), or report an issue with `indaba report` |

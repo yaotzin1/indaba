@@ -38,6 +38,8 @@ async function commandOf(
 /** The usage flags, then the default that keeps Claude Code from starting subagents of its own. */
 const USAGE = ['--output-format', 'stream-json', '--verbose', '--disallowedTools', 'Task'];
 const claude = (spawner: FakeSpawner) => new ClaudeRunner({ spawner, usePty: false });
+/** What AntigravityRunner ends a command with: the stream formats, and a `-p=` that takes no prompt (specs/prompt-on-stdin AC-05). */
+const AGY_TAIL = ['--input-format', 'stream-json', '--output-format', 'stream-json', '-p='];
 const agy = (spawner: FakeSpawner) => new AntigravityRunner({ spawner, usePty: false });
 
 describe('claude-code levels (specs/agent-permissions AC-07, AC-08)', () => {
@@ -95,10 +97,10 @@ describe('codex levels', () => {
 
 describe('antigravity levels and the silent refusal (AC-11)', () => {
   it('passes --mode for read and edit, the skip flag for full, and nothing with no level', async () => {
-    expect(await commandOf(agy)).toEqual(['agy', '-p', 'p']);
-    expect(await commandOf(agy, 'read')).toEqual(['agy', '--mode', 'plan', '-p', 'p']);
-    expect(await commandOf(agy, 'edit')).toEqual(['agy', '--mode', 'accept-edits', '-p', 'p']);
-    expect(await commandOf(agy, 'full')).toEqual(['agy', '--dangerously-skip-permissions', '-p', 'p']);
+    expect(await commandOf(agy)).toEqual(['agy', ...AGY_TAIL]);
+    expect(await commandOf(agy, 'read')).toEqual(['agy', '--mode', 'plan', ...AGY_TAIL]);
+    expect(await commandOf(agy, 'edit')).toEqual(['agy', '--mode', 'accept-edits', ...AGY_TAIL]);
+    expect(await commandOf(agy, 'full')).toEqual(['agy', '--dangerously-skip-permissions', ...AGY_TAIL]);
   });
 
   it('recognises the refusal message, from fragments, at either end of a long output', () => {
@@ -213,7 +215,7 @@ describe('extraArgs can never widen a written level (AC-07)', () => {
         usePty: false,
         extraArgs: ['--dangerously-skip-permissions', '--mode', 'auto', '--x'],
       });
-    expect(await commandOf(antigravity, 'read')).toEqual(['agy', '--x', '--mode', 'plan', '-p', 'p']);
+    expect(await commandOf(antigravity, 'read')).toEqual(['agy', '--x', '--mode', 'plan', ...AGY_TAIL]);
 
     const codex = (spawner: FakeSpawner) =>
       new CodexRunner({

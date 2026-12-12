@@ -39,7 +39,7 @@ Options:
   -w, --workdir <dir>     Project directory the agents work in (default: .)
       --timeout <secs>    The limit of each call to an agent, in a debate too (a whole number from 1 to 86400)
       --tui               Run it as a dashboard (needs a terminal and @indaba/tui)
-  -v, --verbose           Print the cost of each span; -vv also streams agent output
+  -v, --verbose           Print the cost of each span; -vv also streams agent output, which one agent's run does anyway
       --plugin <spec>     Load a plugin; repeatable
       --allow-full-access Acknowledge --permissions full when there is no terminal to ask at
       --confirm <id>      Confirm an item of the readiness report that only you can judge (repeatable)

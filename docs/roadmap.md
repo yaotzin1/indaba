@@ -43,9 +43,12 @@ All previews are on npm under the `next` tag. The CHANGELOG has the detail and t
 | `0.4.0-alpha.0` | 2026-11-30 | Programs are looked up outside the project (a file in the project could run in place of git or an agent); a narrower `PATH` for agents; the pseudo-terminal keeps a command as written; `@indaba/server` carries the licence |
 | `0.5.0-alpha.0` | 2026-12-09 | `indaba quick`, one goal run by one agent or a debate without a workflow file; a debate's output shown one call at a time; a notice when an agent tool ran another model than asked; a role's `model` passed to ACP agents; a debate step's permission level held by every participant; a `read` step judged by what changed during it; a prompt sent on standard input to Claude Code; a script and a workflow that prepare a release. Five breaking entries |
 
-Merged since `0.5.0-alpha.0`: documentation only (the version names on the pages, a cookbook for reviewing every change in a
-git hook and in GitHub Actions). The specifications for a rich telemetry view and for readable agent messages were merged before
-the release; the first slice of the latter is in it. The CHANGELOG's Unreleased section has the rest.
+Merged since `0.5.0-alpha.0`, not yet released (the CHANGELOG's Unreleased section has the detail of what a consumer
+installs): `w` on Home manages the
+workflow list (`specs/tui-workflows`); the Markdown reader of `specs/message-rendering`, which nothing draws yet; the
+`antigravity` runner takes its prompt on standard input; `indaba quick` with one agent prints its reply without `-vv`, and
+streamed output is redacted (`specs/quick-run`, slice 4); steps H-1 to H-4 of `specs/harness-epic`, which change only how
+this repository is developed; and documentation (a page of every command, a cookbook for reviewing every change).
 
 **Built outside the phases** (0.1.0-alpha.3): logging, `indaba report` and `settings` (`specs/logging`); permission
 levels for agents (`specs/agent-permissions`); a debate arbiter and the decision ledger (`specs/debate-arbiter`); the
@@ -57,9 +60,9 @@ says when each shipped.
 **Specified, not built**: `step-fanout`, `review-gate`, `question-contract`, `debate-findings`,
 `path-ownership`, `workflow-assistant`, `workflow-supervisor` (an advisory
 model for a workflow), `run-handover`, `landing-recheck`, `landing-bisection`, `resource-scopes`, `arbiter-send-back`, `limit-handoff`, `diff-comments`,
-`tracker-triggers`, `run-preview`, `run-integration`, `agent-cli-runners`, `runner-env-passthrough` and
-`harness-epic` (one source for every rule, an index in `AGENTS.md`, a digest per spec; specified, section 8 awaits the maintainer), `telemetry-epic` (`telemetry-model`, `telemetry-tui`, `telemetry-web`, `telemetry-history`; stages 1 to 5 done, first
-slice `telemetry-model`), `tui-questions`, `tui-editing`, and slices 2 to 4 of `message-rendering` (slice 1, a debate's replies as
+`tracker-triggers`, `run-preview`, `run-integration`, `agent-cli-runners`, `runner-env-passthrough`,
+the spec digests (`H-5`) of `harness-epic`, `telemetry-epic` (`telemetry-model`, `telemetry-tui`, `telemetry-web`, `telemetry-history`; stages 1 to 5 done, first
+slice `telemetry-model`), `tui-questions`, `tui-editing`, and the rest of slices 2 to 4 of `message-rendering` (slice 1, a debate's replies as
 blocks under a header, shipped in `0.5.0-alpha.0`; next are Markdown drawn in the dashboard and the web view, the whole board,
 and Mermaid diagrams in the web view). The order in which
 they depend on each other is in [specs/DEPENDENCY_MAP.md](../specs/DEPENDENCY_MAP.md).

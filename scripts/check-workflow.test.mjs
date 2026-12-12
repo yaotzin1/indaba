@@ -1,12 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+    agentSizeReport,
+    formatSizeReport,
     checkAgents,
     checkCi,
     checkEnforcement,
     checkGates,
+    checkHarness,
     checkProject,
+    checkRuleFiles,
+    ruleFrontmatter,
     checkParity,
+    checkRules,
     checkSpecDirectory,
     checkStructure,
     ciJobNames,
@@ -15,7 +21,7 @@ import {
     runChecks,
     runsCommand,
 } from './check-workflow.mjs';
-import { parseWorkflowYaml } from './lib/workflow-yaml.mjs';
+import { parseWorkflowYaml, readWorkflow } from './lib/workflow-yaml.mjs';
 
 const manifests = {
     root: {
@@ -255,4 +261,206 @@ test('checkParity does not read a table past the next heading', () => {
 
 test('this repository passes its own checks', () => {
     assert.deepEqual(runChecks(), []);
+});
+
+// AC-06 of specs/harness-epic: no rule is lost. A rule is removed or renamed only by editing this list in the same
+// commit, where a reviewer sees it.
+const RULE_IDS = [
+    'core-pure',
+    'typescript-strict',
+    'engine-deterministic',
+    'retry-isolation',
+    'one-runner-contract',
+    'tools-as-they-are',
+    'secrets-never-logged',
+    'logging-required',
+    'no-shell-interpolation',
+    'paths-confined',
+    'otel-genai',
+    'spec-directory',
+    'runtime-dependencies',
+    'api-surface-classified',
+    'extension-contracts',
+    'one-command-any-os',
+    'no-publish-without-ask',
+    'docs-move-with-change',
+    'tested-coverage',
+    'no-invented-numbers',
+];
+
+const present = { fileExists: () => true };
+const goodRule = { id: 'a-rule', binding: 'both', summary: 'A summary.', rule: 'r', enforced_by: '`scripts/x.mjs` and review (.agents/rules/review.md)' };
+
+test('checkRules accepts a well-formed list', () => {
+    const rules = [
+        goodRule,
+        { id: 'only-review', binding: 'review', summary: 's', rule: 'r', enforced_by: 'review (.agents/rules/review.md, dimension 2)' },
+        { id: 'only-file', binding: 'enforced', summary: 's', rule: 'r', enforced_by: '`scripts/y.mjs` (the flags)' },
+    ];
+    assert.deepEqual(checkRules(rules, present), []);
+    assert.deepEqual(checkRules(undefined), []);
+});
+
+test('checkRules fails a missing, multi-line or padded summary', () => {
+    for (const summary of [undefined, '', '   ', 'two\nlines', ' padded', 'padded ', 7]) {
+        assert.match(checkRules([{ ...goodRule, summary }], present).join(), /needs a one-line "summary"/, String(summary));
+    }
+});
+
+test('checkRules fails a missing, malformed or repeated id', () => {
+    assert.match(checkRules([{ ...goodRule, id: undefined }]).join(), /needs an "id"/);
+    for (const id of ['Upper', '1abc', 'with space', 'under_score', '']) {
+        assert.match(checkRules([{ ...goodRule, id }]).join(), /needs an "id"/, id);
+    }
+    assert.match(checkRules([goodRule, { ...goodRule }]).join(), /repeats the id "a-rule"/);
+});
+
+test('checkRules fails a binding that is missing or that enforced_by does not support', () => {
+    assert.match(checkRules([{ ...goodRule, binding: undefined }], present).join(), /"binding" to be one of/);
+    assert.match(checkRules([{ ...goodRule, binding: 'maybe' }]).join(), /"binding" to be one of/);
+    assert.match(checkRules([{ ...goodRule, binding: 'enforced', enforced_by: 'review (x)' }], present).join(), /no existing file/);
+    assert.match(checkRules([{ ...goodRule, binding: 'both', enforced_by: '`scripts/x.mjs`' }], present).join(), /does not mention review/);
+    const reviewOnly = checkRules([{ ...goodRule, binding: 'review', enforced_by: '`scripts/x.mjs`' }], present);
+    assert.equal(reviewOnly.length, 1);
+    assert.match(reviewOnly[0], /does not mention review/);
+    assert.match(checkRules([{ ...goodRule, enforced_by: '`scripts/x.mjs` previewed' }], present).join(), /does not mention review/);
+    assert.match(checkRules([goodRule], { fileExists: () => false }).join(), /no existing file/);
+    assert.match(checkRules([{ ...goodRule, binding: 'enforced', enforced_by: '`CHANGELOG.md`' }], { fileExists: () => false }).join(), /no existing file/);
+    assert.match(checkRules([{ ...goodRule, enforced_by: 42 }], present).join(), /names no existing file/);
+    assert.deepEqual(checkRules({ a: 1 }), ['architectural_rules must be a list']);
+    assert.match(checkRules([{ ...goodRule, binding: 'both', enforced_by: 'review (x)' }], present).join(), /no existing file/);
+});
+
+test('workflow.ai.yml keeps every rule id, each valid, and passes checkRules', () => {
+    const rules = readWorkflow().architectural_rules;
+    assert.deepEqual(
+        rules.map((rule) => rule.id),
+        RULE_IDS,
+    );
+    assert.deepEqual(checkRules(rules), []);
+});
+
+test('checkHarness holds AGENTS.md to its limit and refuses the retired rules file', () => {
+    const harness = { agents_md_max_bytes: 14000, topic_max_bytes: 5000 };
+    assert.deepEqual(checkHarness(harness, { agentsMdBytes: 14000 }), []);
+    assert.match(checkHarness(harness, { agentsMdBytes: 14001 }).join(), /14001 bytes, over the 14000/);
+    assert.match(checkHarness(harness, { agentsMdBytes: undefined }).join(), /not measured/);
+    assert.match(checkHarness(undefined, { agentsMdBytes: 1 }).join(), /must be a positive whole number/);
+    assert.match(checkHarness({ agents_md_max_bytes: 0 }, { agentsMdBytes: 1 }).join(), /must be a positive whole number/);
+    assert.match(checkHarness({ agents_md_max_bytes: 1.5 }, { agentsMdBytes: 1 }).join(), /must be a positive whole number/);
+    assert.match(checkHarness({ agents_md_max_bytes: 14000 }, { agentsMdBytes: 1 }).join(), /topic_max_bytes must be a positive whole number/);
+    assert.match(checkHarness(harness, { agentsMdBytes: 1, retiredFiles: ['.agents/rules/workflow_rules.md'] }).join(), /workflow_rules\.md was retired/);
+});
+
+const FRONT = (trigger = 'model_decision', description = 'When to read it.') => `---\ntrigger: ${trigger}\n${description === null ? '' : `description: "${description}"\n`}---\n\n# Title\n`;
+const RULES = [{ id: 'core-pure' }, { id: 'paths-confined' }];
+const rulesOf = (files, options = {}) => checkRuleFiles(new Map(Object.entries(files)), { rules: RULES, max: 5000, fileExists: () => true, ...options });
+
+test('ruleFrontmatter reads the fields, and is null when the file does not start with frontmatter', () => {
+    assert.deepEqual(ruleFrontmatter(FRONT()), { trigger: 'model_decision', description: 'When to read it.' });
+    assert.equal(ruleFrontmatter('# Title\n---\ntrigger: always_on\n---\n'), null);
+});
+
+test('checkRuleFiles accepts a file with valid frontmatter, a description and known blocks', () => {
+    const text = `${FRONT()}\n<!-- rule:core-pure -->\nx\n<!-- /rule:core-pure -->\n`;
+    assert.deepEqual(rulesOf({ 'a.md': text, 'b.md': FRONT('always_on', null) }), []);
+});
+
+test('checkRuleFiles fails a file with no frontmatter, a trigger Antigravity would discard, or no description', () => {
+    assert.match(rulesOf({ 'a.md': '# Title\n' }).join(), /a\.md has no frontmatter; Antigravity silently discards/);
+    assert.match(rulesOf({ 'a.md': FRONT('modelDecision') }).join(), /trigger "modelDecision"/);
+    assert.match(rulesOf({ 'a.md': FRONT('model_decision', null) }).join(), /needs a description/);
+    assert.match(rulesOf({ 'a.md': FRONT('model_decision', '') }).join(), /needs a description/);
+});
+
+test('checkRuleFiles holds a file to the size limit in bytes, not characters', () => {
+    assert.deepEqual(rulesOf({ 'a.md': `${FRONT()}${'x'.repeat(4000)}` }), []);
+    assert.match(rulesOf({ 'a.md': `${FRONT()}${'x'.repeat(5000)}` }).join(), /a\.md is 5\d\d\d bytes, over the 5000/);
+    assert.match(rulesOf({ 'a.md': `${FRONT()}${'\u00e9'.repeat(2500)}` }).join(), /over the 5000/);
+});
+
+test('checkRuleFiles fails an unclosed quote, a glob rule with no globs, a non-md file, and a dead root-file path', () => {
+    assert.match(rulesOf({ 'a.md': '---\ntrigger: model_decision\ndescription: "open\n---\n' }).join(), /quotes do not close/);
+    assert.match(rulesOf({ 'a.md': '---\ntrigger: model_decision\ndescription: "an "inner" quote"\n---\n' }).join(), /quotes do not close/);
+    assert.match(rulesOf({ 'a.md': FRONT('glob', null) }).join(), /is glob and needs globs/);
+    assert.match(rulesOf({}, { others: ['notes.txt'] }).join(), /notes\.txt is not a \.md file/);
+    assert.match(rulesOf({ 'a.md': `${FRONT()}\nSee \`workflow.ai.yml\`.\n` }, { fileExists: () => false }).join(), /names workflow\.ai\.yml/);
+});
+
+test('checkRuleFiles fails a rule block for an id that is no rule', () => {
+    const text = `${FRONT()}\n<!-- rule:made-up -->\n<!-- /rule:made-up -->\n`;
+    assert.match(rulesOf({ 'a.md': text }).join(), /rule block for "made-up", which is no architectural rule/);
+});
+
+test('checkRuleFiles fails a link and a repository path that do not resolve, and ignores URLs and anchors', () => {
+    const text = `${FRONT()}\nSee [x](missing.md), [y](https://example.org/a), [z](#top) and \`scripts/gone.mjs\`, \`scripts/here.mjs\`.\n`;
+    const errors = rulesOf({ 'a.md': text }, { fileExists: (file) => file === 'scripts/here.mjs' || file === '.agents/rules/a.md' }).join('\n');
+    assert.match(errors, /links to missing\.md/);
+    assert.match(errors, /names scripts\/gone\.mjs/);
+    assert.doesNotMatch(errors, /example\.org|#top|here\.mjs/);
+});
+
+test('every file of .agents/rules/ passes checkRuleFiles, and the rule topics name a file there', () => {
+    assert.deepEqual(runChecks().filter((error) => error.startsWith('.agents/rules/')), []);
+    const rules = readWorkflow().architectural_rules;
+    assert.ok(rules.filter((rule) => rule.topic !== undefined).length > 0);
+    assert.deepEqual(checkRules(rules).filter((error) => /topic/.test(error)), []);
+    assert.match(checkRules([{ ...rules[0], topic: 'no_such_file' }]).join(), /"topic" that is not the name of a file/);
+});
+
+const sizeAgents = [
+    { id: 'big', loads: ['A.md', 'rules/*.md'], max_bytes: 50, budget_tokens: 100, includes: '@[label](path)', verified: 'x' },
+    { id: 'plain', loads: ['B.md'], max_bytes: 0, includes: '@path', verified: 'x' },
+];
+
+test('the size report counts bytes after the agent include form is expanded, once, with frontmatter stripped', () => {
+    const files = {
+        'A.md': 'x'.repeat(10) + ' @[r](rules/one.md)\n',
+        'B.md': 'see @A.md\n',
+        'rules/one.md': '---\ntrigger: always_on\ndescription: "d"\n---\nabcd',
+        'rules/two.md': '---\ntrigger: model_decision\ndescription: "d"\n---\n12345678',
+    };
+    const [big, plain] = agentSizeReport(sizeAgents, files);
+    const a = big.rows.find((row) => row.file === 'A.md');
+    assert.equal(a.bytes, Buffer.byteLength(files['A.md']) + 4);
+    assert.equal(big.rows.find((row) => row.file === 'rules/two.md').alwaysOn, false);
+    assert.equal(big.rows.find((row) => row.file === 'rules/two.md').bytes, 8);
+    // rules/one.md is pulled in by A.md, so the sum counts it once
+    assert.equal(big.totalBytes, a.bytes + 8);
+    assert.equal(big.alwaysOnBytes, a.bytes);
+    assert.equal(big.estimateTokens, Math.ceil(a.bytes / 4));
+    // the other agent imports A.md with its own form (@path) and does not expand A.md's @[label](path)
+    assert.equal(plain.rows[0].bytes, Buffer.byteLength(files['B.md']) + Buffer.byteLength(files['A.md']));
+    assert.equal(plain.estimateTokens, undefined);
+});
+
+test('the size report labels the token figure an estimate and prints none for an agent without a budget', () => {
+    const lines = formatSizeReport(agentSizeReport(sizeAgents, { 'A.md': 'aaaa', 'B.md': 'bb' })).join('\n');
+    assert.match(lines, /big: 1 file/);
+    assert.match(lines, /an estimate/);
+    assert.equal((lines.match(/always-on estimate/g) ?? []).length, 1);
+    assert.match(lines, /plain: 1 file/);
+});
+
+test('an include loop and a missing include target do not hang or fail the report', () => {
+    const files = { 'A.md': '@[x](A.md) @[y](gone.md)' };
+    const [big] = agentSizeReport([sizeAgents[0]], files);
+    assert.equal(big.rows[0].bytes, Buffer.byteLength(files['A.md']));
+});
+
+test('agents with a bad budget_tokens or an unknown include form are refused', () => {
+    const errors = checkAgents(
+        [{ id: 'a', loads: ['A.md'], max_bytes: 0, verified: 'x', budget_tokens: 0, includes: '@@' }],
+        {},
+    ).join('\n');
+    assert.match(errors, /budget_tokens/);
+    assert.match(errors, /includes/);
+    assert.deepEqual(checkAgents(sizeAgents, {}), []);
+});
+
+test('a file over max_bytes after its includes are expanded fails', () => {
+    const files = { 'A.md': `${'x'.repeat(30)} @[r](rules/one.md)`, 'rules/one.md': 'y'.repeat(30) };
+    const sizes = {};
+    for (const row of agentSizeReport([sizeAgents[0]], files)[0].rows) sizes[row.file] = row.bytes;
+    assert.match(checkAgents([sizeAgents[0]], sizes).join(), /A\.md is \d+ bytes, over the 50/);
 });

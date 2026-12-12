@@ -1,3 +1,8 @@
+---
+trigger: model_decision
+description: "What to test, how, with which fakes, and the numbers (85% coverage, end-to-end, mutation). Read when writing or changing tests."
+---
+
 # Testing Rules
 
 Binding.
@@ -20,10 +25,13 @@ alongside the code. A change without it is incomplete.
 
 ## 2b. The numbers
 
-- **Coverage** is at least 85% on statements, branches, functions and lines. `pnpm qa` enforces it
-  through the thresholds in `vitest.config.ts`, and `scripts/check-workflow.mjs` fails if they drop
-  below `project.coverage_threshold`. The floor is raised, never lowered. An exclusion from coverage
-  carries its reason next to it in the config (today: `packages/cli/src/bin.ts`, covered by the
+<!-- rule:tested-coverage -->
+- `tested-coverage` (both): Everything is tested: 85% or more on statements, branches, functions and lines; tests assert behaviour; the threshold is never lowered. Enforcer: `scripts/check-workflow.mjs`, review.
+<!-- /rule:tested-coverage -->
+
+- **Coverage:** `pnpm qa` enforces the thresholds in `vitest.config.ts`, and
+  `scripts/check-workflow.mjs` fails if they drop below `project.coverage_threshold`. An exclusion
+  from coverage carries its reason next to it in the config (today: `packages/cli/src/bin.ts`, covered by the
   end-to-end tests and the smoke test).
 - **End-to-end tests** run in CI on all three operating systems. A new CLI option, exit code or
   plugin behaviour gets an end-to-end test as well as a unit test.

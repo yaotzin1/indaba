@@ -22,7 +22,7 @@ repository is checked by scripts:
 
 | Generated or checked | By |
 | :--- | :--- |
-| the operating-cycle block of `AGENTS.md`, `GEMINI.md`, and `.agents/rules/workflow_cycle.md` and `workflow_rules.md` | `node scripts/sync-agent-docs.mjs` (`--check` in the hook and CI) |
+| the operating-cycle block of `AGENTS.md` (with one line per architectural rule: id, binding, summary, enforcer, topic), `GEMINI.md`, and `.agents/rules/workflow_cycle.md`, `workflow_skills.md` and `workflow_delivery.md` (each with the frontmatter Antigravity needs), plus the `<!-- rule:<id> -->` blocks in the hand-written topic files | `node scripts/sync-agent-docs.mjs` (`--check` in the hook and CI) |
 | the pointers under `.claude/skills/` | `node scripts/sync-claude-skills.mjs` (`--check`) |
 | every statement about the repository: packages, dependencies, toolchain, scripts, coverage floor, CI jobs, the gates | `node scripts/check-workflow.mjs` |
 
@@ -49,14 +49,15 @@ otherwise write it as guidance.
 | `governance` | the order of authority: this file first, then `.agents/rules` and `.agents/skills`, `AGENTS.md`, `GEMINI.md`, `CLAUDE.md`, a feature's `specs/`, and `docs/vision.md`; what to do on a conflict | enforced where checked |
 | `project` | facts about the repository: packages, the runtime and optional dependencies, the toolchain versions, the strictness flags, the scripts, the coverage floor, the operating systems | enforced: compared with `package.json`, each `packages/*/package.json`, `tsconfig.base.json`, `biome.json` and the CI file on every commit |
 | `tracks` | `feature`, `fix`, `chore`, `release`: when each applies, its stages and its deliverables | guidance |
-| `agents` | which agent reads which file, and the largest file each takes, in bytes (`max_bytes`) | enforced: a file is held to the smallest limit of the agents that load it |
+| `agents` | which agent reads which file, the largest file each takes in bytes (`max_bytes`, measured after the agent's own include form is expanded), an optional `budget_tokens` where documentation states one (Antigravity: 20,000, shared by the always-on files), and the include form it expands (`includes`) | enforced: a file is held to the smallest limit of the agents that load it. `check-workflow.mjs` also prints each agent's files, bytes and sum, and `bytes / 4` labelled an estimate; the budget is not enforced, since there is no tokenizer |
 | `stages` | the eight stages, from Specify to Review and ship: the leading skills, the deliverables, the procedure each follows | guidance |
 | `enforcement` | the part of the tracks a script can check: the baseline commit, the paths that count as source, tests, changelog and release, and the protected paths | enforced by `scripts/check-track.mjs` |
 | `spec_kit` | what a `specs/<feature>/` directory must contain: `spec.md`, `api-surface.md`, `review.md` required; `plan.md`, `tasks.md`, `data-model.md`, `research.md`, `events.md` optional, or named under `## Artifacts not written` with the reason | enforced by `check-workflow.mjs` |
 | `skills` | the registry of skills under `.agents/skills/`, and their mirror under `.claude/skills/` | enforced: the registry must match the directory |
 | `quality_gates` | the gates the pre-commit and commit-msg hooks run | enforced |
 | `ci` | the workflow file, the protected branch, and the checks a pull request needs before it merges | enforced: compared with the job names in the CI file |
-| `architectural_rules` | the rules about the design, each with what enforces it | enforced or review, per rule |
+| `architectural_rules` | the rules about the design. Each has a stable `id` (kebab-case, unique), a `binding` (`enforced`, `review` or `both`), a one-line `summary` (the line `AGENTS.md` carries), an optional `topic` (the file in `.agents/rules/` that holds the detail) and what enforces it; `scripts/check-workflow.mjs` fails on a missing or repeated id and on a binding that `enforced_by` does not support | enforced or review, per rule |
+| `harness` | the size `AGENTS.md` may reach (`agents_md_max_bytes`) and a file of `.agents/rules/` (`topic_max_bytes`); `scripts/check-workflow.mjs` fails over either, fails a rule file with no valid frontmatter (Antigravity discards it) or no `description`, a rule block naming no rule, a link that does not resolve, and the retired `.agents/rules/workflow_rules.md` | enforced |
 
 ## Tracks: pick one before you start
 
@@ -128,8 +129,10 @@ Two settings deserve care:
 
 | You want | Read |
 | :--- | :--- |
-| the tracks, the stage table and the skill table, generated | `.agents/rules/workflow_cycle.md` |
-| every rule, with what enforces it | `.agents/rules/workflow_rules.md` |
+| the stage table and the spec directory, generated | `.agents/rules/workflow_cycle.md` |
+| the skill table, generated | `.agents/rules/workflow_skills.md` |
+| what each track delivers and the required checks, generated | `.agents/rules/workflow_delivery.md` |
+| every rule, with its id, binding and what enforces it | the index in `AGENTS.md` section 6; the full text is in `workflow.ai.yml` |
 | how to run a change through the stages | `.agents/skills/spec_driven_development/SKILL.md` |
 | the seven review questions | `.agents/rules/review.md` |
 | branches, commits and pull requests | `.agents/skills/branching/SKILL.md` |

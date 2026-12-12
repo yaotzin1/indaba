@@ -52,6 +52,7 @@ export const PAGES = [
     {
         group: 'Write workflows',
         items: [
+            { file: 'cli.md', label: 'Command line', blurb: 'Every command and option, with the exit codes' },
             { file: 'workflow-format.md', label: 'Workflow format', blurb: 'Every field, guards, retries, MCP servers' },
             { file: 'parallel-steps.md', label: 'Parallel steps', blurb: 'Steps at the same time: when it helps, how to turn it on, what it costs' },
             { file: 'extending.md', label: 'Extending', blurb: 'Plugins: runners, guards, arbiters, listeners, log sinks, the registry' },

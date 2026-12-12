@@ -15,7 +15,11 @@
  * - `ci.required_checks`: exactly the job names the CI file produces (a matrix is expanded), with the
  *   `os` matrix equal to `project.supported_os`
  * - `spec_kit`: every feature directory has the required files and accounts for the optional ones
- * - `architectural_rules`: each names its enforcement, and every file it names exists
+ * - `architectural_rules`: each names its enforcement, and every file it names exists; each has a
+ *   unique kebab-case `id` and a `binding` (enforced, review or both) that matches what it names
+ * - `harness`: AGENTS.md stays under its byte limit, and the retired workflow_rules.md is gone; every file of
+ *   .agents/rules/ has the frontmatter Antigravity needs, a description, a size under `topic_max_bytes`, rule
+ *   blocks that name rules, and links that resolve
  * - `agents`: no instruction file is longer than the smallest limit among the agents that load it,
  *   and no `.agents/workflows/` directory or reference to one exists (Antigravity stops reading
  *   workflows on 2026-11-01; procedures are skills)
@@ -28,6 +32,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ruleBlockIds } from './lib/rules-index.mjs';
 import { ROOT_DIR, readWorkflow } from './lib/workflow-yaml.mjs';
 
 const read = (relative) => fs.readFileSync(path.join(ROOT_DIR, relative), 'utf8').replace(/\r\n/g, '\n');
@@ -391,6 +396,133 @@ export function checkStructure(workflow, { fileExists = exists, skillDirectories
     return errors;
 }
 
+/** The values `binding` of an architectural rule can take. */
+export const RULE_BINDINGS = ['enforced', 'review', 'both'];
+
+/**
+ * Architectural rules: each has a stable `id` (unique, kebab-case) and a `binding` that says what
+ * stops a breach: `enforced` (a named file fails), `review` (only a reviewer does) or `both`. The
+ * binding is held to what `enforced_by` says, so the index generated from it cannot overclaim.
+ */
+export function checkRules(rules, { fileExists = exists } = {}) {
+    const errors = [];
+    const seen = new Set();
+    if (rules !== undefined && !Array.isArray(rules)) return ['architectural_rules must be a list'];
+    for (const [index, entry] of (rules ?? []).entries()) {
+        if (typeof entry !== 'object' || entry === null) continue;
+        const label = `architectural_rules[${index}]`;
+        const id = entry.id;
+        if (typeof id !== 'string' || !/^[a-z][a-z0-9-]*$/.test(id)) {
+            errors.push(`${label} needs an "id" in kebab-case (letters, digits and hyphens, starting with a letter)`);
+        } else if (seen.has(id)) {
+            errors.push(`${label} repeats the id "${id}"`);
+        } else {
+            seen.add(id);
+        }
+        const name = typeof id === 'string' ? `rule "${id}"` : label;
+        if (typeof entry.summary !== 'string' || entry.summary.trim() === '' || /[\r\n]/.test(entry.summary) || entry.summary !== entry.summary.trim()) {
+            errors.push(`${name} needs a one-line "summary" with no line break and no leading or trailing space (it is the line AGENTS.md carries)`);
+        }
+        if (entry.topic !== undefined && (typeof entry.topic !== 'string' || !/^[a-z][a-z_]*$/.test(entry.topic) || !fileExists(`.agents/rules/${entry.topic}.md`))) {
+            errors.push(`${name} has a "topic" that is not the name of a file in .agents/rules/ (without .md)`);
+        }
+        if (!RULE_BINDINGS.includes(entry.binding)) {
+            errors.push(`${name} needs "binding" to be one of ${RULE_BINDINGS.join(', ')}`);
+            continue;
+        }
+        const enforcedBy = typeof entry.enforced_by === 'string' ? entry.enforced_by : '';
+        const files = [...enforcedBy.matchAll(/`([\w./-]+\.[a-z]+)`/g)].map((match) => match[1]);
+        const namesFile = files.some((file) => fileExists(file));
+        const namesReview = /\breview(ed)?\b/.test(enforcedBy);
+        if (entry.binding !== 'review' && !namesFile) errors.push(`${name} is bound "${entry.binding}" but enforced_by names no existing file in backticks`);
+        if (entry.binding !== 'enforced' && !namesReview) errors.push(`${name} is bound "${entry.binding}" but enforced_by does not mention review`);
+    }
+    return errors;
+}
+
+/**
+ * The harness files an agent loads before it works: `AGENTS.md` stays at or under
+ * `harness.agents_md_max_bytes` (specs/harness-epic C-03), and the retired
+ * `.agents/rules/workflow_rules.md` does not come back (C-04).
+ */
+export function checkHarness(harness, { agentsMdBytes, retiredFiles = [] }) {
+    const errors = [];
+    const max = harness?.agents_md_max_bytes;
+    if (typeof max !== 'number' || !Number.isInteger(max) || max <= 0) {
+        errors.push('harness.agents_md_max_bytes must be a positive whole number of bytes');
+    } else if (!Number.isInteger(agentsMdBytes)) {
+        errors.push('the size of AGENTS.md was not measured');
+    } else if (agentsMdBytes > max) {
+        errors.push(`AGENTS.md is ${agentsMdBytes} bytes, over the ${max} that harness.agents_md_max_bytes allows`);
+    }
+    const topicMax = harness?.topic_max_bytes;
+    if (typeof topicMax !== 'number' || !Number.isInteger(topicMax) || topicMax <= 0) {
+        errors.push('harness.topic_max_bytes must be a positive whole number of bytes');
+    }
+    for (const file of retiredFiles) errors.push(`${file} was retired by harness-epic H-2 and must not exist; the rules are indexed in AGENTS.md and written in workflow.ai.yml`);
+    return errors;
+}
+
+/** The triggers Antigravity accepts in the frontmatter of a rule file (its rules page, read 2026-12-10 and 2026-12-11). */
+export const RULE_TRIGGERS = ['always_on', 'model_decision', 'glob', 'manual'];
+
+/** The frontmatter of a rule file as `{ trigger, description, ... }`, or null when the file does not start with one. */
+export function ruleFrontmatter(text) {
+    const match = /^---\n([\s\S]*?)\n---\n/.exec(text);
+    if (match === null) return null;
+    const fields = {};
+    for (const line of match[1].split('\n')) {
+        const pair = /^([a-z_]+):\s*(.*)$/.exec(line);
+        if (pair === null) continue;
+        const raw = pair[2];
+        // A quoted value is closed and holds no quote of its own, or a reader of the frontmatter would cut it short.
+        fields[pair[1]] = raw.startsWith('"') ? (/^"[^"]*"$/.test(raw) ? raw.slice(1, -1) : `${raw}\u0000unclosed`) : raw;
+    }
+    return fields;
+}
+
+/**
+ * The files of `.agents/rules/` (harness-epic H-3). Antigravity silently discards one with no valid frontmatter, so each
+ * starts with one: a `trigger` it accepts, and a `description` for `model_decision`. A file is at most `harness.topic_max_bytes`.
+ * A `<!-- rule:<id> -->` block names a rule that exists, and a link or a path in backticks that names a repository file resolves.
+ * That a block holds what the generator writes is `sync-agent-docs --check`.
+ *
+ * `files` maps a name (`security.md`) to its text; `fileExists` takes a repository-relative path.
+ */
+export function checkRuleFiles(files, { rules = [], max, fileExists = exists, others = [] } = {}) {
+    const errors = [];
+    for (const name of others) errors.push(`.agents/rules/${name} is not a .md file, which Antigravity does not load as a rule`);
+    const ids = new Set(rules.map((entry) => entry?.id));
+    for (const [name, text] of files) {
+        const label = `.agents/rules/${name}`;
+        const front = ruleFrontmatter(text);
+        if (front === null) {
+            errors.push(`${label} has no frontmatter; Antigravity silently discards a rule file without it`);
+        } else {
+            if (!RULE_TRIGGERS.includes(front.trigger)) errors.push(`${label} has trigger "${front.trigger ?? ''}", which is not one of ${RULE_TRIGGERS.join(', ')}`);
+            for (const [key, value] of Object.entries(front)) {
+                if (value.endsWith('\u0000unclosed')) errors.push(`${label} has a ${key} whose quotes do not close, or that holds a quote of its own`);
+            }
+            if (front.trigger === 'glob' && (front.globs ?? front.glob ?? '') === '') errors.push(`${label} is glob and needs globs`);
+            if (front.trigger === 'model_decision' && (front.description ?? '') === '') errors.push(`${label} is model_decision and needs a description: it is all the agent sees until it reads the file`);
+        }
+        const bytes = Buffer.byteLength(text, 'utf8');
+        if (typeof max === 'number' && bytes > max) errors.push(`${label} is ${bytes} bytes, over the ${max} that harness.topic_max_bytes allows`);
+        for (const id of ruleBlockIds(text)) {
+            if (!ids.has(id)) errors.push(`${label} has a rule block for "${id}", which is no architectural rule`);
+        }
+        const body = text.replace(/^---\n[\s\S]*?\n---\n/, '');
+        for (const [, target] of body.matchAll(/\]\(([^)\s]+)\)/g)) {
+            const file = target.split('#')[0];
+            if (file !== '' && !/^[a-z]+:/.test(file) && !fileExists(path.posix.normalize(`.agents/rules/${file}`))) errors.push(`${label} links to ${target}, which does not exist`);
+        }
+        for (const [, file] of body.matchAll(/`((?:(?:packages|scripts|docs|specs|\.agents|\.github|\.githooks)\/[\w./-]+\.[a-z]+)|(?:workflow\.ai\.yml|AGENTS\.md|CLAUDE\.md|GEMINI\.md|README\.md|CHANGELOG\.md|SECURITY\.md))`/g)) {
+            if (!fileExists(file)) errors.push(`${label} names ${file}, which does not exist`);
+        }
+    }
+    return errors;
+}
+
 /** Whether a repository-relative path matches a `loads` pattern: an exact name, or `dir/*.ext`. */
 export function matchesLoad(pattern, file) {
     const star = pattern.indexOf('*');
@@ -417,6 +549,8 @@ export function checkAgents(agents, files) {
         if (!Array.isArray(agent.loads) || agent.loads.length === 0) errors.push(`agent "${agent.id}" lists no files it loads`);
         if (typeof agent.max_bytes !== 'number' || agent.max_bytes < 0) errors.push(`agent "${agent.id}" needs max_bytes, a number (0 for none enforced)`);
         if (!agent.verified) errors.push(`agent "${agent.id}" does not say how its facts were learned (verified)`);
+        if (agent.budget_tokens !== undefined && (!Number.isInteger(agent.budget_tokens) || agent.budget_tokens <= 0)) errors.push(`agent "${agent.id}" has a budget_tokens that is not a positive whole number; leave it out when no documentation states one`);
+        if (agent.includes !== undefined && !Object.hasOwn(INCLUDE_SYNTAXES, agent.includes)) errors.push(`agent "${agent.id}" has includes "${agent.includes}", which is not one of ${Object.keys(INCLUDE_SYNTAXES).join(' or ')}`);
     }
 
     for (const [file, length] of Object.entries(files)) {
@@ -430,6 +564,80 @@ export function checkAgents(agents, files) {
         }
     }
     return errors;
+}
+
+
+/** The include forms an agent can expand: the pattern captures the path, relative to the including file. */
+export const INCLUDE_SYNTAXES = {
+    '@[label](path)': /@\[[^\]\n]*\]\(([^)\s]+)\)/g,
+    '@path': /(?:^|\s)@([\w./-]+\.md)\b/g,
+};
+
+/** The text of a rule file without its frontmatter, and the frontmatter's `trigger`. */
+function splitFrontmatter(text) {
+    const match = /^---\n([\s\S]*?)\n---\n?/.exec(text);
+    if (!match) return { body: text, trigger: undefined };
+    const trigger = /^trigger:\s*"?([a-z_]+)"?\s*$/m.exec(match[1])?.[1];
+    return { body: text.slice(match[0].length), trigger };
+}
+
+/**
+ * What each agent loads (harness-epic H-4, AC-04): for every file its `loads` patterns match, the bytes it
+ * measures after the agent's own include form is expanded, whether the file is always on, and the sums.
+ * `files` maps a repository-relative path to its text. A token figure is `bytes / 4` and is labelled an
+ * estimate: there is no tokenizer here, and no budget is invented for an agent whose documentation states none.
+ */
+export function agentSizeReport(agents, files) {
+    const bytes = (text) => Buffer.byteLength(text, 'utf8');
+    return (agents ?? []).map((agent) => {
+        const include = INCLUDE_SYNTAXES[agent.includes];
+        const pulledIn = new Set();
+        const expandedBytes = (file, seen) => {
+            const text = files[file];
+            if (text === undefined) return 0;
+            const own = splitFrontmatter(text).body;
+            let total = bytes(own);
+            if (!include || seen.size > 8) return total;
+            for (const [, target] of own.matchAll(new RegExp(include.source, include.flags))) {
+                const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(file), target));
+                if (seen.has(resolved) || files[resolved] === undefined) continue;
+                pulledIn.add(resolved);
+                total += expandedBytes(resolved, new Set([...seen, resolved]));
+            }
+            return total;
+        };
+        const rows = Object.keys(files)
+            .filter((file) => (agent.loads ?? []).some((pattern) => matchesLoad(pattern, file)))
+            .sort()
+            .map((file) => {
+                const trigger = splitFrontmatter(files[file]).trigger;
+                return { file, bytes: expandedBytes(file, new Set([file])), alwaysOn: trigger === undefined || trigger === 'always_on' };
+            });
+        // A file another loaded file already includes is not counted twice in a sum.
+        const sum = (list) => list.filter((row) => !pulledIn.has(row.file)).reduce((total, row) => total + row.bytes, 0);
+        const alwaysOn = sum(rows.filter((row) => row.alwaysOn));
+        return {
+            id: agent.id,
+            rows,
+            totalBytes: sum(rows),
+            alwaysOnBytes: alwaysOn,
+            estimateTokens: agent.budget_tokens === undefined ? undefined : Math.ceil(alwaysOn / 4),
+            budgetTokens: agent.budget_tokens,
+        };
+    });
+}
+
+/** The report as lines for a terminal. */
+export function formatSizeReport(report) {
+    const lines = [];
+    for (const agent of report) {
+        lines.push(`${agent.id}: ${agent.rows.length} file(s), ${agent.totalBytes} bytes, ${agent.alwaysOnBytes} always on`);
+        for (const row of agent.rows) lines.push(`  ${String(row.bytes).padStart(6)}  ${row.file}${row.alwaysOn ? '' : '  (on demand)'}`);
+        if (agent.budgetTokens !== undefined) {
+            lines.push(`  always-on estimate: about ${agent.estimateTokens} tokens (bytes / 4, an estimate: no tokenizer) of a stated ${agent.budgetTokens}; not enforced`);
+        }
+    }
+    return lines;
 }
 
 /** A workflows directory, or a reference to one, in a file an agent reads. Specs are history and are skipped. */
@@ -457,6 +665,20 @@ export function checkRemote(ci) {
     for (const check of expected) if (!actual.has(check)) errors.push(`branch protection on ${ci.protected_branch} does not require "${check}"`);
     for (const check of actual) if (!expected.has(check)) errors.push(`branch protection on ${ci.protected_branch} requires "${check}", which ci.required_checks does not list; a check no job produces blocks every merge`);
     return errors;
+}
+
+/** The text of every file the agents load, by repository-relative path. */
+function loadedTexts(agents) {
+    return Object.fromEntries(Object.keys(instructionFiles(agents)).map((file) => [file, read(file).replace(/\r\n/g, '\n')]));
+}
+
+/** Each loaded file's size after the include forms are expanded: the larger of the sizes any agent measures. */
+function effectiveSizes(agents) {
+    const sizes = instructionFiles(agents);
+    for (const agent of agentSizeReport(agents, loadedTexts(agents))) {
+        for (const row of agent.rows) sizes[row.file] = Math.max(sizes[row.file] ?? 0, row.bytes);
+    }
+    return sizes;
 }
 
 /** The files that carry instructions to an agent, with their lengths in characters. */
@@ -531,7 +753,26 @@ export function runChecks({ remote = false } = {}) {
         ...checkCommitMsgGates(workflow.quality_gates?.commit_msg, exists(commitMsgPath) ? read(commitMsgPath) : null, ciText),
         ...checkEnforcement(workflow.enforcement, workflow.tracks),
         ...checkCi(workflow.ci, ciText, workflow.project),
-        ...checkAgents(workflow.agents, instructionFiles(workflow.agents)),
+        ...checkRules(workflow.architectural_rules),
+        ...checkHarness(workflow.harness, {
+            agentsMdBytes: Buffer.byteLength(read('AGENTS.md').replace(/\r\n/g, '\n'), 'utf8'),
+            retiredFiles: ['.agents/rules/workflow_rules.md'].filter((file) => exists(file)),
+        }),
+        ...checkRuleFiles(
+            new Map(
+                fs
+                    .readdirSync(path.join(ROOT_DIR, '.agents', 'rules'))
+                    .filter((name) => name.endsWith('.md'))
+                    .sort()
+                    .map((name) => [name, read(`.agents/rules/${name}`)]),
+            ),
+            {
+                rules: workflow.architectural_rules,
+                max: workflow.harness?.topic_max_bytes,
+                others: fs.readdirSync(path.join(ROOT_DIR, '.agents', 'rules')).filter((name) => !name.endsWith('.md')),
+            },
+        ),
+        ...checkAgents(workflow.agents, effectiveSizes(workflow.agents)),
         ...checkNoWorkflowDirectory({ directoryExists: exists('.agents/workflows'), references: filesReferringToWorkflows() }),
     ];
 
@@ -566,4 +807,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
         process.exit(1);
     }
     console.log(`workflow.ai.yml matches the repository${remote ? ', including branch protection' : ''}`);
+    for (const line of formatSizeReport(agentSizeReport(readWorkflow().agents, loadedTexts(readWorkflow().agents)))) console.log(line);
 }

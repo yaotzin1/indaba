@@ -10,8 +10,8 @@
  * Two files carry it, because Antigravity truncates any rules file over 24,000 bytes, `AGENTS.md`
  * included, and all its always-on rules share one token budget, so `AGENTS.md` stays short.
  * `AGENTS.md` gets the part an agent needs before it starts (precedence, tracks, gates, one line per
- * rule); `.agents/rules/workflow_cycle.md` gets the tables (stages, skills, required checks, every
- * rule with what enforces it). Both are generated from the same YAML, and `check-workflow.mjs` holds
+ * rule, each with its id, binding and enforcer); `.agents/rules/workflow_cycle.md`, `workflow_skills.md` and `workflow_delivery.md` get the tables
+ * (stages, skills, required checks). The text of a rule is in `workflow.ai.yml` only. Both are generated from the same YAML, and `check-workflow.mjs` holds
  * both under their limit.
  *
  *   node scripts/sync-agent-docs.mjs           write the generated files
@@ -20,13 +20,17 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { expandRuleBlocks, ruleIndex } from './lib/rules-index.mjs';
 import { ROOT_DIR, readWorkflow } from './lib/workflow-yaml.mjs';
 
 const TARGET = path.join(ROOT_DIR, 'AGENTS.md');
-const CYCLE_FILE = path.join(ROOT_DIR, '.agents', 'rules', 'workflow_cycle.md');
+const RULES_DIR = path.join(ROOT_DIR, '.agents', 'rules');
 const CYCLE_LINK = '.agents/rules/workflow_cycle.md';
-const RULES_FILE = path.join(ROOT_DIR, '.agents', 'rules', 'workflow_rules.md');
-const RULES_LINK = '.agents/rules/workflow_rules.md';
+const SKILLS_LINK = '.agents/rules/workflow_skills.md';
+const DELIVERY_LINK = '.agents/rules/workflow_delivery.md';
+/** Deleted by harness-epic H-2: the rules are indexed in AGENTS.md and written in full in workflow.ai.yml. */
+const RETIRED_RULES_FILE = path.join(ROOT_DIR, '.agents', 'rules', 'workflow_rules.md');
+const RETIRED_RULES_LINK = '.agents/rules/workflow_rules.md';
 
 const BEGIN = '<!-- BEGIN GENERATED: ai-workflow-cycle (scripts/sync-agent-docs.mjs) -->';
 const END = '<!-- END GENERATED: ai-workflow-cycle -->';
@@ -66,17 +70,11 @@ const deliverableTable = [
     ...tracks.map((track) => `| \`${track.id}\` | ${(track.deliverables ?? []).map(prose).join('<br>')} |`),
 ];
 
-/** The first sentence of a rule, which is the rule; the rest is why, and lives in the cycle file. */
-const headline = (text) => {
-    const first = String(text).split(/(?<=\.)\s/)[0];
-    return first.length > 220 ? `${first.slice(0, 217)}...` : first;
-};
-
 const block = [
     BEGIN,
     '',
     '> Generated from `workflow.ai.yml`. Do not edit by hand: run `node scripts/sync-agent-docs.mjs`.',
-    `> Each track's deliverables, the stage table and the skill table are in \`${CYCLE_LINK}\`; every rule with what enforces it is in \`${RULES_LINK}\`.`,
+    `> The stages are in \`${CYCLE_LINK}\`, the skill table in \`${SKILLS_LINK}\`, each track's deliverables and the required checks in \`${DELIVERY_LINK}\`; the text of every rule is in \`workflow.ai.yml\`.`,
     '',
     '### Precedence',
     '',
@@ -90,9 +88,8 @@ const block = [
     '',
     'Every statement in this cycle is **enforced** (a hook, a CI job, a lint rule, a test or',
     '`scripts/check-workflow.mjs` fails when it is broken) or **guidance** (nothing fails when you do not).',
-    'The gates, the required checks, the spec directory rule and every rule with a named enforcer are',
-    'enforced. The tracks, the stages and every rule marked "review" are guidance, and exactly as strong',
-    'as your honesty about following them.',
+    'The gates and the required checks are enforced. The tracks, the stages and every rule marked "review"',
+    'are guidance, and exactly as strong as your honesty about following them.',
     '',
     '### Tracks: pick one before starting',
     '',
@@ -103,31 +100,34 @@ const block = [
     '',
     '### Blocking gates before a commit',
     '',
-    'A real git hook: run `node scripts/install-hooks.mjs` once per clone. The pure-Node gates and the toolchain gate (`pnpm qa`)',
-    'all run on the host, on any OS; a missing `node_modules` fails the hook instead of skipping the gate, and CI enforces all of them.',
+    'A real git hook: run `node scripts/install-hooks.mjs` once per clone. Every gate runs on the host, on any OS;',
+    'a missing `node_modules` fails the hook instead of skipping the gate, and CI enforces all of them.',
     '',
     ...gates.map((gate) => `- **${gate.name}** — \`${gate.command}\``),
     '',
     '### Architectural rules',
     '',
-    `One line each. The reason and what enforces it are in \`${RULES_LINK}\`.`,
+    'Id, binding (`enforced`, `review`, `both`), summary, enforcer, topic (a file in `.agents/rules/`, read for the detail). The full text is in `workflow.ai.yml`, by id.',
     '',
-    ...rules.map((entry) => `- ${prose(headline(entry.rule))}`),
+    ...ruleIndex(rules, prose),
     '',
     END,
 ].join('\n');
 
+/**
+ * Antigravity discards a file in `.agents/rules/` that has no valid frontmatter, and loads one with `trigger: model_decision`
+ * as a path and a description the agent reads on demand (specs/harness-epic C-01). Every generated file carries it.
+ */
+const frontmatter = (description) => `---\ntrigger: model_decision\ndescription: "${description}"\n---\n`;
+
 const cycleFile = [
+    frontmatter('The eight stages of the development cycle with their lead skills, deliverables and procedures, and what a spec directory holds. Read when starting a change or moving between stages.'),
     '# The operating cycle',
     '',
     GENERATED_MARKER,
     '',
     '> Generated from `workflow.ai.yml` by `node scripts/sync-agent-docs.mjs`. `AGENTS.md` carries the',
-    `> precedence, the tracks, the gates and one line per rule; this file carries the stages and skills, and \`${RULES_LINK}\` the rules.`,
-    '',
-    '## What each track delivers',
-    '',
-    ...deliverableTable,
+    `> precedence, the tracks, the gates and one line per rule. The skills are in \`${SKILLS_LINK}\`, what each track delivers in \`${DELIVERY_LINK}\`.`,
     '',
     '## Stages',
     '',
@@ -142,7 +142,13 @@ const cycleFile = [
     `\`${specKit.omission_heading}\`, one bullet per file naming it and the reason it does not apply.`,
     `Copy \`${specKit.template}/\` to start. \`scripts/check-workflow.mjs\` enforces this.`,
     '',
-    '## Skills and when they lead',
+].join('\n');
+
+const skillsFile = [
+    frontmatter('Which skill leads which kind of work, and its name in Claude Code. Read when choosing a skill for a task.'),
+    '# Skills and when they lead',
+    '',
+    GENERATED_MARKER,
     '',
     'Canonical text: `.agents/skills/<name>/SKILL.md`. Antigravity discovers that directory natively.',
     'Claude Code reads the mirror in `.claude/skills/`, where the name loses its underscores. Tools',
@@ -151,6 +157,18 @@ const cycleFile = [
     '| Skill | Claude Code | Applies to |',
     '| :--- | :--- | :--- |',
     ...skills.map((skill) => `| \`${skill.name}\` | \`/${slug(skill.name)}\` | ${skill.scope} |`),
+    '',
+].join('\n');
+
+const deliveryFile = [
+    frontmatter('What each track delivers, and the CI checks a pull request needs before it merges. Read before opening a pull request.'),
+    '# What a change delivers',
+    '',
+    GENERATED_MARKER,
+    '',
+    '## What each track delivers',
+    '',
+    ...deliverableTable,
     '',
     '## Required before a pull request merges',
     '',
@@ -161,17 +179,30 @@ const cycleFile = [
     '',
 ].join('\n');
 
-const rulesFile = [
-    '# Architectural rules, with what enforces each',
-    '',
-    GENERATED_MARKER,
-    '',
-    '> Generated from `workflow.ai.yml` by `node scripts/sync-agent-docs.mjs`. `AGENTS.md` carries the first',
-    '> sentence of each; this file carries all of it and what fails when it is broken.',
-    '',
-    ...rules.map((entry) => `- ${prose(entry.rule)}\n  *Enforced by:* ${entry.enforced_by}`),
-    '',
-].join('\n');
+const generatedRuleFiles = new Map([
+    ['workflow_cycle.md', cycleFile],
+    ['workflow_skills.md', skillsFile],
+    ['workflow_delivery.md', deliveryFile],
+]);
+
+/**
+ * The hand-written topic files: a sentence that restates an architectural rule is a \`<!-- rule:<id> -->\` block, which this
+ * script writes from workflow.ai.yml (specs/harness-epic H-3). An unknown id or an unclosed block stops the run.
+ */
+const topicChanges = new Map();
+const topicProblems = [];
+for (const name of fs.readdirSync(RULES_DIR).filter((file) => file.endsWith('.md') && !generatedRuleFiles.has(file)).sort()) {
+    const file = path.join(RULES_DIR, name);
+    const before = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+    const { text, unknown, unclosed } = expandRuleBlocks(before, rules, prose);
+    for (const id of unknown) topicProblems.push(`.agents/rules/${name}: <!-- rule:${id} --> names no architectural rule`);
+    if (unclosed > 0) topicProblems.push(`.agents/rules/${name}: ${unclosed} <!-- rule:... --> block(s) with no closing marker`);
+    if (text !== before) topicChanges.set(file, text);
+}
+if (topicProblems.length > 0) {
+    console.error(topicProblems.join('\n'));
+    process.exit(1);
+}
 
 /**
  * Google documents no order between GEMINI.md and AGENTS.md. So neither may hold a rule the other
@@ -191,7 +222,7 @@ It imports \`AGENTS.md\` and stops, so an agent that loads only this file still 
 
 **\`workflow.ai.yml\` is the supreme instruction source.** \`AGENTS.md\` carries the precedence, the
 tracks, the blocking gates and one line per architectural rule; the stages, the skill registry and
-what enforces each rule are in \`.agents/rules/workflow_cycle.md\` and \`.agents/rules/workflow_rules.md\`.
+the full text of every rule are in \`.agents/rules/workflow_cycle.md\`, \`workflow_skills.md\`, \`workflow_delivery.md\` and \`workflow.ai.yml\`.
 
 Project skills live in \`.agents/skills/<name>/SKILL.md\` and are discovered natively, procedures
 (\`spec_driven_development\`, \`verification\`, \`branching\`, \`release\`) included. Workspace rules live in
@@ -205,8 +236,11 @@ const geminiActual = fs.existsSync(geminiFile)
     ? fs.readFileSync(geminiFile, 'utf8').replace(/\r\n/g, '\n')
     : null;
 
-const rulesActual = fs.existsSync(RULES_FILE) ? fs.readFileSync(RULES_FILE, 'utf8').replace(/\r\n/g, '\n') : null;
-const cycleActual = fs.existsSync(CYCLE_FILE) ? fs.readFileSync(CYCLE_FILE, 'utf8').replace(/\r\n/g, '\n') : null;
+const retiredRulesFileExists = fs.existsSync(RETIRED_RULES_FILE);
+const generatedActual = new Map([...generatedRuleFiles.keys()].map((name) => {
+    const file = path.join(RULES_DIR, name);
+    return [name, fs.existsSync(file) ? fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n') : null];
+}));
 
 const target = fs.readFileSync(TARGET, 'utf8').replace(/\r\n/g, '\n');
 const beginAt = target.indexOf(BEGIN);
@@ -224,8 +258,12 @@ const summary = `${tracks.length} tracks, ${stages.length} stages, ${skills.leng
 if (process.argv.includes('--check')) {
     const stale = [];
     if (updated !== target) stale.push('AGENTS.md cycle block');
-    if (cycleActual !== cycleFile) stale.push(cycleActual === null ? `${CYCLE_LINK} (missing)` : `${CYCLE_LINK} (stale)`);
-    if (rulesActual !== rulesFile) stale.push(rulesActual === null ? `${RULES_LINK} (missing)` : `${RULES_LINK} (stale)`);
+    for (const [name, expected] of generatedRuleFiles) {
+        const actual = generatedActual.get(name);
+        if (actual !== expected) stale.push(`.agents/rules/${name} (${actual === null ? 'missing' : 'stale'})`);
+    }
+    for (const file of topicChanges.keys()) stale.push(`${path.relative(ROOT_DIR, file).replace(/\\/g, '/')} (a rule block is stale)`);
+    if (retiredRulesFileExists) stale.push(`${RETIRED_RULES_LINK} (retired: delete it; the rules are indexed in AGENTS.md and written in workflow.ai.yml)`);
     if (geminiActual !== geminiExpected) stale.push(geminiActual === null ? 'GEMINI.md (missing)' : 'GEMINI.md (stale)');
 
     if (stale.length > 0) {
@@ -238,8 +276,9 @@ if (process.argv.includes('--check')) {
     console.log(`AGENTS.md, GEMINI.md and the cycle file are in sync (${summary})`);
 } else {
     fs.writeFileSync(TARGET, updated, 'utf8');
-    fs.writeFileSync(CYCLE_FILE, cycleFile, 'utf8');
-    fs.writeFileSync(RULES_FILE, rulesFile, 'utf8');
+    for (const [name, expected] of generatedRuleFiles) fs.writeFileSync(path.join(RULES_DIR, name), expected, 'utf8');
+    for (const [file, text] of topicChanges) fs.writeFileSync(file, text, 'utf8');
+    if (retiredRulesFileExists) fs.rmSync(RETIRED_RULES_FILE);
     fs.writeFileSync(geminiFile, geminiExpected, 'utf8');
     console.log(`AGENTS.md cycle block, the cycle file and GEMINI.md written (${summary})`);
 }

@@ -1,3 +1,8 @@
+---
+trigger: model_decision
+description: "How to work before, while and after changing code: read first, change what was asked, report what actually ran. Read at the start of any change."
+---
+
 # Agent Execution Standards
 
 ## Before changing anything

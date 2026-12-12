@@ -202,3 +202,20 @@ digits). One debate, one machine: no claim beyond it.
 - The `.indaba/quick/` folder is written without the confinement `--save` has, like Indaba's other `.indaba/` writes.
 - The preview shows the goal and the instruction Indaba adds; the role header and the list of files the engine frames
   them with are described, not reproduced.
+
+## Slice 4: the reply is printed (2026-12-12)
+
+- **Scope.** `indaba` only. `quick` with one agent passes its output to the screen; `run` and `quick` print streamed
+  output through one printer that redacts it.
+- **Security.** Agent output is untrusted: it passes the terminal filter and then the redaction, held per step until a
+  line or a private key block ends. The buffer is bounded (64 KiB a step).
+- **Independent review.** It reproduced three leaks in the first version: a control sequence inside a credential (the
+  filter ran after redaction), a token on the cut of a long line, and a private key block redacted line by line. It also
+  found the reply's last line printed after the call's cost and model lines, and held text lost when a runner threw. All
+  are fixed and have tests, except the token on the cut, which has no test of its own.
+- **Semver.** Breaking, a minor below 1.0: the default output of a one-agent `quick` changed. Recorded in `CHANGELOG.md`.
+- **Known gaps.** The `--tui` dashboard and the web view read trace records that are redacted a chunk at a time, so a
+  credential split across two chunks is shown there (as before this slice). A value that holds a line break, or a line
+  over 64 KiB with no space, can be missed. Not tried with a real agent CLI: what each writes to its output besides the answer is not measured.
+  A debate's calls do not reach the terminal at any verbosity (as before this slice).
+

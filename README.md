@@ -20,10 +20,14 @@ Windows, macOS and Linux. The name is Zulu for a gathering convened to resolve a
 reaching consensus.
 
 ```bash
+npx indaba@next quick "Is plan.md ready to build?" --agent claude-code --plan   # one goal, no file; --plan starts nothing
 npx indaba@next validate workflow.ai.yml
 npx indaba@next plan workflow.ai.yml
 npx indaba@next run workflow.ai.yml
 ```
+
+The first line needs no workflow file: name one agent to ask it, or two to have them debate. See
+[Fastest start](docs/getting-started.md#fastest-start-one-goal-no-file).
 
 > **Status.** A preview: `0.5.0-alpha.0` (2026-12-09) is the newest published version, under the `next` tag. The
 > `latest` tag is moved after a release is checked, so `npm view indaba dist-tags` says where each one points. The API
@@ -68,7 +72,7 @@ The site is built from [`docs/`](docs/README.md).
 - **No file for a one-off.** `indaba quick "Is plan.md ready?" --agent claude-code --agent antigravity:<model>` runs one
   goal with the agents and models you name: one agent runs it, two or more debate it, at `read` unless you allow more.
   It shows the folder, the commit and the full text before it starts, `--plan` starts nothing, and `--save` keeps it as
-  a workflow file ([docs/getting-started.md](docs/getting-started.md#one-goal-without-a-file-indaba-quick)).
+  a workflow file ([docs/getting-started.md](docs/getting-started.md#fastest-start-one-goal-no-file)).
 - **Ready before it runs.** `indaba plan` and `indaba run` print a readiness report: which runner programs and keys are
   missing (names only, never values), which files a workflow declares under `requires`, and what needs your
   confirmation (`indaba run --confirm <id>`). It informs and never blocks a run
@@ -151,7 +155,7 @@ For one question and no file, `npx indaba@next quick "Is plan.md ready to build?
 what would run, and the same line without `--plan` runs it.
 
 In a clone of this repository `indaba` is not a command on your path. Run `pnpm install` and `pnpm build` once, then
-write `pnpm indaba <command>` wherever these pages say `npx indaba <command>`, for example
+write `pnpm indaba <command>` wherever these pages say `npx indaba@next <command>`, for example
 `pnpm indaba run examples/task-pipeline.workflow.ai.yml --tui`.
 
 More in `examples/`: `hello.workflow.ai.yml` (shell only, no key or agent; the first run of
@@ -167,6 +171,8 @@ plugin registers) that rules on a debate that failed; its rulings are kept in a 
 Every command keeps a log in `.indaba/logs/`, redacted, and can also send it to Graylog or any JSON collector
 (`indaba.config`, or `indaba settings`). When something goes wrong, `indaba report` gathers the log, trace and
 environment of a run into one folder to attach to an issue; it sends nothing. See [`docs/logging.md`](docs/logging.md).
+
+Every command and option is listed in [`docs/cli.md`](docs/cli.md).
 
 [`docs/getting-started.md`](docs/getting-started.md) covers prerequisites, environment variables, each
 runner and what a run leaves on disk. [`docs/workflow-format.md`](docs/workflow-format.md) describes
@@ -222,7 +228,7 @@ roles:
 | `shell` | commands from the workflow file | nothing | verification |
 | `claude-code` | `claude -p` | the `claude` CLI | last resort |
 | `codex` | `codex exec --sandbox workspace-write` | the `codex` CLI | last resort |
-| `antigravity` | `agy -p` | the `agy` CLI | last resort |
+| `antigravity` | `agy -p=`, the prompt on its standard input | the `agy` CLI | last resort |
 | `cursor` | `cursor-agent -p` | the `cursor-agent` CLI | last resort |
 | `openclaw` | `openclaw acp`: OpenClaw through its ACP bridge; no `read` or `edit` level, no MCP from the workflow | the `openclaw` program and the OpenClaw Gateway | an OpenClaw you already run |
 | `opencode` | `opencode run` | the `opencode` CLI | last resort; prefer `acp` with `agent: "opencode"` |
@@ -237,7 +243,7 @@ endpoint unreachable). A runner that started and failed is a failed task, never 
 [docs/workflow-format.md](docs/workflow-format.md#transports-and-fallback) for the rules.
 
 The agent CLIs run in a pseudo-terminal when the optional `node-pty` package is available, and over
-plain pipes otherwise, or when the pseudo-terminal could not carry an argument as written. The prompt is always a single argument, never composed into a shell string. On
+plain pipes otherwise, or when the pseudo-terminal could not carry an argument as written. `claude-code` receives the prompt on standard input (since `0.5.0-alpha.0`) and `antigravity` will in the next release; the other agent CLIs get it as one argument. It is never composed into a shell string. On
 Windows a CLI that is only a `.cmd` shim cannot be started; use a native executable.
 
 ## Extension
@@ -247,7 +253,7 @@ default-exports `{ name, register(host) }` and load it with `--plugin`. The cont
 `@indaba/core`, and the built-ins register through the same host a plugin gets.
 
 ```bash
-npx indaba run workflow.ai.yml --plugin ./plugins/demo.js
+npx indaba@next run workflow.ai.yml --plugin ./plugins/demo.js
 ```
 
 See [`docs/extending.md`](docs/extending.md) for a complete example.

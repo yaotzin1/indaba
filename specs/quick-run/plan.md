@@ -128,3 +128,14 @@ the runner's own read mode, and `plan` and the start of the run say that nothing
   with the real programs shows it; it costs the maintainer's quota. Run on 2026-11-30: `claude-code` does; `antigravity`
   does not, because plan mode refuses a shell command it asks for. Such a participant now fails with the reason (C-12).
 - A ruling in a quick debate is written to the decision ledger like any ruling. With a unique step id it is not reused.
+
+## Slice 4: the reply is printed (AC-18, AC-19)
+
+- `quick` asks the run path to stream output when one agent is named. `--plan` starts nothing and `--tui` shows output
+  in the dashboard, so neither changes. `@indaba/core`, `@indaba/engine` and the runners are not touched.
+- The printer of streamed output applies the terminal filter first, one per step, then holds text until a line ends and
+  redacts it: dropping a control sequence after redaction would join a credential again. A private key block is held until
+  it ends. What a step has left is printed when its call's span ends, when it changes state, or when the run ends or
+  throws. A line longer than 64 KiB is printed up to a word boundary at least 4 KiB before its end, so the buffer is
+  bounded and a credential on the cut is still seen whole; a line with no such boundary is redacted whole and cut.
+
