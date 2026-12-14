@@ -65,10 +65,13 @@ export type {
   SinkTestResponse,
   SinkType,
   StderrSinkSettings,
+  StreamRedactor,
+  StreamRedactorOptions,
 } from './logging/index.js';
 export {
   createLogger,
   createRedactor,
+  createStreamRedactor,
   defaultLoggingSettings,
   isLogLevel,
   LOG_LEVELS,

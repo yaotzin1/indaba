@@ -46,3 +46,5 @@ export type {
   SinkTestRequest,
   SinkTestResponse,
 } from './settings-api.js';
+export type { StreamRedactor, StreamRedactorOptions } from './stream-redaction.js';
+export { createStreamRedactor } from './stream-redaction.js';
