@@ -1,6 +1,6 @@
 # Roadmap
 
-The order in which to build the parts of Indaba, written on 2026-10-11 and updated after 0.5.0-alpha.0 (2026-12-09).
+The order in which to build the parts of Indaba, written on 2026-10-11 and updated after 0.6.0-alpha.0 (2026-12-14).
 It is a plan, not a promise: the order is the part that matters, and a phase may change after we use what the one
 before it built. What Indaba is for, and which parts exist today, is in [positioning.md](positioning.md).
 
@@ -42,13 +42,7 @@ All previews are on npm under the `next` tag. The CHANGELOG has the detail and t
 | `0.3.0-alpha.0` | 2026-11-28 | Workflow inputs (`--input`, `--input-file`, terminal questions, the `run --tui` form); the readiness report; `indaba plan --explain` and `--json`; the OpenClaw runner; two security fixes: a prompt no longer reaches the shell runner, and a `.cmd` or `.bat` file is never started on Windows |
 | `0.4.0-alpha.0` | 2026-11-30 | Programs are looked up outside the project (a file in the project could run in place of git or an agent); a narrower `PATH` for agents; the pseudo-terminal keeps a command as written; `@indaba/server` carries the licence |
 | `0.5.0-alpha.0` | 2026-12-09 | `indaba quick`, one goal run by one agent or a debate without a workflow file; a debate's output shown one call at a time; a notice when an agent tool ran another model than asked; a role's `model` passed to ACP agents; a debate step's permission level held by every participant; a `read` step judged by what changed during it; a prompt sent on standard input to Claude Code; a script and a workflow that prepare a release. Five breaking entries |
-
-Merged since `0.5.0-alpha.0`, not yet released (the CHANGELOG's Unreleased section has the detail of what a consumer
-installs): `w` on Home manages the
-workflow list (`specs/tui-workflows`); the Markdown reader of `specs/message-rendering`, which nothing draws yet; the
-`antigravity` runner takes its prompt on standard input; `indaba quick` with one agent prints its reply without `-vv`, and
-streamed output is redacted (`specs/quick-run`, slice 4); steps H-1 to H-4 of `specs/harness-epic`, which change only how
-this repository is developed; and documentation (a page of every command, a cookbook for reviewing every change).
+| `0.6.0-alpha.0` | 2026-12-14 | `indaba quick` with one agent prints its reply (the one breaking entry); streamed output is redacted before it is printed; `w` on Home manages the workflow list; the `antigravity` runner takes its prompt on standard input; a Markdown reader in `@indaba/core` that nothing draws yet; a page of every command and a cookbook for reviewing every change |
 
 **Built outside the phases** (0.1.0-alpha.3): logging, `indaba report` and `settings` (`specs/logging`); permission
 levels for agents (`specs/agent-permissions`); a debate arbiter and the decision ledger (`specs/debate-arbiter`); the

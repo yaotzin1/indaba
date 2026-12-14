@@ -29,7 +29,7 @@ npx indaba@next run workflow.ai.yml
 The first line needs no workflow file: name one agent to ask it, or two to have them debate. See
 [Fastest start](docs/getting-started.md#fastest-start-one-goal-no-file).
 
-> **Status.** A preview: `0.5.0-alpha.0` (2026-12-09) is the newest published version, under the `next` tag. The
+> **Status.** A preview: `0.6.0-alpha.0` (2026-12-14) is the newest published version, under the `next` tag. The
 > `latest` tag is moved after a release is checked, so `npm view indaba dist-tags` says where each one points. The API
 > is not stable below 1.0. To work on Indaba, run from a checkout (see [Development](#development)).
 >
@@ -38,7 +38,8 @@ The first line needs no workflow file: name one agent to ask it, or two to have 
 > on your machine (`0.2.0-alpha.0` and older are deprecated on npm). `0.4.0-alpha.0` is a breaking minor: a program is no
 > longer found by name inside the project. See "Security" and "Changed" under `0.4.0-alpha.0` in the
 > [CHANGELOG](CHANGELOG.md). `0.5.0-alpha.0` is a breaking minor too (five entries marked "Breaking"): see
-> [Upgrading](docs/upgrading.md#to-050-alpha0).
+> [Upgrading](docs/upgrading.md#to-050-alpha0). `0.6.0-alpha.0` breaks one thing: `indaba quick` with
+> one agent now prints its reply ([Upgrading](docs/upgrading.md#to-060-alpha0)).
 
 **[Documentation](https://yaotzin1.github.io/indaba/)** ·
 **[Getting started](https://yaotzin1.github.io/indaba/getting-started.html)** ·
@@ -243,7 +244,7 @@ endpoint unreachable). A runner that started and failed is a failed task, never 
 [docs/workflow-format.md](docs/workflow-format.md#transports-and-fallback) for the rules.
 
 The agent CLIs run in a pseudo-terminal when the optional `node-pty` package is available, and over
-plain pipes otherwise, or when the pseudo-terminal could not carry an argument as written. `claude-code` receives the prompt on standard input (since `0.5.0-alpha.0`) and `antigravity` will in the next release; the other agent CLIs get it as one argument. It is never composed into a shell string. On
+plain pipes otherwise, or when the pseudo-terminal could not carry an argument as written. `claude-code` (since `0.5.0-alpha.0`) and `antigravity` (since `0.6.0-alpha.0`) receive the prompt on standard input; the other agent CLIs get it as one argument. It is never composed into a shell string. On
 Windows a CLI that is only a `.cmd` shim cannot be started; use a native executable.
 
 ## Extension

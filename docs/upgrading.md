@@ -9,6 +9,12 @@ npm view indaba dist-tags      # where `next` and `latest` point
 npx indaba@next validate workflow.ai.yml   # runs the newest preview
 ```
 
+## To 0.6.0-alpha.0
+
+One entry is marked "Breaking" in the [CHANGELOG](../CHANGELOG.md#060-alpha0---2026-12-14). `indaba quick` with one agent
+now writes the agent's reply to standard output, between the step states. If a script reads that output, expect the reply
+in it. A debate's output is unchanged.
+
 ## To 0.5.0-alpha.0
 
 Five entries are marked "Breaking" in the [CHANGELOG](../CHANGELOG.md#050-alpha0---2026-12-09), each with its before and after. In short:
