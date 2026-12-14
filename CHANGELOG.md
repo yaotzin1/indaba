@@ -15,6 +15,13 @@ port". The PHP prototype that preceded them was never published.
 
 ## [Unreleased]
 
+## [0.6.0-alpha.0] - 2026-12-14
+
+The tenth preview, published under the `next` tag. `indaba quick` with one agent now prints what the agent writes,
+streamed output is redacted before it is printed, `w` on Home manages the workflow list, and the `antigravity` runner takes a
+long prompt on standard input. **Breaking, hence the minor:** the output of `quick` with one agent now holds the reply; the
+entry below has its before and after. `indaba`'s optional peer range for `@indaba/server` is now `>=0.6.0-alpha.0`.
+
 ### Changed
 
 - **Breaking: `indaba quick` with one agent prints its reply** (minor below 1.0; track `feature`; `specs/quick-run`, AC-18). It printed only the step states unless given `-vv`, so a run looked as if it had answered nothing. **Before:** standard output held the preview, the step states and the result line. **After:** what the agent writes is there too, as it arrives, between the step states. A script that reads that output now finds the reply in it. A debate is unchanged.
@@ -867,7 +874,8 @@ published, so nothing below was ever released.
 - Development governance: `workflow.ai.yml` (the *development* workflow, not the format Indaba
   executes), the agent instruction set, skills, rules, hooks and CI.
 
-[Unreleased]: https://github.com/yaotzin1/indaba/compare/v0.5.0-alpha.0...HEAD
+[Unreleased]: https://github.com/yaotzin1/indaba/compare/v0.6.0-alpha.0...HEAD
+[0.6.0-alpha.0]: https://github.com/yaotzin1/indaba/compare/v0.5.0-alpha.0...v0.6.0-alpha.0
 [0.5.0-alpha.0]: https://github.com/yaotzin1/indaba/compare/v0.4.0-alpha.0...v0.5.0-alpha.0
 [0.4.0-alpha.0]: https://github.com/yaotzin1/indaba/compare/v0.3.0-alpha.0...v0.4.0-alpha.0
 [0.3.0-alpha.0]: https://github.com/yaotzin1/indaba/compare/v0.2.0-alpha.0...v0.3.0-alpha.0
