@@ -59,7 +59,7 @@ says when each shipped.
 
 **Specified, not built**: `step-fanout`, `review-gate`, `question-contract`, `debate-findings`,
 `path-ownership`, `workflow-assistant`, `workflow-supervisor` (an advisory
-model for a workflow), `run-handover`, `landing-recheck`, `arbiter-send-back`, `limit-handoff`, `diff-comments`,
+model for a workflow), `run-handover`, `landing-recheck`, `landing-bisection`, `resource-scopes`, `arbiter-send-back`, `limit-handoff`, `diff-comments`,
 `tracker-triggers`, `run-preview`, `run-integration`, `agent-cli-runners`, `runner-env-passthrough`,
 the spec digests (`H-5`) of `harness-epic`, `telemetry-epic` (`telemetry-model`, `telemetry-tui`, `telemetry-web`, `telemetry-history`; stages 1 to 5 done, first
 slice `telemetry-model`), `tui-questions`, `tui-editing`, and the rest of slices 2 to 4 of `message-rendering` (slice 1, a debate's replies as
