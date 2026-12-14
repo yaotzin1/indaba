@@ -14,7 +14,7 @@ export interface StepDefinition {
 }
 ```
 
-The pure admission decision of `parallel-steps` takes the resources that are held and the order in which steps became
+The pure admission decision of `parallel-steps` takes the resources that are held and the time each step first became
 ready as two more inputs (AC-04 to AC-08). Its exported name and signature are fixed at stage 3.
 
 ## Workflow file

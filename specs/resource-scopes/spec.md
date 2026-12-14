@@ -36,23 +36,33 @@ author's only answer is to set the limit to 1 for the whole run.
 - [ ] AC-02. A name is trimmed, non-empty, at most 128 characters, without control characters, and appears once in a step's
   list. An invalid name is an error that names the step and the field, found by `indaba validate`.
 - [ ] AC-03. In v1 every declared resource is held exclusively: while one step holds it, no other step holds it.
-- [ ] AC-04. A step is admitted only when all its resources are free, and it takes all of them at once or none. A step that
-  cannot wait for one resource while holding another, so two steps cannot wait on each other.
+- [ ] AC-04. A step is admitted only when all its resources are free, and it takes all of them at once or none. It therefore
+  never holds one resource while it waits for another, so two steps cannot wait on each other.
 - [ ] AC-05. A step waiting for a resource does not count toward the limit of steps that may run at once, and is admitted when
   the resources free up and a slot is open.
 - [ ] AC-06. A wait for a resource is not counted against `max_waits`, and a step is never admitted while a resource it
-  declares is held. A holder ends, so the wait is bounded by the holder's own timeout.
-- [ ] AC-07. A step releases its resources when its work and its guards have ended, whatever the outcome (done, failed,
-  timed out, cancelled), and before its landing. A step reset by a retry takes them again when it is admitted again.
-- [ ] AC-08. Steps waiting for the same resource are admitted in the order they became ready, so none starves while
-  others keep arriving.
+  declares is held. A wait has no timeout of its own. It can last as long as the holder, which includes its landing, a
+  resolution and a ruling a person has not yet given.
+- [ ] AC-07. A step holds its resources from its admission until it has landed or has ended without landing (failed, timed
+  out or cancelled). The holding covers its work, its guards, its review, its landing and a resolution of that landing
+  (`parallel-steps` AC-24), because a resolution calls the step's agent and runs its guards again. A step that is put
+  back to wait (`parallel-steps` AC-13 and AC-16) releases them at once. A step aborted by a retry releases them when its
+  execution has ended, not when it is reset. In every case it takes them again when it is admitted again.
+- [ ] AC-08. Admission and reservation use one order: first the steps that `parallel-steps` AC-08a runs alone, then the
+  step that became ready first, and then, for steps that became ready together, the position in the workflow's order. A
+  step that is put back keeps the time it first became ready. A waiting step reserves every resource it declares against
+  the steps after it in this order, so a later step cannot take one of them even when it is free. When nothing is running,
+  no resource is held, and the first ready step in this order is admitted.
 - [ ] AC-09. Resources and the path intents of `parallel-steps` (AC-12) are separate: two steps whose paths do not meet are
   still serialized by a shared resource, and two steps that share no resource are still subject to the paths rule.
-- [ ] AC-10. Where steps never overlap (a limit of 1, a step in the project directory), `resources` has no effect.
+- [ ] AC-10. Where steps never overlap (a limit of 1, a step in the project directory), `resources` changes nothing in the
+  scheduling. AC-11 and the step attribute of AC-12 apply all the same.
 - [ ] AC-11. `indaba plan` shows each step's resources and names the steps a shared resource serializes. It says that
   Indaba does not check that a step uses only what it declares.
-- [ ] AC-12. The span `indaba.step.wait` gains `indaba.wait.reason` (`intent` or `resource`) and, for a resource,
-  `indaba.wait.resource`. A step's span records `indaba.step.resources` (the names, in the order written).
+- [ ] AC-12. The span `indaba.step.wait` gains `indaba.wait.reason` (`intent` or `resource`). A step waits for a resource
+  when a slot is free but a resource it declares is held or reserved. For such a wait, `indaba.wait.resource` names the
+  first such resource in the order the step wrote them, and `indaba.wait.blocker` names the step that holds or reserves
+  it. A step's span records `indaba.step.resources` (the names, in the order written).
 - [ ] AC-13. The locks belong to one run, in the engine's memory. Nothing is written to disk and nothing is shared between
   runs or processes.
 - [ ] AC-14. Every new line is covered by tests; the 85% floor holds.
@@ -72,6 +82,8 @@ author's only answer is to set the limit to 1 for the whole run.
 
 | Situation | Expected behaviour |
 | :--- | :--- |
+| a step is put back to wait for another step's paths | it releases its resources at once |
+| the holder's landing is in a resolution | it keeps its resources until the landing ends |
 | the holder fails, times out or is cancelled | its resources are released and the next waiting step is admitted |
 | the holder is retried (`retry_step`) | it releases, and takes them again when it is admitted again, behind steps already waiting |
 | the run is cancelled | waiting steps never start; every held resource is released |
@@ -104,8 +116,9 @@ Recommended defaults, for the maintainer to confirm:
   field also works for agent steps, which cannot state a resource in their intent call.
 - **C-03.** Locks within one run only. A lock between runs needs a file or a service outside the run, with stale-lock
   rules; recommended its own specification if it is asked for.
-- **C-04.** Open: the release point. Recommended: after the guards, before the landing (AC-07), because guards often run
-  the tests that use the resource, and a landing uses only files.
+- **C-04.** Open: the release point. Recommended, and written as AC-07: after the step has landed. Releasing after the guards
+  would let steps start sooner, but a resolution and a guard run on the combined result (`parallel-steps` AC-22a, not
+  implemented) would then use a resource that another step may hold.
 - **C-05.** A name's form (`db:postgres-test`, `port:8080`) is a convention in the docs. Indaba does not parse it.
 
 ## Artifacts not written
