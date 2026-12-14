@@ -5,6 +5,20 @@ brought, newest first, and what to do when you upgrade. The [CHANGELOG](../CHANG
 class; [upgrading.md](upgrading.md) has the steps. What `latest` points to is not the same thing as the newest release:
 `npm view indaba dist-tags` says where each tag is.
 
+## 0.6.0-alpha.0 (2026-12-14)
+
+A one-agent run shows its answer. **Breaking, hence the minor.**
+
+- **Breaking:** `indaba quick` with one agent prints what the agent writes, between the step states. Before, it printed only
+  the step states unless given `-vv`.
+- **Streamed output is redacted** before `run -vv` and `quick` print it, so it appears a line at a time. The `--tui`
+  dashboard still redacts a chunk at a time.
+- **`w` on Home manages the workflow list**: hide, edit, copy, add, rescan and remove entries.
+- The `antigravity` runner sends its prompt on standard input, so a long prompt no longer hits the Windows command-line limit.
+- `@indaba/core` gains `readMarkdown`. Nothing draws its result yet.
+
+Steps: [upgrading.md](upgrading.md#to-060-alpha0).
+
 ## 0.5.0-alpha.0 (2026-12-09)
 
 A debate without a file, and five breaking changes. **Breaking, hence the minor.**

@@ -65,7 +65,7 @@ and a test change second.
 ## Progress
 
 What is done and what is not, from the first day a spec was written to its last change. Last checked against
-`main` on 2026-12-12 (commit `67831a9`, release `0.5.0-alpha.0`), with `quick-run` slice 4, which arrives with this line. Every date is a commit date from git; a bar is the time the spec
+`main` on 2026-12-14 (commit `5d48f2c`, release `0.6.0-alpha.0`). Every date is a commit date from git; a bar is the time the spec
 directory was being worked on, not an estimate. Grey is implemented, at least in part (the Status column of the
 next table gives the exceptions); blue is specified and waiting.
 The Status column of the next table gives the same facts with the exceptions.
