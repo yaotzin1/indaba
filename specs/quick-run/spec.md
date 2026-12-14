@@ -66,8 +66,8 @@ every such debate needs (what agreement means, how to answer first, not to chang
 - [ ] AC-18 A quick run with one agent prints what the agent writes to its output, as it streams, without any option
   (C-13). A debate is unchanged: it prints the step states and where the transcript is, not what the agents write.
 - [ ] AC-19 A credential in streamed output is shown as `[redacted]`, also when it arrives split across chunks. This
-  holds for every streamed output `run` and `quick` print as lines (C-14). The dashboard of `--tui` is not covered: it
-  reads the trace records, which are redacted a chunk at a time.
+  holds for every streamed output `run` and `quick` print as lines (C-14). Since 2026-12-14 the engine redacts the
+  stream itself (`specs/logging`, AC-26), so the dashboard of `--tui` is covered too.
 
 ## 4. Non-goals
 

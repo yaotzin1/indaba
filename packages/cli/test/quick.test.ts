@@ -52,7 +52,7 @@ const runner = (name, levels) => ({
       request.onOutput?.(marks + 'BEGIN PRIVATE KEY' + marks + '\\n');
       request.onOutput?.('bodyofthekey\\n');
       request.onOutput?.(marks + 'END PRIVATE KEY' + marks + '\\n');
-      request.onOutput?.('word '.repeat(20000));
+      request.onOutput?.('word '.repeat(10000));
       request.onOutput?.('\\n' + marks + 'BEGIN PRIVATE KEY' + marks + '\\n' + 'b'.repeat(70000));
       request.onOutput?.('stillthekey\\n');
       return new RunResult({ exitCode: 0, output: 'done' });
@@ -333,15 +333,15 @@ describe('indaba quick: the run (AC-02, AC-04, AC-05, AC-13)', () => {
     }
   });
 
-  it('prints a line with no end in parts, and keeps a credential on the cut redacted (AC-19)', async () => {
+  it('leaves a line too long to check out of what it prints, never a part of it (AC-19)', async () => {
     const t = await setup();
     process.env.QUICK_TEST_SECRET_KEY = secret;
     try {
       const result = await t.quick('ENDLESS', '--agent', 'fake');
       expect(result.code, result.out + result.err).toBe(0);
-      expect(result.out).toContain('aaaa[redacted]z\n');
-      expect(result.out).not.toContain(secret);
-      expect(result.out.match(/a/g)?.length).toBeGreaterThanOrEqual(70000);
+      expect(result.out).toContain('[redacted] (a line too long to check was left out)\n');
+      expect(result.out).not.toContain('aaaa');
+      expect(result.out).not.toContain(secret.slice(0, 6));
     } finally {
       delete process.env.QUICK_TEST_SECRET_KEY;
     }
@@ -357,7 +357,7 @@ describe('indaba quick: the run (AC-02, AC-04, AC-05, AC-13)', () => {
       expect(result.out).not.toContain(secret);
       expect(result.out).not.toContain('bodyofthekey');
       expect(result.out).not.toContain('stillthekey');
-      expect(result.out.match(/word /g)).toHaveLength(20000);
+      expect(result.out.match(/word /g)).toHaveLength(10000);
     } finally {
       delete process.env.QUICK_TEST_SECRET_KEY;
     }

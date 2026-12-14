@@ -44,6 +44,9 @@ All previews are on npm under the `next` tag. The CHANGELOG has the detail and t
 | `0.5.0-alpha.0` | 2026-12-09 | `indaba quick`, one goal run by one agent or a debate without a workflow file; a debate's output shown one call at a time; a notice when an agent tool ran another model than asked; a role's `model` passed to ACP agents; a debate step's permission level held by every participant; a `read` step judged by what changed during it; a prompt sent on standard input to Claude Code; a script and a workflow that prepare a release. Five breaking entries |
 | `0.6.0-alpha.0` | 2026-12-14 | `indaba quick` with one agent prints its reply (the one breaking entry); streamed output is redacted before it is printed; `w` on Home manages the workflow list; the `antigravity` runner takes its prompt on standard input; a Markdown reader in `@indaba/core` that nothing draws yet; a page of every command and a cookbook for reviewing every change |
 
+Merged since `0.6.0-alpha.0`, not yet released: streamed output is redacted as a stream before it is stored, shown or given
+to plugins (`specs/logging`, section 9).
+
 **Built outside the phases** (0.1.0-alpha.3): logging, `indaba report` and `settings` (`specs/logging`); permission
 levels for agents (`specs/agent-permissions`); a debate arbiter and the decision ledger (`specs/debate-arbiter`); the
 OpenCode runner (`specs/opencode`). Built later, also outside the phases: parallel steps, the terminal application

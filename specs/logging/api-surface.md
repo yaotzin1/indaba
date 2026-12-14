@@ -79,3 +79,13 @@ export const noopLogger: Logger;
 
 Every `logger` option is optional and defaults to `noopLogger`, so an embedder who passes nothing sees no change. No
 default, field meaning, event or span attribute changes. The new file lives under the gitignored `.indaba/`.
+
+## Streamed output (spec section 9; implemented)
+
+| Change | Kind | Semver |
+| :--- | :--- | :--- |
+| `createStreamRedactor(redact, { maxHeld? })`, `StreamRedactor`, `StreamRedactorOptions` in `@indaba/core` | new export | minor |
+| The text and chunking of `StepOutput` and `StepThought` events | behaviour: redacted, filtered, released in whole lines, a line over 64 KiB left out | minor below 1.0, stated in the CHANGELOG |
+| The text of `output` and `thought` records in `events.jsonl` | behaviour; the record shape is unchanged | patch |
+| `createRedactor` also replaces each line of a value that holds line breaks | behaviour | patch |
+| The process runner holds error output until standard output is between lines | behaviour | patch |

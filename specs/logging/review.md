@@ -78,3 +78,18 @@ TCP and UDP listeners), `engine/test/project-config.test.ts`, `runners/test/logg
 - Two processes writing the same day's file each keep their own byte count, so the size cap is approximate then.
 - The early exit is tested through `EarlyExit` and `main`, not by sending a real second SIGINT to the built binary.
 - The web Settings screen (T-12) is on `feat/web-app-logging`; it merges after this branch and `feat/web-app`.
+
+## Streamed output (spec section 9), 2026-12-14
+
+1. **Boundary and layering:** the stream redactor is pure and in `@indaba/core`; the engine applies it; the runner only
+   orders its two streams.
+2. **Determinism and failure isolation:** no clock or random source. Text that cannot be redacted is not delivered, and an
+   observer that throws at the final flush does not replace the runner's result.
+3. **Public surface and semver:** `api-surface.md`; minor below 1.0.
+4. **Security:** two rounds of an independent review by a second agent. The first showed that cutting long lines leaked
+   credentials, and the design changed to whole lines. The second found six smaller leaks, fixed with tests; no third
+   round was run on those fixes. The limits are in section 9.
+5. **Observability and honest numbers:** `indaba.thought.chars` still counts what was received.
+6. **Dependencies and packaging:** none added.
+7. **Verification:** `pnpm build`, `pnpm typecheck` and `pnpm qa` on Windows; Linux and macOS run in CI. The packed-install
+   smoke test was not run locally.

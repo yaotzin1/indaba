@@ -1,6 +1,7 @@
 import { mkdir, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
+  createRedactor,
   DecisionType,
   GuardResult,
   Isolation,
@@ -16,6 +17,7 @@ import {
   SpanStarted,
   type StepDefinition,
   StepOutput,
+  StepThought,
   TokenUsage,
   Tracer,
   type WorkflowDefinition,
@@ -558,6 +560,105 @@ describe('StepExecutor: streamed output as events', () => {
     await executor.run(step({ id: 's', role: 'a' }), workflow([]), '.', span, { onOutput: sink });
 
     expect(requests[0]?.onOutput).toBe(sink);
+  });
+});
+
+describe('StepExecutor: streamed output is redacted as a stream (specs/logging, AC-26 to AC-28)', () => {
+  // Built from parts, so no file holds anything shaped like a credential.
+  const secret = ['engine', 'stream', 'secret'].join('-');
+  const redact = createRedactor({ environment: { ENGINE_TOKEN: secret } });
+
+  async function redacting(runner: Runner, options: { redact?: (text: string) => string } = { redact }) {
+    const events = new SimpleEventDispatcher();
+    const seen: { kind: 'output' | 'thought' | 'ended'; text: string; seq: number }[] = [];
+    events.addListener(StepOutput, (e) => {
+      seen.push({ kind: 'output', text: e.text, seq: e.seq });
+    });
+    events.addListener(StepThought, (e) => {
+      seen.push({ kind: 'thought', text: e.text, seq: e.seq });
+    });
+    events.addListener(SpanEnded, (e) => {
+      if (e.span.name === 'invoke_agent agent') {
+        seen.push({ kind: 'ended', text: '', seq: 0 });
+      }
+    });
+    const tracer = new Tracer(new FixedClock(), events, new SequenceIds());
+    const executor = new StepExecutor({
+      runners: new FakeRegistry([runner]),
+      guards: new GuardRegistry(),
+      tracer,
+      events,
+      ...options,
+    });
+    const root = await tracer.startTrace('root');
+    const caller: string[] = [];
+    const run = () =>
+      executor.run(step({ id: 's', role: 'a' }), workflow([]), '.', root, {
+        onOutput: (text) => caller.push(text),
+      });
+    return { run, seen, caller };
+  }
+
+  const texts = (seen: { kind: string; text: string }[], kind: string): string =>
+    seen
+      .filter((e) => e.kind === kind)
+      .map((e) => e.text)
+      .join('');
+
+  it('gives events and the caller no part of a credential split across chunks, in output or reasoning', async () => {
+    const runner = new FakeRunner('agent', (request) => {
+      request.onOutput?.(`key ${secret.slice(0, 5)}`);
+      request.onThought?.(secret.slice(0, 9));
+      request.onOutput?.(`${secret.slice(5)}\nlast ${secret.slice(0, 3)}`);
+      request.onThought?.(secret.slice(9));
+      // A control sequence inside the credential would otherwise hide it from the redaction.
+      request.onOutput?.(`\u001b[0m${secret.slice(3)}`);
+      return ok();
+    });
+    const t = await redacting(runner);
+
+    await t.run();
+
+    expect(texts(t.seen, 'output')).toBe('key [redacted]\nlast [redacted]');
+    expect(texts(t.seen, 'thought')).toBe('[redacted]');
+    expect(t.caller.join('')).toBe('key [redacted]\nlast [redacted]');
+    expect(t.seen.filter((e) => e.kind === 'output').map((e) => e.seq)).toEqual([0, 1]);
+    // What was held is delivered before the call's span ends.
+    expect(t.seen.at(-1)?.kind).toBe('ended');
+  });
+
+  it('delivers what is held when the runner throws, and nothing that arrives afterwards', async () => {
+    let late: ((chunk: string) => void) | undefined;
+    const runner = new FakeRunner('agent', (request) => {
+      late = request.onOutput;
+      request.onOutput?.('partial');
+      throw new RunnerError('broke');
+    });
+    const t = await redacting(runner);
+
+    await t.run().catch(() => undefined);
+    late?.('after the end\n');
+
+    expect(texts(t.seen, 'output')).toBe('partial');
+  });
+
+  it('drops text that cannot be redacted', async () => {
+    const runner = new FakeRunner('agent', (request) => {
+      request.onOutput?.('line\n');
+      return ok();
+    });
+    const t = await redacting(runner, {
+      redact: (text) => {
+        if (text.startsWith('line')) {
+          throw new Error('no');
+        }
+        return text;
+      },
+    });
+
+    await t.run();
+
+    expect(texts(t.seen, 'output')).toBe('');
   });
 });
 

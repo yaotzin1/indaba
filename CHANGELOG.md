@@ -15,6 +15,19 @@ port". The PHP prototype that preceded them was never published.
 
 ## [Unreleased]
 
+### Security
+
+- **A credential split across streamed chunks is now redacted** (track `feature`; `specs/logging`, AC-24 to AC-31). An agent's output and reasoning were redacted a chunk at a time, so a credential cut in two could be stored in `.indaba/traces`, shown by `run --tui`, `watch` and the web view, written to the `debug` log and passed to plugin listeners. The engine now redacts each call's stream, a whole line at a time, before any of them receives it. A value that holds line breaks is also replaced line by line. **A line longer than 64 KiB is left out** of what is shown, stored and dispatched, with a marker, and is not cut into parts; the step's result keeps it. This affects every published release up to `0.6.0-alpha.0`; traces already written are not rewritten, so delete `.indaba/traces` if a credential may be in them.
+
+### Changed
+
+- **Error output of a CLI or shell step waits for a line of standard output to end** (patch). On pipes the two streams share one consumer, and error output landing inside a line could split a credential.
+- **What `StepOutput` and `StepThought` carry** (minor, below 1.0). When the engine is given a `redact` function, their text is redacted, has no terminal control sequences and arrives in whole lines, so it no longer matches a runner's chunks and is shown later. Without `redact`, chunks arrive as before. The step's result is unchanged.
+
+### Added
+
+- **`createStreamRedactor` in `@indaba/core`** (minor): redaction of text that arrives in chunks.
+
 ## [0.6.0-alpha.0] - 2026-12-14
 
 The tenth preview, published under the `next` tag. `indaba quick` with one agent now prints what the agent writes,

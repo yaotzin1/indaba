@@ -79,8 +79,9 @@ Behaviour worth knowing:
   goes into a trace.
 
 Events you can listen to, all exported from `@indaba/core`: `StepStatusChanged` (`taskId`, `stepId`,
-`from`, `to`, optional `reason`), `SpanStarted` and `SpanEnded` (each carries a `span`), and `StepOutput` (`traceId`, `spanId`, `seq`, `text`: a
-chunk a runner streamed, not yet redacted), and `BoardRecorded` (`traceId` and `record`: every record the run's board
+`from`, `to`, optional `reason`), `SpanStarted` and `SpanEnded` (each carries a `span`), and `StepOutput` (`traceId`, `spanId`, `seq`, `text`: what
+a runner streamed, a line at a time, redacted and without terminal control sequences when the engine has a `redact`
+function, as the command line's engine does; the runner's chunk as it came otherwise), and `BoardRecorded` (`traceId` and `record`: every record the run's board
 makes, in order, already cleaned and redacted; a `board` start record, a `post`, a `settle` or a `truncated`). The built-in
 board file writer is a listener of `BoardRecorded` like any other, so a plugin sees exactly what it sees; for the notes
 between steps see [the board](workflow-format.md#the-board-notes-between-steps). Names and payloads are public surface.

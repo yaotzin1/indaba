@@ -50,6 +50,10 @@ export function executeProcess(options: ExecuteOptions): Promise<ProcessRunResul
   return withConfinedTemp(options.request.workdir, (tempDir) => runProcess(options, tempDir));
 }
 
+/** Error output held for a line of standard output to end is delivered anyway above this many characters. */
+const MAX_WAITING_CHARS = 64 * 1024;
+const ERROR_LEFT_OUT = '(error output too long to hold was left out here)\n';
+
 async function runProcess(options: ExecuteOptions, tempDir: string): Promise<ProcessRunResult> {
   const { request } = options;
   const started = performance.now();
@@ -65,6 +69,46 @@ async function runProcess(options: ExecuteOptions, tempDir: string): Promise<Pro
     tempDir,
   });
 
+  // The two streams share one consumer. Error output waits for standard output to be between lines, so that it never
+  // lands inside one and splits a credential apart before the engine redacts it (specs/logging, AC-25).
+  let betweenLines = true;
+  let waiting = '';
+  let droppingLine = false;
+  const deliver = (text: string): void => {
+    if (text !== '' && request.onOutput !== undefined && !callbackFailed) {
+      try {
+        request.onOutput(text);
+      } catch (error) {
+        // A throwing consumer must not take down the child's event loop; surface it afterwards.
+        callbackFailed = true;
+        callbackError = error;
+      }
+    }
+  };
+  const releaseErrorLines = (): void => {
+    if (!betweenLines) {
+      return;
+    }
+    const upTo = waiting.lastIndexOf('\n') + 1;
+    deliver(waiting.slice(0, upTo));
+    waiting = waiting.slice(upTo);
+  };
+  /** Takes error output. Too much to hold is left out whole, never delivered in parts or into another line. */
+  const holdError = (chunk: string): void => {
+    let rest = chunk;
+    if (droppingLine) {
+      const newline = rest.indexOf('\n');
+      droppingLine = newline < 0;
+      rest = droppingLine ? '' : rest.slice(newline + 1);
+    }
+    waiting += rest;
+    releaseErrorLines();
+    if (waiting.length > MAX_WAITING_CHARS) {
+      droppingLine = !waiting.endsWith('\n');
+      waiting = ERROR_LEFT_OUT;
+    }
+  };
+
   const outcome = await options.spawner.run(
     {
       command: options.command,
@@ -79,22 +123,20 @@ async function runProcess(options: ExecuteOptions, tempDir: string): Promise<Pro
       onData: (stream, chunk) => {
         if (stream === 'stderr') {
           stderr += chunk;
+          holdError(chunk);
         } else {
           stdout += chunk;
-        }
-        if (request.onOutput !== undefined && !callbackFailed) {
-          try {
-            request.onOutput(chunk);
-          } catch (error) {
-            // A throwing consumer must not take down the child's event loop; surface it afterwards.
-            callbackFailed = true;
-            callbackError = error;
-          }
+          betweenLines = chunk.endsWith('\n');
+          deliver(chunk);
+          releaseErrorLines();
         }
       },
     },
     options.signal,
   );
+  if (waiting !== '') {
+    deliver(betweenLines ? waiting : `\n${waiting}`);
+  }
   if (callbackFailed) {
     throw callbackError;
   }

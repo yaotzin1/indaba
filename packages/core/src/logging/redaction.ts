@@ -89,8 +89,19 @@ export function secretValuesOf(environment: Readonly<Record<string, string | und
   return sortedValues(values);
 }
 
+/**
+ * A value that holds line breaks is also matched line by line: output is redacted a line at a time, and its line ends
+ * may differ. The frame lines of a key are not secrets, and replacing them would hide another key from its shape.
+ */
+function withLines(value: string): string[] {
+  const lines = value.split(/\r?\n/);
+  return lines.length === 1 ? [value] : [value, ...lines.filter((line) => !line.startsWith('-----'))];
+}
+
 function sortedValues(values: Iterable<string>): string[] {
-  return [...values].filter((value) => value.length >= MIN_SECRET_LENGTH).sort((a, b) => b.length - a.length);
+  return [...new Set([...values].flatMap(withLines))]
+    .filter((value) => value.length >= MIN_SECRET_LENGTH)
+    .sort((a, b) => b.length - a.length);
 }
 
 export interface RedactorOptions {

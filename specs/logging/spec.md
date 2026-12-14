@@ -213,6 +213,51 @@ there, and a person with nothing must still get usable files with no setup.
    UDP are supported because many installations only open those. TLS for TCP is out of this step unless the maintainer
    needs it, because `node:tls` is a security surface of its own.
 
+## 9. Streamed output (slice added 2026-12-14; implemented)
+
+**The problem.** A runner streams a step's output and reasoning in chunks, and a credential can be split across two of
+them. `createRedactor` sees one string at a time, so neither half matches. The engine puts each raw chunk into a
+`StepOutput` or `StepThought` event, which reaches plugin listeners unredacted. `RunEventWriter` then redacts chunk by
+chunk, so both halves are stored in `.indaba/traces` and shown by `run --tui`, `watch` and the web view. The `debug` log
+record `engine.output` has the same gap. Only the text `run -vv` and `quick` print is protected
+(`specs/quick-run`, AC-19).
+
+**Acceptance criteria**
+
+- [x] AC-24. `@indaba/core` offers a stream redactor built from a redaction function: it takes chunks, returns the lines
+  that are safe to release, and returns the rest when the stream ends. It is pure and reads no clock.
+- [x] AC-25. A credential that `createRedactor` recognises in the whole text is replaced however the text is split into
+  chunks, including one character at a time.
+- [x] AC-26. The engine passes output and reasoning through it, one instance per span and per stream, before it
+  dispatches `StepOutput` or `StepThought` and before it calls the caller's sinks. No listener, trace, log record or
+  screen receives the raw chunk.
+- [x] AC-27. Terminal control sequences are removed before redaction, so that removing them later cannot join the parts
+  of a credential.
+- [x] AC-28. Held text is released when the runner call ends, whether it succeeds, fails, times out or is cancelled, and
+  before the span ends.
+- [x] AC-29. What is held is bounded, and a private key block is held or replaced as one until it ends.
+- [x] AC-30. Stall detection still observes the runner's raw activity, so holding text back never looks like silence.
+- [x] AC-31. `run -vv` and `quick` use the same stream redactor, and the separate one in the command line is removed.
+
+**Limits.** A line longer than 64 KiB is not shown, stored or given to listeners; the step's result still has it. A
+credential that the agent itself breaks over lines, other than after `Bearer` or `Authorization`, is not found, as in any
+whole text. In a pseudo-terminal the operating system merges the two output streams, so Indaba cannot keep error output
+out of a line there. On pipes the process runner holds error output until standard output is between lines.
+
+**Behaviour a consumer notices.** A `StepOutput` or `StepThought` chunk no longer matches a runner's chunk: it arrives
+redacted, filtered and later, and the number of events differs. The step's result text is not affected.
+
+**Clarifications** (C-01 built as recommended; C-02 and C-03 changed during implementation; none is confirmed by the
+maintainer)
+
+- **C-01.** Redaction is in the engine, at dispatch (AC-26), because `secrets-never-logged` covers events and plugin
+  listeners receive them.
+- **C-02.** Only whole lines are released. The draft also cut a long line at a word boundary; an independent review on
+  2026-12-14 showed that no cut inside a line is safe, so there is none. A line that ends by naming a credential waits
+  for the next one.
+- **C-03.** A line is held up to 64 KiB, and a longer one is left out with a marker. It is a chosen value, not a
+  measurement. The draft's 4 KiB with parts is dropped with C-02.
+
 ## Artifacts not written
 
 - `events.md`: logging adds no event and no span attribute (records are not events).

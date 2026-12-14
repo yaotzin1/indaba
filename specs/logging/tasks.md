@@ -63,3 +63,14 @@ Ordered by dependency. Domain first, infrastructure second, console and document
 - [x] **T-18** `CHANGELOG.md` under Unreleased (a minor, below 1.0).
 - [x] **T-19** `specs/DEPENDENCY_MAP.md`; no dependency is added.
 - [x] **T-20** The architectural rule in `workflow.ai.yml` ("logging is a must"), with a `Workflow-Change:` trailer, then the sync scripts.
+
+## Streamed output (spec section 9)
+
+- [x] **T-21** core: `createStreamRedactor`, with every split of a text giving the result of the whole text.
+  `packages/core/test/stream-redaction.test.ts`.
+- [x] **T-22** engine: redact each call's output and reasoning at dispatch; flush before the span ends.
+  `packages/engine/test/step-executor.test.ts`.
+- [x] **T-23** cli: remove the second stream redactor from `main.ts`.
+- [x] **T-25** runners: error output never lands inside a line of standard output.
+  `packages/runners/test/process-streams.test.ts`.
+- [x] **T-24** `CHANGELOG.md`, this spec, `specs/quick-run` AC-19.

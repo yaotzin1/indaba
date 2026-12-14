@@ -23,6 +23,7 @@ import {
   BoardKind,
   buildDigest,
   ConsensusArbiter,
+  createStreamRedactor,
   DagBuilder,
   DEFAULT_READ_KINDS,
   DEFAULT_TIMEOUT_SECONDS,
@@ -70,7 +71,7 @@ import {
 import type { GuardRegistry } from '../guard/registry.js';
 import { buildInputsSection } from '../inputs/section.js';
 import { SystemClock } from '../observability/system.js';
-import { sanitize } from '../trace/sanitize.js';
+import { createSanitizer, sanitize } from '../trace/sanitize.js';
 import { Git } from '../workspace/git.js';
 import { inRepository, ReadBaseline } from '../workspace/read-baseline.js';
 import type { RunnerPlan } from './chain.js';
@@ -165,6 +166,7 @@ export class StepExecutor {
   private readonly inputs: ResolvedInputs | undefined;
   private readonly clock: Clock;
   private readonly redact: (text: string) => string;
+  private readonly redactsStreams: boolean;
   private readonly dag = new DagBuilder();
   private readonly git = new Git();
 
@@ -180,6 +182,7 @@ export class StepExecutor {
     this.inputs = options.inputs;
     this.clock = options.clock ?? new SystemClock();
     this.redact = options.redact ?? ((text) => text);
+    this.redactsStreams = options.redact !== undefined;
     this.timeoutSeconds = options.timeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS;
     this.mcp = new McpPlanner(options.runners);
     this.events = options.events;
@@ -1103,60 +1106,108 @@ ${digest}`,
   }
 
   /**
-   * What a runner is given to stream into: the caller's own sink, and, when there is a dispatcher, a
-   * `StepOutput` event for each chunk. Nothing is added when neither is wanted.
+   * One stream of one call (specs/logging, AC-26 to AC-28): what is delivered has lost its terminal control sequences,
+   * so that removing them later cannot join a credential, and is redacted as a stream, so that a credential split across
+   * chunks is found. With no redaction function given, a chunk is delivered as it came. After `end`, nothing more is.
    */
-  private outputSink(request: RunRequest, span: Span): Pick<RunRequest, 'onOutput'> {
-    const events = this.events;
-    const sink = request.onOutput;
-    if (events === undefined) {
-      return sink === undefined ? {} : { onOutput: sink };
-    }
-    let seq = 0;
+  private stream(deliver: (text: string) => void): { write(chunk: string): void; end(): void } {
+    const filter = createSanitizer();
+    const redactor = this.redactsStreams ? createStreamRedactor(this.redact) : undefined;
+    let closed = false;
+    const send = (text: () => string): void => {
+      let safe: string;
+      try {
+        safe = text();
+      } catch {
+        return; // text that cannot be redacted is not delivered
+      }
+      if (safe !== '') {
+        deliver(safe);
+      }
+    };
     return {
-      onOutput: (chunk) => {
-        sink?.(chunk);
-        void events.dispatch(new StepOutput(span.traceId, span.spanId, seq++, chunk));
+      write: (chunk) => {
+        if (!closed) {
+          send(() => (redactor === undefined ? chunk : redactor.write(filter(chunk))));
+        }
+      },
+      end: () => {
+        if (!closed && redactor !== undefined) {
+          try {
+            send(() => redactor.end());
+          } catch {
+            // an observer's failure must not replace the runner's own result or error
+          }
+        }
+        closed = true;
       },
     };
   }
 
   /**
+   * What a runner is given to stream into: the caller's own sink, and, when there is a dispatcher, a
+   * `StepOutput` event for each piece delivered. Nothing is added when neither is wanted.
+   */
+  private outputSink(
+    request: RunRequest,
+    span: Span,
+  ): { readonly sink: Pick<RunRequest, 'onOutput'>; readonly end: () => void } {
+    const events = this.events;
+    const caller = request.onOutput;
+    // With nothing to redact or to announce, the caller's own sink is the sink.
+    if (events === undefined && (caller === undefined || !this.redactsStreams)) {
+      return { sink: caller === undefined ? {} : { onOutput: caller }, end: () => undefined };
+    }
+    let seq = 0;
+    const stream = this.stream((text) => {
+      caller?.(text);
+      void events?.dispatch(new StepOutput(span.traceId, span.spanId, seq++, text));
+    });
+    return { sink: { onOutput: stream.write }, end: stream.end };
+  }
+
+  /**
    * What a runner is given for the model's reasoning: the caller's own sink and, when there is a dispatcher, a
-   * `StepThought` event for each non-empty chunk, numbered from 0 within this span. It also counts the characters
-   * received, which the span records when it ends. An observer that throws never fails the step, and the text goes
-   * nowhere else: not to the output, a parser or a span attribute.
+   * `StepThought` event for each non-empty piece delivered, numbered from 0 within this span. It also counts the
+   * characters received, which the span records when it ends. An observer that throws never fails the step, and the
+   * text goes nowhere else: not to the output, a parser or a span attribute.
    */
   private thoughtSink(
     request: RunRequest,
     span: Span,
-  ): { readonly sink: Pick<RunRequest, 'onThought'>; readonly chars: () => number } {
+  ): {
+    readonly sink: Pick<RunRequest, 'onThought'>;
+    readonly chars: () => number;
+    readonly end: () => void;
+  } {
     const events = this.events;
     const caller = request.onThought;
     let seq = 0;
     let chars = 0;
+    const stream = this.stream((text) => {
+      try {
+        caller?.(text);
+      } catch {
+        // an observer's failure is not the step's
+      }
+      if (events !== undefined) {
+        try {
+          events.dispatch(new StepThought(span.traceId, span.spanId, seq++, text)).catch(() => undefined);
+        } catch {
+          // as above
+        }
+      }
+    });
     return {
       chars: () => chars,
+      end: stream.end,
       sink: {
         onThought: (chunk) => {
           if (chunk === '') {
             return;
           }
           chars += chunk.length;
-          try {
-            caller?.(chunk);
-          } catch {
-            // an observer's failure is not the step's
-          }
-          if (events !== undefined) {
-            try {
-              events
-                .dispatch(new StepThought(span.traceId, span.spanId, seq++, chunk))
-                .catch(() => undefined);
-            } catch {
-              // as above
-            }
-          }
+          stream.write(chunk);
         },
       },
     };
@@ -1187,18 +1238,25 @@ ${digest}`,
       }
     };
 
+    const output = this.outputSink(request, span);
     let result: RunResult;
     try {
       signal?.throwIfAborted();
-      result = await runner.run(
-        {
-          ...request,
-          onEvent: (name, attributes) => span.addEvent(name, attributes),
-          ...this.outputSink(request, span),
-          ...thought.sink,
-        },
-        signal,
-      );
+      try {
+        result = await runner.run(
+          {
+            ...request,
+            onEvent: (name, attributes) => span.addEvent(name, attributes),
+            ...output.sink,
+            ...thought.sink,
+          },
+          signal,
+        );
+      } finally {
+        // What is still held is delivered however the call ended, and before the span ends.
+        output.end();
+        thought.end();
+      }
     } catch (error) {
       markThought();
       await this.tracer.endSpan(

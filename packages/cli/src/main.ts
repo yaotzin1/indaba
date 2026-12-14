@@ -25,7 +25,6 @@ import {
   type QuickProblem,
   quickWorkflow,
   SpanEnded,
-  SpanStarted,
   StepStatusChanged,
   Tracer,
   type WorkflowDefinition,
@@ -93,7 +92,6 @@ import { parallelNotice, parseParallelFlag, planGroupLines, resolveLimit } from 
 import { describePermissionFinding, describeUncheckedRead, runnerDefaultWords } from './permission-report.js';
 import { explanationLines, oneLine, renderExplanationJson } from './plan-explain.js';
 import { loadPlugin } from './plugin-loader.js';
-import { createPrintableFilter } from './printable.js';
 import {
   describeQuickProblem,
   parseQuickOptions,
@@ -1360,82 +1358,6 @@ function screenOf(io: Io): Screen {
   };
 }
 
-/** Above this, a line with no end is printed in parts, so what is held stays bounded. */
-const HELD_MAX = 64 * 1024;
-/** At least this much of such a part stays held, so that a credential on the cut is still seen whole. */
-const HELD_TAIL = 4 * 1024;
-
-/** The first line of a private key block, built from parts so that no file holds one. */
-const KEY_BEGIN = new RegExp(`-{5}BEGIN [A-Z ]*${'PRIVATE'} KEY-{5}`, 'g');
-const KEY_END = new RegExp(`-{5}END [A-Z ]*${'PRIVATE'} KEY-{5}`);
-const KEY_HEADER = `${'-'.repeat(5)}BEGIN ${'PRIVATE'} KEY${'-'.repeat(5)}\n`;
-
-/** Where a private key block that has not ended yet starts, or -1. */
-function openKeyAt(text: string): number {
-  const last = [...text.matchAll(KEY_BEGIN)].at(-1);
-  return last === undefined || KEY_END.test(text.slice(last.index)) ? -1 : last.index;
-}
-
-/**
- * Where a long line with no end can be cut: before the last whole word of `head`, so that a word and the one that names
- * it (`Bearer <token>`) stay together. 0 when `head` has no such place.
- */
-function wordCut(head: string): number {
-  const space = /\s/;
-  let at = head.length - 1;
-  while (at >= 0 && !space.test(head.charAt(at))) at -= 1;
-  while (at >= 0 && space.test(head.charAt(at))) at -= 1;
-  while (at >= 0 && !space.test(head.charAt(at))) at -= 1;
-  return at + 1;
-}
-
-/**
- * What agents stream, printed as plain, redacted text (specs/quick-run, AC-19). The terminal filter runs first, so that
- * what it drops cannot join the parts of a credential again after redaction. Each step's text is then held until its line
- * ends, and a private key block until it ends; `end` prints what a step has left, or what all have.
- */
-function printed(screen: Screen, env: Io['env']) {
-  const filters = new Map<string, ReturnType<typeof createPrintableFilter>>();
-  const held = new Map<string, string>();
-  const show = (text: string): void => screen.write(redact(text, env));
-  /** Prints what of a too long text can be printed now, and returns what stays held. */
-  const overflow = (text: string): string => {
-    if (openKeyAt(text) >= 0) {
-      show(text);
-      // What follows still belongs to the key, so it is redacted as one.
-      return KEY_HEADER;
-    }
-    const cut = wordCut(text.slice(0, -HELD_TAIL));
-    if (cut > 0 && text.length - cut <= HELD_MAX) {
-      show(text.slice(0, cut));
-      return text.slice(cut);
-    }
-    const safe = redact(text, env);
-    screen.write(safe.slice(0, -HELD_TAIL));
-    return safe.slice(-HELD_TAIL);
-  };
-  return {
-    write(stepId: string, chunk: string): void {
-      const filter = filters.get(stepId) ?? createPrintableFilter();
-      filters.set(stepId, filter);
-      let text = (held.get(stepId) ?? '') + filter(chunk);
-      const open = openKeyAt(text);
-      const end = text.lastIndexOf('\n', open < 0 ? text.length : open) + 1;
-      if (end > 0) {
-        show(text.slice(0, end));
-        text = text.slice(end);
-      }
-      held.set(stepId, text.length > HELD_MAX ? overflow(text) : text);
-    },
-    end(stepId?: string): void {
-      for (const id of stepId === undefined ? [...held.keys()] : [stepId]) {
-        show(held.get(id) ?? '');
-        held.delete(id);
-      }
-    },
-  };
-}
-
 /** The project directory a run works in, or undefined (after saying so) when it does not exist. */
 async function projectDirOf(parsed: Parsed, io: Io): Promise<string | undefined> {
   try {
@@ -1649,25 +1571,9 @@ async function run(parsed: Parsed, projectDir: string, io: Io, logger: CommandLo
   if (notice !== undefined) {
     screen.line(`${notice}\n`);
   }
-  const output = parsed.verbosity >= 2 || parsed.streamOutput === true ? printed(screen, io.env) : undefined;
-  // What a step's call has left is printed before the lines said about the call: its model and its cost.
-  const stepOfSpan = new Map<string, string>();
-  events.addListener(SpanStarted, (e) => {
-    const own = e.span.attributes['indaba.step.id'];
-    const id = typeof own === 'string' ? own : stepOfSpan.get(e.span.parentSpanId ?? '');
-    if (id !== undefined) {
-      stepOfSpan.set(e.span.spanId, id);
-    }
-  });
-  events.addListener(SpanEnded, (e) => {
-    const id = stepOfSpan.get(e.span.spanId);
-    if (id !== undefined) {
-      output?.end(id);
-    }
-  });
+  // The engine hands over redacted text a line at a time (specs/logging, AC-26, AC-31).
+  const streams = parsed.verbosity >= 2 || parsed.streamOutput === true;
   events.addListener(StepStatusChanged, (e) => {
-    // What the step has left is printed above the line that says it moved on.
-    output?.end(e.stepId);
     const reason = e.reason === undefined ? '' : ` (${e.reason.split('\n')[0] ?? ''})`;
     screen.line(`  ${e.stepId.padEnd(14)} ${e.from} -> ${e.to}${reason}\n`);
   });
@@ -1700,10 +1606,9 @@ async function run(parsed: Parsed, projectDir: string, io: Io, logger: CommandLo
     ...(acknowledged === undefined ? {} : { fullAccessAcknowledged: acknowledged }),
     ...(io.signal === undefined ? {} : { signal: io.signal }),
     ...(parsed.taskId === undefined ? {} : { taskId: parsed.taskId }),
-    ...(output === undefined ? {} : { onStepOutput: output.write }),
+    ...(streams ? { onStepOutput: (_step: string, text: string) => screen.write(text) } : {}),
   });
-  // Also when the run throws: what an agent said before it is still shown.
-  const result = await running.finally(() => output?.end());
+  const result = await running;
 
   screen.line(`Task ${result.taskId} finished: ${result.status} (trace ${result.traceId})\n`);
   if (result.failureReason !== undefined) {
