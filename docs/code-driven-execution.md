@@ -1,4 +1,4 @@
-# Code-driven execution instead of MCP servers: why it can cost less
+# Code-driven execution and MCP: why letting code do the calling can cost less
 
 An agent can reach the outside world in two ways. It can call tools one at a time through Model Context Protocol (MCP) servers, or it can write a small program that does the calling and hands back only the result. This page explains the second way, which this page calls **code-driven execution**, shows how to arrange it in an Indaba workflow, and explains why it often costs fewer tokens than the first. Like [Spending less: experiments](cost-experiments.md), it describes ideas to try on your own setup. It promises no saving, because whether a saving appears depends on your tools, your data and your models, and only a run of your own can tell you.
 
@@ -24,7 +24,7 @@ In a code-driven step, the agent (or you) writes a script that calls the service
 | A repeated task | The model plans every call again | The script is saved and run again |
 | What a run leaves behind | A conversation | A script you can read, review, test and version |
 
-Anthropic's engineering team describes the same idea for MCP servers in [Code execution with MCP](https://www.anthropic.com/engineering/code-execution-with-mcp). It names four sources of savings: loading only the tool definitions a task needs, keeping intermediate results out of the model's context, filtering large results in code before the model sees them, and saving working code so it need not be written again. For one of its examples it reports a drop from 150,000 tokens to 2,000. That figure is Anthropic's, for its own example, and it is not a measurement of Indaba or of your workflow. The same article is clear that running code written by an agent needs a sandbox, resource limits and monitoring, and that those requirements are a cost of their own to weigh against the saving.
+Anthropic's engineering team describes a related idea in [Code execution with MCP](https://www.anthropic.com/research/code-execution-with-mcp). That article keeps the MCP servers and presents them to the agent as code APIs, so that the agent writes code that calls their tools; this page goes a step further and also covers scripts that call a service's SDK or HTTP API directly, which the article does not describe. The article lists several benefits: loading only the tool definitions a task needs, keeping intermediate results out of the model's context, filtering large results in code before the model sees them, keeping private data out of the model's context, and saving working code so it need not be written again. For one of its examples it reports a drop from 150,000 tokens to 2,000. That figure is Anthropic's, for its own example, and it is not a measurement of Indaba or of your workflow. The same article is clear that running code written by an agent needs a sandbox, resource limits and monitoring, and that those requirements are a cost of their own to weigh against the saving.
 
 ## How to use the approach in Indaba
 
@@ -69,8 +69,8 @@ In this arrangement, `scripts/collect-tickets.mjs` might call a tracker's HTTP A
 
 The command lines of a shell step are yours, written in the file, and the documentation of the shell runner is firm that text produced by a model never goes into a command. A script that an agent wrote is a different matter from a command line that an agent wrote, but it deserves the same care, because the script will run with your rights. Two arrangements keep that safe.
 
-- **Write the script in a reviewed step.** Let an agent write `scripts/collect-tickets.mjs` in a step with `isolation: "git_worktree"` and a scope guard, then put a review (a debate with a reviewer, or a human `arbiter`) before the shell step that runs it. The script is then a committed file that someone has read, and not code generated and executed in the same breath.
-- **Run it as a committed file.** The `commands` line names a path, never a string the model composed. The model can change the file only through a step that your review covers.
+- **Write the script in a reviewed step.** Let an agent write `scripts/collect-tickets.mjs` in a step with `isolation: "git_worktree"` and a scope guard, then put a review (a debate with a reviewer, or a human `arbiter`) before the shell step that runs it. Once the script's change has been applied to the project directory, where the shell step runs, it is a file that someone has read, and not code generated and executed in the same breath. Indaba does not apply that change for you before the shell step, so apply and commit it yourself, or run the review and the shell step as separate runs.
+- **Run it as a committed file.** The `commands` line names a path, never a string the model composed. Keep write access to the `scripts/` folder limited to steps that your review covers, because any other agent step that may write there could change the file.
 
 ### 3. Let the agent run code itself when the work is exploratory
 
@@ -89,7 +89,7 @@ The two approaches combine well. A common arrangement keeps one or two small MCP
 
 ## What to keep in mind about safety
 
-An MCP server named by a step acts with its own rights whatever the step's permission level says, and Indaba tells you so in `validate` and `plan`. Code run by an agent or by a shell step acts with the rights of the process that runs it, which on a shell step is your own user in the step's working directory. Neither is a sandbox on its own. Before you let a script reach a service, give it the narrowest credentials that work, read the script, and prefer a worktree and a scope guard for any step that writes files. Secrets belong in the process environment and never in the workflow file, a prompt or a script that is committed.
+An MCP server named by a step acts with its own rights whatever the step's permission level says, and Indaba reports it: `validate` refuses a `read` step that is given MCP servers and notes it for an `edit` step, and `plan` prints its MCP findings. Code run by an agent or by a shell step acts with the rights of the process that runs it, which on a shell step is your own user in the step's working directory. Neither is a sandbox on its own. Before you let a script reach a service, give it the narrowest credentials that work, read the script, and prefer a worktree and a scope guard for any step that writes files. Secrets belong in the process environment and never in the workflow file, a prompt or a script that is committed.
 
 ## How to find out whether it saved anything
 
@@ -104,4 +104,4 @@ Indaba has no spending ceiling today, so nothing stops a run that spends more th
 
 ## Sources
 
-- [Code execution with MCP: building more efficient agents](https://www.anthropic.com/engineering/code-execution-with-mcp), Anthropic Engineering. The figures quoted above are from this article and are Anthropic's, for its own example.
+- [Code execution with MCP: building more efficient agents](https://www.anthropic.com/research/code-execution-with-mcp), Anthropic Engineering. The figures quoted above are from this article and are Anthropic's, for its own example.
