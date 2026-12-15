@@ -1,0 +1,40 @@
+version: "1.0"
+name: "security-audit"
+
+# A read-only security review of one repository by two agents that look from opposite sides.
+# AGREEMENT here means "I accept the other reviewer's findings", not "the repository is secure":
+# see "Pattern: a review debate" in docs/workflow-format.md.
+# Run it against a clone you do not mind agents reading, and never against code that may not leave your machine:
+#   indaba run examples/security-audit.workflow.ai.yml --workdir ../some-clone
+# docs/security-audit.md explains how to run it over many repositories.
+
+roles:
+  attacker:
+    runner: "claude-code"
+    model: "sonnet"
+  defender:
+    runner: "claude-code"
+    model: "sonnet"
+
+steps:
+  - id: "audit_debate"
+    role: "attacker"
+    consensus_with: ["defender"]
+    decision_type: "consensus"
+    permissions:
+      level: "read"
+    timeout_seconds: 900
+    goal: >-
+      Audit the repository in the working directory for security weaknesses. Read files only: do not modify
+      anything and do not run commands. You are the attacker when your role says so (look for what could be
+      abused: injection, unsafe file or process handling, secrets, unsafe defaults, vulnerable or unpinned
+      dependencies, over-broad CI permissions) and the defender when your role says so (look for what is
+      missing: input validation, tests of the security-relevant code, supply-chain and release controls, and
+      whether each attacker finding is real). A finding counts only with a file path, the exact line or lines
+      quoted from that file, why the quoted code is a weakness, and a severity of high, medium or low with one
+      sentence of reasoning. A finding you cannot quote is a suspicion, not a finding, and goes in a separate list
+      called Unverified. Keep your reply under 300 words and list at most six findings. AGREEMENT: means you accept
+      the other reviewer's findings as the audit's result (they may criticise the code; that is fine), and you name
+      any finding you would drop or reword. CRITIQUE: means a finding is missing, wrong or badly worded, and you say
+      which and why. In your first reply there is nothing to accept yet: list your own findings and begin with
+      CRITIQUE:.

@@ -47,6 +47,7 @@ export const PAGES = [
             { file: 'using-the-alpha.md', label: 'Using the alpha', blurb: 'API, ACP or CLI: which transport, when' },
             { file: 'cost-experiments.md', label: 'Spending less: experiments', blurb: 'Ideas to try on your own setup: a model per role, shell steps, local models, a leaner debate; how to compare runs' },
             { file: 'code-driven-execution.md', label: 'Code-driven execution vs MCP', blurb: 'Let a script fetch and reduce the data instead of passing every result through the model: why it can cost less, how to set it up, when MCP is still better' },
+            { file: 'security-audit.md', label: 'Security audit of many repositories', blurb: 'Read-only agents that debate findings, one run per repository, what a finding must show to count, and what the audit cannot see' },
             { file: 'positioning.md', label: 'What Indaba is', blurb: 'Who it is for, and what it is not' },
         ],
     },
