@@ -1,6 +1,7 @@
 import type { DiscussionView } from '@indaba/core';
 import { createElement as h, type ReactElement, useState } from 'react';
 import { messages } from '../messages.js';
+import { Markdown, SourceToggle } from './Markdown.js';
 import { Section } from './parts.js';
 
 type Load = 'idle' | 'loading' | 'none' | 'failed' | 'loaded';
@@ -14,8 +15,12 @@ export function lastPositions(view: DiscussionView): string {
   return [...last].map(([sender, type]) => `${sender} ${type}`).join(', ');
 }
 
-function Thread(props: { readonly view: DiscussionView }): ReactElement {
-  const { view } = props;
+function Thread(props: {
+  readonly view: DiscussionView;
+  readonly source: boolean;
+  readonly onSource: (source: boolean) => void;
+}): ReactElement {
+  const { view, source } = props;
   const rounds = [...new Set(view.messages.map((message) => message.round))];
   return h(
     'div',
@@ -23,6 +28,7 @@ function Thread(props: { readonly view: DiscussionView }): ReactElement {
     view.messages.length > 0
       ? h('p', { className: 'muted' }, messages.discussion.summary(lastPositions(view)))
       : null,
+    view.messages.length > 0 ? h(SourceToggle, { source, onChange: props.onSource }) : null,
     ...rounds.map((round) =>
       h(
         'section',
@@ -42,7 +48,7 @@ function Thread(props: { readonly view: DiscussionView }): ReactElement {
                 h('span', { className: 'muted' }, message.type),
               ),
               // Text a model wrote is shown as text, never as markup.
-              h('pre', { tabIndex: 0 }, message.content),
+              source ? h('pre', { tabIndex: 0 }, message.content) : h(Markdown, { text: message.content }),
             ),
           ),
       ),
@@ -65,6 +71,7 @@ export function Discussion(props: {
   const [state, setState] = useState<Load>('idle');
   const [view, setView] = useState<DiscussionView | undefined>(undefined);
   const [open, setOpen] = useState(false);
+  const [source, setSource] = useState(false);
 
   const toggle = (): void => {
     if (open) {
@@ -98,6 +105,8 @@ export function Discussion(props: {
       : null,
     open && state === 'none' ? h('p', { className: 'muted' }, messages.discussion.none) : null,
     open && state === 'failed' ? h('p', { role: 'alert' }, messages.discussion.failed) : null,
-    open && state === 'loaded' && view !== undefined ? h(Thread, { view }) : null,
+    open && state === 'loaded' && view !== undefined
+      ? h(Thread, { view, source, onSource: setSource })
+      : null,
   );
 }

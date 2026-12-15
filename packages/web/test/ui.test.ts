@@ -1881,7 +1881,9 @@ describe('the output of a debate, one call at a time (specs/message-rendering, A
       'agent1 · claude-code (sonnet) · round 1 · PROPOSAL',
       'agent2 · claude-code · round 1 · AGREEMENT',
     ]);
-    expect(container.querySelectorAll('section.call pre')[1]?.textContent).toBe(`AGREEMENT: ${hostile}`);
+    expect(container.querySelectorAll('section.call .markdown')[1]?.textContent).toBe(
+      `AGREEMENT: ${hostile}`,
+    );
     expect(container.querySelector('img')).toBeNull();
     expect(screen.getByText('2 earlier calls were not kept.')).toBeTruthy();
   });
@@ -1900,6 +1902,8 @@ describe('the output of a debate, one call at a time (specs/message-rendering, A
       h(StepPanel, { node: single, structureKnown: true, retriedBy: [], now: NOW }),
     );
     expect(container.querySelector('section.call')).toBeNull();
+    expect(container.querySelector('.markdown')?.textContent).toBe('done');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Show source' }));
     expect(container.querySelector('pre')?.textContent).toBe('done');
   });
 });

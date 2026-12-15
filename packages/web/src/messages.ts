@@ -691,6 +691,11 @@ export const messages = {
     stillDown: 'Still not answering.',
   },
 
+  /** The switch between an agent's reply drawn from its Markdown and the text as it was written. */
+  markdown: {
+    showSource: 'Show source',
+  },
+
   discussion: {
     title: 'The discussion',
     show: 'Show the discussion',

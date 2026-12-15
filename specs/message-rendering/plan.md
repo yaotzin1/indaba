@@ -75,7 +75,7 @@ across the blocks shown.
 
 | Block | Rows |
 | :--- | :--- |
-| heading | the text, style `heading` (bold); with `NO_COLOR`, followed by a row of `─` (`-` in ASCII) under its length |
+| heading | the text, style `heading` (bold); followed by a row of `─` (`-` in ASCII) under its length, always: the rows are built before the colour is known, and a heading must stand out with no style at all (AC-10) |
 | paragraph | wrapped at the width |
 | item | `marker + ' '` on the first row; following rows indented by the marker's width plus two spaces per depth level (the hanging indent, AC-09) |
 | quote | `│ ` (`| ` in ASCII) on every row, style `quote` (dim) |

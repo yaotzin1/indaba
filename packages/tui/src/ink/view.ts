@@ -1,5 +1,5 @@
 import type { Layout } from '../layout.js';
-import type { Row, Screen, Tone } from '../screen.js';
+import type { Row, RowSegment, Screen, Tone } from '../screen.js';
 import { Box, h, type ReactElement, Text } from './adapter.js';
 
 /** Colour is an addition, never the only sign of a state: every row already says its state in words. */
@@ -13,6 +13,25 @@ const COLOR: Readonly<Record<Tone, string | undefined>> = {
   accent: 'magenta',
 };
 
+/** What Ink needs to draw one styled piece; a style is an addition and never the only sign of anything. */
+function segmentProps(style: RowSegment['style'], color: boolean): Record<string, unknown> {
+  switch (style) {
+    case 'strong':
+    case 'heading':
+      return { bold: true };
+    case 'emphasis':
+      return { italic: true };
+    case 'code':
+      return color ? { color: 'cyan' } : {};
+    case 'link':
+      return { underline: true };
+    case 'quote':
+      return { dimColor: true };
+    default:
+      return {};
+  }
+}
+
 function RowView(props: { readonly row: Row; readonly color: boolean }): ReactElement {
   const { row } = props;
   const tone = props.color ? COLOR[row.tone] : undefined;
@@ -25,7 +44,11 @@ function RowView(props: { readonly row: Row; readonly color: boolean }): ReactEl
       ...(row.selected ? { inverse: true } : {}),
     },
     // an empty row still takes a line
-    row.text === '' ? ' ' : row.text,
+    ...(row.segments === undefined || row.text === ''
+      ? [row.text === '' ? ' ' : row.text]
+      : row.segments.map((segment, index) =>
+          h(Text, { key: index, ...segmentProps(segment.style, props.color) }, segment.text),
+        )),
   );
 }
 

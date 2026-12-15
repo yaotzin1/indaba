@@ -30,14 +30,14 @@
   unclosed marks; nested lists; a fence that never closes; the lossless property over a set of fixtures; a 1 MiB hostile
   input (`*` and `[` repeated, deep indentation) finishes and the time grows linearly between 256 KiB and 1 MiB. The
   timing test is a `*.timing.test.ts` so the mutation run leaves it out.
-- [ ] T-21 tui: `RowSegment`, `Row.segments`, Ink drawing of segments; `markdownRows` (AC-09, AC-10). Tests: hanging
+- [x] T-21 tui: `RowSegment`, `Row.segments`, Ink drawing of segments; `markdownRows` (AC-09, AC-10). Tests: hanging
   indent, code not wrapped mid-word, heading underline with `NO_COLOR`, link shows its address, a pane of 3 columns.
-- [ ] T-22 tui: rendered output blocks (`outputBlockBody` through `readMarkdown`), `UiState.source` and the `m` key,
+- [x] T-22 tui: rendered output blocks (`outputBlockBody` through `readMarkdown`), `UiState.source` and the `m` key,
   footer and help (AC-13). Tests: `m` toggles; the source rows equal today's rows.
-- [ ] T-23 web: `Markdown` component; used in output blocks and `Discussion`; "Show source" (AC-11, AC-13). Tests: no
+- [x] T-23 web: `Markdown` component; used in output blocks and `Discussion`; "Show source" (AC-11, AC-13). Tests: no
   element gets HTML from agent text (a `<script>` and an `<img onerror>` in a reply appear as text); a `javascript:` link
   is not a link; an `https:` link has `rel` and `target`.
-- [ ] T-24 docs: `terminal.md` (`m`, rendering), `web-view.md` (Show source), `CHANGELOG.md`, `whats-new.md`.
+- [x] T-24 docs: `terminal.md` (`m`, rendering), `web-view.md` (Show source), `CHANGELOG.md`; `whats-new.md` waits for the release, as for slice 1.
 
 ## Slice 3: the board in full
 

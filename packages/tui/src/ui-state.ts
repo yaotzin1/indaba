@@ -28,6 +28,8 @@ export interface UiState {
   readonly enlarged: boolean;
   /** One fixed line of news (the enlarged step is no longer running); it goes with the next key. */
   readonly notice: string | undefined;
+  /** Replies are shown as the agent wrote them, not drawn from their Markdown (`m`). Off by default. */
+  readonly source: boolean;
 }
 
 /** A key press, named so that nothing here depends on Ink. */
@@ -82,6 +84,7 @@ export function initialUi(): UiState {
     paneOffset: 0,
     enlarged: false,
     notice: undefined,
+    source: false,
   };
 }
 
@@ -242,6 +245,9 @@ function reduceKey(ui: UiState, press: KeyName, context: UiContext): UiState {
       return ui;
     }
     return { ...ui, pane, enlarged: true, focus: 'detail', scroll: 0, follow: true, board: false };
+  }
+  if (char === 'm' && !ui.help) {
+    return { ...ui, source: !ui.source };
   }
   if (char === 'r' && !ui.help) {
     return { ...ui, panel: 'reasoning' };

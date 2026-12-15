@@ -6,6 +6,7 @@ import {
   modelNotices,
   outputBlockHeaders,
   type RunState,
+  readMarkdown,
   runnerLines,
   type StepView,
   sanitize,
@@ -14,17 +15,30 @@ import {
 } from '@indaba/engine';
 import { type BoardPane, boardHelpRows, boardRows } from './board-screen.js';
 import { clip, fit, type Layout, MIN_COLUMNS, MIN_ROWS, wrap } from './layout.js';
+import { markdownRows } from './markdown-rows.js';
 import { flatLine, paneBlockRows, panesFor } from './panes.js';
 import { areaOrder, type UiState } from './ui-state.js';
 
 /** How a row is drawn when colour is on. State is never shown by tone alone: every row also has a glyph and a word. */
 export type Tone = 'normal' | 'dim' | 'good' | 'bad' | 'warn' | 'info' | 'accent';
 
+/** How a piece of a drawn Markdown row is styled. A style is an addition: the text says the same without it. */
+export type SegmentStyle = 'plain' | 'strong' | 'emphasis' | 'code' | 'link' | 'heading' | 'quote';
+
+/** A piece of a row with one style (specs/message-rendering, AC-09). */
+export interface RowSegment {
+  readonly text: string;
+  readonly style: SegmentStyle;
+}
+
 export interface Row {
+  /** The whole row as plain text. When the row has segments, this is their text joined. */
   readonly text: string;
   readonly tone: Tone;
   /** The row is the selected step: drawn inverse. */
   readonly selected: boolean;
+  /** Pieces of the row with their own styles; a row without them is drawn as one piece, as before. */
+  readonly segments?: readonly RowSegment[];
 }
 
 export interface ScreenOptions {
@@ -206,9 +220,13 @@ function reasoningWrapped(step: StepView, width: number): string[] {
  * several calls shows each call under a header row (specs/message-rendering, AC-01); a step of one call is drawn as it
  * always was (AC-04).
  */
-function outputWrapped(step: StepView, width: number, ascii = false): Row[] {
+function outputWrapped(step: StepView, width: number, ascii = false, source = true): Row[] {
+  // an agent's Markdown is drawn unless the person asked for the source (`m`); a shell step's output never is
+  const drawn = !source && step.runners.some((runner) => runner.operation === 'invoke_agent');
   const lineRows = (lines: readonly string[]): Row[] =>
-    lines.flatMap((line) => wrap(flatLine(line), width)).map((text) => row(text, 'normal'));
+    drawn
+      ? markdownRows(readMarkdown(lines.map((line) => sanitize(line)).join('\n')), width, ascii)
+      : lines.flatMap((line) => wrap(flatLine(line), width)).map((text) => row(text, 'normal'));
   const headers = outputBlockHeaders(step);
   const blocks = step.blocks ?? [];
   // Indaba's own words, never the agent's: a call whose tool ran another model (specs/model-mismatch-notice, C-02).
@@ -259,9 +277,9 @@ function outputWrapped(step: StepView, width: number, ascii = false): Row[] {
 }
 
 /** How many rows the output of the shown step takes at this width, for the scroll limit. */
-export function outputLinesOf(run: RunState, ui: UiState, width: number): number {
+export function outputLinesOf(run: RunState, ui: UiState, width: number, ascii = false): number {
   const step = shownStep(run, ui);
-  return step === undefined ? 0 : outputWrapped(step, width).length;
+  return step === undefined ? 0 : outputWrapped(step, width, ascii, ui.source).length;
 }
 
 /** How many rows the reasoning of the shown step takes at this width, for the scroll limit. */
@@ -307,7 +325,7 @@ function detailRows(
   const info = infoRows(step, width, options.ascii).slice(0, room);
 
   // a long line is wrapped over several rows, so scrolling counts rows as they are drawn
-  const lines = outputWrapped(step, width, options.ascii);
+  const lines = outputWrapped(step, width, options.ascii, ui.source);
   const thinking = reasoningWrapped(step, width);
   const reasoning = ui.panel === 'reasoning';
   const shown: readonly Row[] = reasoning ? thinking.map((text) => row(text, 'normal')) : lines;
@@ -358,6 +376,7 @@ export function helpRows(width: number, ascii: boolean): Row[] {
     row('?            close this', 'normal'),
     row('b            the board: notes between steps', 'normal'),
     row('r / o        the reasoning / the output of the step', 'normal'),
+    row('m            the replies as written / drawn', 'normal'),
     row('[ ]          move between the panes of running steps', 'normal'),
     row('Enter, z     enlarge the pane; Esc puts it back', 'normal'),
     row('q, ctrl-c    quit', 'normal'),
@@ -441,14 +460,15 @@ function footerRow(
   const next = AREA_NAME[order[((found === -1 ? order.length - 1 : found) + 1) % order.length] ?? 'list'];
   const marker = options.ascii ? '>' : '▶';
   const follow = ui.follow ? 'f follow*' : 'f follow';
+  const view = ui.source ? 'm drawn' : 'm source';
   const panes = run.steps.some((s) => s.status === 'RUNNING') ? '   [ ] running steps' : '';
   // the next stop comes first: it is what a person who is lost needs, and a narrow screen cuts the line from the right
   const keys =
     ui.focus === 'board'
       ? `Tab ${next}   ${arrows} move   b ${layout.dockWidth > 0 ? 'back to the steps' : 'close board'}   ? help   q quit`
       : ui.focus === 'list'
-        ? `Tab ${next}   ${arrows} choose a step${panes}   b board   ? help   q quit`
-        : `Tab ${next}   ${arrows} PgUp/PgDn scroll   ${follow}${panes}   b board   ? help   q quit`;
+        ? `Tab ${next}   ${arrows} choose a step${panes}   b board   ${view}   ? help   q quit`
+        : `Tab ${next}   ${arrows} PgUp/PgDn scroll   ${follow}${panes}   b board   ${view}   ? help   q quit`;
   return row(clip(`${marker} ${AREA_NAME[ui.focus]}   ${keys}`, layout.columns, options.ascii), 'dim');
 }
 

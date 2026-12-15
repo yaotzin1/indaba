@@ -199,6 +199,40 @@ pre {
   max-height: 28rem;
   overflow: auto;
 }
+.markdown {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.markdown > :first-child {
+  margin-top: 0;
+}
+.markdown p,
+.markdown ul,
+.markdown ol,
+.markdown blockquote,
+.markdown pre {
+  margin: 0 0 10px;
+}
+.markdown h2,
+.markdown h3,
+.markdown h4,
+.markdown h5,
+.markdown h6 {
+  margin: 14px 0 6px;
+}
+.markdown blockquote {
+  border-left: 3px solid var(--line-strong);
+  padding-left: 12px;
+  color: var(--muted);
+}
+.source-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.875em;
+  color: var(--muted);
+  margin: 0 0 6px;
+}
 button {
   font: 600 0.92rem / 1.2 var(--sans);
   color: var(--ink);

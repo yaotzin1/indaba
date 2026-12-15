@@ -74,12 +74,12 @@ Slice 2, Markdown:
   An unclosed mark (`**bold`) is plain text.
 - [x] AC-08 (US-02) The function is total and bounded: it never throws, it takes time linear in the length of its input
   (no backtracking on adversarial input), and a test with a long hostile input checks both.
-- [ ] AC-09 (US-02) In the dashboard, a wrapped list item continues under its text, not under its marker; a code block is
+- [x] AC-09 (US-02) In the dashboard, a wrapped list item continues under its text, not under its marker; a code block is
   indented and never re-wrapped inside a word unless it is wider than the pane; bold, italic and code are styled; a link
   shows its text and then its address.
-- [ ] AC-10 (US-02) With `NO_COLOR`, or in a terminal with no styles, every block is still readable: headings and code
+- [x] AC-10 (US-02) With `NO_COLOR`, or in a terminal with no styles, every block is still readable: headings and code
   keep a visible mark (an underline row, an indent), and no meaning depends on a style.
-- [ ] AC-11 (US-02) In the web view, the same document becomes React elements. No text from an agent is ever inserted as
+- [x] AC-11 (US-02) In the web view, the same document becomes React elements. No text from an agent is ever inserted as
   HTML; a link is shown with its address and opens only `http:` and `https:` addresses, in a new tab, with no referrer.
 
 Slice 3, the board:
@@ -111,8 +111,9 @@ Slice 4, Mermaid diagrams:
 Every slice:
 
 - [ ] AC-13 (US-04) `m` in the dashboard and a "Show source" control in the web view switch between the rendered text and
-  the source, for the output, the board and the discussion. The source is what is shown today.
-- [ ] AC-14 Agent text is sanitised before it is parsed, as today (no control sequence from an agent reaches a terminal);
+  the source, for the output, the board and the discussion. The source is what is shown today. *Slice 2 built it for the
+  output and the discussion; the board waits for slice 3.*
+- [x] AC-14 Agent text is sanitised before it is parsed, as today (no control sequence from an agent reaches a terminal);
   the parser's output is never a way around that filter.
 - [ ] AC-15 `watch --plain`, the transcript file, the board file, the logs and the trace are unchanged, except for the
   new span attributes of AC-03.

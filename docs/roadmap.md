@@ -60,7 +60,7 @@ model for a workflow), `run-handover`, `landing-recheck`, `landing-bisection`, `
 `tracker-triggers`, `run-preview`, `run-integration`, `agent-cli-runners`, `runner-env-passthrough`,
 the spec digests (`H-5`) of `harness-epic`, `telemetry-epic` (`telemetry-model`, `telemetry-tui`, `telemetry-web`, `telemetry-history`; stages 1 to 5 done, first
 slice `telemetry-model`), `tui-questions`, `tui-editing`, and the rest of slices 2 to 4 of `message-rendering` (slice 1, a debate's replies as
-blocks under a header, shipped in `0.5.0-alpha.0`; next are Markdown drawn in the dashboard and the web view, the whole board,
+blocks under a header, shipped in `0.5.0-alpha.0`; Markdown drawn in the dashboard and the web view is built and unreleased; next are the whole board
 and Mermaid diagrams in the web view). The order in which
 they depend on each other is in [specs/DEPENDENCY_MAP.md](../specs/DEPENDENCY_MAP.md).
 

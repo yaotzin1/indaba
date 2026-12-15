@@ -176,7 +176,7 @@ export function App(props: AppProps): ReactElement {
   const context: UiContext = {
     steps: run.steps.length,
     // rows as drawn (wrapped), the same count the screen scrolls by
-    outputLines: outputLinesOf(run, ui, layout.detailWidth),
+    outputLines: outputLinesOf(run, ui, layout.detailWidth, props.ascii),
     pageSize: Math.max(1, layout.detailRows - 3),
     attached: props.attached,
     docked: layout.dockWidth > 0,
