@@ -17,6 +17,10 @@ port". The PHP prototype that preceded them was never published.
 
 ### Security
 
+- **Development tools with published advisories are upgraded** (patch; track `chore`). `vite` goes to 8.3.7 (critical, GHSA-p4f5-76q4-ffq7) and `semver` to 7.8.6 (moderate, GHSA-rfgr-cjwv-66j6). Both are used to build and test Indaba, and no published package gains or changes a dependency.
+
+### Security
+
 - **A credential split across streamed chunks is now redacted** (track `feature`; `specs/logging`, AC-24 to AC-31). An agent's output and reasoning were redacted a chunk at a time, so a credential cut in two could be stored in `.indaba/traces`, shown by `run --tui`, `watch` and the web view, written to the `debug` log and passed to plugin listeners. The engine now redacts each call's stream, a whole line at a time, before any of them receives it. A value that holds line breaks is also replaced line by line. **A line longer than 64 KiB is left out** of what is shown, stored and dispatched, with a marker, and is not cut into parts; the step's result keeps it. This affects every published release up to `0.6.0-alpha.0`; traces already written are not rewritten, so delete `.indaba/traces` if a credential may be in them.
 
 ### Changed
