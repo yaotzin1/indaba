@@ -1,6 +1,6 @@
 # Roadmap
 
-The order in which to build the parts of Indaba, written on 2026-10-11 and updated after 0.6.0-alpha.0 (2026-12-14).
+The order in which to build the parts of Indaba, written on 2026-10-11 and updated after 0.7.0-alpha.0 (2026-12-17).
 It is a plan, not a promise: the order is the part that matters, and a phase may change after we use what the one
 before it built. What Indaba is for, and which parts exist today, is in [positioning.md](positioning.md).
 
@@ -43,9 +43,7 @@ All previews are on npm under the `next` tag. The CHANGELOG has the detail and t
 | `0.4.0-alpha.0` | 2026-11-30 | Programs are looked up outside the project (a file in the project could run in place of git or an agent); a narrower `PATH` for agents; the pseudo-terminal keeps a command as written; `@indaba/server` carries the licence |
 | `0.5.0-alpha.0` | 2026-12-09 | `indaba quick`, one goal run by one agent or a debate without a workflow file; a debate's output shown one call at a time; a notice when an agent tool ran another model than asked; a role's `model` passed to ACP agents; a debate step's permission level held by every participant; a `read` step judged by what changed during it; a prompt sent on standard input to Claude Code; a script and a workflow that prepare a release. Five breaking entries |
 | `0.6.0-alpha.0` | 2026-12-14 | `indaba quick` with one agent prints its reply (the one breaking entry); streamed output is redacted before it is printed; `w` on Home manages the workflow list; the `antigravity` runner takes its prompt on standard input; a Markdown reader in `@indaba/core` that nothing draws yet; a page of every command and a cookbook for reviewing every change |
-
-Merged since `0.6.0-alpha.0`, not yet released: streamed output is redacted as a stream before it is stored, shown or given
-to plugins (`specs/logging`, section 9).
+| `0.7.0-alpha.0` | 2026-12-17 | A credential split across streamed chunks is redacted; the dashboard and the web view draw the Markdown of an agent's reply; build tools with advisories upgraded |
 
 **Built outside the phases** (0.1.0-alpha.3): logging, `indaba report` and `settings` (`specs/logging`); permission
 levels for agents (`specs/agent-permissions`); a debate arbiter and the decision ledger (`specs/debate-arbiter`); the
@@ -59,8 +57,8 @@ says when each shipped.
 model for a workflow), `run-handover`, `landing-recheck`, `landing-bisection`, `resource-scopes`, `arbiter-send-back`, `limit-handoff`, `diff-comments`,
 `tracker-triggers`, `run-preview`, `run-integration`, `agent-cli-runners`, `runner-env-passthrough`,
 the spec digests (`H-5`) of `harness-epic`, `telemetry-epic` (`telemetry-model`, `telemetry-tui`, `telemetry-web`, `telemetry-history`; stages 1 to 5 done, first
-slice `telemetry-model`), `tui-questions`, `tui-editing`, and the rest of slices 2 to 4 of `message-rendering` (slice 1, a debate's replies as
-blocks under a header, shipped in `0.5.0-alpha.0`; Markdown drawn in the dashboard and the web view is built and unreleased; next are the whole board
+slice `telemetry-model`), `tui-questions`, `tui-editing`, and slices 3 and 4 of `message-rendering` (slice 1, a debate's replies as
+blocks under a header, shipped in `0.5.0-alpha.0`; Markdown drawn in the dashboard and the web view shipped in `0.7.0-alpha.0`; next are the whole board
 and Mermaid diagrams in the web view). The order in which
 they depend on each other is in [specs/DEPENDENCY_MAP.md](../specs/DEPENDENCY_MAP.md).
 

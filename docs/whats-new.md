@@ -5,6 +5,19 @@ brought, newest first, and what to do when you upgrade. The [CHANGELOG](../CHANG
 class; [upgrading.md](upgrading.md) has the steps. What `latest` points to is not the same thing as the newest release:
 `npm view indaba dist-tags` says where each tag is.
 
+## 0.7.0-alpha.0 (2026-12-17)
+
+Split credentials are redacted, and agents' replies are drawn from their Markdown.
+
+- **Security:** a credential split across streamed chunks is now redacted before it is stored, shown, logged or given to
+  plugins. Every earlier release has this problem.
+- **The dashboard and the web view draw Markdown** in an agent's reply. `m` in the dashboard and **Show source** in the
+  web view show the text as written.
+- `StepOutput` and `StepThought` arrive redacted and in whole lines when the engine is given a `redact` function.
+- Development tools with published advisories are upgraded. No published package gains or changes a dependency.
+
+Steps: [upgrading.md](upgrading.md#to-070-alpha0).
+
 ## 0.6.0-alpha.0 (2026-12-14)
 
 A one-agent run shows its answer. **Breaking, hence the minor.**
@@ -15,7 +28,7 @@ A one-agent run shows its answer. **Breaking, hence the minor.**
   dashboard still redacts a chunk at a time.
 - **`w` on Home manages the workflow list**: hide, edit, copy, add, rescan and remove entries.
 - The `antigravity` runner sends its prompt on standard input, so a long prompt no longer hits the Windows command-line limit.
-- `@indaba/core` gains `readMarkdown`. Nothing draws its result yet.
+- `@indaba/core` gains `readMarkdown`, which 0.7.0-alpha.0 draws.
 
 Steps: [upgrading.md](upgrading.md#to-060-alpha0).
 
