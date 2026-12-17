@@ -19,13 +19,17 @@ port". The PHP prototype that preceded them was never published.
 
 - **Specification for a work graph** (specification only, no code; track `feature`). `specs/work-graph-epic` and its four features specify a graph of a project's features and files built from git history, a radial view of it in the web view, a replay over time, and a layer that links Indaba's runs, costs and decisions to it.
 
-### Security
+## [0.7.0-alpha.0] - 2026-12-17
 
-- **Development tools with published advisories are upgraded** (patch; track `chore`). `vite` goes to 8.3.7 (critical, GHSA-p4f5-76q4-ffq7) and `semver` to 7.8.6 (moderate, GHSA-rfgr-cjwv-66j6). Both are used to build and test Indaba, and no published package gains or changes a dependency.
+The eleventh preview, published under the `next` tag. A credential split across streamed chunks is now redacted before it
+is stored or shown, and the dashboard and the web view draw the Markdown that agents write. **Nothing here is labelled
+breaking**, but `StepOutput` and `StepThought` now arrive redacted and in whole lines when the engine is given a `redact`
+function; the entry below describes it. `indaba`'s optional peer range for `@indaba/server` is now `>=0.7.0-alpha.0`.
 
 ### Security
 
 - **A credential split across streamed chunks is now redacted** (track `feature`; `specs/logging`, AC-24 to AC-31). An agent's output and reasoning were redacted a chunk at a time, so a credential cut in two could be stored in `.indaba/traces`, shown by `run --tui`, `watch` and the web view, written to the `debug` log and passed to plugin listeners. The engine now redacts each call's stream, a whole line at a time, before any of them receives it. A value that holds line breaks is also replaced line by line. **A line longer than 64 KiB is left out** of what is shown, stored and dispatched, with a marker, and is not cut into parts; the step's result keeps it. This affects every published release up to `0.6.0-alpha.0`; traces already written are not rewritten, so delete `.indaba/traces` if a credential may be in them.
+- **Development tools with published advisories are upgraded** (patch; track `chore`). `vite` goes to 8.3.7 (critical, GHSA-p4f5-76q4-ffq7) and `semver` to 7.8.6 (moderate, GHSA-rfgr-cjwv-66j6). Both are used to build and test Indaba, and no published package gains or changes a dependency.
 
 ### Changed
 
@@ -896,7 +900,8 @@ published, so nothing below was ever released.
 - Development governance: `workflow.ai.yml` (the *development* workflow, not the format Indaba
   executes), the agent instruction set, skills, rules, hooks and CI.
 
-[Unreleased]: https://github.com/yaotzin1/indaba/compare/v0.6.0-alpha.0...HEAD
+[Unreleased]: https://github.com/yaotzin1/indaba/compare/v0.7.0-alpha.0...HEAD
+[0.7.0-alpha.0]: https://github.com/yaotzin1/indaba/compare/v0.6.0-alpha.0...v0.7.0-alpha.0
 [0.6.0-alpha.0]: https://github.com/yaotzin1/indaba/compare/v0.5.0-alpha.0...v0.6.0-alpha.0
 [0.5.0-alpha.0]: https://github.com/yaotzin1/indaba/compare/v0.4.0-alpha.0...v0.5.0-alpha.0
 [0.4.0-alpha.0]: https://github.com/yaotzin1/indaba/compare/v0.3.0-alpha.0...v0.4.0-alpha.0
