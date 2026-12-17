@@ -15,6 +15,10 @@ port". The PHP prototype that preceded them was never published.
 
 ## [Unreleased]
 
+### Added
+
+- **Specification for a work graph** (specification only, no code; track `feature`). `specs/work-graph-epic` and its four features specify a graph of a project's features and files built from git history, a radial view of it in the web view, a replay over time, and a layer that links Indaba's runs, costs and decisions to it.
+
 ### Security
 
 - **Development tools with published advisories are upgraded** (patch; track `chore`). `vite` goes to 8.3.7 (critical, GHSA-p4f5-76q4-ffq7) and `semver` to 7.8.6 (moderate, GHSA-rfgr-cjwv-66j6). Both are used to build and test Indaba, and no published package gains or changes a dependency.
