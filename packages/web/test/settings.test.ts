@@ -102,6 +102,7 @@ function settingsClient(options: {
     followRun: never,
     followServer: never,
     stepLog: never,
+    workGraph: never,
     discussion: never,
     workflows: async () => undefined,
     startRun: never,

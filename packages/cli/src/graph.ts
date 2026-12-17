@@ -33,6 +33,7 @@ Options:
       --since <date>      Only commits made on or after this day (YYYY-MM-DD, UTC)
       --until <date>      Only commits made on or before this day (YYYY-MM-DD, UTC)
       --json              Print the answer as JSON
+      --open              Show the graph in the web view (needs @indaba/server); serves until Ctrl+C
 `;
 
 /** How many rows of a list are printed; `--json` holds them all. */
@@ -46,6 +47,7 @@ interface GraphOptions {
   readonly until: number | undefined;
   readonly json: boolean;
   readonly help: boolean;
+  readonly open: boolean;
 }
 
 class GraphUsageError extends Error {}
@@ -71,6 +73,10 @@ function parseGraphOptions(args: readonly string[]): GraphOptions {
   if (values.file !== undefined && values.feature !== undefined) {
     throw new GraphUsageError('Give --file or --feature, not both.');
   }
+  const narrowed = [values.file, values.feature, values.since, values.until].some((v) => v !== undefined);
+  if (values.open === true && (narrowed || values.json === true)) {
+    throw new GraphUsageError('--open takes only --workdir.');
+  }
   const until = day(values.until, '--until');
   return {
     workdir: values.workdir,
@@ -81,6 +87,7 @@ function parseGraphOptions(args: readonly string[]): GraphOptions {
     until: until === undefined ? undefined : until + 86_399,
     json: values.json === true,
     help: values.help === true,
+    open: values.open === true,
   };
 }
 
@@ -97,6 +104,7 @@ function parse(args: readonly string[]) {
       since: { type: 'string' },
       until: { type: 'string' },
       json: { type: 'boolean' },
+      open: { type: 'boolean' },
     },
   });
 }
@@ -179,7 +187,12 @@ function featureView(graph: WorkGraph, feature: WorkFeature): string[] {
   ];
 }
 
-export async function graphCommand(args: readonly string[], io: Io, logger: Logger): Promise<number> {
+export async function graphCommand(
+  args: readonly string[],
+  io: Io,
+  logger: Logger,
+  openView: (directory: string) => Promise<number>,
+): Promise<number> {
   let options: GraphOptions;
   try {
     options = parseGraphOptions(args);
@@ -197,6 +210,9 @@ export async function graphCommand(args: readonly string[], io: Io, logger: Logg
   const directory = options.workdir === undefined ? io.cwd : resolve(io.cwd, options.workdir);
   try {
     const repository = await openWorkRepository(directory);
+    if (options.open) {
+      return await openView(repository.root);
+    }
     const { history, cacheable } = await cachedWorkHistory(repository);
     if (!cacheable) {
       io.stderr.write(

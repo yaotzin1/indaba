@@ -478,7 +478,7 @@ Open for the maintainer: whether to specify this epic, and what to do with `host
 | `telemetry-history` | Feature `TEL-4`. Specified (stages 1 to 5; no code; needs `TEL-1` to `TEL-3`) | `@indaba/core`, `@indaba/engine`, `indaba` (`indaba telemetry`) |
 | `work-graph-epic` | Epic. Specified (stage 1; clarifications proposed; no code) | orders `WG-1` to `WG-4`; `@indaba/core`, `@indaba/engine`, `@indaba/server`, `@indaba/web`, `indaba` |
 | `work-graph-index` | Feature `WG-1`. Implemented (`indaba graph`); the commit bound is not measured | `@indaba/core` (`buildWorkGraph`), `@indaba/engine`, `indaba` (`indaba graph`) |
-| `work-graph-web` | Feature `WG-2`. Specified (stage 1; no code; needs `work-graph-index`) | `@indaba/core`, `@indaba/server`, `@indaba/web`, `indaba` |
+| `work-graph-web` | Feature `WG-2`. Implemented (the Graph screen); pinch zoom, filters and reload on focus are deferred | `@indaba/core`, `@indaba/server`, `@indaba/web`, `indaba` |
 | `work-graph-replay` | Feature `WG-3`. Specified (stage 1; no code; needs `work-graph-web`) | `@indaba/core`, `@indaba/web` |
 | `work-graph-runs` | Feature `WG-4`. Specified (stage 1; no code; needs `work-graph-index`) | `@indaba/core`, `@indaba/engine`, `indaba` |
 | `harness-epic` | Epic. `H-1` to `H-4` merged 2026-12-11 (#217, #218, #220, #221, #222); `H-5` and the epic's close are open (specified 2026-12-10, section 8 decided). One source for every rule, `AGENTS.md` as a generated index, topic rules with triggers, a size report per agent, a digest per spec; five chore pull requests `H-1` to `H-5`. Context selection per step follows as its own spec | `workflow.ai.yml`, `AGENTS.md`, `.agents/rules`, `scripts/`; no package changes |

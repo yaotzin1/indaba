@@ -17,6 +17,10 @@ port". The PHP prototype that preceded them was never published.
 
 ### Added
 
+- **The work graph in the web view** (minor; track `feature`; `specs/work-graph-web`). `indaba graph --open`, or the
+  Graph link of `indaba ui`, draws the project, its features and their files from git history, with open, focus, search,
+  zoom and a list. `@indaba/core` adds `summarizeWorkGraph`, `layoutWorkGraph` and their types; the server adds
+  `GET /api/v1/graph` (contract 1.7.0) and starts no process itself. No dependency added.
 - **`indaba graph`: which features changed which files** (minor; track `feature`; `specs/work-graph-index`). Read from the
   git history of any repository: the features and their files, the files that change together, `--file`, `--feature`,
   `--since`, `--until` and `--json`. A guessed feature says which rule guessed it. It calls no model, reads no author,

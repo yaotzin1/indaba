@@ -87,6 +87,9 @@ function fakeClient(options: {
       if (typeof c !== 'string') throw new ApiFailure(c);
       return { contractVersion: c };
     },
+    async workGraph() {
+      return undefined;
+    },
     async runs() {
       client.runCalls += 1;
       return options.runs ?? [];

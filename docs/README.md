@@ -30,6 +30,7 @@ documentation site, [yaotzin1.github.io/indaba](https://yaotzin1.github.io/indab
 | [ai-playbook.md](ai-playbook.md) | You are an AI agent that uses Indaba: the loop, the exit codes, the files to read, the board line grammar, failures and what to do. The site also serves it as `llms.txt` and `llms-full.txt` |
 | [cli.md](cli.md) | You want every command and option of `indaba` in one place, with the exit codes |
 | [workflow-format.md](workflow-format.md) | You are writing a workflow file: every field, guards, retries, MCP servers, with examples |
+| [work-graph.md](work-graph.md) | You want to see which features changed which files of a repository |
 | [web-view.md](web-view.md) | You want to use `indaba ui`: follow runs, start and stop them, list your workflows, edit a workflow as a form, a graph or text, change the logging settings, and how it keeps your work private |
 | [logging.md](logging.md) | You want to find what went wrong, change where logs go (`indaba.config`, `indaba settings`, Graylog, a collector), or report an issue with `indaba report` |
 | [extending.md](extending.md) | You want to add a runner, a guard type, an event listener or a log sink with a plugin |

@@ -28,10 +28,14 @@ import type {
   WorkflowEditResponse,
   WorkflowListResponse,
   WorkflowSourceResponse,
+  WorkGraphSummary,
 } from '@indaba/core';
 
 /** What the command line needs of `@indaba/server`. The package is optional, so its types are not imported. */
 export interface UiServerOptions {
+  readonly graph?: (
+    root: string,
+  ) => Promise<{ readonly state: 'ok' | 'not_git_repository'; readonly graph?: WorkGraphSummary }>;
   readonly roots: readonly string[];
   readonly staticDir: string;
   readonly discussionDirectories?: readonly string[];

@@ -44,6 +44,13 @@ export type {
   WorkflowSummary,
 } from './api.js';
 export type {
+  WorkGraphResponse,
+  WorkGraphSummary,
+  WorkRuleName,
+  WorkSummaryFeature,
+  WorkSummaryFile,
+} from './graph.js';
+export type {
   RegistryAddRootRequest,
   RegistryAddRootResponse,
   RegistryAnnotateRequest,

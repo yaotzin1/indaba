@@ -75,6 +75,7 @@ import { userConfigFolder } from './config-folder.js';
 import { createEngine } from './engine-factory.js';
 import type { ExitHooks } from './exit.js';
 import { GRAPH_USAGE, graphCommand } from './graph.js';
+import { workGraphOf } from './graph-provider.js';
 import { homeGate, runHome } from './home.js';
 import { terminalInputAsker } from './input-prompt.js';
 import {
@@ -510,6 +511,34 @@ function parseWith(args: readonly string[]) {
   });
 }
 
+/** The web view, for `indaba ui` and for `indaba graph --open`, which starts it on another page. */
+async function serveUi(
+  args: readonly string[],
+  io: Io,
+  logOptions: LogOptions,
+  logger: Logger,
+  openPath?: string,
+): Promise<number> {
+  try {
+    const { runControl, workflowStore, workflowEditor, registry } = await uiBackendsFor(io, logger);
+    return await ui(args, io, {
+      logger,
+      ...(openPath === undefined ? {} : { openPath }),
+      ...(io.loadServer === undefined ? {} : { loadServer: io.loadServer }),
+      loggingSettings: (root) => settingsBackend(root, io, logOptions),
+      ...(runControl === undefined ? {} : { runControl }),
+      workflowStore,
+      workflowEditor,
+      registry,
+      graph: workGraphOf,
+    });
+  } catch (error) {
+    const message = redact(error instanceof Error ? error.message : String(error), io.env);
+    (error instanceof IndabaError ? io.stdout : io.stderr).write(`${message}\n`);
+    return EXIT_FAILURE;
+  }
+}
+
 async function loadPlugins(specifiers: readonly string[], cwd: string): Promise<Plugin[]> {
   const plugins: Plugin[] = [];
   for (const specifier of specifiers) {
@@ -557,24 +586,7 @@ export async function main(argv: readonly string[], io: Io = processIo()): Promi
   }
   const args = logOptions.args;
   if (command === 'ui') {
-    return logged(command, io.cwd, logOptions, io, async (logger) => {
-      try {
-        const { runControl, workflowStore, workflowEditor, registry } = await uiBackendsFor(io, logger);
-        return await ui(args, io, {
-          logger,
-          ...(io.loadServer === undefined ? {} : { loadServer: io.loadServer }),
-          loggingSettings: (root) => settingsBackend(root, io, logOptions),
-          ...(runControl === undefined ? {} : { runControl }),
-          workflowStore,
-          workflowEditor,
-          registry,
-        });
-      } catch (error) {
-        const message = redact(error instanceof Error ? error.message : String(error), io.env);
-        (error instanceof IndabaError ? io.stdout : io.stderr).write(`${message}\n`);
-        return EXIT_FAILURE;
-      }
-    });
+    return logged(command, io.cwd, logOptions, io, (logger) => serveUi(args, io, logOptions, logger));
   }
   if (command === 'watch') {
     return logged(command, io.cwd, logOptions, io, (logger) => watchCommand(args, io, logger));
@@ -711,7 +723,11 @@ export async function main(argv: readonly string[], io: Io = processIo()): Promi
     return logged(command, io.cwd, logOptions, io, (logger) => reportCommand(args, io, logger, logOptions));
   }
   if (command === 'graph') {
-    return logged(command, io.cwd, logOptions, io, (logger) => graphCommand(args, io, logger));
+    return logged(command, io.cwd, logOptions, io, (logger) =>
+      graphCommand(args, io, logger, (directory) =>
+        serveUi(['--root', directory], io, logOptions, logger, 'graph'),
+      ),
+    );
   }
   if (command === 'quick') {
     return quickCommand(args, logOptions, io);

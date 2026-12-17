@@ -4,7 +4,7 @@
  */
 export const messages = {
   appName: 'Indaba',
-  nav: { label: 'Main', runs: 'Runs', workflows: 'Workflows', settings: 'Settings' },
+  nav: { label: 'Main', runs: 'Runs', workflows: 'Workflows', graph: 'Graph', settings: 'Settings' },
   skipToContent: 'Skip to the content',
   readOnly: 'Read-only',
   readOnlyTitle:
@@ -36,6 +36,112 @@ export const messages = {
     emptyBodyCanRun: 'Run a workflow from here, or start one in a terminal; it appears here while it runs.',
     emptyCommand: 'indaba run workflow.yml',
     runWorkflow: 'Run a workflow',
+  },
+
+  /** The Graph screen: features and the files they changed (specs/work-graph-web). */
+  work: {
+    title: 'Graph',
+    lead: 'The project is in the middle, its features are around it, and the files each feature changed are on the outside.',
+    loading: 'Reading the history of the project. This can take a while; you can leave this screen.',
+    notGit: 'This folder is not a git repository',
+    notGitBody: 'The graph is read from git history. The rest of this page works as before.',
+    empty: 'No commits yet',
+    emptyBody: 'The graph appears after the first commit.',
+    unavailable: 'This server does not offer the graph.',
+    unavailableNext: 'Start it again with a current version of indaba ui.',
+    failed: 'The graph could not be read',
+    failedBody: 'Something went wrong while the page read it.',
+    retry: 'Try again',
+    shallow: 'This clone is shallow, so older commits are missing from the graph.',
+    stopped: 'The history is long, so only its newest part was read.',
+    folder: 'Folder',
+    search: 'Find a feature or a file',
+    matches: (n: number): string => (n === 1 ? '1 match' : `${n} matches`),
+    showList: 'Show as list',
+    showPicture: 'Show as picture',
+    canvasLabel: (project: string): string => `Graph of ${project}`,
+    zoomIn: 'Zoom in',
+    zoomOut: 'Zoom out',
+    zoomReset: 'Show the whole graph',
+    keys: 'Arrow keys move between nodes. Enter selects. Shift with arrows moves the picture, + and - zoom, 0 resets.',
+    detailsLabel: 'Details',
+    detailsNone: 'Select a node to read about it.',
+    open: 'Open',
+    closeGroup: 'Close',
+    focus: 'Focus on this',
+    overview: 'Back to the overview',
+    clear: 'Clear selection',
+    project: 'Project',
+    feature: 'Feature',
+    file: 'File',
+    rulesTitle: 'How its commits were assigned',
+    filesChanged: 'Files changed',
+    changedBy: 'Changed by',
+    changedWith: 'Often changed with',
+    earlier: (paths: string): string => `Earlier called ${paths}`,
+    times: (n: number): string => (n === 1 ? '1 commit' : `${n} commits`),
+    andMore: (n: number): string => `and ${n} more, all in the list`,
+    showMore: (n: number): string => `Show ${n} more`,
+    facts: {
+      commits: 'Commits',
+      features: 'Features',
+      files: 'Files',
+      first: 'First change',
+      last: 'Last change',
+      large: 'Commits too large to link files',
+    },
+    columns: {
+      feature: 'Feature',
+      commits: 'Commits',
+      files: 'Files',
+      first: 'First change',
+      last: 'Last change',
+      rules: 'Assigned by',
+      file: 'File',
+      changedBy: 'Changed by',
+      changedWith: 'Often changed with',
+    },
+    rule: (rule: string, kind: 'recorded' | 'guessed' | 'none', count: number): string => {
+      const names: Readonly<Record<string, string>> = {
+        trailer: 'Indaba-Feature trailer',
+        'spec-directory': 'spec folder',
+        merge: 'merged branch',
+        ticket: 'ticket number',
+        scope: 'commit scope',
+        unsorted: 'no rule matched',
+      };
+      const note = kind === 'none' ? '' : `, ${kind}`;
+      return `${names[rule] ?? rule}${note}: ${count}`;
+    },
+    group: (id: string, count: number): string => {
+      if (id === 'group:features') return `Other features (${count})`;
+      if (id === 'group:unsorted') return `Unsorted (${count})`;
+      return `Shared files (${count})`;
+    },
+    more: (count: number, unit: string): string => `${count} more ${unit}`,
+    aboutFolded: (id: string): string => {
+      if (id === 'group:features')
+        return 'Features with fewer commits, folded together. Open it to see them.';
+      if (id === 'group:unsorted') return 'Commits that no rule assigned to a feature, and their files.';
+      if (id === 'group:shared') return 'Files that many features changed, counted once here.';
+      return 'These are not drawn, to keep the picture readable. The list holds all of them.';
+    },
+    nodeLabel: (kind: string, name: string, count: number, unit: string, guessed: boolean): string => {
+      if (kind === 'more' || kind === 'group') return name;
+      return `${kind} ${name}, ${count} ${unit}${guessed ? ', guessed' : ''}`;
+    },
+    folded: (n: { readonly features: number; readonly files: number; readonly shared: number }): string =>
+      `Folded into groups: ${n.features} features, ${n.files} files and ${n.shared} shared files. The list has all of them.`,
+    legend: {
+      label: 'Legend',
+      recorded: 'Feature, recorded',
+      guessed: 'Feature, guessed (?)',
+      file: 'File',
+      group: 'Folded group',
+      secondary: 'Also changed by',
+      cochange: 'Changed together',
+      size: 'A larger feature changed more files.',
+    },
   },
 
   /** The Workflows screen: the registry's list and what a person does to it (specs/web-app-registry). */

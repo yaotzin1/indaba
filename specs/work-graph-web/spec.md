@@ -1,6 +1,7 @@
 # Specification: the work graph in the web view (`work-graph-web`, `WG-2`)
 
-> **Status**: Stage 1 done and reviewed by a two-agent debate (2026-12-17); clarifications proposed. No code.
+> **Status**: Stage 6 (2026-12-17). The contract was agreed by a two-agent debate. Pinch zoom, the filters of US-02 and
+> the reload on window focus (C-02) are deferred.
 > **Stage entry**: 1
 > **Semver impact**: minor (a new screen, a new read-only endpoint).
 > **Epic**: [`work-graph-epic`](../work-graph-epic/spec.md). Needs [`work-graph-index`](../work-graph-index/spec.md).
@@ -71,5 +72,3 @@ injected provider. `@indaba/web`: the screen.
 - `data-model.md`: the model is that of `work-graph-index`.
 - `events.md`: no span is added.
 - `research.md`: no dependency is added.
-- `plan.md`: written at stage 3.
-- `tasks.md`: written at stage 3.

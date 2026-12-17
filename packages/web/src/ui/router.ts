@@ -8,6 +8,8 @@ export type Route =
   | { readonly name: 'runs' }
   | { readonly name: 'run'; readonly runId: string; readonly step: string | undefined }
   | { readonly name: 'settings' }
+  /** The work graph (specs/work-graph-web); `root` is which of the server's folders, kept in the address. */
+  | { readonly name: 'graph'; readonly root: number }
   | { readonly name: 'workflow'; readonly workflowId: string }
   /** The Workflows screen (specs/web-app-registry); `showHidden` is its Show hidden choice, kept in the address. */
   | { readonly name: 'workflows'; readonly showHidden: boolean }
@@ -31,6 +33,10 @@ export function parseRoute(pathname: string, search: string): Route {
   }
   if (parts.length === 1 && parts[0] === 'settings') {
     return { name: 'settings' };
+  }
+  if (parts.length === 1 && parts[0] === 'graph') {
+    const wanted = new URLSearchParams(search).get('root') ?? '';
+    return { name: 'graph', root: /^\d{1,4}$/.test(wanted) ? Number(wanted) : 0 };
   }
   if (parts.length === 1 && parts[0] === 'workflows') {
     return { name: 'workflows', showHidden: new URLSearchParams(search).get('hidden') === '1' };
@@ -58,6 +64,8 @@ export function hrefOf(route: Route): string {
       return '/';
     case 'settings':
       return '/settings';
+    case 'graph':
+      return route.root === 0 ? '/graph' : `/graph?root=${route.root}`;
     case 'workflows':
       return route.showHidden ? '/workflows?hidden=1' : '/workflows';
     case 'workflow':

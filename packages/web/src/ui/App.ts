@@ -19,6 +19,7 @@ import { type LeaveGuard, SourceScreen } from './SourceScreen.js';
 import { StaleContext } from './stale.js';
 import { applyTheme, readTheme, type Store, saveTheme, THEMES, type Theme } from './theme.js';
 import { WorkflowsScreen } from './WorkflowsScreen.js';
+import { WorkScreen } from './WorkScreen.js';
 
 export interface AppProps {
   /** Undefined when the address carried no token: the page can only say how to get one. */
@@ -223,6 +224,13 @@ export function App(props: AppProps): ReactElement {
       navigate({ name: 'workflows', showHidden: false });
     }
   };
+  const toGraph = (event: MouseEvent<HTMLAnchorElement>): void => {
+    if (isPlainClick(event)) {
+      event.preventDefault();
+      navigate({ name: 'graph', root: 0 });
+    }
+  };
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
   const toSettings = (event: MouseEvent<HTMLAnchorElement>): void => {
     if (isPlainClick(event)) {
       event.preventDefault();
@@ -235,6 +243,15 @@ export function App(props: AppProps): ReactElement {
     content = blockingOf(fatal ?? { kind: 'unauthorized' }, origin);
   } else if (route.name === 'settings') {
     content = h(SettingsScreen, { key: attempt, client, onFatal });
+  } else if (route.name === 'graph') {
+    content = h(WorkScreen, {
+      key: `${route.root}:${attempt}`,
+      client,
+      root: route.root,
+      navigate,
+      onFatal,
+      onRetry: retry,
+    });
   } else if (route.name === 'workflows') {
     content = h(WorkflowsScreen, {
       key: attempt,
@@ -328,6 +345,15 @@ export function App(props: AppProps): ReactElement {
         h(
           'a',
           {
+            href: hrefOf({ name: 'graph', root: 0 }),
+            onClick: toGraph,
+            'aria-current': route.name === 'graph' ? 'page' : undefined,
+          },
+          messages.nav.graph,
+        ),
+        h(
+          'a',
+          {
             href: hrefOf({ name: 'settings' }),
             onClick: toSettings,
             'aria-current': route.name === 'settings' ? 'page' : undefined,
@@ -342,7 +368,7 @@ export function App(props: AppProps): ReactElement {
         : canRun
           ? h('span', { className: 'badge', title: messages.canRunTitle }, messages.canRun)
           : h('span', { className: 'badge', title: messages.readOnlyTitle }, messages.readOnly),
-      fatal === undefined && route.name !== 'settings' && route.name !== 'workflows'
+      fatal === undefined && !['settings', 'workflows', 'graph'].includes(route.name)
         ? h('span', { className: 'badge live', 'data-state': live, role: 'status' }, messages.live[live])
         : null,
       h(ThemeSwitch, { theme, onChange: changeTheme }),

@@ -1,7 +1,7 @@
 import { stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { type Logger, noopLogger } from '@indaba/core';
+import { type Logger, noopLogger, type WorkGraphSummary } from '@indaba/core';
 import { LOG_OPTIONS_USAGE } from './log.js';
 import type { Io } from './main.js';
 import {
@@ -33,6 +33,12 @@ The address carries a token and works only on this machine. Keep it to yourself.
 `;
 
 export interface UiDeps {
+  /** The page to open in place of the first one, such as `graph`. */
+  readonly openPath?: string;
+  /** The work graph of a served folder (specs/work-graph-web). Without it the page's graph answers that there is none. */
+  readonly graph?: (
+    root: string,
+  ) => Promise<{ readonly state: 'ok' | 'not_git_repository'; readonly graph?: WorkGraphSummary }>;
   readonly loadServer?: () => Promise<ServerLoad>;
   /** The command's logger, handed on to the server. Default: one that records nothing. */
   readonly logger?: Logger;
@@ -185,17 +191,19 @@ export async function ui(args: readonly string[], io: Io, deps: UiDeps = {}): Pr
     ...(deps.workflowStore === undefined ? {} : { workflowStore: deps.workflowStore(options.roots) }),
     ...(deps.workflowEditor === undefined ? {} : { workflowEditor: deps.workflowEditor }),
     ...(deps.registry === undefined ? {} : { registry: deps.registry(options.roots) }),
+    ...(deps.graph === undefined ? {} : { graph: deps.graph }),
     logger: log,
   });
+  const address = deps.openPath === undefined ? handle.url : handle.url.replace('/#', `/${deps.openPath}#`);
   // The server records its own address, without the token; here what the command was asked to serve.
   log.info('cli.ui', 'serving the runs of the roots', { roots: options.roots.length, open: options.open });
 
   io.stdout.write(`Indaba is serving the runs of:\n${options.roots.map((root) => `  ${root}\n`).join('')}`);
   io.stdout.write(
-    `\nOpen this address in a browser (it carries the token, so keep it to yourself):\n\n  ${handle.url}\n\n`,
+    `\nOpen this address in a browser (it carries the token, so keep it to yourself):\n\n  ${address}\n\n`,
   );
   if (options.open) {
-    const opened = io.openBrowser === undefined ? false : await io.openBrowser(handle.url);
+    const opened = io.openBrowser === undefined ? false : await io.openBrowser(address);
     if (!opened) {
       log.info('cli.ui', 'the browser could not be opened');
     }

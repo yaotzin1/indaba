@@ -1,0 +1,221 @@
+import type { WorkGraphSummary, WorkLayoutNode, WorkRuleName, WorkSummaryFeature } from '@indaba/core';
+import { createElement as h, type ReactElement, type ReactNode } from 'react';
+import { messages } from '../messages.js';
+import { dayOf, featureId, fileId, ruleKind } from '../work-model.js';
+
+/** The rules that put a feature's commits there; a guess is drawn dashed and carries a '?', never colour alone. */
+export function Rules(props: { readonly rules: WorkSummaryFeature['rules'] }): ReactElement {
+  const entries = Object.entries(props.rules) as [WorkRuleName, number][];
+  return h(
+    'ul',
+    { className: 'work-rules' },
+    ...entries.map(([rule, count]) => {
+      const kind = ruleKind(rule);
+      return h(
+        'li',
+        { key: rule, className: `work-rule ${kind}` },
+        kind === 'guessed' ? h('span', { 'aria-hidden': true }, '? ') : null,
+        messages.work.rule(rule, kind, count),
+      );
+    }),
+  );
+}
+
+export interface WorkDetailsProps {
+  readonly summary: WorkGraphSummary;
+  readonly id: string | undefined;
+  /** The node as drawn, when it is drawn. */
+  readonly node: WorkLayoutNode | undefined;
+  readonly open: string | undefined;
+  readonly focus: string | undefined;
+  /** Whether the node sits on the inner ring, where it can be opened. */
+  readonly canOpen: boolean;
+  readonly onSelect: (id: string) => void;
+  readonly onOpen: (id: string | undefined) => void;
+  readonly onFocus: (id: string | undefined) => void;
+  readonly onClose: () => void;
+}
+
+const facts = (rows: readonly (readonly [string, ReactNode])[]): ReactElement =>
+  h(
+    'dl',
+    { key: 'facts', className: 'work-facts' },
+    ...rows.flatMap(([term, value]) => [
+      h('dt', { key: `t:${term}`, className: 'work-term' }, term),
+      h('dd', { key: `d:${term}`, className: 'work-value' }, value),
+    ]),
+  );
+
+interface Entry {
+  readonly id: string;
+  readonly label: string;
+  readonly count: number;
+}
+
+/** At most this many related names in the panel; the list view holds all of them. */
+const SHOWN = 12;
+
+function related(title: string, entries: readonly Entry[], onSelect: (id: string) => void): ReactNode {
+  if (entries.length === 0) {
+    return null;
+  }
+  return h(
+    'section',
+    { key: title },
+    h('h4', null, title),
+    h(
+      'ul',
+      { className: 'work-related' },
+      ...entries
+        .slice(0, SHOWN)
+        .map((entry) =>
+          h(
+            'li',
+            { key: entry.id, className: 'work-entry' },
+            h(
+              'button',
+              { type: 'button', className: 'link work-pick', onClick: () => onSelect(entry.id) },
+              entry.label,
+            ),
+            h('span', { className: 'muted work-times' }, messages.work.times(entry.count)),
+          ),
+        ),
+    ),
+    entries.length > SHOWN
+      ? h('p', { className: 'muted' }, messages.work.andMore(entries.length - SHOWN))
+      : null,
+  );
+}
+
+interface Body {
+  readonly title: string;
+  readonly parts: readonly ReactNode[];
+}
+
+const kindLine = (text: string): ReactElement => h('p', { key: 'kind', className: 'muted' }, text);
+
+function featureBody(props: WorkDetailsProps, feature: WorkSummaryFeature): Body {
+  const { summary } = props;
+  const index = summary.features.indexOf(feature);
+  const files = summary.files
+    .flatMap((file) =>
+      file.touches
+        .filter(([at]) => at === index)
+        .map(([, count]) => ({ id: fileId(file.path), label: file.path, count })),
+    )
+    .sort((a, b) => b.count - a.count);
+  return {
+    title: feature.name,
+    parts: [
+      kindLine(messages.work.feature),
+      facts([
+        [messages.work.facts.commits, feature.commits],
+        [messages.work.facts.files, feature.fileCount],
+        [messages.work.facts.first, dayOf(feature.firstTime)],
+        [messages.work.facts.last, dayOf(feature.lastTime)],
+      ]),
+      h('h4', { key: 'rules-title' }, messages.work.rulesTitle),
+      h(Rules, { key: 'rules', rules: feature.rules }),
+      related(messages.work.filesChanged, files, props.onSelect),
+    ],
+  };
+}
+
+function fileBody(props: WorkDetailsProps, path: string): Body | undefined {
+  const { summary, onSelect } = props;
+  const file = summary.files.find((f) => f.path === path);
+  if (file === undefined) {
+    return undefined;
+  }
+  const features = file.touches.flatMap(([index, count]) => {
+    const found = summary.features[index];
+    return found === undefined ? [] : [{ id: featureId(found.name), label: found.name, count }];
+  });
+  const partners = (file.with ?? []).flatMap(([index, count]) => {
+    const found = summary.files[index];
+    return found === undefined ? [] : [{ id: fileId(found.path), label: found.path, count }];
+  });
+  const earlier = file.earlier ?? [];
+  return {
+    title: file.path,
+    parts: [
+      kindLine(messages.work.file),
+      earlier.length === 0 ? null : h('p', { key: 'earlier' }, messages.work.earlier(earlier.join(', '))),
+      related(messages.work.changedBy, features, onSelect),
+      related(messages.work.changedWith, partners, onSelect),
+    ],
+  };
+}
+
+function body(props: WorkDetailsProps, id: string): Body {
+  const { summary, node } = props;
+  const feature = summary.features.find((f) => featureId(f.name) === id);
+  if (feature !== undefined) {
+    return featureBody(props, feature);
+  }
+  const file = id.startsWith('file:') ? fileBody(props, id.slice('file:'.length)) : undefined;
+  if (file !== undefined) {
+    return file;
+  }
+  if (id === 'project') {
+    return {
+      title: summary.project,
+      parts: [
+        kindLine(messages.work.project),
+        facts([
+          [messages.work.facts.commits, summary.commitCount],
+          [messages.work.facts.features, summary.features.length],
+          [messages.work.facts.files, summary.files.length],
+          [messages.work.facts.large, summary.largeCommits],
+        ]),
+      ],
+    };
+  }
+  // A folded node that has left the picture has no count to name it by, and its id is not for reading.
+  let title: string = messages.work.detailsLabel;
+  if (node !== undefined) {
+    title =
+      node.kind === 'group' ? messages.work.group(id, node.count) : messages.work.more(node.count, node.unit);
+  }
+  return { title, parts: [h('p', { key: 'about' }, messages.work.aboutFolded(id))] };
+}
+
+const button = (label: string, act: () => void): ReactElement =>
+  h('button', { key: label, type: 'button', onClick: act }, label);
+
+/** What is known about the selected node, with what can be done with it. */
+export function WorkDetails(props: WorkDetailsProps): ReactElement {
+  const { id, open, focus } = props;
+  const panel = { className: 'panel work-details', 'aria-label': messages.work.detailsLabel };
+  if (id === undefined) {
+    return h(
+      'aside',
+      panel,
+      h('h3', null, messages.work.detailsLabel),
+      h('p', { className: 'muted' }, messages.work.detailsNone),
+      h('p', { className: 'muted' }, messages.work.keys),
+    );
+  }
+  const { title, parts } = body(props, id);
+  return h(
+    'aside',
+    panel,
+    h('h3', null, title),
+    h(
+      'div',
+      { className: 'work-actions' },
+      props.canOpen
+        ? button(open === id ? messages.work.closeGroup : messages.work.open, () =>
+            props.onOpen(open === id ? undefined : id),
+          )
+        : null,
+      id === 'project' || id.startsWith('more:')
+        ? null
+        : button(focus === id ? messages.work.overview : messages.work.focus, () =>
+            props.onFocus(focus === id ? undefined : id),
+          ),
+      button(messages.work.clear, props.onClose),
+    ),
+    ...parts,
+  );
+}

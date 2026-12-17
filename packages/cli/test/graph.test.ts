@@ -173,3 +173,43 @@ describe('indaba graph with a history or a cache that is not whole', () => {
     }
   });
 });
+
+describe('indaba graph --open', () => {
+  it('serves the web view on the graph page, with the graph of the repository', async () => {
+    const dir = await repository();
+    const stop = new AbortController();
+    let provided: unknown;
+    let opened = '';
+    const captured = captureIo(dir, {});
+    const done = main(['graph', '--open'], {
+      ...captured.io,
+      signal: stop.signal,
+      openBrowser: async (url) => {
+        opened = url;
+        return true;
+      },
+      loadServer: async () => ({
+        server: {
+          defaultPageDirectory: () => '/page',
+          startServer: async (options) => {
+            provided = await options.graph?.(options.roots[0] ?? '');
+            return { url: 'http://127.0.0.1:1/#token=abc', port: 1, close: async () => {} };
+          },
+        },
+      }),
+    });
+    for (let waited = 0; waited < 20_000 && opened === ''; waited += 20) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    stop.abort();
+    expect(await done).toBe(0);
+    expect(opened).toBe('http://127.0.0.1:1/graph#token=abc');
+    expect(provided).toMatchObject({ state: 'ok', graph: { commitCount: 2 } });
+  });
+
+  it('says that a folder is no repository, and refuses options it cannot show', async () => {
+    const dir = await repository();
+    expect((await graph(dir, '--open', '--json')).code).toBe(2);
+    expect((await graph(await makeTempDir(), '--open')).code).toBe(2);
+  });
+});
