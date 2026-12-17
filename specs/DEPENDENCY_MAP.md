@@ -157,6 +157,7 @@ gantt
     run-preview              :active, 2026-11-19, 1d
     run-integration          :active, 2026-11-19, 1d
     telemetry-epic           :active, 2026-12-09, 1d
+    work-graph-epic            :active, 2026-12-17, 1d
 ```
 
 `desktop-app` was dropped and is left out of the chart.
@@ -327,6 +328,28 @@ graph LR
 
 Every feature carries a parity table (dashboard, web view, `--plain`/CLI), per the epic's rule R-04.
 
+### Epic `WG-EPIC`: a graph of files, features and runs
+
+```mermaid
+graph LR
+    Epic(["WG-EPIC: work-graph-epic"])
+    I["WG-1: work-graph-index"]
+    W["WG-2: work-graph-web"]
+    R["WG-3: work-graph-replay"]
+    N["WG-4: work-graph-runs"]
+    Epic --> I & W & R & N
+    I --> W --> R
+    I --> N
+    TM["TEL-1: telemetry-model (not started)"] -.-> N
+```
+
+| Epic | Feature | Stories | Ships without an unimplemented spec |
+| :--- | :--- | :--- | :--- |
+| `WG-EPIC` | `WG-1` `work-graph-index` | 1 to 3 | yes |
+| | `WG-2` `work-graph-web` | 1 to 3 | yes, after `WG-1` |
+| | `WG-3` `work-graph-replay` | 1 | yes, after `WG-2` |
+| | `WG-4` `work-graph-runs` | 1 to 2 | the cost figures wait for `telemetry-model` |
+
 ### Proposed epic `DOCS-SITE`: a cleaner documentation site and the rules that keep it clean
 
 Not specified yet: no `specs/` directory exists for it, and none of its features is a commitment. It comes from an Indaba
@@ -453,6 +476,11 @@ Open for the maintainer: whether to specify this epic, and what to do with `host
 | `telemetry-tui` | Feature `TEL-2`. Specified (stages 1 to 5; no code; needs `telemetry-model`) | `@indaba/tui` |
 | `telemetry-web` | Feature `TEL-3`. Specified (stages 1 to 5; no code; needs `telemetry-model`) | `@indaba/web`, `@indaba/server` (optional cache-token fields, C-02) |
 | `telemetry-history` | Feature `TEL-4`. Specified (stages 1 to 5; no code; needs `TEL-1` to `TEL-3`) | `@indaba/core`, `@indaba/engine`, `indaba` (`indaba telemetry`) |
+| `work-graph-epic` | Epic. Specified (stage 1; clarifications proposed; no code) | orders `WG-1` to `WG-4`; `@indaba/core`, `@indaba/engine`, `@indaba/server`, `@indaba/web`, `indaba` |
+| `work-graph-index` | Feature `WG-1`. Specified (stage 1; no code) | `@indaba/core` (`buildWorkGraph`), `@indaba/engine`, `indaba` (`indaba graph`) |
+| `work-graph-web` | Feature `WG-2`. Specified (stage 1; no code; needs `work-graph-index`) | `@indaba/core`, `@indaba/server`, `@indaba/web`, `indaba` |
+| `work-graph-replay` | Feature `WG-3`. Specified (stage 1; no code; needs `work-graph-web`) | `@indaba/core`, `@indaba/web` |
+| `work-graph-runs` | Feature `WG-4`. Specified (stage 1; no code; needs `work-graph-index`) | `@indaba/core`, `@indaba/engine`, `indaba` |
 | `harness-epic` | Epic. `H-1` to `H-4` merged 2026-12-11 (#217, #218, #220, #221, #222); `H-5` and the epic's close are open (specified 2026-12-10, section 8 decided). One source for every rule, `AGENTS.md` as a generated index, topic rules with triggers, a size report per agent, a digest per spec; five chore pull requests `H-1` to `H-5`. Context selection per step follows as its own spec | `workflow.ai.yml`, `AGENTS.md`, `.agents/rules`, `scripts/`; no package changes |
 | `desktop-app` | Dropped | kept for history |
 
