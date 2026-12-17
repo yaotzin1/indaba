@@ -57,7 +57,8 @@ export function featureByName(graph: WorkGraph, name: string): WorkFeature | und
 export function workGraphBetween(graph: WorkGraph, since?: number, until?: number): WorkGraph; // UTC seconds
 ```
 
-`@indaba/engine`: `readWorkCommits(directory, options, signal)` and the cache.
+`@indaba/engine`: `openWorkRepository`, `readWorkHistory`, `cachedWorkHistory`, `parseWorkLog`, `workPath`,
+`NotAWorkRepository` and the two bounds. `Git.run` accepts `maxBytes`, `onTruncated` and `env`.
 
 ## Workflow schema, CLI, events and attributes
 

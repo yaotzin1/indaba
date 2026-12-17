@@ -477,7 +477,7 @@ Open for the maintainer: whether to specify this epic, and what to do with `host
 | `telemetry-web` | Feature `TEL-3`. Specified (stages 1 to 5; no code; needs `telemetry-model`) | `@indaba/web`, `@indaba/server` (optional cache-token fields, C-02) |
 | `telemetry-history` | Feature `TEL-4`. Specified (stages 1 to 5; no code; needs `TEL-1` to `TEL-3`) | `@indaba/core`, `@indaba/engine`, `indaba` (`indaba telemetry`) |
 | `work-graph-epic` | Epic. Specified (stage 1; clarifications proposed; no code) | orders `WG-1` to `WG-4`; `@indaba/core`, `@indaba/engine`, `@indaba/server`, `@indaba/web`, `indaba` |
-| `work-graph-index` | Feature `WG-1`. Specified (stage 1; no code) | `@indaba/core` (`buildWorkGraph`), `@indaba/engine`, `indaba` (`indaba graph`) |
+| `work-graph-index` | Feature `WG-1`. Implemented (`indaba graph`); the commit bound is not measured | `@indaba/core` (`buildWorkGraph`), `@indaba/engine`, `indaba` (`indaba graph`) |
 | `work-graph-web` | Feature `WG-2`. Specified (stage 1; no code; needs `work-graph-index`) | `@indaba/core`, `@indaba/server`, `@indaba/web`, `indaba` |
 | `work-graph-replay` | Feature `WG-3`. Specified (stage 1; no code; needs `work-graph-web`) | `@indaba/core`, `@indaba/web` |
 | `work-graph-runs` | Feature `WG-4`. Specified (stage 1; no code; needs `work-graph-index`) | `@indaba/core`, `@indaba/engine`, `indaba` |

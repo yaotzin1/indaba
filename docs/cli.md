@@ -115,6 +115,30 @@ where its transcript is.
 | `--confirm <id>` | Confirm an item of the readiness report that only you can judge. Repeatable |
 | `--discussion-dir <dir>` | Where the messages of a debate are kept for the web view (default `.indaba/discussions`) |
 
+## graph
+
+`indaba graph [options]`
+
+Shows which features changed which files and which files change together, read from the git history of the project. It
+works on any repository, without a workflow file. It changes nothing but its cache under `.indaba/graph`, calls no
+model and sends nothing anywhere. Author names and addresses are never read. A partial clone is refused.
+
+A commit belongs to one feature, by the first of these that applies: an `Indaba-Feature:` trailer (recorded); the one
+`specs/<name>/` folder it changes; the branch a merge brought it in from; a ticket id in the subject (a trailing
+`(#n)` is ignored); the scope of a conventional commit; otherwise `unsorted`. All but the first are guesses, and the
+output says so.
+
+Exit status: 0, or 2 for a mistake in the options or a folder that is not a git repository, or 1 for anything else.
+
+| Option | Meaning |
+| :--- | :--- |
+| `-w`, `--workdir <dir>` | A folder inside the repository (default `.`) |
+| `--file <path>` | The features that changed this file, and the files that change with it |
+| `--feature <name>` | The commits and files of one feature |
+| `--since <date>` | Only commits made on or after this day (`YYYY-MM-DD`, UTC) |
+| `--until <date>` | Only commits made on or before this day |
+| `--json` | Print the answer as JSON |
+
 ## watch
 
 `indaba watch [run] [options]`
