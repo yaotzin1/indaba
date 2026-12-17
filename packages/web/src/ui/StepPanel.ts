@@ -7,12 +7,13 @@ import {
   type StepFailureRoute,
   type StepView,
 } from '@indaba/core';
-import { createElement as h, type ReactElement, type ReactNode } from 'react';
+import { createElement as h, type ReactElement, type ReactNode, useState } from 'react';
 import { between, formatCallCost, formatDuration, formatTokens } from '../format.js';
 import { type GraphNode, retriesUsed } from '../graph-model.js';
 import { messages } from '../messages.js';
 import { stepLook } from '../status.js';
 import { Discussion } from './Discussion.js';
+import { Markdown, SourceToggle } from './Markdown.js';
 import { Section, StateChip } from './parts.js';
 import { stepTime } from './RunGraph.js';
 
@@ -210,7 +211,39 @@ function noticesOf(notices: readonly ModelNotice[]): ReactElement[] {
   );
 }
 
-function outputOf(step: StepView | undefined): ReactElement {
+/** What the output of a step is: an agent's reply is Markdown, a command's output is not. */
+const isReply = (step: StepView): boolean =>
+  step.runners.some((runner) => runner.operation === 'invoke_agent');
+
+/** Text from a run, drawn from its Markdown or, when `source` is on, shown as written. React escapes both. */
+function textOf(text: string, drawn: boolean): ReactElement {
+  return drawn ? h(Markdown, { text }) : h('pre', { 'aria-live': 'off', tabIndex: 0 }, text);
+}
+
+/**
+ * The newest lines of a reply, for drawing. A cut that drops the opening line of a code fence would make the closing line
+ * open one that swallows the rest, so an odd number of fence lines gets one in front.
+ */
+export function tailForMarkdown(lines: readonly string[], limit: number): string[] {
+  const kept = lines.slice(-limit);
+  if (kept.length === lines.length) {
+    return [...kept];
+  }
+  const fences = kept.filter((line) => /^ {0,3}(```|~~~)/u.test(line)).length;
+  return fences % 2 === 1 ? ['```', ...kept] : [...kept];
+}
+
+/** The output of the selected step, with the switch between its drawn and its source view (AC-13). */
+function Output(props: { readonly step: StepView | undefined }): ReactElement {
+  const [source, setSource] = useState(false);
+  return outputOf(props.step, source, setSource);
+}
+
+function outputOf(
+  step: StepView | undefined,
+  source = true,
+  onSource: (source: boolean) => void = () => undefined,
+): ReactElement {
   if (step === undefined) {
     return h('p', { className: 'muted' }, messages.step.outputNothing);
   }
@@ -225,18 +258,20 @@ function outputOf(step: StepView | undefined): ReactElement {
   }
   const headers = outputBlockHeaders(step);
   if (headers.some((header) => header !== undefined)) {
-    return callsOf(step, headers);
+    return callsOf(step, headers, source, onSource);
   }
   const lines = step.output.slice(-OUTPUT_LINES_SHOWN);
   const cut = step.outputTruncated || step.output.length > lines.length;
-  const text = [...lines, ...(step.partialLine === '' ? [] : [step.partialLine])].join('\n');
+  const shownLines = isReply(step) && !source ? tailForMarkdown(step.output, OUTPUT_LINES_SHOWN) : lines;
+  const text = [...shownLines, ...(step.partialLine === '' ? [] : [step.partialLine])].join('\n');
   return h(
     'div',
     null,
     ...noticesOf(modelNotices(step)),
     cut ? h('p', { className: 'muted' }, messages.step.outputCut) : null,
+    isReply(step) ? h(SourceToggle, { source, onChange: onSource }) : null,
     // Text from a run is shown as text: React escapes it, and the server has already dropped escape sequences (AC-16).
-    h('pre', { 'aria-live': 'off', tabIndex: 0 }, text),
+    textOf(text, isReply(step) && !source),
   );
 }
 
@@ -245,7 +280,12 @@ function outputOf(step: StepView | undefined): ReactElement {
  * round and message type (specs/message-rendering, AC-05). The newest `OUTPUT_LINES_SHOWN` lines are shown, counted
  * across the calls.
  */
-function callsOf(step: StepView, headers: ReturnType<typeof outputBlockHeaders>): ReactElement {
+function callsOf(
+  step: StepView,
+  headers: ReturnType<typeof outputBlockHeaders>,
+  source: boolean,
+  onSource: (source: boolean) => void,
+): ReactElement {
   const blocks = step.blocks ?? [];
   const notices = modelNotices(step);
   let room = OUTPUT_LINES_SHOWN;
@@ -260,8 +300,8 @@ function callsOf(step: StepView, headers: ReturnType<typeof outputBlockHeaders>)
     if (all.every((line) => line.trim() === '')) {
       continue;
     }
-    const lines = all.slice(-room);
-    room -= lines.length;
+    const lines = isReply(step) && !source ? tailForMarkdown(all, room) : all.slice(-room);
+    room -= Math.min(room, all.length);
     shown.unshift(
       h(
         'section',
@@ -269,7 +309,7 @@ function callsOf(step: StepView, headers: ReturnType<typeof outputBlockHeaders>)
         // Text from a run is shown as text: React escapes it, and the server has already dropped escape sequences.
         h('h5', null, formatOutputBlockHeader(header, false)),
         ...noticesOf(notices.filter((n) => n.spanId === block.spanId)),
-        h('pre', { 'aria-live': 'off', tabIndex: 0 }, lines.join('\n')),
+        textOf(lines.join('\n'), isReply(step) && !source),
       ),
     );
   }
@@ -280,6 +320,7 @@ function callsOf(step: StepView, headers: ReturnType<typeof outputBlockHeaders>)
   return h(
     'div',
     null,
+    isReply(step) ? h(SourceToggle, { source, onChange: onSource }) : null,
     ...noticesOf(notices.filter((n) => !placed.has(n.spanId))),
     dropped > 0 ? h('p', { className: 'muted' }, messages.step.callsDropped(dropped)) : null,
     cut ? h('p', { className: 'muted' }, messages.step.outputCut) : null,
@@ -358,7 +399,7 @@ export function StepPanel(props: StepPanelProps): ReactElement {
     h(
       Section,
       { title: live ? `${messages.step.output} (${messages.step.outputLive})` : messages.step.output },
-      outputOf(step),
+      h(Output, { step }),
       thoughtOf(step),
     ),
   );

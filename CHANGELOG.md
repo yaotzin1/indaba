@@ -26,6 +26,7 @@ port". The PHP prototype that preceded them was never published.
 
 ### Added
 
+- **An agent's reply is drawn from its Markdown** (minor, below 1.0; track `feature`; `specs/message-rendering`, slice 2 of 4, T-21 to T-24). In the dashboard (`run --tui`, `watch`, `indaba` Home) and in the web view of `indaba ui`, an agent's reply shows headings, bold, italic, code, lists whose wrapped lines continue under the text, quotes, fenced code, rules and links instead of their marks; the output of a shell command is never drawn. `m` in the dashboard and a **Show source** box in the web view switch back to the text as written. A heading has a line under it, so it stands out without colour. `@indaba/tui` adds `Row.segments`, `RowSegment`, `SegmentStyle` and `UiState.source`; `@indaba/engine` re-exports `readMarkdown` and `markdownRunsText`. The web view never turns agent text into HTML, and opens only `http:` and `https:` links, in a new tab, with no referrer. Agents are not told to draw diagrams yet, and a `mermaid` block is shown as code. No dependency added.
 - **`createStreamRedactor` in `@indaba/core`** (minor): redaction of text that arrives in chunks.
 
 ## [0.6.0-alpha.0] - 2026-12-14

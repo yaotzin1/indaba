@@ -30,6 +30,7 @@ describe('initialUi', () => {
       paneOffset: 0,
       enlarged: false,
       notice: undefined,
+      source: false,
     });
   });
 });

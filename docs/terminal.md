@@ -81,6 +81,12 @@ output on the right (stacked below 80 columns).
 - **The board.** `b` opens the notes between steps, and for a run with parallel steps the intents and contracts the steps
   agreed (see [parallel-steps.md](parallel-steps.md)).
 - **Following.** `f` follows the newest output; `PgUp` and `PgDn` scroll; `g` and `G` go to the first or last step.
+- **Markdown.** What an agent writes is drawn, not shown as its marks: headings (with a line under them, so they stand out
+  with no colour), bold, italic, `code`, bullet and numbered lists whose wrapped lines continue under the text, quotes,
+  fenced code blocks (never cut inside a word unless one word is wider than the pane), rules and links, which show their
+  text and then their address. Anything else is shown as written. `m` shows every reply as the agent wrote it, and `m`
+  again draws it; the footer says which one the key gives (`m source` or `m drawn`). The output of a shell command is
+  never drawn. A `mermaid` block is shown as code, with a line saying that it is drawn in the web view (`indaba ui`).
 - **A debate step** shows its outcome and rounds in both the output and the reasoning view. Its output is shown one call at
   a time, each under a header that names who spoke, the runner and model, the round and the kind of message, such as
   `── agent1 · claude-code (sonnet) · round 2 · AGREEMENT`. A step with one call has no header. When the agent tool ran
