@@ -12,6 +12,11 @@ export interface GitOptions {
 export interface GitRunOptions {
   readonly stdin?: string;
   readonly signal?: AbortSignal;
+  /** Stop git once it has written this many bytes, keep what was read and call `onTruncated`. */
+  readonly maxBytes?: number;
+  readonly onTruncated?: () => void;
+  /** Variables added to the sanitised environment of this command. */
+  readonly env?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -38,6 +43,7 @@ export class Git {
         env[key] = value;
       }
     }
+    Object.assign(env, options.env);
     env.GIT_TERMINAL_PROMPT = '0';
     env.GIT_OPTIONAL_LOCKS = '0';
     env.LC_ALL = 'C';
@@ -64,13 +70,28 @@ export class Git {
       });
       const out: Buffer[] = [];
       const err: Buffer[] = [];
-      child.stdout.on('data', (chunk: Buffer) => out.push(chunk));
+      let read = 0;
+      let truncated = false;
+      child.stdout.on('data', (chunk: Buffer) => {
+        if (truncated) {
+          return;
+        }
+        out.push(chunk);
+        read += chunk.length;
+        if (options.maxBytes !== undefined && read > options.maxBytes) {
+          truncated = true;
+          child.kill();
+        }
+      });
       child.stderr.on('data', (chunk: Buffer) => err.push(chunk));
       child.stdin.on('error', () => undefined);
       child.on('error', (error) => reject(describe(error.message)));
       child.on('close', (code, signalName) => {
         const stdout = Buffer.concat(out).toString('utf8');
-        if (code === 0) {
+        if (truncated) {
+          options.onTruncated?.();
+        }
+        if (code === 0 || truncated) {
           resolve(stdout);
           return;
         }

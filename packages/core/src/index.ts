@@ -251,6 +251,28 @@ export type {
   WorkflowSourceResponse,
   WorkflowSummary,
 } from './web-contract/index.js';
+export type {
+  WorkCommit,
+  WorkFeature,
+  WorkFile,
+  WorkFileChange,
+  WorkGraph,
+  WorkHistory,
+  WorkLinkKind,
+  WorkMember,
+  WorkPair,
+  WorkRule,
+} from './work-graph/model.js';
+export {
+  buildWorkGraph,
+  featureByName,
+  featuresOfFile,
+  filesChangingWith,
+  WORK_FEATURE_TRAILER,
+  WORK_PAIR_FILE_LIMIT,
+  WORK_UNSORTED,
+  workGraphBetween,
+} from './work-graph/model.js';
 export type { AttentionItem, AttentionKind, AttentionState } from './workflow/attention.js';
 export { describeAttention, plainText } from './workflow/attention.js';
 export { DagBuilder } from './workflow/dag-builder.js';

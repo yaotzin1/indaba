@@ -17,6 +17,11 @@ port". The PHP prototype that preceded them was never published.
 
 ### Added
 
+- **`indaba graph`: which features changed which files** (minor; track `feature`; `specs/work-graph-index`). Read from the
+  git history of any repository: the features and their files, the files that change together, `--file`, `--feature`,
+  `--since`, `--until` and `--json`. A guessed feature says which rule guessed it. It calls no model, reads no author,
+  runs no program the repository configures and refuses a partial clone. `@indaba/core` adds `buildWorkGraph` and its
+  queries. No dependency added.
 - **Specification for a work graph** (specification only, no code; track `feature`). `specs/work-graph-epic` and its four features specify a graph of a project's features and files built from git history, a radial view of it in the web view, a replay over time, and a layer that links Indaba's runs, costs and decisions to it.
 
 ## [0.7.0-alpha.0] - 2026-12-17

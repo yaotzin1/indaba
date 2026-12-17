@@ -74,6 +74,7 @@ import {
 import { userConfigFolder } from './config-folder.js';
 import { createEngine } from './engine-factory.js';
 import type { ExitHooks } from './exit.js';
+import { GRAPH_USAGE, graphCommand } from './graph.js';
 import { homeGate, runHome } from './home.js';
 import { terminalInputAsker } from './input-prompt.js';
 import {
@@ -204,6 +205,7 @@ Commands:
   settings          Show or change the logging settings of the project (indaba.config)
   ui                Open the web view of the runs on this machine
   schema            Print the JSON Schema of the workflow file
+  graph             Show which features changed which files, from the git history
   catalog           List the runners, guard types and arbiters this installation offers
   workflows         List, scan, annotate and copy the workflows of your folders
 
@@ -219,6 +221,7 @@ ${LOG_OPTIONS_USAGE}`;
 
 const COMMAND_USAGE: Readonly<Record<string, string>> = {
   catalog: CATALOG_USAGE,
+  graph: GRAPH_USAGE,
   quick: QUICK_USAGE,
   workflows: WORKFLOWS_USAGE,
   schema: `Usage: indaba schema
@@ -706,6 +709,9 @@ export async function main(argv: readonly string[], io: Io = processIo()): Promi
   }
   if (command === 'report') {
     return logged(command, io.cwd, logOptions, io, (logger) => reportCommand(args, io, logger, logOptions));
+  }
+  if (command === 'graph') {
+    return logged(command, io.cwd, logOptions, io, (logger) => graphCommand(args, io, logger));
   }
   if (command === 'quick') {
     return quickCommand(args, logOptions, io);

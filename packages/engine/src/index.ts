@@ -184,6 +184,18 @@ export {
 } from './registry/files.js';
 export { REGISTRY_INDEX } from './registry/index-file.js';
 export * from './trace/index.js';
+export type { CachedHistory } from './work-graph/cache.js';
+export { cachedWorkHistory } from './work-graph/cache.js';
+export type { ReadWorkOptions, WorkRepository } from './work-graph/history.js';
+export {
+  NotAWorkRepository,
+  openWorkRepository,
+  parseWorkLog,
+  readWorkHistory,
+  WORK_COMMIT_LIMIT,
+  WORK_LOG_BYTE_LIMIT,
+  workPath,
+} from './work-graph/history.js';
 export type { GitOptions, GitRunOptions } from './workspace/git.js';
 export { Git } from './workspace/git.js';
 export { GitWorktree } from './workspace/git-worktree.js';

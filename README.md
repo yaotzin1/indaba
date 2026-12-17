@@ -72,6 +72,8 @@ The site is built from [`docs/`](docs/README.md).
   read them, so agents hand work on without sharing a whole conversation. A debate's messages and outcome land on the same
   board. `indaba watch --plain` ends with it and the dashboard has a board pane
   ([docs/playbook.md](docs/playbook.md#reading-the-board)).
+- **What changed what.** `indaba graph` reads the git history of any repository and shows which features touched which
+  files and which files change together. It is in the repository and not yet in a published release.
 - **No file for a one-off.** `indaba quick "Is plan.md ready?" --agent claude-code --agent antigravity:<model>` runs one
   goal with the agents and models you name: one agent runs it, two or more debate it, at `read` unless you allow more.
   It shows the folder, the commit and the full text before it starts, `--plan` starts nothing, and `--save` keeps it as
@@ -134,7 +136,7 @@ that makes the outcome trustworthy and inspectable:
 
 | Package | Holds | Dependencies |
 | :--- | :--- | :--- |
-| `indaba` | The command line (`validate`, `plan`, `run`, `watch`, `ui`, `report`, `settings`, `schema`, `catalog`, `workflows`), plugin loading, the composition root | the three below and `@indaba/tui`; optional `@indaba/server` |
+| `indaba` | The command line (`validate`, `plan`, `run`, `graph`, `watch`, `ui`, `report`, `settings`, `schema`, `catalog`, `workflows`), plugin loading, the composition root | the three below and `@indaba/tui`; optional `@indaba/server` |
 | `@indaba/core` | The pure domain: workflow model, DAG, step state, mesh, `Runner`, `Guard`, `Plugin` and `PluginHost` contracts, tracer. Imports no `node:` module | none |
 | `@indaba/engine` | Workflow parser and validator with positioned problems, the workflow file's JSON Schema, `WorkflowDocument` (edits a file and keeps its comments), guards, `WorkflowEngine`, git worktrees, JSONL span exporter | `@indaba/core`, `yaml` |
 | `@indaba/runners` | `ShellRunner`, `OpenAiCompatibleRunner` and `OpenRouterRunner`, `AcpRunner`, the agent CLI runners, `RunnerRegistry` | `@indaba/core`; optional `node-pty` |
