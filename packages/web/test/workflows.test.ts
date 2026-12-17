@@ -108,6 +108,7 @@ function fake(initial: readonly RegistryEntryView[], options: { unavailable?: bo
       return new Promise((resolve) => signal.addEventListener('abort', () => resolve()));
     },
     stepLog: never,
+    workGraph: never,
     discussion: never,
     workflows: async () => undefined,
     startRun: never,

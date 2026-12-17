@@ -103,6 +103,7 @@ describe('indaba ui', () => {
         workflowStore: expect.anything(),
         workflowEditor: expect.anything(),
         registry: expect.anything(),
+        graph: expect.any(Function),
       },
     ]);
     // The editor of the form (specs/web-app-editing-forms): the schema, and the catalog with the arbiter human.

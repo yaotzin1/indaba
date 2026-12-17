@@ -228,10 +228,10 @@ const post = (path: string, extra: SendOptions = {}) => send(path, { method: 'PO
 const annotate = (value: unknown) => post(`/api/v1/registry/${ID}/annotate`, json(value));
 
 describe('the registry resources over HTTP', () => {
-  it('says the contract version 1.6.0', async () => {
+  it('says the contract version 1.7.0', async () => {
     await start();
-    expect(CONTRACT_VERSION).toBe('1.6.0');
-    expect((await send('/api/v1/contract')).body).toEqual({ contractVersion: '1.6.0' });
+    expect(CONTRACT_VERSION).toBe('1.7.0');
+    expect((await send('/api/v1/contract')).body).toEqual({ contractVersion: '1.7.0' });
   });
 
   it('lists the entries and the folders, hidden and missing ones included', async () => {

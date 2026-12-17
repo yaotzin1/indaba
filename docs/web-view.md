@@ -210,6 +210,10 @@ seconds, then ends any that did not stop, with everything they started. The page
 `indaba ui` itself crashes, or is killed, its runs keep going without it; the next `indaba ui` in that project removes the
 copies they left under `.indaba/run-inputs/`.
 
+## Graph
+
+The **Graph** link opens the [work graph](work-graph.md): which features changed which files of each served folder.
+
 ## Workflows
 
 **Workflows** in the header lists every workflow Indaba finds in the folders it looks in: the folder you started

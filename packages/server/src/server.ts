@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import {
   type ApiError,
   type ContractResponse,
@@ -22,6 +22,8 @@ import {
   type StopRunResponse,
   type WorkflowEditRefused,
   type WorkflowNotEditable,
+  type WorkGraphResponse,
+  type WorkGraphSummary,
 } from '@indaba/core';
 import { DISCUSSION_DIRECTORY, DiscussionStore, isRunId, sanitize } from '@indaba/engine';
 import { bearerOf, hostAllowed, originAllowed, SECURITY_HEADERS, tokenMatches } from './checks.js';
@@ -48,7 +50,7 @@ import {
 } from './workflow-store.js';
 
 /** The contract between the page and the server; the major is what the page checks. */
-export const CONTRACT_VERSION = '1.6.0';
+export const CONTRACT_VERSION = '1.7.0';
 
 const API = '/api/v1';
 const SETTINGS_PATH = `${API}/settings/logging`;
@@ -102,7 +104,17 @@ export interface LoggingSettingsBackend {
 const DEFAULT_POLL_MS = 1000;
 const DEFAULT_COALESCE_MS = 50;
 
+/** What the command line reads from a served folder for the work graph (specs/work-graph-web). */
+export type WorkGraphProvider = (
+  root: string,
+) => Promise<{ readonly state: 'ok' | 'not_git_repository'; readonly graph?: WorkGraphSummary }>;
+
 export interface ServerOptions {
+  /**
+   * The work graph of a served folder. The command line supplies it, so the server starts no process; without it the
+   * graph resource answers 404.
+   */
+  readonly graph?: WorkGraphProvider;
   /** Project roots whose `.indaba/traces` the server reads. */
   readonly roots: readonly string[];
   /** Folders to look in for the kept messages of debates, besides `<root>/.indaba/discussions` of each root. */
@@ -163,6 +175,35 @@ export interface ServerHandle {
   readonly port: number;
   /** Stops the runs this server started (when it has a run control), then closes the listener and every stream. */
   close(): Promise<void>;
+}
+
+/** Every name in the graph comes from the repository, so each is cleaned like the text of a run. */
+function cleanGraph(graph: WorkGraphSummary): WorkGraphSummary {
+  // Names that differ only in what cleaning removes must stay apart: they are the ids of the picture.
+  const distinct = (): ((name: string) => string) => {
+    const taken = new Set<string>();
+    return (name) => {
+      const clean = sanitize(name);
+      let unique = clean;
+      for (let n = 2; taken.has(unique); n += 1) {
+        unique = `${clean} (${n})`;
+      }
+      taken.add(unique);
+      return unique;
+    };
+  };
+  const featureName = distinct();
+  const filePath = distinct();
+  return {
+    ...graph,
+    project: sanitize(graph.project),
+    features: graph.features.map((feature) => ({ ...feature, name: featureName(feature.name) })),
+    files: graph.files.map((file) => ({
+      ...file,
+      path: filePath(file.path),
+      ...(file.earlier === undefined ? {} : { earlier: file.earlier.map(sanitize) }),
+    })),
+  };
 }
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
@@ -591,6 +632,43 @@ export async function startServer(options: ServerOptions): Promise<ServerHandle>
     sendError(res, 404, error);
   };
 
+  /** One read of a folder at a time: requests that arrive while it runs share its answer. */
+  const reading = new Map<number, ReturnType<WorkGraphProvider>>();
+
+  const handleGraph = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    if (options.graph === undefined || req.method !== 'GET') {
+      missing(req, res, NOT_FOUND);
+      return;
+    }
+    const wanted = new URL(req.url ?? '/', 'http://localhost').searchParams.get('root') ?? '0';
+    const index = /^\d{1,4}$/.test(wanted) ? Number(wanted) : Number.NaN;
+    const root = options.roots[index];
+    if (root === undefined) {
+      missing(req, res, NOT_FOUND);
+      return;
+    }
+    let pending = reading.get(index);
+    if (pending === undefined) {
+      pending = options.graph(root).finally(() => reading.delete(index));
+      reading.set(index, pending);
+    }
+    const answer = await pending;
+    const tag = `"${index}-${answer.graph?.head ?? answer.state}"`;
+    if (req.headers['if-none-match'] === tag) {
+      res.writeHead(304, { ...SECURITY_HEADERS, ETag: tag, 'Cache-Control': 'no-store' });
+      res.end();
+      return;
+    }
+    const body: WorkGraphResponse = {
+      root: index,
+      roots: options.roots.map((folder) => sanitize(basename(folder))),
+      state: answer.state,
+      ...(answer.graph === undefined ? {} : { graph: cleanGraph(answer.graph) }),
+    };
+    res.setHeader('ETag', tag);
+    sendJson(res, 200, body);
+  };
+
   const handleApi = async (req: IncomingMessage, res: ServerResponse, path: string): Promise<void> => {
     if (!tokenMatches(bearerOf(req.headers.authorization), token)) {
       refuse(req, res, 401, {
@@ -609,6 +687,10 @@ export async function startServer(options: ServerOptions): Promise<ServerHandle>
     if (head === 'contract' && parts.length === 1) {
       const body: ContractResponse = { contractVersion: CONTRACT_VERSION };
       sendJson(res, 200, body);
+      return;
+    }
+    if (head === 'graph' && parts.length === 1) {
+      await handleGraph(req, res);
       return;
     }
     if (head === 'registry') {

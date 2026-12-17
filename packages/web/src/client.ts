@@ -32,6 +32,8 @@ import type {
   WorkflowProblem,
   WorkflowSourceResponse,
   WorkflowSummary,
+  WorkGraphResponse,
+  WorkGraphSummary,
 } from '@indaba/core';
 import { SseParser } from './sse.js';
 
@@ -134,6 +136,8 @@ export type RegistryAnswer<T> =
 export interface Client {
   contract(): Promise<ContractResponse>;
   runs(): Promise<readonly RunSummary[]>;
+  /** The work graph of one of the server's folders, or undefined when this server does not offer it. */
+  workGraph(root: number): Promise<WorkGraphResponse | undefined>;
   run(id: string): Promise<RunView>;
   /** The workflows the server can start, or undefined when it does not start runs (specs/web-app-actions). */
   workflows(): Promise<WorkflowListResponse | undefined>;
@@ -532,6 +536,51 @@ function isStartStatus(value: unknown): value is StartStatusResponse {
   );
 }
 
+const isPair = (value: unknown, below: number): boolean =>
+  Array.isArray(value) && value.length === 2 && isCount(value[0]) && value[0] < below && isCount(value[1]);
+
+/** A work graph the page can draw: every index points at something, and every number is a count. */
+function isWorkGraph(value: unknown): value is WorkGraphSummary {
+  if (!isRecord(value) || !Array.isArray(value.features) || !Array.isArray(value.files)) {
+    return false;
+  }
+  const features = value.features.length;
+  const files = value.files.length;
+  return (
+    typeof value.project === 'string' &&
+    (value.head === null || typeof value.head === 'string') &&
+    typeof value.shallow === 'boolean' &&
+    (value.stoppedAt === null || typeof value.stoppedAt === 'string') &&
+    isCount(value.commitCount) &&
+    isCount(value.largeCommits) &&
+    value.features.every(
+      (f: unknown) =>
+        isRecord(f) &&
+        typeof f.name === 'string' &&
+        isRecord(f.rules) &&
+        [f.commits, f.fileCount, f.firstTime, f.lastTime, ...Object.values(f.rules)].every(isCount),
+    ) &&
+    value.files.every(
+      (f: unknown) =>
+        isRecord(f) &&
+        typeof f.path === 'string' &&
+        (f.earlier === undefined || isStrings(f.earlier)) &&
+        Array.isArray(f.touches) &&
+        f.touches.every((t: unknown) => isPair(t, features)) &&
+        (f.with === undefined || (Array.isArray(f.with) && f.with.every((w: unknown) => isPair(w, files)))),
+    )
+  );
+}
+
+function isWorkGraphResponse(value: unknown): value is WorkGraphResponse {
+  return (
+    isRecord(value) &&
+    isCount(value.root) &&
+    isStrings(value.roots) &&
+    (value.state === 'not_git_repository' || (value.state === 'ok' && isWorkGraph(value.graph)))
+  );
+}
+
 /** The major of a version such as `1.2.0`; NaN when it has none. */
 export function majorOf(version: string): number {
   return Number.parseInt(version.split('.')[0] ?? '', 10);
@@ -738,6 +787,22 @@ export function createClient(options: ClientOptions): Client {
       const list: unknown = isRecord(body) ? body.runs : undefined;
       const items: readonly unknown[] = Array.isArray(list) ? list : [];
       return items.filter(isRunSummary);
+    },
+
+    async workGraph(root) {
+      let body: unknown;
+      try {
+        body = await json(`/graph?root=${root}`);
+      } catch (error) {
+        if (error instanceof ApiFailure && error.failure.kind === 'not_found') {
+          return undefined;
+        }
+        throw error;
+      }
+      if (!isWorkGraphResponse(body)) {
+        throw new ApiFailure({ kind: 'server', message: 'The server sent a graph this page cannot read.' });
+      }
+      return body;
     },
 
     async run(id) {

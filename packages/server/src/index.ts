@@ -12,7 +12,13 @@ export {
 } from './registry-control.js';
 export type { RunControl } from './run-control.js';
 export { MAX_CONCURRENT_RUNS, RunControlError } from './run-control.js';
-export type { LoggingSettingsBackend, LoggingSettingsState, ServerHandle, ServerOptions } from './server.js';
+export type {
+  LoggingSettingsBackend,
+  LoggingSettingsState,
+  ServerHandle,
+  ServerOptions,
+  WorkGraphProvider,
+} from './server.js';
 export { CONTRACT_VERSION, MAX_BODY_BYTES, startServer } from './server.js';
 export type { Sleep } from './sse.js';
 export type { WorkflowEditor } from './workflow-editor.js';

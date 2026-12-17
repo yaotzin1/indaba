@@ -214,6 +214,13 @@ pnpm try:ui -- --demo                    # a throwaway run with a retry, no agen
 It covers the first delivery steps of [`specs/web-app`](specs/web-app/spec.md): runs, actions, the registry and editing. [docs/web-view.md](docs/web-view.md) explains
 the page and its safety model; [docs/web-view-development.md](docs/web-view-development.md) is for working on it.
 
+## The work graph
+
+`indaba graph --open` draws which features changed which files, read from the git history of any repository, including
+the work done before Indaba. The [work graph page](docs/work-graph.md) explains the picture.
+
+![The work graph of this repository](docs/assets/work-graph-overview.png)
+
 ## Runners
 
 An agent is reached over an **API**, over **ACP** (the Agent Client Protocol), or, as a last resort,

@@ -138,6 +138,7 @@ Exit status: 0, or 2 for a mistake in the options or a folder that is not a git 
 | `--since <date>` | Only commits made on or after this day (`YYYY-MM-DD`, UTC) |
 | `--until <date>` | Only commits made on or before this day |
 | `--json` | Print the answer as JSON |
+| `--open` | Show the graph in the web view (needs `@indaba/server`); serves until Ctrl+C. Takes only `--workdir` |
 
 ## watch
 

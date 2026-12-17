@@ -250,7 +250,20 @@ export type {
   WorkflowProblem,
   WorkflowSourceResponse,
   WorkflowSummary,
+  WorkGraphResponse,
+  WorkGraphSummary,
+  WorkRuleName,
+  WorkSummaryFeature,
+  WorkSummaryFile,
 } from './web-contract/index.js';
+export { layoutWorkGraph } from './work-graph/layout.js';
+export type {
+  WorkLayout,
+  WorkLayoutLink,
+  WorkLayoutNode,
+  WorkLayoutOptions,
+  WorkNodeUnit,
+} from './work-graph/layout-types.js';
 export type {
   WorkCommit,
   WorkFeature,
@@ -273,6 +286,7 @@ export {
   WORK_UNSORTED,
   workGraphBetween,
 } from './work-graph/model.js';
+export { summarizeWorkGraph } from './work-graph/summary.js';
 export type { AttentionItem, AttentionKind, AttentionState } from './workflow/attention.js';
 export { describeAttention, plainText } from './workflow/attention.js';
 export { DagBuilder } from './workflow/dag-builder.js';
