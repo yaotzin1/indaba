@@ -10,7 +10,7 @@ Indaba is a preview. What npm has today, and what only a checkout of the reposit
 
 | | npm | A checkout of `main` |
 | :--- | :--- | :--- |
-| Version | `next`: `0.6.0-alpha.0` (2026-12-14); `latest` is moved after a release is checked (`npm view indaba dist-tags`) | everything merged since `0.6.0-alpha.0` (the CHANGELOG's Unreleased section) |
+| Version | `next`: `0.7.0-alpha.0` (2026-12-17); `latest` is moved after a release is checked (`npm view indaba dist-tags`) | everything merged since `0.7.0-alpha.0` (the CHANGELOG's Unreleased section) |
 | `indaba validate`, `plan`, `run` | yes | yes |
 | `indaba watch`, `report`, `settings`, `schema`, `catalog`, `workflows` | yes | yes |
 | `indaba ui` (the web view) | yes, with `@indaba/server` next to `indaba` (`npx -p indaba@next -p @indaba/server@next indaba ui`) | yes |

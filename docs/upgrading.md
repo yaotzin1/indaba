@@ -9,6 +9,17 @@ npm view indaba dist-tags      # where `next` and `latest` point
 npx indaba@next validate workflow.ai.yml   # runs the newest preview
 ```
 
+## To 0.7.0-alpha.0
+
+No entry is marked "Breaking" in the [CHANGELOG](../CHANGELOG.md#070-alpha0---2026-12-17). Two things are worth doing or
+checking.
+
+- **Delete `.indaba/traces` if a credential may be in them.** Earlier releases redacted streamed output a chunk at a
+  time, so a credential cut in two could be stored. Traces already written are not rewritten. Change any credential that
+  may have been exposed.
+- **If you embed the engine** and pass it a `redact` function, `StepOutput` and `StepThought` now carry whole, redacted
+  lines, so they no longer match a runner's chunks and arrive later. A line longer than 64 KiB is left out with a marker.
+
 ## To 0.6.0-alpha.0
 
 One entry is marked "Breaking" in the [CHANGELOG](../CHANGELOG.md#060-alpha0---2026-12-14). `indaba quick` with one agent
