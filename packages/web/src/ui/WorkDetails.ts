@@ -26,6 +26,8 @@ export interface WorkDetailsProps {
   readonly id: string | undefined;
   /** The node as drawn, when it is drawn. */
   readonly node: WorkLayoutNode | undefined;
+  /** The ids of every node in the picture. */
+  readonly drawn: ReadonlySet<string>;
   readonly open: string | undefined;
   readonly focus: string | undefined;
   /** Whether the node sits on the inner ring, where it can be opened. */
@@ -34,6 +36,10 @@ export interface WorkDetailsProps {
   readonly onOpen: (id: string | undefined) => void;
   readonly onFocus: (id: string | undefined) => void;
   readonly onClose: () => void;
+  /** Jumps to the unsorted items of the pane; absent while the pane is hidden. */
+  readonly onPickUnsorted?: (() => void) | undefined;
+  /** Brings the hidden pane back; absent while it is shown. */
+  readonly onShowPane?: (() => void) | undefined;
 }
 
 const facts = (rows: readonly (readonly [string, ReactNode])[]): ReactElement =>
@@ -55,7 +61,12 @@ interface Entry {
 /** At most this many related names in the panel; the list view holds all of them. */
 const SHOWN = 12;
 
-function related(title: string, entries: readonly Entry[], onSelect: (id: string) => void): ReactNode {
+function related(
+  title: string,
+  entries: readonly Entry[],
+  onSelect: (id: string) => void,
+  shown: number = SHOWN,
+): ReactNode {
   if (entries.length === 0) {
     return null;
   }
@@ -67,7 +78,7 @@ function related(title: string, entries: readonly Entry[], onSelect: (id: string
       'ul',
       { className: 'work-related' },
       ...entries
-        .slice(0, SHOWN)
+        .slice(0, shown)
         .map((entry) =>
           h(
             'li',
@@ -81,8 +92,8 @@ function related(title: string, entries: readonly Entry[], onSelect: (id: string
           ),
         ),
     ),
-    entries.length > SHOWN
-      ? h('p', { className: 'muted' }, messages.work.andMore(entries.length - SHOWN))
+    entries.length > shown
+      ? h('p', { className: 'muted' }, messages.work.andMore(entries.length - shown))
       : null,
   );
 }
@@ -111,8 +122,13 @@ function featureBody(props: WorkDetailsProps, feature: WorkSummaryFeature): Body
       facts([
         [messages.work.facts.commits, feature.commits],
         [messages.work.facts.files, feature.fileCount],
-        [messages.work.facts.first, dayOf(feature.firstTime)],
-        [messages.work.facts.last, dayOf(feature.lastTime)],
+        // A feature made by hand may hold no commit here, and then it has no dates.
+        ...(feature.commits === 0
+          ? []
+          : ([
+              [messages.work.facts.first, dayOf(feature.firstTime)],
+              [messages.work.facts.last, dayOf(feature.lastTime)],
+            ] as const)),
       ]),
       h('h4', { key: 'rules-title' }, messages.work.rulesTitle),
       h(Rules, { key: 'rules', rules: feature.rules }),
@@ -147,6 +163,23 @@ function fileBody(props: WorkDetailsProps, path: string): Body | undefined {
   };
 }
 
+/** The files of a feature that the picture leaves out, all of them: this is the one place to reach them. */
+function leftOut(props: WorkDetailsProps, id: string): ReactNode {
+  const { summary, drawn, onSelect } = props;
+  const index = summary.features.findIndex((f) => `more:files:${featureId(f.name)}` === id);
+  if (index < 0) {
+    return null;
+  }
+  const files = summary.files
+    .flatMap((file) =>
+      file.touches
+        .filter(([at]) => at === index && !drawn.has(fileId(file.path)))
+        .map(([, count]) => ({ id: fileId(file.path), label: file.path, count })),
+    )
+    .sort((a, b) => b.count - a.count);
+  return related(messages.work.filesLeftOut(files.length), files, onSelect, files.length);
+}
+
 function body(props: WorkDetailsProps, id: string): Body {
   const { summary, node } = props;
   const feature = summary.features.find((f) => featureId(f.name) === id);
@@ -177,29 +210,20 @@ function body(props: WorkDetailsProps, id: string): Body {
     title =
       node.kind === 'group' ? messages.work.group(id, node.count) : messages.work.more(node.count, node.unit);
   }
-  return { title, parts: [h('p', { key: 'about' }, messages.work.aboutFolded(id))] };
+  return { title, parts: [h('p', { key: 'about' }, messages.work.aboutFolded(id)), leftOut(props, id)] };
 }
 
 const button = (label: string, act: () => void): ReactElement =>
   h('button', { key: label, type: 'button', onClick: act }, label);
 
-/** What is known about the selected node, with what can be done with it. */
-export function WorkDetails(props: WorkDetailsProps): ReactElement {
-  const { id, open, focus } = props;
-  const panel = { className: 'panel work-details', 'aria-label': messages.work.detailsLabel };
-  if (id === undefined) {
-    return h(
-      'aside',
-      panel,
-      h('h3', null, messages.work.detailsLabel),
-      h('p', { className: 'muted' }, messages.work.detailsNone),
-      h('p', { className: 'muted' }, messages.work.keys),
-    );
-  }
+/** The card of the node inspected on the graph, with what can be done with it. */
+export function WorkDetails(props: WorkDetailsProps & { readonly id: string }): ReactElement {
+  const { id, open, focus, onPickUnsorted, onShowPane } = props;
   const { title, parts } = body(props, id);
   return h(
-    'aside',
-    panel,
+    'section',
+    { className: 'work-details', 'aria-label': messages.work.detailsLabel },
+    h('p', { className: 'muted' }, messages.work.detailsLabel),
     h('h3', null, title),
     h(
       'div',
@@ -215,6 +239,10 @@ export function WorkDetails(props: WorkDetailsProps): ReactElement {
             props.onFocus(focus === id ? undefined : id),
           ),
       button(messages.work.clear, props.onClose),
+      id === 'group:unsorted' && onPickUnsorted !== undefined
+        ? button(messages.work.pickUnsorted, onPickUnsorted)
+        : null,
+      onShowPane === undefined ? null : button(messages.work.showPane, onShowPane),
     ),
     ...parts,
   );

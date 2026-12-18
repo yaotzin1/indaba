@@ -1,17 +1,18 @@
 import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { WorkCommit, WorkHistory } from '@indaba/core';
+import type { WorkCommit, WorkHistory, WorkTag } from '@indaba/core';
 import { Git } from '../workspace/git.js';
 import {
   type ReadWorkOptions,
   readWorkHistory,
+  readWorkTags,
   runSafely,
   WORK_COMMIT_LIMIT,
   type WorkRepository,
 } from './history.js';
 
 /** Raised whenever what is read from git, or how, changes: an older cache is then read again. */
-const CACHE_VERSION = 1;
+const CACHE_VERSION = 2;
 const CACHE_PATH = '.indaba/graph/history.json';
 
 export interface CachedHistory {
@@ -46,19 +47,23 @@ function isCommit(value: unknown): value is WorkCommit {
   );
 }
 
+const isTag = (value: unknown): value is WorkTag =>
+  isObject(value) && isText(value.name) && isText(value.commit);
+
 function asHistory(value: unknown): WorkHistory | undefined {
   if (!isObject(value) || !Array.isArray(value.commits) || !value.commits.every(isCommit)) {
     return undefined;
   }
-  const { head, shallow, stoppedAt, commits } = value;
+  const { head, shallow, stoppedAt, commits, tags } = value;
   if (
     !(head === null || isText(head)) ||
     typeof shallow !== 'boolean' ||
-    !(stoppedAt === null || isText(stoppedAt))
+    !(stoppedAt === null || isText(stoppedAt)) ||
+    !(Array.isArray(tags) && tags.every(isTag))
   ) {
     return undefined;
   }
-  return { head, commits, shallow, stoppedAt };
+  return { head, commits, shallow, stoppedAt, tags };
 }
 
 /** A folder that is real or not there yet. A link could point anywhere, so nothing is read or written through it. */
@@ -73,7 +78,8 @@ async function cacheKey(repository: WorkRepository, limit: number, git: Git): Pr
   const shallowFile = (await optional(['rev-parse', '--git-path', 'shallow'])).trim();
   const shallow = await readFile(join(repository.root, shallowFile), 'utf8').catch(() => '');
   const replaced = await optional(['for-each-ref', '--format=%(refname) %(objectname)', 'refs/replace']);
-  return JSON.stringify([CACHE_VERSION, repository.head, limit, shallow, replaced]);
+  const tags = await readWorkTags(repository, git);
+  return JSON.stringify([CACHE_VERSION, repository.head, limit, shallow, replaced, tags]);
 }
 
 /** The history, from `.indaba/graph/` when nothing that shapes it has changed. */

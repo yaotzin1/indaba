@@ -1,7 +1,7 @@
 import { stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { type Logger, noopLogger, type WorkGraphSummary } from '@indaba/core';
+import { type Logger, noopLogger } from '@indaba/core';
 import { LOG_OPTIONS_USAGE } from './log.js';
 import type { Io } from './main.js';
 import {
@@ -9,9 +9,11 @@ import {
   type ServerLoad,
   type UiRegistryControl,
   type UiRunControl,
+  type UiServerOptions,
   type UiSettingsBackend,
   type UiWorkflowEditor,
   type UiWorkflowStore,
+  type UiWorkSettingsBackend,
 } from './server-loader.js';
 
 export const UI_USAGE = `Usage: indaba ui [options]
@@ -36,9 +38,9 @@ export interface UiDeps {
   /** The page to open in place of the first one, such as `graph`. */
   readonly openPath?: string;
   /** The work graph of a served folder (specs/work-graph-web). Without it the page's graph answers that there is none. */
-  readonly graph?: (
-    root: string,
-  ) => Promise<{ readonly state: 'ok' | 'not_git_repository'; readonly graph?: WorkGraphSummary }>;
+  readonly graph?: NonNullable<UiServerOptions['graph']>;
+  /** The saved grouping of the work graph (specs/work-graph-feature-rules). Without it the page can save none. */
+  readonly graphSettings?: UiWorkSettingsBackend;
   readonly loadServer?: () => Promise<ServerLoad>;
   /** The command's logger, handed on to the server. Default: one that records nothing. */
   readonly logger?: Logger;
@@ -192,6 +194,7 @@ export async function ui(args: readonly string[], io: Io, deps: UiDeps = {}): Pr
     ...(deps.workflowEditor === undefined ? {} : { workflowEditor: deps.workflowEditor }),
     ...(deps.registry === undefined ? {} : { registry: deps.registry(options.roots) }),
     ...(deps.graph === undefined ? {} : { graph: deps.graph }),
+    ...(deps.graphSettings === undefined ? {} : { graphSettings: deps.graphSettings }),
     logger: log,
   });
   const address = deps.openPath === undefined ? handle.url : handle.url.replace('/#', `/${deps.openPath}#`);

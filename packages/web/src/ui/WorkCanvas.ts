@@ -32,6 +32,8 @@ export interface WorkCanvasProps {
   /** The ids a search found; the rest of the picture steps back while there are any. */
   readonly found: ReadonlySet<string>;
   readonly onSelect: (id: string | undefined) => void;
+  /** The node the last rule changed: it is ringed and badged, and the view is put back so that it can be seen. */
+  readonly updated?: string | undefined;
 }
 
 /** What a node is called on screen: repository names as they are, the folded groups in the page's own words. */
@@ -76,10 +78,11 @@ const LABELLED_FILES = 40;
 const RADIAL_FROM = 10;
 
 export function WorkCanvas(props: WorkCanvasProps): ReactElement {
-  const { layout, project, selected, found, onSelect } = props;
+  const { layout, project, selected, found, onSelect, updated } = props;
   const [view, setView] = useState<View>(HOME);
   const [hovered, setHovered] = useState<string | undefined>(undefined);
   const [focused, setFocused] = useState<string | undefined>(undefined);
+  const [allLines, setAllLines] = useState(false);
   const svg = useRef<SVGSVGElement | null>(null);
   const drag = useRef<{ x: number; y: number; moved: boolean } | undefined>(undefined);
   const dragged = useRef(false);
@@ -90,10 +93,19 @@ export function WorkCanvas(props: WorkCanvasProps): ReactElement {
     setViewed(focus);
     setView(HOME);
   }
+  const [marked, setMarked] = useState<string | undefined>(undefined);
+  if (marked !== updated) {
+    setMarked(updated);
+    if (updated !== undefined) {
+      setView(HOME);
+    }
+  }
 
   const byId = new Map(layout.nodes.map((node) => [node.id, node]));
   const active = [hovered, focused, selected].find((id) => id !== undefined && byId.has(id));
   const near = active === undefined ? undefined : neighbourhood(layout, active);
+  // Dashed lines are drawn for these nodes only, unless all are asked for.
+  const pointed = new Set([hovered, focused, selected, props.focus]);
   // One node takes the Tab key; the arrows move between the others.
   const tabStop = [focused, selected].find((id) => id !== undefined && byId.has(id)) ?? layout.nodes[0]?.id;
   const files = layout.nodes.filter((node) => node.kind === 'file').length;
@@ -206,11 +218,15 @@ export function WorkCanvas(props: WorkCanvasProps): ReactElement {
     if (from === undefined || to === undefined) {
       return null;
     }
+    if (item.kind !== 'primary' && !allLines && !pointed.has(item.from) && !pointed.has(item.to)) {
+      return null;
+    }
     const lit = active !== undefined && (item.from === active || item.to === active);
     const state = lit ? ' lit' : active === undefined ? '' : ' dim';
+    const changed = item.kind === 'primary' && (item.from === updated || item.to === updated);
     return h('line', {
       key: `${item.from}>${item.to}>${item.kind}`,
-      className: `work-link ${item.kind}${state}`,
+      className: `work-link ${item.kind}${state}${changed ? ' updated' : ''}`,
       x1: 0,
       y1: 0,
       x2: 1,
@@ -232,6 +248,7 @@ export function WorkCanvas(props: WorkCanvasProps): ReactElement {
       out ? 'dim' : '',
       selected === node.id ? 'selected' : '',
       found.has(node.id) ? 'found' : '',
+      updated === node.id ? 'updated' : '',
     ];
     return h(
       'g',
@@ -258,6 +275,10 @@ export function WorkCanvas(props: WorkCanvasProps): ReactElement {
       h('circle', { className: 'hit', r: Math.max(node.r + 4, 10) }),
       selected === node.id || found.has(node.id) ? h('circle', { className: 'halo', r: node.r + 6 }) : null,
       h('circle', { className: 'dot', r: node.r }),
+      updated === node.id ? h('circle', { className: 'ring', r: node.r + 6 }) : null,
+      updated === node.id
+        ? h('text', { className: 'work-text badge', y: -(node.r + 12) }, messages.work.updated)
+        : null,
       node.guessed
         ? h(
             'text',
@@ -296,6 +317,12 @@ export function WorkCanvas(props: WorkCanvasProps): ReactElement {
   return h(
     'div',
     { className: 'work-canvas', onKeyDown },
+    h(
+      'label',
+      { className: 'work-lines' },
+      h('input', { type: 'checkbox', checked: allLines, onChange: () => setAllLines(!allLines) }),
+      messages.work.allLines,
+    ),
     h(
       'svg',
       {

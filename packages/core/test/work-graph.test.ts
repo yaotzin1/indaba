@@ -88,12 +88,13 @@ describe('the feature of a commit', () => {
   it('names a merge from a pull request subject, or by its id', () => {
     const merged = (subject: string) =>
       graphOf([
-        commit('mmmmmmmmm', subject, [], { parents: ['r', 's'] }),
+        commit('abcdef012', subject, [], { parents: ['r', 's'] }),
         commit('s', 'side', ['a'], { parents: ['r'] }),
         commit('r', 'start', []),
       ]).features.map((f) => f.name);
     expect(merged('Merge pull request #3 from someone/feat/new')).toContain('feat/new');
-    expect(merged('join them')).toContain('merge mmmmmmm');
+    // the fallback name is no feature, so the commits fall through to the later rules
+    expect(merged('join them')).toEqual(['unsorted']);
   });
 });
 

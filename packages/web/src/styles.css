@@ -373,6 +373,10 @@ main {
   max-width: 1280px;
   margin: 0 auto;
 }
+/* The graph is read by its size, so it takes the whole window on a wide screen. */
+main:has(.work-layout) {
+  max-width: none;
+}
 .back {
   margin-bottom: 4px;
 }
@@ -1619,6 +1623,46 @@ button.brick:hover:not(:disabled) {
 .work-matches {
   margin: 8px 0;
 }
+.work-grouping {
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+.work-settings {
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+.work-settings > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.work-settings fieldset {
+  border: 0;
+  margin: 8px 0;
+  padding: 0;
+}
+.work-settings label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.work-rules-panel section {
+  margin: 12px 0;
+}
+.work-rules-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 8px 0;
+}
+.work-rules-list {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+}
+.work-modes p {
+  margin: 0 0 8px 1.6rem;
+}
 .work-match {
   font-weight: 500;
   padding: 4px 10px;
@@ -1626,18 +1670,171 @@ button.brick:hover:not(:disabled) {
 }
 .work-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-columns: minmax(0, 1fr) clamp(340px, 26vw, 440px);
   gap: 16px;
   align-items: start;
   margin-top: 12px;
 }
-@media (max-width: 1000px) {
-  .work-layout {
-    grid-template-columns: minmax(0, 1fr);
+.work-layout.left {
+  grid-template-columns: clamp(340px, 26vw, 440px) minmax(0, 1fr);
+}
+.work-layout.alone {
+  grid-template-columns: minmax(0, 1fr);
+}
+.work-main {
+  min-width: 0;
+}
+.work-layout > .panel + .panel,
+.work-layout > .panel + .work-main {
+  margin-top: 0;
+}
+/* The graph stays in sight while the page is scrolled. */
+@media (min-width: 1001px) {
+  .work-main {
+    position: sticky;
+    top: 12px;
   }
 }
-.work-layout > .panel + .panel {
-  margin-top: 0;
+@media (max-width: 1000px) {
+  .work-layout,
+  .work-layout.left {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .work-pane {
+    order: -1;
+  }
+}
+.work-pane {
+  overflow-wrap: anywhere;
+}
+.work-pane-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.work-pane-bar h3 {
+  margin: 0 auto 0 0;
+}
+.work-effect {
+  border: 1.5px solid var(--brand);
+  background: var(--brand-wash);
+  border-radius: var(--r-item);
+  padding: 8px 12px;
+  margin: 12px 0;
+  position: sticky;
+  top: 8px;
+  z-index: 1;
+}
+.work-period {
+  border: 0;
+  margin: 12px 0;
+  padding: 0;
+}
+.work-period legend {
+  font-weight: 600;
+}
+.work-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--r-chip);
+  padding: 3px 10px;
+}
+.work-rules-field {
+  display: grid;
+  gap: 4px;
+}
+.work-settings .work-pick-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 0;
+}
+.work-pick-name {
+  flex: 1;
+}
+.work-badge {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-chip);
+  padding: 0 7px;
+  margin-left: 6px;
+  font-size: 0.8rem;
+}
+.work-selected {
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--r-item);
+  padding: 0 12px;
+  margin: 12px 0;
+}
+/* The pane ends at the bottom of the window. Its body scrolls, and step 3 has a place of its own below it. */
+.work-docked {
+  position: sticky;
+  top: 12px;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: calc(100vh - var(--pane-top, 12px) - 12px);
+  min-height: 28rem;
+}
+.work-pane-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+/* A fixed height: what step 3 says changes, but the room for the rows does not. */
+.work-dock {
+  box-sizing: border-box;
+  height: 17rem;
+  overflow-y: auto;
+  border-top: 2px solid var(--brand);
+  padding-top: 8px;
+}
+.work-dock h4 {
+  margin: 4px 0;
+}
+.work-next {
+  font-weight: 600;
+  margin: 8px 0;
+}
+@media (max-width: 1000px) {
+  .work-docked {
+    position: static;
+    height: 90vh;
+  }
+}
+.work-updated-row {
+  background: var(--brand-wash);
+  outline: 4px solid var(--brand);
+  outline-offset: -4px;
+}
+.work-node.updated .dot {
+  fill: var(--brand-wash);
+}
+.work-node .ring {
+  fill: none;
+  stroke: var(--brand);
+  stroke-width: 4px;
+}
+.work-node .badge {
+  text-anchor: middle;
+  font-weight: 700;
+}
+.work-link.updated {
+  stroke: var(--brand);
+  stroke-width: 4px;
+  vector-effect: non-scaling-stroke;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .work-node .ring {
+    animation: work-pulse 1s ease-out 1;
+  }
+  @keyframes work-pulse {
+    50% {
+      stroke-width: 10px;
+    }
+  }
 }
 .panel.work-stage {
   padding: 0;
@@ -1650,13 +1847,26 @@ button.brick:hover:not(:disabled) {
 .work-canvas > svg {
   display: block;
   width: 100%;
-  height: clamp(420px, 100vh - 330px, 900px);
+  height: clamp(420px, 100vh - 260px, 1600px);
   touch-action: none;
   cursor: grab;
   user-select: none;
 }
 .work-canvas > svg:active {
   cursor: grabbing;
+}
+.work-lines {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-item);
+  padding: 4px 10px;
+  font-size: 0.85rem;
 }
 .work-zoom {
   position: absolute;
@@ -1833,6 +2043,8 @@ button.brick:hover:not(:disabled) {
 }
 .work-rules,
 .work-related {
+  max-height: 60vh;
+  overflow-y: auto;
   margin: 0 0 12px;
   padding: 0;
   list-style: none;

@@ -15,11 +15,67 @@ port". The PHP prototype that preceded them was never published.
 
 ## [Unreleased]
 
+### Added
+
+- **The Graph screen has one side pane, a period and visible effects** (minor; track `feature`;
+  `specs/work-graph-feature-rules`, slice 3b). Grouping, your own rules and the period are in one pane that can be put
+  on either side or hidden. What is selected is listed with its count, and a saved rule highlights its feature and says
+  how many commits and files moved. `GET /api/v1/graph` takes `since` and `until` (`YYYY-MM-DD`, both included; web
+  contract 1.10.0), and `@indaba/server` exports `WorkPeriod`, which `WorkGraphProvider` takes as an optional third
+  argument.
+
+### Fixed
+
+- A feature made by hand could be missing from the drawn graph, because it was folded into `Other features` when others
+  held more commits. It is now always drawn.
+- A folder or file rule of the work graph could move far more than it matched, such as a whole first commit for two
+  small folders. It now moves only the matching files, and a whole commit only when more than half of its files match,
+  so a commit can count in two features. `buildWorkGraph` gives such memberships `paths`.
+- Merged branches such as `origin/develop` or `refs/heads/develop` were shown as features. The ref and remote prefixes
+  are now removed before the excluded names are compared.
+- On the Graph screen, `Save rule` could be out of sight after ticking rows, and the `Releases` choice was hidden in a
+  scrolling list. The name box, the next step and `Save rule` now have a place of their own at the bottom of the pane
+  from the start, so they never cover a row, and the pane scrolls above them while its lists do not scroll on their
+  own. The message after saving says how many files moved and from how many changes. Dashed lines are drawn for the
+  circle you point at or select, or all of them on request.
+
+### Changed
+
+- **Breaking: the work graph detects project folders by default and skips non-feature branch and scope names** (major,
+  minor below 1.0; track `feature`; `specs/work-graph-feature-rules`, slice 1). **Before:** `buildWorkGraph` grouped
+  commits by `Indaba-Feature:` trailer, `specs/<name>/`, merged branch (including `main`, `release/...` and `merge <id>`
+  fallbacks), ticket id, conventional commit scope (including `release`, `docs`, `ci`, `deps` and `chore`), and
+  `unsorted`, and `WorkRule` / `WorkRuleName` had six members. **After:** `Auto` inspects the live files at `HEAD` across
+  four tiers (`packages`, `containers`, `source-folders`, `top-folders`), inserts the `layout` rule between
+  `spec-directory` and `merge` when one detected module holds strictly more than half of a commit's module paths, and
+  lets excluded merge and scope names fall through to the next rule. `WorkRule` and `WorkRuleName` gain `'layout'`;
+  `@indaba/core` exports `WorkGrouping`, `WorkGroupingLayout`, `WorkGroupingReason`, `WorkModuleFolder` and
+  `WorkFileModule`; `WorkGraph` gains `grouping` and `moduleFolders`, `WorkMember` gains the optional `fileModules`, and
+  `WorkGraphSummary` gains `grouping` (`version` remains `1`). `indaba graph` and the Graph screen show one `Auto
+  grouping:` sentence explaining what `Auto` chose, `indaba graph --json` includes `grouping` on `--file` and
+  `--feature` responses as well as on the full graph, `@indaba/server` sanitizes `grouping.examples` and raises
+  `CONTRACT_VERSION` to `1.8.0`, and `docs/work-graph.md` corrects the trailer example to `Indaba-Feature:` and explains
+  how to work with git. No runtime dependency was added.
+- **Breaking: you choose how the work graph is grouped, and you can sort it by hand** (major, minor below 1.0; track
+  `feature`; `specs/work-graph-feature-rules`, slices 2 and 3). The Graph screen gains the panels **Grouping** (`Auto`,
+  specs, folders, packages, releases, and counting a shared commit in each feature) and **Your own rules** (folders, files
+  and commits given to a feature, with undo), and `indaba graph` gains `--group` and `--shared`. The choice is saved in
+  `.indaba/graph/settings.json`. `WorkRule` and `WorkRuleName` gain `'release'` and `'chosen'`; `WorkGrouping` gains
+  `mode`, `shared` and `choices`, `WorkGraphSummary` gains `unsortedCommits` and `WorkGraphResponse` gains `settings` and
+  `settingsState`, all required. `@indaba/core` adds `parseWorkSettings`, `filesOfFeature` and the settings types and
+  limits, `WorkHistory` gains the optional `tags`, `@indaba/engine` adds `readWorkSettings` and `writeWorkSettings`,
+  and `@indaba/server` adds `PUT /api/v1/graph/settings` and raises `CONTRACT_VERSION` to `1.9.0`. No runtime
+  dependency was added.
+
 ### Fixed
 
 - **An isolated step no longer fails in a project that ignores `.indaba/`** (patch; track `fix`; `specs/parallel-steps`).
   Staging a worktree named `.indaba` in an exclude, which git refuses for an ignored path, so steps that run at the
   same time failed before their first change landed.
+- **The graph uses the whole width of a wide screen** (patch; track `fix`; `specs/work-graph-web`). The Graph screen of
+  the web view stopped at 1280 pixels; it now takes the window, with a taller picture and a wider details panel.
+- **The `+N` node of the graph lists its files** (patch; track `fix`; `specs/work-graph-web`). Selecting it only said
+  that more files exist; the details panel now lists every file of that feature that is not in the picture.
 
 ### Added
 

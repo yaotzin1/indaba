@@ -1,5 +1,5 @@
 import { basename, isAbsolute, relative, resolve, sep } from 'node:path';
-import type { WorkCommit, WorkFileChange, WorkHistory } from '@indaba/core';
+import type { WorkCommit, WorkFileChange, WorkHistory, WorkTag } from '@indaba/core';
 import { WorkspaceError } from '@indaba/core';
 import { Git } from '../workspace/git.js';
 
@@ -7,6 +7,8 @@ import { Git } from '../workspace/git.js';
 export const WORK_COMMIT_LIMIT = 20_000;
 /** The most bytes of `git log` read before the history is cut at the last whole commit. */
 export const WORK_LOG_BYTE_LIMIT = 64 * 1024 * 1024;
+/** The most tags read, newest first. */
+const WORK_TAG_LIMIT = 10_000;
 
 export interface WorkRepository {
   /** The top folder of the work tree. */
@@ -169,6 +171,30 @@ export function parseWorkLog(output: string, truncated: boolean): WorkCommit[] {
   return commits;
 }
 
+/** The tags of the repository, newest first; an annotated tag names the commit it points at. */
+export async function readWorkTags(
+  repository: WorkRepository,
+  git: Git = new Git(),
+  signal?: AbortSignal,
+): Promise<WorkTag[]> {
+  const output = await runSafely(
+    git,
+    [
+      'for-each-ref',
+      '--sort=-creatordate',
+      `--count=${WORK_TAG_LIMIT}`,
+      '--format=%(refname:strip=2)%00%(objectname)%00%(*objectname)',
+      'refs/tags',
+    ],
+    repository.root,
+    signal,
+  );
+  return output.split('\n').flatMap((line) => {
+    const [name = '', object = '', peeled = ''] = line.trim().split('\0');
+    return name === '' || object === '' ? [] : [{ name, commit: peeled === '' ? object : peeled }];
+  });
+}
+
 export async function readWorkHistory(
   repository: WorkRepository,
   options: ReadWorkOptions = {},
@@ -180,8 +206,9 @@ export async function readWorkHistory(
     (await runSafely(git, ['rev-parse', '--is-shallow-repository'], repository.root, signal)).trim() ===
     'true';
   if (repository.head === null) {
-    return { head: null, commits: [], shallow, stoppedAt: null };
+    return { head: null, commits: [], shallow, stoppedAt: null, tags: [] };
   }
+  const tags = await readWorkTags(repository, git, signal);
   let truncated = false;
   const output = await git.run(
     [
@@ -218,5 +245,6 @@ export async function readWorkHistory(
   const read = parseWorkLog(output, truncated);
   const commits = read.slice(0, limit);
   const cut = truncated || read.length > limit;
-  return { head: repository.head, commits, shallow, stoppedAt: cut ? (commits.at(-1)?.id ?? null) : null };
+  const stoppedAt = cut ? (commits.at(-1)?.id ?? null) : null;
+  return { head: repository.head, commits, shallow, stoppedAt, tags };
 }

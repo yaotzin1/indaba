@@ -1,17 +1,20 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { basename, join } from 'node:path';
 import {
   type ApiError,
   type ContractResponse,
+  DEFAULT_WORK_SETTINGS,
   type DiscussionResponse,
   LOGGING_SETTINGS,
   type Logger,
   type LoggingSettings,
   type LoggingSettingsCheckResponse,
   type LoggingSettingsResponse,
+  MAX_WORK_SETTINGS_BYTES,
   noopLogger,
+  parseWorkSettings,
   type RunListResponse,
   type RunResponse,
   resolveLoggingSettings,
@@ -24,6 +27,9 @@ import {
   type WorkflowNotEditable,
   type WorkGraphResponse,
   type WorkGraphSummary,
+  type WorkSettings,
+  type WorkSettingsResponse,
+  type WorkSettingsState,
 } from '@indaba/core';
 import { DISCUSSION_DIRECTORY, DiscussionStore, isRunId, sanitize } from '@indaba/engine';
 import { bearerOf, hostAllowed, originAllowed, SECURITY_HEADERS, tokenMatches } from './checks.js';
@@ -50,13 +56,14 @@ import {
 } from './workflow-store.js';
 
 /** The contract between the page and the server; the major is what the page checks. */
-export const CONTRACT_VERSION = '1.7.0';
+export const CONTRACT_VERSION = '1.10.0';
 
 const API = '/api/v1';
 const SETTINGS_PATH = `${API}/settings/logging`;
 const SINK_TEST_PATH = `${SETTINGS_PATH}/test`;
 const SETTINGS_CHECK_PATH = `${SETTINGS_PATH}/check`;
 const RUNS_PATH = `${API}/runs`;
+const GRAPH_SETTINGS_PATH = `${API}/graph/settings`;
 /** The registry's screens (specs/web-app-registry): the list, and the actions below it. */
 const REGISTRY_PATH = `${API}/registry`;
 /** `/api/v1/runs/{id}/stop`; the id is checked for shape when the request is handled, not here. */
@@ -104,10 +111,52 @@ export interface LoggingSettingsBackend {
 const DEFAULT_POLL_MS = 1000;
 const DEFAULT_COALESCE_MS = 50;
 
+/** A span of time in seconds since the epoch, both ends included; an absent end is open. */
+export interface WorkPeriod {
+  readonly since?: number;
+  readonly until?: number;
+}
+
+/** A `YYYY-MM-DD` day in UTC as seconds since the epoch, or undefined when the text is not a real day. */
+function daySeconds(text: string): number | undefined {
+  const time = /^\d{4}-\d{2}-\d{2}$/.test(text) ? Date.parse(`${text}T00:00:00Z`) : Number.NaN;
+  return Number.isNaN(time) || new Date(time).toISOString().slice(0, 10) !== text ? undefined : time / 1000;
+}
+
+/** The `since` and `until` days of a request; `invalid` when one is not a day or they are in the wrong order. */
+function periodOf(url: string): WorkPeriod | 'invalid' {
+  const query = new URL(url, 'http://localhost').searchParams;
+  const period: { since?: number; until?: number } = {};
+  for (const name of ['since', 'until'] as const) {
+    const text = query.get(name);
+    if (text === null) {
+      continue;
+    }
+    const seconds = daySeconds(text);
+    if (seconds === undefined) {
+      return 'invalid';
+    }
+    period[name] = name === 'since' ? seconds : seconds + 86_399;
+  }
+  const { since, until } = period;
+  return since !== undefined && until !== undefined && since > until ? 'invalid' : period;
+}
+
 /** What the command line reads from a served folder for the work graph (specs/work-graph-web). */
 export type WorkGraphProvider = (
   root: string,
+  settings: WorkSettings,
+  /** Only the commits of this span; an empty one is the whole history. */
+  period?: WorkPeriod,
 ) => Promise<{ readonly state: 'ok' | 'not_git_repository'; readonly graph?: WorkGraphSummary }>;
+
+/** The saved grouping of a served folder. The command line supplies it, so the server writes no file itself. */
+export interface WorkSettingsBackend {
+  read(
+    root: string,
+  ): Promise<{ readonly settings: WorkSettings; readonly state: 'none' | 'saved' | 'unreadable' }>;
+  write(root: string, settings: WorkSettings): Promise<'saved' | 'unsaved' | 'not_git_repository'>;
+}
 
 export interface ServerOptions {
   /**
@@ -115,6 +164,11 @@ export interface ServerOptions {
    * graph resource answers 404.
    */
   readonly graph?: WorkGraphProvider;
+  /**
+   * Reading and saving how the work graph is grouped (specs/work-graph-feature-rules), through
+   * `PUT /api/v1/graph/settings`. Without it the graph is built with the defaults and nothing can be saved.
+   */
+  readonly graphSettings?: WorkSettingsBackend;
   /** Project roots whose `.indaba/traces` the server reads. */
   readonly roots: readonly string[];
   /** Folders to look in for the kept messages of debates, besides `<root>/.indaba/discussions` of each root. */
@@ -140,9 +194,9 @@ export interface ServerOptions {
    */
   readonly logger?: Logger;
   /**
-   * The logging settings of the project, readable and writable from the page. This is the one thing the server writes,
-   * through one resource (`PUT /api/v1/settings/logging`, and `POST .../test` for a test record), with the token, the
-   * `Host` check and the same-origin check; every other request is still read-only.
+   * The logging settings of the project, readable and writable from the page, through one resource
+   * (`PUT /api/v1/settings/logging`, and `POST .../test` for a test record), with the token, the `Host` check and the
+   * same-origin check.
    */
   readonly loggingSettings?: LoggingSettingsBackend;
   /**
@@ -197,6 +251,18 @@ function cleanGraph(graph: WorkGraphSummary): WorkGraphSummary {
   return {
     ...graph,
     project: sanitize(graph.project),
+    grouping: {
+      ...graph.grouping,
+      examples: graph.grouping.examples.map((name) => sanitize(name)),
+      choices: graph.grouping.choices.map((choice) => ({
+        ...choice,
+        examples: choice.examples.map((name) => sanitize(name)),
+      })),
+    },
+    unsortedCommits: graph.unsortedCommits.map((commit) => ({
+      ...commit,
+      subject: sanitize(commit.subject),
+    })),
     features: graph.features.map((feature) => ({ ...feature, name: featureName(feature.name) })),
     files: graph.files.map((file) => ({
       ...file,
@@ -321,6 +387,9 @@ function methodsOf(
   editor: boolean,
   registry: boolean,
 ): readonly string[] {
+  if (path === GRAPH_SETTINGS_PATH) {
+    return ['PUT'];
+  }
   if (registry && path === REGISTRY_PATH) {
     return ['GET'];
   }
@@ -591,8 +660,8 @@ function startRefusal(error: Refusal): { status: number; error: ApiError } | und
  * Starts the local server on 127.0.0.1. It reads files and serves them; it writes and starts nothing itself. Every
  * `/api/v1` request needs the token; the files of the page do not, because a browser navigation cannot send a
  * header. Every request must carry a `Host` the server owns (DNS rebinding), and every write the `Origin` of its own
- * page. Only `GET` is served, except what the command line supplied a backend for: the logging settings
- * (`loggingSettings`) and starting and stopping runs (`runs`).
+ * page. Only `GET` is served, except what the command line supplied a backend for, such as the logging settings
+ * (`loggingSettings`), the grouping of the work graph (`graphSettings`) and starting and stopping runs (`runs`).
  */
 export async function startServer(options: ServerOptions): Promise<ServerHandle> {
   const token = options.token ?? randomBytes(32).toString('base64url');
@@ -632,41 +701,111 @@ export async function startServer(options: ServerOptions): Promise<ServerHandle>
     sendError(res, 404, error);
   };
 
-  /** One read of a folder at a time: requests that arrive while it runs share its answer. */
-  const reading = new Map<number, ReturnType<WorkGraphProvider>>();
+  /** One read of a folder at a time: requests with the same settings that arrive while it runs share its answer. */
+  const reading = new Map<string, ReturnType<WorkGraphProvider>>();
+  /** Settings that could not be written, by the index of their root. They apply until the server stops. */
+  const unsaved = new Map<number, WorkSettings>();
 
-  const handleGraph = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    if (options.graph === undefined || req.method !== 'GET') {
-      missing(req, res, NOT_FOUND);
-      return;
-    }
+  /** The served folder a request names with `root`, the first one by default. */
+  const rootOf = (req: IncomingMessage): { index: number; root: string } | undefined => {
     const wanted = new URL(req.url ?? '/', 'http://localhost').searchParams.get('root') ?? '0';
     const index = /^\d{1,4}$/.test(wanted) ? Number(wanted) : Number.NaN;
     const root = options.roots[index];
-    if (root === undefined) {
+    return root === undefined ? undefined : { index, root };
+  };
+
+  const settingsOf = async (
+    index: number,
+    root: string,
+  ): Promise<{ readonly settings: WorkSettings; readonly state: WorkSettingsState }> => {
+    const kept = unsaved.get(index);
+    if (kept !== undefined) {
+      return { settings: kept, state: 'unsaved' };
+    }
+    return (
+      (await options.graphSettings?.read(root)) ?? { settings: DEFAULT_WORK_SETTINGS, state: 'none' as const }
+    );
+  };
+
+  const handleGraph = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const served = rootOf(req);
+    if (options.graph === undefined || req.method !== 'GET' || served === undefined) {
       missing(req, res, NOT_FOUND);
       return;
     }
-    let pending = reading.get(index);
-    if (pending === undefined) {
-      pending = options.graph(root).finally(() => reading.delete(index));
-      reading.set(index, pending);
-    }
-    const answer = await pending;
-    const tag = `"${index}-${answer.graph?.head ?? answer.state}"`;
-    if (req.headers['if-none-match'] === tag) {
-      res.writeHead(304, { ...SECURITY_HEADERS, ETag: tag, 'Cache-Control': 'no-store' });
-      res.end();
+    const { index, root } = served;
+    const period = periodOf(req.url ?? '/');
+    if (period === 'invalid') {
+      refuse(req, res, 422, {
+        code: 'invalid_period',
+        message: 'A period is two days written as YYYY-MM-DD, the first not after the second.',
+      });
       return;
     }
+    const { settings, state } = await settingsOf(index, root);
+    const key = `${index} ${JSON.stringify(period)} ${JSON.stringify(settings)}`;
+    let pending = reading.get(key);
+    if (pending === undefined) {
+      pending = options.graph(root, settings, period).finally(() => reading.delete(key));
+      reading.set(key, pending);
+    }
+    const answer = await pending;
     const body: WorkGraphResponse = {
       root: index,
       roots: options.roots.map((folder) => sanitize(basename(folder))),
       state: answer.state,
       ...(answer.graph === undefined ? {} : { graph: cleanGraph(answer.graph) }),
+      settings,
+      settingsState: state,
     };
+    const tag = `"${index}-${createHash('sha256').update(JSON.stringify(body)).digest('hex')}"`;
+    if (req.headers['if-none-match'] === tag) {
+      res.writeHead(304, { ...SECURITY_HEADERS, ETag: tag, 'Cache-Control': 'no-store' });
+      res.end();
+      return;
+    }
     res.setHeader('ETag', tag);
     sendJson(res, 200, body);
+  };
+
+  const handleGraphSettings = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const backend = options.graphSettings;
+    const served = rootOf(req);
+    if (backend === undefined || served === undefined) {
+      missing(req, res, NOT_FOUND);
+      return;
+    }
+    let body: unknown;
+    try {
+      body = await readJson(req, MAX_WORK_SETTINGS_BYTES);
+    } catch (error) {
+      if (error instanceof BodyProblem) {
+        refuse(req, res, error.status, error.error);
+        return;
+      }
+      throw error;
+    }
+    const settings = parseWorkSettings(body);
+    if (settings === undefined) {
+      refuse(req, res, 422, {
+        code: 'invalid_settings',
+        message: 'These settings are not allowed, so nothing was saved.',
+      });
+      return;
+    }
+    const written = await backend.write(served.root, settings);
+    if (written === 'not_git_repository') {
+      missing(req, res, NOT_FOUND);
+      return;
+    }
+    if (written === 'saved') {
+      unsaved.delete(served.index);
+    } else {
+      unsaved.set(served.index, settings);
+    }
+    log.info('server.settings', 'the grouping of the work graph was changed', { state: written });
+    const answer: WorkSettingsResponse = { settingsState: written };
+    sendJson(res, 200, answer);
   };
 
   const handleApi = async (req: IncomingMessage, res: ServerResponse, path: string): Promise<void> => {
@@ -691,6 +830,10 @@ export async function startServer(options: ServerOptions): Promise<ServerHandle>
     }
     if (head === 'graph' && parts.length === 1) {
       await handleGraph(req, res);
+      return;
+    }
+    if (path === GRAPH_SETTINGS_PATH) {
+      await handleGraphSettings(req, res);
       return;
     }
     if (head === 'registry') {

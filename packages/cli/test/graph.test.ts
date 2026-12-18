@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdir, readFile, rename, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { DEFAULT_WORK_SETTINGS } from '@indaba/core';
 import { describe, expect, it } from 'vitest';
 import { main } from '../src/index.js';
 import { captureIo, makeTempDir } from './support.js';
@@ -51,7 +52,9 @@ describe('indaba graph', () => {
     const dir = await repository();
     const { code, out } = await graph(dir);
     expect(code).toBe(0);
-    expect(out).toContain('2 commits, 2 features, 2 files');
+    expect(out).toContain(
+      '2 commits, 2 features, 2 files\nAuto grouping: no project folders are used, because there are fewer than 6 files to judge, not counting docs, tests and tooling folders. Other rules still apply.\n\n',
+    );
     expect(out).toContain('core  1 commit, 2 files (guessed: scope)');
     expect(out).toContain('Alpha  1 commit, 2 files\n');
     expect(out).toContain('2x  src/b.ts  src/c.ts');
@@ -71,6 +74,68 @@ describe('indaba graph', () => {
       files: [{ path: 'src/b.ts' }, { path: 'src/c.ts', earlier: ['src/a.ts'] }],
     });
     expect(json.out).not.toContain('example.invalid');
+    expect(file.out).not.toContain('Auto grouping');
+    expect(feature.out).not.toContain('Auto grouping');
+    const grouping = { layout: 'none', reason: 'too-few-files' };
+    expect(parsed).toMatchObject({ grouping, moduleFolders: [] });
+    for (const narrowed of [
+      ['--file', 'src/c.ts'],
+      ['--feature', 'Alpha'],
+    ]) {
+      const answer: unknown = JSON.parse((await graph(dir, ...narrowed, '--json')).out);
+      expect(answer).toMatchObject({ version: 1, grouping });
+    }
+  });
+
+  it('says which folders Auto took as features', async () => {
+    const dir = await repository();
+    for (const name of ['alpha', 'beta']) {
+      await mkdir(join(dir, 'packages', name), { recursive: true });
+      for (const file of ['package.json', 'one.ts', 'two.ts']) {
+        await writeFile(join(dir, 'packages', name, file), `${name} ${file}\n`);
+      }
+      git(dir, 'add', '.');
+      git(dir, 'commit', '-m', `add ${name}`);
+    }
+    const { out } = await graph(dir);
+    expect(out).toContain(
+      'Auto grouping: 2 packages, such as alpha and beta, hold 6 of 8 files, not counting docs, tests and tooling folders. Other rules also apply.\n\n',
+    );
+    expect(out).toContain('alpha  1 commit, 3 files (guessed: layout)');
+  });
+
+  it('groups as --group and --shared ask, or as was saved, and saves nothing', async () => {
+    const dir = await repository();
+    git(dir, 'tag', 'v1');
+    const releases = await graph(dir, '--group', 'releases', '--shared', 'each');
+    expect(releases.out).toContain(
+      'Grouping by releases: 1 release, the newest v1. Each holds the commits since the tag before it.\n',
+    );
+    expect(releases.out).toContain('v1  2 commits, ');
+    const specs = await graph(dir, '--group', 'specs', '--shared', 'each');
+    expect(specs.out).toContain(
+      'Grouping by specs: no spec folder was found, so only stated and chosen features are used. A commit that touches several features counts in each.\n',
+    );
+    for (const mode of ['folders', 'packages']) {
+      expect((await graph(dir, '--group', mode)).out).toContain(`Grouping by ${mode}: `);
+    }
+    const settings = join(dir, '.indaba', 'graph', 'settings.json');
+    await expect(readFile(settings)).rejects.toThrow();
+    await writeFile(settings, '{"version":1,"grouping":"specs","shared":"one","assignments":[]}');
+    expect((await graph(dir)).out).toContain('Grouping by specs: ');
+    await writeFile(settings, 'not json');
+    const damaged = await graph(dir);
+    expect(damaged.err).toContain('The saved grouping could not be read, so Auto is used.');
+    expect(damaged.out).toContain('Auto grouping: ');
+    for (const [args, message] of [
+      [['--group', 'tags'], '--group takes auto, specs, folders, packages or releases.'],
+      [['--shared', 'all'], '--shared takes one or each.'],
+      [['--open', '--group', 'auto'], '--open takes only --workdir.'],
+    ] as const) {
+      const refused = await graph(dir, ...args);
+      expect(refused.code).toBe(2);
+      expect(refused.err).toContain(message);
+    }
   });
 
   it('keeps a cache that git ignores and that a new commit replaces', async () => {
@@ -179,6 +244,7 @@ describe('indaba graph --open', () => {
     const dir = await repository();
     const stop = new AbortController();
     let provided: unknown;
+    let narrowed: unknown;
     let opened = '';
     const captured = captureIo(dir, {});
     const done = main(['graph', '--open'], {
@@ -192,7 +258,9 @@ describe('indaba graph --open', () => {
         server: {
           defaultPageDirectory: () => '/page',
           startServer: async (options) => {
-            provided = await options.graph?.(options.roots[0] ?? '');
+            provided = await options.graph?.(options.roots[0] ?? '', DEFAULT_WORK_SETTINGS);
+            // A period that ends before any commit leaves the graph empty (AC-18).
+            narrowed = await options.graph?.(options.roots[0] ?? '', DEFAULT_WORK_SETTINGS, { until: 1 });
             return { url: 'http://127.0.0.1:1/#token=abc', port: 1, close: async () => {} };
           },
         },
@@ -205,6 +273,7 @@ describe('indaba graph --open', () => {
     expect(await done).toBe(0);
     expect(opened).toBe('http://127.0.0.1:1/graph#token=abc');
     expect(provided).toMatchObject({ state: 'ok', graph: { commitCount: 2 } });
+    expect(narrowed).toMatchObject({ state: 'ok', graph: { commitCount: 0 } });
   });
 
   it('says that a folder is no repository, and refuses options it cannot show', async () => {

@@ -1,6 +1,8 @@
+import { execFileSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { DEFAULT_WORK_SETTINGS } from '@indaba/core';
 import { describe, expect, it } from 'vitest';
 import { userConfigFolder } from '../src/config-folder.js';
 import { main } from '../src/index.js';
@@ -91,6 +93,28 @@ describe('indaba ui', () => {
     expect(await finished).toBe(0);
   });
 
+  it('gives the server a graph and its saved grouping (specs/work-graph-feature-rules, AC-08)', async () => {
+    const { dir, controller, server, finished } = await runUi([]);
+    await settle(() => server.started.length > 0);
+    const { graph, graphSettings } = server.started[0] as UiServerOptions;
+    if (graph === undefined || graphSettings === undefined) {
+      throw new Error('no graph backends');
+    }
+    const chosen = { ...DEFAULT_WORK_SETTINGS, grouping: 'folders' as const };
+    // The folder is outside git, then inside it.
+    expect(await graphSettings.read(dir)).toEqual({ settings: DEFAULT_WORK_SETTINGS, state: 'none' });
+    expect(await graphSettings.write(dir, chosen)).toBe('not_git_repository');
+    expect(await graph(dir, chosen)).toEqual({ state: 'not_git_repository' });
+    // Under the commit hook, git's own variables would point the call at this repository.
+    const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
+    execFileSync('git', ['init'], { cwd: dir, env, stdio: 'ignore' });
+    expect(await graphSettings.write(dir, chosen)).toBe('saved');
+    expect(await graphSettings.read(dir)).toEqual({ settings: chosen, state: 'saved' });
+    expect((await graph(dir, chosen)).graph?.grouping.mode).toBe('folders');
+    controller.abort();
+    expect(await finished).toBe(0);
+  });
+
   it('serves the current folder, prints the address, opens the browser and stops on request', async () => {
     const { dir, controller, captured, server, opened, finished } = await runUi([]);
     await settle(() => server.started.length > 0);
@@ -104,6 +128,7 @@ describe('indaba ui', () => {
         workflowEditor: expect.anything(),
         registry: expect.anything(),
         graph: expect.any(Function),
+        graphSettings: expect.anything(),
       },
     ]);
     // The editor of the form (specs/web-app-editing-forms): the schema, and the catalog with the arbiter human.

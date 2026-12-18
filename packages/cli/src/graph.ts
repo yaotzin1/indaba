@@ -5,16 +5,23 @@ import {
   featureByName,
   featuresOfFile,
   filesChangingWith,
+  filesOfFeature,
   IndabaError,
   type Logger,
   type WorkFeature,
   type WorkGraph,
+  type WorkGrouping,
+  type WorkGroupingLayout,
+  type WorkGroupingMode,
+  type WorkSettings,
+  type WorkSharedCount,
   workGraphBetween,
 } from '@indaba/core';
 import {
   cachedWorkHistory,
   NotAWorkRepository,
   openWorkRepository,
+  readWorkSettings,
   sanitize,
   workPath,
 } from '@indaba/engine';
@@ -32,6 +39,8 @@ Options:
       --feature <name>    The commits and files of one feature
       --since <date>      Only commits made on or after this day (YYYY-MM-DD, UTC)
       --until <date>      Only commits made on or before this day (YYYY-MM-DD, UTC)
+      --group <mode>      Group by auto, specs, folders, packages or releases (default: what the web view saved)
+      --shared <count>    Count a commit that touches several features in one of them or in each: one, each
       --json              Print the answer as JSON
       --open              Show the graph in the web view (needs @indaba/server); serves until Ctrl+C
 `;
@@ -45,6 +54,9 @@ interface GraphOptions {
   readonly feature: string | undefined;
   readonly since: number | undefined;
   readonly until: number | undefined;
+  /** Override the saved settings for this run. */
+  readonly group: WorkGroupingMode | undefined;
+  readonly shared: WorkSharedCount | undefined;
   readonly json: boolean;
   readonly help: boolean;
   readonly open: boolean;
@@ -63,6 +75,24 @@ function day(value: string | undefined, option: string): number | undefined {
   return time / 1000;
 }
 
+const GROUP_MODES: readonly WorkGroupingMode[] = ['auto', 'specs', 'folders', 'packages', 'releases'];
+const SHARED_COUNTS: readonly WorkSharedCount[] = ['one', 'each'];
+
+function oneOf<T extends string>(
+  value: string | undefined,
+  allowed: readonly T[],
+  message: string,
+): T | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  const found = allowed.find((item) => item === value);
+  if (found === undefined) {
+    throw new GraphUsageError(message);
+  }
+  return found;
+}
+
 function parseGraphOptions(args: readonly string[]): GraphOptions {
   let values: ReturnType<typeof parse>['values'];
   try {
@@ -74,7 +104,8 @@ function parseGraphOptions(args: readonly string[]): GraphOptions {
     throw new GraphUsageError('Give --file or --feature, not both.');
   }
   const narrowed = [values.file, values.feature, values.since, values.until].some((v) => v !== undefined);
-  if (values.open === true && (narrowed || values.json === true)) {
+  const grouped = values.group !== undefined || values.shared !== undefined;
+  if (values.open === true && (narrowed || grouped || values.json === true)) {
     throw new GraphUsageError('--open takes only --workdir.');
   }
   const until = day(values.until, '--until');
@@ -85,6 +116,8 @@ function parseGraphOptions(args: readonly string[]): GraphOptions {
     since: day(values.since, '--since'),
     // The whole day is included.
     until: until === undefined ? undefined : until + 86_399,
+    group: oneOf(values.group, GROUP_MODES, '--group takes auto, specs, folders, packages or releases.'),
+    shared: oneOf(values.shared, SHARED_COUNTS, '--shared takes one or each.'),
     json: values.json === true,
     help: values.help === true,
     open: values.open === true,
@@ -103,6 +136,8 @@ function parse(args: readonly string[]) {
       feature: { type: 'string' },
       since: { type: 'string' },
       until: { type: 'string' },
+      group: { type: 'string' },
+      shared: { type: 'string' },
       json: { type: 'boolean' },
       open: { type: 'boolean' },
     },
@@ -114,9 +149,59 @@ const shown = (text: string): string => sanitize(text).replaceAll(/\s+/g, ' ');
 
 const count = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
+const FOLDERS: Readonly<Record<Exclude<WorkGroupingLayout, 'none'>, string>> = {
+  packages: 'package',
+  containers: 'module folder',
+  'source-folders': 'source folder',
+  'top-folders': 'top-level folder',
+};
+
+/** What `Auto` took as features. */
+function autoLine(grouping: WorkGrouping): string {
+  const { layout, modules, covered, considered, examples, reason } = grouping;
+  if (layout !== 'none') {
+    const such = examples.map(shown).join(' and ');
+    return `Auto grouping: ${count(modules, FOLDERS[layout])}, such as ${such}, hold ${covered} of ${considered} files, not counting docs, tests and tooling folders. Other rules also apply.`;
+  }
+  return reason === 'too-few-files'
+    ? 'Auto grouping: no project folders are used, because there are fewer than 6 files to judge, not counting docs, tests and tooling folders. Other rules still apply.'
+    : 'Auto grouping: no project folders are used, because no clear set of modules was found. Other rules still apply.';
+}
+
+/** The sentence of the grouping in use, without the note on shared commits. */
+function modeLine(grouping: WorkGrouping): string {
+  const { mode, layout, modules, covered, considered, examples, choices } = grouping;
+  if (mode === 'auto') {
+    return autoLine(grouping);
+  }
+  if (mode === 'folders' || mode === 'packages') {
+    if (layout === 'none') {
+      return `Grouping by ${mode}: no ${mode} were found, so only chosen features are used.`;
+    }
+    const such = examples.map(shown).join(' and ');
+    return `Grouping by ${mode}: ${count(modules, FOLDERS[layout])}, such as ${such}, hold ${covered} of ${considered} files, not counting docs, tests and tooling folders.`;
+  }
+  const choice = choices.find((c) => c.mode === mode);
+  const found = choice?.count ?? 0;
+  const names = (choice?.examples ?? []).map(shown);
+  if (mode === 'specs') {
+    return found === 0
+      ? 'Grouping by specs: no spec folder was found, so only stated and chosen features are used.'
+      : `Grouping by specs: ${count(found, 'spec folder')}, such as ${names.join(' and ')}. A commit that states its feature keeps it.`;
+  }
+  return found === 0
+    ? 'Grouping by releases: there is no tag, so every commit is unreleased.'
+    : `Grouping by releases: ${count(found, 'release')}, the newest ${names[0] ?? ''}. Each holds the commits since the tag before it.`;
+}
+
+/** What the commits are grouped by; the web view says the same sentence. */
+function groupingLine(grouping: WorkGrouping): string {
+  const each = grouping.shared === 'each' && grouping.mode !== 'releases';
+  return `${modeLine(grouping)}${each ? ' A commit that touches several features counts in each.' : ''}`;
+}
+
 function featureLine(graph: WorkGraph, feature: WorkFeature): string {
-  const ids = new Set(feature.commits.map((c) => c.id));
-  const files = graph.files.filter((f) => f.commits.some((id) => ids.has(id))).length;
+  const files = filesOfFeature(graph, feature).length;
   const guessed = [...new Set(feature.commits.filter((c) => c.kind === 'guessed').map((c) => c.rule))];
   const how = guessed.length === 0 ? '' : ` (guessed: ${guessed.join(', ')})`;
   return `  ${shown(feature.name)}  ${count(feature.commits.length, 'commit')}, ${count(files, 'file')}${how}`;
@@ -147,6 +232,7 @@ function overview(graph: WorkGraph): string[] {
   }
   return [
     `${shown(graph.project)}: ${count(graph.commits.length, 'commit')}, ${count(graph.features.length, 'feature')}, ${count(graph.files.length, 'file')}`,
+    groupingLine(graph.grouping),
     '',
     'Features, most commits first:',
     ...listed(graph.features, (f) => featureLine(graph, f)),
@@ -171,7 +257,7 @@ function fileView(graph: WorkGraph, path: string): string[] {
 function featureView(graph: WorkGraph, feature: WorkFeature): string[] {
   const ids = new Set(feature.commits.map((c) => c.id));
   const commits = graph.commits.filter((c) => ids.has(c.id));
-  const files = graph.files.filter((f) => f.commits.some((id) => ids.has(id)));
+  const files = filesOfFeature(graph, feature);
   return [
     featureLine(graph, feature).trim(),
     '',
@@ -219,7 +305,16 @@ export async function graphCommand(
         'The graph was built without a cache: .indaba/graph is not a folder Indaba may write.\n',
       );
     }
-    const whole = buildWorkGraph(history, { project: repository.project });
+    const saved = await readWorkSettings(repository);
+    if (saved.state === 'unreadable') {
+      io.stderr.write('The saved grouping could not be read, so Auto is used.\n');
+    }
+    const settings: WorkSettings = {
+      ...saved.settings,
+      ...(options.group === undefined ? {} : { grouping: options.group }),
+      ...(options.shared === undefined ? {} : { shared: options.shared }),
+    };
+    const whole = buildWorkGraph(history, { project: repository.project, settings });
     const graph =
       options.since === undefined && options.until === undefined
         ? whole
@@ -247,11 +342,12 @@ export async function graphCommand(
           ? {
               version: graph.version,
               path,
+              grouping: graph.grouping,
               features: featuresOfFile(graph, path),
               pairs: filesChangingWith(graph, path),
             }
           : feature !== undefined
-            ? { version: graph.version, feature }
+            ? { version: graph.version, grouping: graph.grouping, feature }
             : graph;
       io.stdout.write(`${JSON.stringify(answer)}\n`);
       return EXIT_OK;

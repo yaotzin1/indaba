@@ -16,6 +16,7 @@ steps where the second reads what the first learned. Replace `indaba` with `npx 
 | read what the steps told each other | [Reading the board](#reading-the-board) |
 | have two agents argue until they agree | [A debate](#a-debate) |
 | watch in a browser | [The web view](#the-web-view) |
+| see which features changed which files in a repository | [See what changed what](#see-what-changed-what) |
 | build a whole app from an idea and see what Indaba can do | [Cookbook: idea to app](cookbook-quick-start.md) |
 | build an app with every stage explained | [Cookbook: CRUD, step by step](cookbook-crud.md) |
 | see what each stage of such a run produces, and where the code is | [Cookbook: what each stage produces](cookbook-stages.md) |
@@ -291,6 +292,21 @@ indaba ui
 
 It prints a local address with a token and keeps running until you stop it; runs, workflows, editing and the logging
 settings are in [The web view](web-view.md). The page does not show the board yet; the dashboard and `watch --plain` do.
+
+## See what changed what
+
+**Use it** before planning a change or opening an unfamiliar repository, to see which features changed which files and which files change together.
+
+```bash
+indaba graph                                # features, detected project folders and co-changing files
+indaba graph --file packages/core/src/index.ts
+indaba graph --feature work-graph-index
+indaba graph --group releases               # one group per git tag; also auto, specs, folders, packages
+indaba graph --shared each                  # count a commit in every feature it touches
+indaba graph --open                         # open the Graph screen in the web view (needs @indaba/server)
+```
+
+The second line of the overview states how `Auto` grouped the repository's project folders, for example `Auto grouping: 6 packages, such as core and engine, hold 212 of 240 files, not counting docs, tests and tooling folders. Other rules also apply.` Each feature line shows how many commits and files it holds, and marks guessed memberships with the rule that matched, such as `(guessed: layout)` or `(guessed: spec-directory)`. Commits carrying an `Indaba-Feature:` trailer are recorded directly without a guess label, while non-feature branch and scope names such as `main`, `release`, `docs`, `ci` and `chore` are skipped. Add `--json` when another tool reads the output; see [The work graph](work-graph.md#work-with-git-so-the-graph-is-right) for the git habits that keep the graph exact.
 
 ## When a run fails
 

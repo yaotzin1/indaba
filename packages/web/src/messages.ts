@@ -1,3 +1,56 @@
+import type { WorkGrouping, WorkGroupingChoice, WorkGroupingMode } from '@indaba/core';
+
+/** What each grouping does: its sentence before the examples, what follows them, and what it says with none. */
+const CHOICES: Readonly<Record<WorkGroupingMode, readonly [string, string, string]>> = {
+  auto: [
+    'Combines change notes and project folders',
+    ' (recommended)',
+    'Uses change notes and folder names; no main folders stood out yet.',
+  ],
+  specs: ['Makes one feature per folder under specs/', '', 'This project has no specs/ folders.'],
+  folders: ['Makes one feature per main folder', '', 'This project has no main folders yet.'],
+  packages: ['Makes one feature per package folder', '', 'This project has no package folders.'],
+  releases: ['Makes one group per tagged version', '', 'This project has no tagged versions yet.'],
+};
+
+const counted = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? '' : 's'}`;
+
+const FOLDER_NOUNS = {
+  packages: 'package',
+  containers: 'module folder',
+  'source-folders': 'source folder',
+  'top-folders': 'top-level folder',
+} as const;
+
+function groupingSentence(grouping: WorkGrouping): string {
+  const { mode, layout, modules, covered, considered, examples, reason, choices } = grouping;
+  if (mode === 'specs' || mode === 'releases') {
+    const choice = choices.find((c) => c.mode === mode);
+    const found = choice?.count ?? 0;
+    const names = choice?.examples ?? [];
+    if (mode === 'specs') {
+      return found === 0
+        ? 'Grouping by specs: no spec folder was found, so only stated and chosen features are used.'
+        : `Grouping by specs: ${counted(found, 'spec folder')}, such as ${names.join(' and ')}. A commit that states its feature keeps it.`;
+    }
+    return found === 0
+      ? 'Grouping by releases: there is no tag, so every commit is unreleased.'
+      : `Grouping by releases: ${counted(found, 'release')}, the newest ${names[0] ?? ''}. Each holds the commits since the tag before it.`;
+  }
+  if (layout !== 'none') {
+    const held = `${counted(modules, FOLDER_NOUNS[layout])}, such as ${examples.join(' and ')}, hold ${covered} of ${considered} files, not counting docs, tests and tooling folders.`;
+    return mode === 'auto'
+      ? `Auto grouping: ${held} Other rules also apply.`
+      : `Grouping by ${mode}: ${held}`;
+  }
+  if (mode !== 'auto') {
+    return `Grouping by ${mode}: no ${mode} were found, so only chosen features are used.`;
+  }
+  return reason === 'too-few-files'
+    ? 'Auto grouping: no project folders are used, because there are fewer than 6 files to judge, not counting docs, tests and tooling folders. Other rules still apply.'
+    : 'Auto grouping: no project folders are used, because no clear set of modules was found. Other rules still apply.';
+}
+
 /**
  * Every string the page shows (AC-20). One catalogue, in English; a translation replaces this object. Functions take
  * the values a sentence needs, so word order stays a translator's choice.
@@ -8,7 +61,7 @@ export const messages = {
   skipToContent: 'Skip to the content',
   readOnly: 'Read-only',
   readOnlyTitle:
-    'This page never starts or changes a run; only the Settings screen writes, and only indaba.config',
+    'This page never starts or changes a run; it writes only indaba.config, from Settings, and the grouping of the graph',
   canRun: 'Runs and stops',
   canRunTitle:
     'This page can start a workflow and stop a run it started; runs started in a terminal are only shown',
@@ -64,13 +117,42 @@ export const messages = {
     zoomOut: 'Zoom out',
     zoomReset: 'Show the whole graph',
     keys: 'Arrow keys move between nodes. Enter selects. Shift with arrows moves the picture, + and - zoom, 0 resets.',
-    detailsLabel: 'Details',
-    detailsNone: 'Select a node to read about it.',
+    detailsLabel: 'Inspected on graph',
+    hint: 'Click any circle to read its details, or move with the arrow keys and press Enter.',
     open: 'Open',
     closeGroup: 'Close',
     focus: 'Focus on this',
     overview: 'Back to the overview',
-    clear: 'Clear selection',
+    clear: 'Close details',
+    pickUnsorted: 'Pick unsorted items',
+    paneTitle: 'Organise graph',
+    moveLeft: 'Move to left',
+    moveRight: 'Move to right',
+    hidePane: 'Hide panel',
+    showPane: 'Show panel',
+    dismiss: 'Dismiss',
+    updated: 'Updated',
+    periodTitle: 'Time period',
+    periodHelp: 'Show only changes saved during this time.',
+    periods: {
+      all: 'All time',
+      '7': 'Last 7 days',
+      '30': 'Last 30 days',
+      '90': 'Last 90 days',
+      year: 'Last year',
+      custom: 'Between two dates',
+    },
+    fromDate: 'From date',
+    toDate: 'To date',
+    wrongDates: 'Choose a start date that is on or before the end date.',
+    emptyPeriod: 'No changes in this period',
+    emptyPeriodBody: (since: string, until: string): string =>
+      `No changes were saved between ${since} and ${until}. Pick a wider period or show everything.`,
+    showAll: 'Show all time',
+    showingAll: (commits: number, files: number): string =>
+      `Showing all time: ${counted(commits, 'commit')} (saved sets of changes) across ${counted(files, 'file')}.`,
+    showingPeriod: (label: string, since: string, until: string, commits: number, files: number): string =>
+      `Showing ${label} (${since} to ${until}): ${counted(commits, 'commit')} across ${counted(files, 'file')}.`,
     project: 'Project',
     feature: 'Feature',
     file: 'File',
@@ -101,14 +183,43 @@ export const messages = {
       changedBy: 'Changed by',
       changedWith: 'Often changed with',
     },
+    grouping: (grouping: WorkGrouping): string => {
+      const each = grouping.shared === 'each' && grouping.mode !== 'releases';
+      return `${groupingSentence(grouping)}${each ? ' A commit that touches several features counts in each.' : ''}`;
+    },
+    panelTitle: 'How features are grouped',
+    panelHelp:
+      'Choose how Indaba turns project history into feature circles. Your own rules override every choice except Releases.',
+    modes: {
+      auto: 'Auto',
+      specs: 'Specs',
+      folders: 'Folders',
+      packages: 'Packages',
+      releases: 'Releases',
+    },
+    choice: ({ mode, count, examples }: WorkGroupingChoice): string => {
+      const [lead, after, none] = CHOICES[mode];
+      return count === 0 ? none : `${lead}, such as ${examples.join(' and ')}${after}.`;
+    },
+    sharedEach: 'Count a change that touches several features in each of them',
+    sharedHelp:
+      'When unticked, each change goes to the single feature that holds most of its files, although your folder and file rules can still take their own files out of it.',
+    saving: 'Updating the graph…',
+    allLines: 'Show all dashed lines',
+    unreadable: 'The saved rules file could not be read, so Auto grouping is used.',
+    unsaved: 'Your change applies now, although it could not be saved to disk.',
+    changeFailed: 'The graph could not be updated. Try again.',
     rule: (rule: string, kind: 'recorded' | 'guessed' | 'none', count: number): string => {
       const names: Readonly<Record<string, string>> = {
         trailer: 'Indaba-Feature trailer',
         'spec-directory': 'spec folder',
+        layout: 'project folder',
         merge: 'merged branch',
         ticket: 'ticket number',
         scope: 'commit scope',
         unsorted: 'no rule matched',
+        release: 'release',
+        chosen: 'your choice',
       };
       const note = kind === 'none' ? '' : `, ${kind}`;
       return `${names[rule] ?? rule}${note}: ${count}`;
@@ -119,6 +230,7 @@ export const messages = {
       return `Shared files (${count})`;
     },
     more: (count: number, unit: string): string => `${count} more ${unit}`,
+    filesLeftOut: (count: number): string => `Files not in the picture (${count})`,
     aboutFolded: (id: string): string => {
       if (id === 'group:features')
         return 'Features with fewer commits, folded together. Open it to see them.';
@@ -141,6 +253,7 @@ export const messages = {
       secondary: 'Also changed by',
       cochange: 'Changed together',
       size: 'A larger feature changed more files.',
+      dashed: 'Dashed lines show for the circle you point at or select.',
     },
   },
 

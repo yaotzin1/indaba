@@ -213,6 +213,8 @@ copies they left under `.indaba/run-inputs/`.
 ## Graph
 
 The **Graph** link opens the [work graph](work-graph.md): which features changed which files of each served folder.
+Its panels **Grouping** and **Your own rules** let you choose how commits are grouped and sort them by hand. This saves
+`.indaba/graph/settings.json` in the project.
 
 ## Workflows
 

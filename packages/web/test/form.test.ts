@@ -148,6 +148,7 @@ function fake(options: {
     followServer: never,
     stepLog: never,
     workGraph: never,
+    saveWorkSettings: never,
     discussion: never,
     workflows: async () => undefined,
     startRun: never,

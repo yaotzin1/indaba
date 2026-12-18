@@ -196,6 +196,7 @@ export {
   WORK_LOG_BYTE_LIMIT,
   workPath,
 } from './work-graph/history.js';
+export { readWorkSettings, writeWorkSettings } from './work-graph/settings.js';
 export type { GitOptions, GitRunOptions } from './workspace/git.js';
 export { Git } from './workspace/git.js';
 export { GitWorktree } from './workspace/git-worktree.js';

@@ -87,6 +87,9 @@ function fakeClient(options: {
       if (typeof c !== 'string') throw new ApiFailure(c);
       return { contractVersion: c };
     },
+    async saveWorkSettings(): Promise<never> {
+      throw new Error('not used');
+    },
     async workGraph() {
       return undefined;
     },

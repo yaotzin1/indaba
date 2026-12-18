@@ -45,6 +45,8 @@ function importsOf(name: string): Import[] {
 const ALLOWED = [
   /^\.\.?\//,
   /^react$/,
+  // The root of the same bundled library, for createPortal: step 3 of the rules is drawn outside the scrolling list.
+  /^react-dom$/,
   /^react-dom\/client$/,
   /^apsw-gridwright\/react$/,
   /^apsw-gridwright\/styles\.css$/,

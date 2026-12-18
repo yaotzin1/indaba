@@ -34,7 +34,10 @@ import type {
   WorkflowSummary,
   WorkGraphResponse,
   WorkGraphSummary,
+  WorkSettings,
+  WorkSettingsResponse,
 } from '@indaba/core';
+import { parseWorkSettings } from '@indaba/core';
 import { SseParser } from './sse.js';
 
 /** The contract major this page speaks (`specs/web-app/api-surface.md`). A server with a newer one is refused. */
@@ -137,7 +140,13 @@ export interface Client {
   contract(): Promise<ContractResponse>;
   runs(): Promise<readonly RunSummary[]>;
   /** The work graph of one of the server's folders, or undefined when this server does not offer it. */
-  workGraph(root: number): Promise<WorkGraphResponse | undefined>;
+  workGraph(
+    root: number,
+    /** Only the commits between these days (`YYYY-MM-DD`, UTC), both included; absent means all of them. */
+    period?: { readonly since: string; readonly until: string },
+  ): Promise<WorkGraphResponse | undefined>;
+  /** Saves how the work graph of a folder is grouped. Any answer but 200 is an `ApiFailure`. */
+  saveWorkSettings(root: number, settings: WorkSettings): Promise<WorkSettingsResponse>;
   run(id: string): Promise<RunView>;
   /** The workflows the server can start, or undefined when it does not start runs (specs/web-app-actions). */
   workflows(): Promise<WorkflowListResponse | undefined>;
@@ -539,6 +548,43 @@ function isStartStatus(value: unknown): value is StartStatusResponse {
 const isPair = (value: unknown, below: number): boolean =>
   Array.isArray(value) && value.length === 2 && isCount(value[0]) && value[0] < below && isCount(value[1]);
 
+const GROUPING_LAYOUTS: readonly unknown[] = [
+  'packages',
+  'containers',
+  'source-folders',
+  'top-folders',
+  'none',
+];
+const GROUPING_REASONS: readonly unknown[] = ['too-few-files', 'no-clear-modules'];
+
+const GROUPING_MODES: readonly unknown[] = ['auto', 'specs', 'folders', 'packages', 'releases'];
+const SETTINGS_STATES: readonly unknown[] = ['none', 'saved', 'unreadable', 'unsaved'];
+
+const isExamples = (value: unknown): boolean => isStrings(value) && value.length <= 2;
+
+const isGroupingChoice = (value: unknown): boolean =>
+  isRecord(value) &&
+  GROUPING_MODES.includes(value.mode) &&
+  isCount(value.count) &&
+  isExamples(value.examples);
+
+/** A reason is given exactly when `auto` took no folders. */
+const isGrouping = (value: unknown): boolean =>
+  isRecord(value) &&
+  GROUPING_MODES.includes(value.mode) &&
+  (value.shared === 'one' || value.shared === 'each') &&
+  Array.isArray(value.choices) &&
+  value.choices.every(isGroupingChoice) &&
+  GROUPING_LAYOUTS.includes(value.layout) &&
+  [value.modules, value.covered, value.considered].every(isCount) &&
+  isExamples(value.examples) &&
+  (value.mode === 'auto' && value.layout === 'none'
+    ? GROUPING_REASONS.includes(value.reason)
+    : value.reason === undefined);
+
+const isSummaryCommit = (value: unknown): boolean =>
+  isRecord(value) && typeof value.id === 'string' && isCount(value.time) && typeof value.subject === 'string';
+
 /** A work graph the page can draw: every index points at something, and every number is a count. */
 function isWorkGraph(value: unknown): value is WorkGraphSummary {
   if (!isRecord(value) || !Array.isArray(value.features) || !Array.isArray(value.files)) {
@@ -553,6 +599,9 @@ function isWorkGraph(value: unknown): value is WorkGraphSummary {
     (value.stoppedAt === null || typeof value.stoppedAt === 'string') &&
     isCount(value.commitCount) &&
     isCount(value.largeCommits) &&
+    isGrouping(value.grouping) &&
+    Array.isArray(value.unsortedCommits) &&
+    value.unsortedCommits.every(isSummaryCommit) &&
     value.features.every(
       (f: unknown) =>
         isRecord(f) &&
@@ -577,6 +626,8 @@ function isWorkGraphResponse(value: unknown): value is WorkGraphResponse {
     isRecord(value) &&
     isCount(value.root) &&
     isStrings(value.roots) &&
+    parseWorkSettings(value.settings) !== undefined &&
+    SETTINGS_STATES.includes(value.settingsState) &&
     (value.state === 'not_git_repository' || (value.state === 'ok' && isWorkGraph(value.graph)))
   );
 }
@@ -789,10 +840,11 @@ export function createClient(options: ClientOptions): Client {
       return items.filter(isRunSummary);
     },
 
-    async workGraph(root) {
+    async workGraph(root, period) {
       let body: unknown;
       try {
-        body = await json(`/graph?root=${root}`);
+        const span = period === undefined ? '' : `&since=${period.since}&until=${period.until}`;
+        body = await json(`/graph?root=${root}${span}`);
       } catch (error) {
         if (error instanceof ApiFailure && error.failure.kind === 'not_found') {
           return undefined;
@@ -803,6 +855,16 @@ export function createClient(options: ClientOptions): Client {
         throw new ApiFailure({ kind: 'server', message: 'The server sent a graph this page cannot read.' });
       }
       return body;
+    },
+
+    async saveWorkSettings(root, settings) {
+      const { status, body } = await post(`/graph/settings?root=${root}`, settings, 'PUT');
+      const state = isRecord(body) ? body.settingsState : undefined;
+      if (status === 200 && (state === 'saved' || state === 'unsaved')) {
+        return { settingsState: state };
+      }
+      const message = isApiError(body) ? body.message : `The server answered ${status}.`;
+      throw new ApiFailure({ kind: status === 404 ? 'not_found' : 'server', message });
     },
 
     async run(id) {
