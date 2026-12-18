@@ -23,3 +23,7 @@ run. The contract for the rest is section 7 onwards of `api-surface.md`.
 - [ ] T-08 Hand-made assignments of folders, files and commits, applied by core, with undo.
 - [ ] T-09 The settings file in the engine, the server request that writes it, and sorting `unsorted` in the web view.
 - [ ] T-10 Documentation, CHANGELOG, DEPENDENCY_MAP, review.md (written), `pnpm qa` and the node gates (not run).
+
+## Slice 3b: usability (AC-14 to AC-18)
+
+- [ ] T-11 The side pane, the visible selection, the effect of a choice and the period, with tests and documentation.

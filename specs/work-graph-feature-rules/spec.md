@@ -55,6 +55,18 @@ A run on a library with scopes such as `release`, `docs` and `demo` listed them 
 - [ ] AC-13 The proposals are shown as made by an agent, and nothing changes until the person accepts them. Accepted
   ones are remembered like a choice made by hand.
 
+### Slice 3b: a panel that explains itself (maintainer, 2026-12-18)
+
+- [ ] AC-14 Grouping, own rules and the period are in one side pane beside the graph, open by default, that can be
+  put on the left or the right and hidden. The choice of side is remembered.
+- [ ] AC-15 The pane says in plain words how to use it: what to select, and what the button will do with it.
+- [ ] AC-16 What is selected is always visible in one place with its count. Each item can be unselected there, and one
+  button clears all. Nothing stays selected while hidden by a search or a closed section.
+- [ ] AC-17 After a choice is applied, the graph shows its effect: a feature made by hand is always drawn, is
+  highlighted, and a sentence says how many commits and files moved.
+- [ ] AC-18 A person shows only the changes of a period: the last 7, 30 or 90 days, the last year, between two dates,
+  or all. The graph, the list and the counts follow it, and the screen says which period is shown.
+
 ## 4. Non-goals
 
 - No reading of file contents and no import analysis.
