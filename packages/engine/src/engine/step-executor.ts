@@ -23,6 +23,7 @@ import {
   BoardKind,
   buildDigest,
   ConsensusArbiter,
+  ConsensusOutcome,
   createStreamRedactor,
   DagBuilder,
   DEFAULT_READ_KINDS,
@@ -881,9 +882,11 @@ ${this.prompts.tail(result.failureText())}`,
         ...(plan.agent !== undefined ? { agent: plan.agent } : {}),
         // Only the step's own limit: a debate has never been bound by `--timeout` (specs/step-stalls, section 11).
         ...(step.timeoutSeconds !== undefined ? { timeoutSeconds: step.timeoutSeconds } : {}),
-        invoke: (chain, request, call) => {
+        ...(options.signal !== undefined ? { signal: options.signal } : {}),
+        invoke: async (chain, request, call) => {
           current = call;
-          return chain.run({ ...request, ...levelOf(step) }, options.signal);
+          const result = await chain.run({ ...request, ...levelOf(step) }, options.signal);
+          return result.succeeded() ? result : this.cleanedFailure(result);
         },
       });
     });
@@ -991,6 +994,13 @@ ${digest}`,
       return StepOutcome.ok();
     }
 
+    // There is nothing to judge when a participant could not run, so no arbiter is asked.
+    if (result.outcome === ConsensusOutcome.ParticipantFailed) {
+      return StepOutcome.escalated(
+        `A participant could not run, so the debate stopped (${result.outcome} after ${result.rounds} round(s)):\n${failedParticipants(result)}`,
+      );
+    }
+
     // No quorum is a judgement call for a person, not something a retry can fix.
     const unresolved = `No consensus (${result.outcome} after ${result.rounds} round(s)). Open objections:\n${result.openObjections()}`;
     if (arbiterName === undefined) {
@@ -1076,6 +1086,19 @@ ${digest}`,
         : options.baseline.absorb(ledger.pathOf(workflow.name), append));
     }
     return this.afterRuling(ruled, arbiterName, unresolved);
+  }
+
+  /**
+   * A participant keeps one line of a failed call's error. The error is redacted while it is still whole, because cutting
+   * it first could leave part of a credential that no longer looks like one.
+   */
+  private cleanedFailure(result: RunResult): RunResult {
+    return new RunResult({
+      exitCode: result.exitCode,
+      output: '',
+      errorOutput: this.redact(sanitize(result.failureText())),
+      durationMs: result.durationMs,
+    });
   }
 
   /** `accept` completes the step; `reject` is the same escalation an unresolved debate always was. */
@@ -1317,6 +1340,15 @@ function answerOfParticipant(step: StepDefinition, runner: Runner, result: RunRe
     durationMs: result.durationMs,
     ...(result.model !== undefined ? { model: result.model } : {}),
   });
+}
+
+/** Each participant whose latest turn failed, with the line it kept. */
+function failedParticipants(result: ConsensusResult): string {
+  const latest = new Map(result.transcript.map((message) => [message.sender, message]));
+  return [...latest.values()]
+    .filter((message) => message.failed === true)
+    .map((message) => `${message.sender}: ${message.content}`)
+    .join('\n');
 }
 
 /**

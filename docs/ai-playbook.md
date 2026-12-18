@@ -109,7 +109,8 @@ step, that step's earlier notes are replaced.
 - For review, use `consensus_with` with a `decision_type` and an `arbiter`. Agreement means "I accept the other's findings", so say
   that in the goal. The messages and the outcome appear on the board for later steps. A participant that failed because it
   was refused a permission is not an objection to answer: report it, and allow the tool in that agent's settings or use
-  another agent. Do not change an agent's settings yourself.
+  another agent. Do not change an agent's settings yourself. A debate that ends `participant_failed` stopped because a
+  participant could not run twice in a row: repair the cause named in the step's message rather than the work under review.
 - Keep keys in the environment (`OPENROUTER_API_KEY` and the like). Never write one into a workflow, a prompt or a note. A step's process gets only the basics and its own provider's variables (not your whole environment), a `TEMP` inside the step's folder, and `claude-code` runs without its own subagents. A program named without a folder is taken from `PATH` entries outside the project; to use one the project holds (in `node_modules/.bin`, a virtual environment), write its path in the runner's `command`. An agent's `PATH` also lacks the project's `node_modules/.bin`: have it run project tools through `npm`, `pnpm` or `npx`; see [what a step's process inherits](workflow-format.md#what-a-steps-process-inherits).
 - When asked to cut the cost of a workflow, change one role or step at a time and compare runs (see [cost-experiments.md](cost-experiments.md)). Report what the run used and what it produced. A cost shown as absent is unknown, not zero; Indaba has no spending ceiling, and you must not say a variant is cheaper from one run or from a model's list price.
 

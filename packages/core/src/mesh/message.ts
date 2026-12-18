@@ -38,6 +38,8 @@ export class AgentMessage {
     readonly type: MessageType,
     readonly content: string,
     readonly round: number,
+    /** True when the participant could not run: `content` then says why, and is not the participant's position. */
+    readonly failed?: boolean,
   ) {}
 
   /**

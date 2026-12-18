@@ -1,5 +1,6 @@
 import { lstat, readFile } from 'node:fs/promises';
 import {
+  ConsensusOutcome,
   type Contract,
   DecisionType,
   defineStep,
@@ -286,7 +287,11 @@ export class Resolver {
       if (!held.ok) {
         return {
           how: 'rejected',
-          outcome: rejected('The agent of the step it met did not accept the resolution.'),
+          outcome: rejected(
+            observer.result?.outcome === ConsensusOutcome.ParticipantFailed
+              ? 'The resolution was not examined: a participant of its debate could not run.'
+              : 'The agent of the step it met did not accept the resolution.',
+          ),
         };
       }
     }

@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import {
   EnforcementMode,
   EnforcementScope,
@@ -300,35 +302,37 @@ describe('the isolation warning', () => {
 
 // specs/quick-run, AC-17: a participant refused a permission, which gave no answer, has not taken part.
 describe('a participant that was refused a permission', () => {
-  /** Runs the debate and returns what the second participant was shown of the first. */
+  /** Runs the debate and returns what the second participant was shown of the first, and the transcript. */
   async function heard(said: { output: string; errorOutput?: string }, block: string) {
     const first = new Participant('first', all, said);
     const second = new Participant('second');
-    const { engine } = harness(await makeGitRepo(), [first, second]);
+    const repo = await makeGitRepo();
+    const { engine } = harness(repo, [first, second]);
     const result = await engine.run(parseWorkflow(debate(block)), { fullAccessAcknowledged: 'run_option' });
-    return { status: result.status, prompt: second.requests[0]?.prompt ?? '' };
+    const transcript = await readFile(join(repo, '.indaba', 'artifacts', 'talk.transcript.md'), 'utf8');
+    return { status: result.status, prompt: second.requests[0]?.prompt ?? '', transcript };
   }
 
   it.each([
     ['its output', { output: REFUSAL }],
     ['its error output, with no reply', { output: '', errorOutput: REFUSAL }],
   ])('fails with a fixed reason when the refusal is all in %s', async (_name, said) => {
-    const { status, prompt } = await heard(said, READ);
+    const { status, transcript } = await heard(said, READ);
 
     expect(status).not.toBe(WorkflowStatus.Completed);
-    expect(prompt).toContain('a (CRITIQUE)');
-    expect(prompt).toContain(
+    expect(transcript).toContain('a (CRITIQUE)');
+    expect(transcript).toContain(
       'The runner failed and could not take part: The agent was refused a permission it needed and gave no reply. ' +
         'It ran at the level "read".',
     );
     // The agent's own words are not taken over, neither as an answer nor into the reason.
-    expect(prompt).not.toContain('SECRET-WORDS');
+    expect(transcript).not.toContain('SECRET-WORDS');
   });
 
   it('says that it ran under the runner’s own default where the step writes no level', async () => {
-    const { prompt } = await heard({ output: REFUSAL }, '');
+    const { transcript } = await heard({ output: REFUSAL }, '');
 
-    expect(prompt).toContain('It ran under the built-in default of the first runner.');
+    expect(transcript).toContain('It ran under the built-in default of the first runner.');
   });
 
   it('keeps a reply that begins with a keyword, though it quotes the message', async () => {

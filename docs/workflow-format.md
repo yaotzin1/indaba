@@ -291,6 +291,15 @@ role in `consensus_with`, each run by its own runner; they exchange messages on 
 up to four rounds. A step that takes part in a debate needs a `role`. If the participants do not reach the
 decision type's quorum, the step is escalated, not retried, and the run ends with status `escalated`.
 
+A participant's turn that fails (its runner returns a failed result) is tried once more, at once, unless the run
+was cancelled. If it fails again, the debate records a message for that participant with one line of the error: its
+last line that is not empty, redacted and cut to 300 characters. The rest of the error is kept out of the
+transcript, the board and the other participants' prompts. A failed message is never an agreement and does not
+count for repetition detection. The debate stops at once, with the outcome `participant_failed`, when those who have
+not failed in the round cannot meet the quorum: under `consensus` one failure is enough, and under `majority` the
+debate goes on while more than half of all participants can still agree. The step is then escalated, its message
+names each failed participant with its line, and no arbiter is asked.
+
 Only an `AGREEMENT` reply counts as approval. Two reviewers who both answer `CRITIQUE` and agree on the
 same list of changes have not reached consensus, however close they are. That is what an arbiter is for.
 
@@ -340,7 +349,7 @@ message. The step still fails, or is cancelled, as before.
 ```
 
 When the debate ends `stalled` or `max_rounds_exceeded`, the arbiter rules on it instead of the step
-escalating at once. A debate that reaches quorum never asks. `human` shows the transcript in the terminal and
+escalating at once. A debate that reaches quorum, or that ends `participant_failed`, never asks. `human` shows the transcript in the terminal and
 reads `accept` or `reject` and an optional one-line note (three wrong answers give up):
 
 - `accept` completes the step. `reject` ends it `escalated`, with the note in the reason.
