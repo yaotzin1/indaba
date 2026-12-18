@@ -337,6 +337,9 @@ graph LR
     W["WG-2: work-graph-web"]
     R["WG-3: work-graph-replay"]
     N["WG-4: work-graph-runs"]
+    F["WG-5: work-graph-feature-rules (draft)"]
+    Epic --> F
+    I --> F
     Epic --> I & W & R & N
     I --> W --> R
     I --> N
@@ -349,6 +352,7 @@ graph LR
 | | `WG-2` `work-graph-web` | 1 to 3 | yes, after `WG-1` |
 | | `WG-3` `work-graph-replay` | 1 | yes, after `WG-2` |
 | | `WG-4` `work-graph-runs` | 1 to 2 | the cost figures wait for `telemetry-model` |
+| | `WG-5` `work-graph-feature-rules` (draft) | 1 to 4 | yes, after `WG-1` |
 
 ### Proposed epic `DOCS-SITE`: a cleaner documentation site and the rules that keep it clean
 
