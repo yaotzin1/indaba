@@ -29,7 +29,7 @@ npx indaba@next run workflow.ai.yml
 The first line needs no workflow file: name one agent to ask it, or two to have them debate. See
 [Fastest start](docs/getting-started.md#fastest-start-one-goal-no-file).
 
-> **Status.** A preview: `0.7.0-alpha.0` (2026-12-17) is the newest published version, under the `next` tag. The
+> **Status.** A preview: `0.8.0-alpha.0` (2026-12-18) is the newest published version, under the `next` tag. The
 > `latest` tag is moved after a release is checked, so `npm view indaba dist-tags` says where each one points. The API
 > is not stable below 1.0. To work on Indaba, run from a checkout (see [Development](#development)).
 >
@@ -41,7 +41,8 @@ The first line needs no workflow file: name one agent to ask it, or two to have 
 > [Upgrading](docs/upgrading.md#to-050-alpha0). `0.6.0-alpha.0` breaks one thing: `indaba quick` with
 > one agent now prints its reply ([Upgrading](docs/upgrading.md#to-060-alpha0)).
 > `0.7.0-alpha.0` redacts a credential that was split across streamed chunks: if one may be in `.indaba/traces`, delete
-> them ([Upgrading](docs/upgrading.md#to-070-alpha0)).
+> them ([Upgrading](docs/upgrading.md#to-070-alpha0)). `0.8.0-alpha.0` adds the work graph, and its breaking entries
+> matter only if you used the graph from a checkout ([Upgrading](docs/upgrading.md#to-080-alpha0)).
 
 **[Documentation](https://yaotzin1.github.io/indaba/)** ·
 **[Getting started](https://yaotzin1.github.io/indaba/getting-started.html)** ·
@@ -75,7 +76,7 @@ The site is built from [`docs/`](docs/README.md).
 - **What changed what.** `indaba graph` reads the git history of any repository and shows which features touched which
   files and which files change together, detecting packages or module folders automatically alongside `Indaba-Feature:`
   trailers, `specs/` folders, merged branches, tickets and commit scopes ([docs/work-graph.md](docs/work-graph.md)). It
-  is in the repository and not yet in a published release.
+  is in `0.8.0-alpha.0` and later.
 - **No file for a one-off.** `indaba quick "Is plan.md ready?" --agent claude-code --agent antigravity:<model>` runs one
   goal with the agents and models you name: one agent runs it, two or more debate it, at `read` unless you allow more.
   It shows the folder, the commit and the full text before it starts, `--plan` starts nothing, and `--save` keeps it as
