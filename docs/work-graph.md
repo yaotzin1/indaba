@@ -45,12 +45,12 @@ content as tables.
 
 ## Make the features exact
 
-Add a `Feature:` trailer to a commit message, and Indaba records the feature without guessing:
+Add an `Indaba-Feature:` trailer to a commit message, and Indaba records the feature without guessing:
 
 ```text
 feat: add the export button
 
-Feature: report-export
+Indaba-Feature: report-export
 ```
 
 Without the trailer, Indaba tries the folder under `specs/`, the merge commit, a ticket number and the scope of the
