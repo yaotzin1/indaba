@@ -26,8 +26,9 @@ agent and worktree.
 
 - **US-01.** As a workflow author, I want to write one step "build the plugin" with `for_each` naming the plan's list,
   so the run creates one instance per plugin the plan names.
-- **US-02.** As a workflow author, I want each instance to get its item (`${{ item.name }}`, `${{ item.scope }}`) in its
-  goal, its outputs and its `touches`, so each agent knows which plugin is its own.
+- **US-02.** As a workflow author, I want each instance to get its item (`${{ item.name }}`, `${{ item.id }}`) in its
+  goal, `input_artifacts`, outputs, `touches`, `permissions.fs.write` and guard parameters, so each agent gets only its
+  own service or module context and write scope.
 - **US-03.** As a workflow author, I want the steps that depend on the template to wait for every instance, so
   integration sees all plugins.
 - **US-04.** As a person running Indaba, I want a cap on the number of instances, so a plan that lists forty items does
@@ -52,8 +53,11 @@ agent and worktree.
 - [ ] AC-02b. The cap is resolved like the parallel limit, strongest first: `--max-fan-out <n>` on `indaba run` and
   `indaba ui`, the variable `INDABA_MAX_FAN_OUT`, `parallel.max_fan_out` in `indaba.config`, the default 8. A workflow
   cannot raise it.
-- [ ] AC-03. `${{ item.<field> }}` in the template's goal, outputs, `touches` and guard parameters is replaced per
-  instance. Every placeholder is checked against every item when the list is read, before any instance is created: a
+- [ ] AC-03. `${{ item.<field> }}` in the template's `goal`, `input_artifacts`, `outputs` and `touches` is replaced per
+  instance, while in `permissions.fs.write` and guard `paths` **only `${{ item.id }}`** is permitted (C-04). Any other
+  `${{ item.<field> }}` placeholder in `permissions.fs.write` or guard `paths` fails the template before any instance is
+  created, naming the step and the field, so an agent-written item field such as `"**"` cannot widen a write or guard
+  boundary. Every placeholder is checked against every item when the list is read, before any instance is created: a
   field one item lacks fails the template, naming the item and the field. Item values are untrusted: they are fenced
   in prompts and confined when they become paths.
 - [ ] AC-04. Instances are ordinary steps for `parallel-steps` and `path-ownership`: admission, intents, negotiation,
@@ -86,8 +90,11 @@ agent and worktree.
 
 ## 6. Security and data handling
 
-Items come from agent output. Ids are validated before they reach a step id, a worktree name or a path; fields are fenced
-in prompts, confined when used as paths, and never reach a command line.
+Items come from agent output. Ids are validated (`[a-z0-9-]{1,48}`) before they reach a step id, a worktree name, a
+`permissions.fs.write` glob or a guard `paths` glob; arbitrary item fields are refused in `permissions.fs.write` and
+guard `paths` so an item cannot inject wildcards such as `**` into a security boundary (AC-03, C-04). Other fields are
+fenced in prompts, confined when used as paths in `input_artifacts`, `outputs` or `touches`, and never reach a command
+line.
 
 ## 7. Where it lives
 
@@ -106,6 +113,12 @@ in prompts, confined when used as paths, and never reach a command line.
   added a seventh would waste the six.
 - **C-03. The cap is an installation setting, not a file field**, resolved as the parallel limit is (AC-02b): what a
   machine can take is the installation's choice.
+- **C-04. Scope and guard templating allow only `item.id` (added 2026-12-18, [`spec-ratchet-epic`](../spec-ratchet-epic/spec.md)).**
+  Fan-out items are produced by a planning agent. Allowing an arbitrary field such as `${{ item.scope }}` inside
+  `permissions.fs.write` or guard `paths` would let `"scope": "**"` pass path confinement while erasing per-service
+  isolation. Restricting write-scope and guard-glob placeholders to the validated `item.id` (`[a-z0-9-]{1,48}`, for
+  example `services/${{ item.id }}/**`) while also templating `input_artifacts` gives each instance an $O(1\text{ service})$
+  context slice and a tamper-proof write boundary.
 
 ## 9. The extension point
 

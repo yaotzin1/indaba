@@ -53,7 +53,7 @@ OpenCode runner (`specs/opencode`). Built later, also outside the phases: parall
 lookup, run readiness, `plan --explain`, `indaba quick`, the model notice, and the OpenClaw runner; the release table above
 says when each shipped.
 
-**Specified, not built**: `step-fanout`, `review-gate`, `question-contract`, `debate-findings`,
+**Specified, not built**: `spec-ratchet-epic` (`frozen-guard`, `context-selection`, plus hardened `item.id` templating on `step-fanout`), `step-fanout`, `review-gate`, `question-contract`, `debate-findings`,
 `path-ownership`, `workflow-assistant`, `workflow-supervisor` (an advisory
 model for a workflow), `run-handover`, `landing-recheck`, `landing-bisection`, `resource-scopes`, `arbiter-send-back`, `limit-handoff`, `diff-comments`,
 `tracker-triggers`, `run-preview`, `run-integration`, `agent-cli-runners`, `runner-env-passthrough`,

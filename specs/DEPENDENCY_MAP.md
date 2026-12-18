@@ -159,6 +159,9 @@ gantt
     run-preview              :active, 2026-11-19, 1d
     run-integration          :active, 2026-11-19, 1d
     telemetry-epic           :active, 2026-12-09, 1d
+    spec-ratchet-epic        :active, 2026-12-18, 1d
+    frozen-guard             :active, 2026-12-18, 1d
+    context-selection        :active, 2026-12-18, 1d
 ```
 
 `desktop-app` was dropped and is left out of the chart.
@@ -357,6 +360,32 @@ graph LR
 | | `WG-4` `work-graph-runs` | 1 to 2 | the cost figures wait for `telemetry-model` |
 | | `WG-5` `work-graph-feature-rules` | 1 to 5 | slices 1 to 3b built (after `WG-1` and `WG-2`); slice 4 is a draft |
 
+### Epic `SR-EPIC`: iterative feature ratchet and bounded-context architecture
+
+Specified on 2026-12-18 after a two-agent Indaba debate (`indaba quick`, step `quick_e0f23ce3`, trace `13fe57ec9e1b4c5d75f748d730e8d9d4`: `claude-code` and `antigravity`, agreed in 3 rounds). Indaba enforces boundaries, immutability ratchets, ownership, fan-out scoping and injected-context budgets, while external scripts and `shell` steps keep specification templates, `< 1 KB` digests (`--check`), topology manifests, test runners and wire-contract compatibility checkers.
+
+```mermaid
+graph LR
+    Epic(["SR-EPIC: spec-ratchet-epic"])
+    SR1["SR-1: baseline cookbook and measurement (docs only)"]
+    SR2["SR-2: frozen-guard (MVP code slice)"]
+    SR3["SR-3: path-ownership + shell compatibility gates"]
+    SR4["SR-4: step-fanout (item.id-restricted scope templating)"]
+    SR5["SR-5: context-selection (bounded inlining and byte telemetry)"]
+    Epic --> SR1 & SR2 & SR3 & SR4 & SR5
+    SR1 --> SR2 --> SR3 --> SR4 --> SR5
+    HE["harness-epic H-3 (built)"] --> SR5
+    RC["ruling-channel (not started)"] -. "interactive waivers later" .-> SR2
+```
+
+| Epic | Feature | Stories | Ships without an unimplemented spec |
+| :--- | :--- | :--- | :--- |
+| `SR-EPIC` | `SR-1` cookbook and baseline | epic US-05 | yes (uses today's `permissions.fs.write` and `shell` gates) |
+| | `SR-2` `frozen-guard` | 1 to 5 | yes (`workflow-inputs` slices 1 and 2 are built; interactive waiver rulings wait for `ruling-channel`) |
+| | `SR-3` `path-ownership` | 1 to 6 | yes (`parallel-steps` and `run-blackboard` are built) |
+| | `SR-4` `step-fanout` | 1 to 5 | yes (`parallel-steps` and `run-blackboard` are built) |
+| | `SR-5` `context-selection` | 1 to 5 | yes (`text/markdown.ts`, `plan-explain` and `workflow-editor` are built) |
+
 ### Proposed epic `DOCS-SITE`: a cleaner documentation site and the rules that keep it clean
 
 Not specified yet: no `specs/` directory exists for it, and none of its features is a commitment. It comes from an Indaba
@@ -456,7 +485,7 @@ Open for the maintainer: whether to specify this epic, and what to do with `host
 | `agent-conversation` | Not started (specified; draft, awaiting maintainer confirmation of the section 8 decisions; builds on `run-blackboard` and `debate-arbiter` (built) and on `ruling-channel`, `step-budgets`, `step-verdicts`, `debate-findings`, `acp-agent-install` (none built)) | `@indaba/core`, `@indaba/engine`, `indaba`, `@indaba/tui` |
 | `parallel-steps` | In progress, on `main` (a limit above 1 runs steps at the same time): slice 1 (#125), slice 2 (forks and landing, T-08 to T-10, #128 to #130) and slice 3 engine side (intents, contracts, negotiation, T-11 and T-12, #131 and #132); T-13 (the views show waiting steps, #134), T-14 (resolution of a conflicting landing, #136), T-15 (the release cap is lifted, #137) and T-16 (review, docs, positioning row, #138) are on `main` and in `0.2.0-alpha.0`; the intents and contracts are in the dashboard board pane, the web view has no board; only AC-21 (review before landing, waits for `step-verdicts`) and AC-22a (the guards run on the combined tip, added 2026-11-24, #159) are open. Specified; plan and tasks written, decisions C-01 to C-11 confirmed; replaces the `workflow-engine` non-goal "one step at a time") | `@indaba/core` (scheduling), `@indaba/engine` (run loop, step worktrees, landing), `indaba` (`--parallel`, `plan`), `@indaba/tui`, `@indaba/server`, `@indaba/web` (several running steps) |
 | `path-ownership` | Not started (specified; decisions C-01 to C-04 confirmed; builds on `parallel-steps` and `run-blackboard`) | `@indaba/core`, `@indaba/engine`, `indaba`, `@indaba/tui`, `@indaba/server`, `@indaba/web` |
-| `step-fanout` | Not started (specified; draft; builds on `parallel-steps` and `run-blackboard`; replaces the `workflow-engine` non-goal "dynamic graphs") | `@indaba/core` (`for_each`, `GraphExpander`, `PluginHost.registerGraphExpander`), `@indaba/engine`, `indaba`, `@indaba/tui`, `@indaba/server`, `@indaba/web` |
+| `step-fanout` | Not started (specified; draft; builds on `parallel-steps` and `run-blackboard`; replaces the `workflow-engine` non-goal "dynamic graphs"; updated 2026-12-18 as `SR-4` of `spec-ratchet-epic` so `for_each` templates `input_artifacts` and `permissions.fs.write` while restricting write scopes and guard `paths` to `item.id`) | `@indaba/core` (`for_each`, `GraphExpander`, `PluginHost.registerGraphExpander`), `@indaba/engine`, `indaba`, `@indaba/tui`, `@indaba/server`, `@indaba/web` |
 | `claude-code-usage` | Implemented (the `claude-code` runner reports tokens and `total_cost_usd` from `--output-format stream-json`; follow-up T-27 of `step-budgets`) | `@indaba/runners` (`ClaudeRunner`, `parseClaudeStream`, internal). No dependency added |
 | `runner-env-passthrough` | Not started (specified; draft; section 8 confirmed 2026-11-13; builds on `host-process-containment`, `transport-priority` and `logging`): the composition root never sets `passEnv`; names would come from the user-level `indaba.config` | `@indaba/runners` (`RunnerRegistry.withDefaults`), `@indaba/core` or `@indaba/runners` (`parsePassEnv`), `indaba` (the composition root, `indaba.config`). No dependency added |
 | `host-process-containment` | Implemented in `@indaba/runners` and `@indaba/engine` on `feat/host-process-containment` (specified; stages 1 to 7 done; builds on `runner-adapters`, `transport-priority`, `git-workspace`, `step-stalls`; hardens host runs alongside `agent-sandbox`) | `@indaba/runners` (`buildRunnerEnvironment`, confined `.indaba/tmp`, `ClaudeRunner` `--disallowedTools Task`), `@indaba/engine` (`GitWorktree.verifyRefs` and ref rollback), `indaba` |
@@ -489,7 +518,10 @@ Open for the maintainer: whether to specify this epic, and what to do with `host
 | `work-graph-replay` | Feature `WG-3`. Specified (stage 1; no code; needs `work-graph-web`) | `@indaba/core`, `@indaba/web` |
 | `work-graph-runs` | Feature `WG-4`. Specified (stage 1; no code; needs `work-graph-index`) | `@indaba/core`, `@indaba/engine`, `indaba` |
 | `work-graph-feature-rules` | Feature `WG-5`. Slice 1 implemented (`Auto` folder-layout detection, the `layout` rule, excluded merge and scope names, the `Auto grouping:` sentence in `indaba graph` and the Graph screen, and the git workflow guide in `docs/work-graph.md`). Slices 2 and 3 (grouping modes, rules of your own, `--group`, `--shared`, `PUT /api/v1/graph/settings`, web contract 1.9.0) and slice 3b (side pane, visible selection, effect of a rule, period, web contract 1.10.0) are implemented, released in `0.8.0-alpha.0`; slice 4 is a draft | `@indaba/core` (`WorkGrouping`, `WorkSettings`, `parseWorkSettings`), `@indaba/engine` (tags, settings file), `@indaba/server`, `@indaba/web`, `indaba`. No dependency added |
-| `harness-epic` | Epic. `H-1` to `H-4` merged 2026-12-11 (#217, #218, #220, #221, #222); `H-5` and the epic's close are open (specified 2026-12-10, section 8 decided). One source for every rule, `AGENTS.md` as a generated index, topic rules with triggers, a size report per agent, a digest per spec; five chore pull requests `H-1` to `H-5`. Context selection per step follows as its own spec | `workflow.ai.yml`, `AGENTS.md`, `.agents/rules`, `scripts/`; no package changes |
+| `harness-epic` | Epic. `H-1` to `H-4` merged 2026-12-11 (#217, #218, #220, #221, #222); `H-5` and the epic's close are open (specified 2026-12-10, section 8 decided). One source for every rule, `AGENTS.md` as a generated index, topic rules with triggers, a size report per agent, a digest per spec; five chore pull requests `H-1` to `H-5`. Context selection per step is specified in `context-selection` | `workflow.ai.yml`, `AGENTS.md`, `.agents/rules`, `scripts/`; no package changes |
+| `spec-ratchet-epic` | Epic. Specified (stage 1, 2026-12-18; from debate `quick_e0f23ce3`; no code). Orders `SR-1` (cookbook and baseline), `SR-2` (`frozen-guard`), `SR-3` (`path-ownership`), `SR-4` (`step-fanout` hardened templating) and `SR-5` (`context-selection`) | orders `SR-1` to `SR-5`; `@indaba/core`, `@indaba/engine`, `indaba`, `docs/`, `examples/` |
+| `frozen-guard` | Feature `SR-2`. Not started (specified; draft; MVP code slice of `spec-ratchet-epic`; builds on `workflow-engine`, `agent-permissions`, `workflow-inputs` and `plan-explain`): git-independent SHA-256 baseline guard captured once before Attempt 1 and persisted across retries and resumes, allowing new files while refusing edits or deletions on existing matched files without an input or engine-recorded waiver | `@indaba/core` (`GuardType.Frozen`, `BaselineCapableGuard`, `GuardBaseline`, `FrozenWaiver`, `parseFrozenWaivers`, `diffFrozenBaseline`), `@indaba/engine` (`FrozenGuard`, baseline store, span attributes), `indaba`. No dependency added |
+| `context-selection` | Feature `SR-5` and follow-up C-07 of `harness-epic`. Not started (specified; draft; builds on `workflow-engine`, `plan-explain`, `workflow-editor` and `message-rendering`'s Markdown reader): `context` on roles and steps for confined file and `#heading` section inlining up to `max_bytes`, static-first debate prompt ordering, and `indaba.prompt.*_bytes` call-span telemetry | `@indaba/core` (`ContextSpec`, `resolveStepContext`, `extractMarkdownSection`, `formatContextSection`, `PromptByteBreakdown`, `RunnerParticipant`), `@indaba/engine`, `indaba`. No dependency added |
 | `desktop-app` | Dropped | kept for history |
 
 ## What breaks what
