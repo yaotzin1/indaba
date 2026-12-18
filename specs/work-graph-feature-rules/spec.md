@@ -1,6 +1,6 @@
 # Specification: saying how features are identified (`work-graph-feature-rules`, `WG-5`)
 
-> **Status**: Slice 1 confirmed and being built (2026-12-18); slices 2 to 4 are drafts.
+> **Status**: Slice 1 built; slices 2 and 3 confirmed and being built (2026-12-18); slice 4 is a draft.
 > **Stage entry**: 1
 > **Semver impact**: major, because the default grouping changes (see `api-surface.md`).
 > **Epic**: [`work-graph-epic`](../work-graph-epic/spec.md).
@@ -81,8 +81,8 @@ schema, confines folders to the project, and writes only its own settings file, 
 | :--- | :--- | :--- |
 | C-01 | Does a person write a configuration file? | No (maintainer, 2026-12-18). |
 | C-02 | How does a person state features? | In a panel of the web view; `Auto` is the default (maintainer, 2026-12-18). |
-| C-03 | Where are the settings saved? | Proposed: `.indaba/graph/settings.json`, local to one computer. Open. |
-| C-04 | What does grouping by git tag mean? | Proposed: one group per release, holding the commits since the tag before it. Open. |
+| C-03 | Where are the settings saved? | `.indaba/graph/settings.json`, local to one computer (maintainer, 2026-12-18). |
+| C-04 | What does grouping by git tag mean? | One group per release, holding the commits since the tag before it (maintainer, 2026-12-18). |
 | C-05 | A commit that touches several features | By default it belongs to one, by the majority of its files (maintainer, 2026-12-18). The panel can switch to counting it in each, with each feature's own files (slice 2), so the model records membership per file. |
 
 ## Artifacts not written

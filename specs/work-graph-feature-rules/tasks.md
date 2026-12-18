@@ -7,3 +7,15 @@
 - [x] T-04 `docs/work-graph.md` (with how to work with git), `docs/cli.md`, README, CHANGELOG, DEPENDENCY_MAP,
   `specs/work-graph-index` AC-02 and this directory's `api-surface.md` and `review.md`.
 - [ ] T-05 `pnpm qa` and the node gates pass; record observed runs on this repository.
+
+## Slice 2: choosing the grouping (AC-04 to AC-06, C-04, C-05)
+
+- [ ] T-06 Grouping modes auto, specs, folders, packages and releases, and the choice of counting a shared commit in
+  one feature or in each with its own files.
+- [ ] T-07 Reading tags in the engine, the `indaba graph` option, the server query and the panel of the web view.
+
+## Slice 3: rules of your own (AC-07 to AC-10)
+
+- [ ] T-08 Hand-made assignments of folders, files and commits, applied by core, with undo.
+- [ ] T-09 The settings file in the engine, the server request that writes it, and sorting `unsorted` in the web view.
+- [ ] T-10 Documentation, CHANGELOG, DEPENDENCY_MAP, review.md, `pnpm qa` and the node gates.
