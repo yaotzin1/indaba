@@ -9,6 +9,16 @@ npm view indaba dist-tags      # where `next` and `latest` point
 npx indaba@next validate workflow.ai.yml   # runs the newest preview
 ```
 
+## To 0.8.0-alpha.0
+
+The entries marked "Breaking" in the [CHANGELOG](../CHANGELOG.md#080-alpha0---2026-12-18) concern the work graph. No
+earlier release had it, so there is nothing to change unless you used the graph from a checkout of the repository.
+
+- **Features may be grouped differently.** `Auto` now detects the folders of your project and skips branch and scope
+  names that are not features, such as `main` or `chore`.
+- **If you use `buildWorkGraph` or the server's types**, `WorkGraph`, `WorkGraphSummary` and `WorkGraphResponse` gained
+  required fields, and the list of rules gained `layout`, `release` and `chosen`.
+
 ## To 0.7.0-alpha.0
 
 No entry is marked "Breaking" in the [CHANGELOG](../CHANGELOG.md#070-alpha0---2026-12-17). Two things are worth doing or
