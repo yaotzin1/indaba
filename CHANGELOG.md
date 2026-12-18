@@ -26,6 +26,10 @@ port". The PHP prototype that preceded them was never published.
 
 ### Fixed
 
+- Git run from a folder under a step's temporary folder (`<working directory>/.indaba/tmp`) found the surrounding
+  repository, so tests that expect "not a git repository" failed when a gate step ran them. The folder now holds a
+  `.git` file that makes git stop there, while a repository created deeper inside still works. The wording of git's
+  error there depends on its version.
 - A feature made by hand could be missing from the drawn graph, because it was folded into `Other features` when others
   held more commits. It is now always drawn.
 - A folder or file rule of the work graph could move far more than it matched, such as a whole first commit for two

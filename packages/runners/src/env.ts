@@ -1,4 +1,4 @@
-import { mkdir, rm, stat } from 'node:fs/promises';
+import { lstat, mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { RunnerUnavailableError } from '@indaba/core';
 
@@ -128,6 +128,22 @@ async function clearTempDir(tempDir: string): Promise<void> {
 }
 
 /**
+ * Makes git stop at the confined directory: it lies inside the working directory, so git run from a folder under it
+ * would otherwise find the surrounding repository. A repository created deeper inside still works. Calls that overlap
+ * find the file already there. `wx` never writes through a link planted at the path, and only a plain file is accepted.
+ */
+async function writeGitBarrier(tempDir: string): Promise<void> {
+  const barrier = resolve(tempDir, '.git');
+  try {
+    await writeFile(barrier, 'gitdir: none', { flag: 'wx' });
+  } catch (error) {
+    if (!(await lstat(barrier)).isFile()) {
+      throw error;
+    }
+  }
+}
+
+/**
  * Runs `use` with a clean `<workdir>/.indaba/tmp` and removes it afterwards, whatever happened (AC-01, AC-02). The
  * directory sits on the workspace's drive and under `.indaba`, which every git and guard filter already ignores.
  * A working directory that does not exist is a runner that cannot start, before any process does. Calls that overlap
@@ -159,6 +175,7 @@ export async function withConfinedTemp<T>(workdir: string, use: (tempDir: string
       await clearTempDir(tempDir);
     }
     await mkdir(tempDir, { recursive: true });
+    await writeGitBarrier(tempDir);
   } catch (error) {
     await leave();
     throw new RunnerUnavailableError('Cannot create the temporary directory of the working directory.', {
