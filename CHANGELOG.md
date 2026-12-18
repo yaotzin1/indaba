@@ -34,8 +34,10 @@ port". The PHP prototype that preceded them was never published.
 - Merged branches such as `origin/develop` or `refs/heads/develop` were shown as features. The ref and remote prefixes
   are now removed before the excluded names are compared.
 - On the Graph screen, `Save rule` could be out of sight after ticking rows, and the `Releases` choice was hidden in a
-  scrolling list. The name box, the next step and `Save rule` now stay on the screen, and the pane's lists no longer
-  scroll on their own. Dashed lines are drawn for the circle you point at or select, or all of them on request.
+  scrolling list. The name box, the next step and `Save rule` now have a place of their own at the bottom of the pane
+  from the start, so they never cover a row, and the pane scrolls above them while its lists do not scroll on their
+  own. The message after saving says how many files moved and from how many changes. Dashed lines are drawn for the
+  circle you point at or select, or all of them on request.
 
 ### Changed
 

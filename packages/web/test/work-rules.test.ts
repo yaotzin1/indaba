@@ -139,23 +139,30 @@ describe('rules of your own', () => {
     expect(problems()).toEqual([]);
   });
 
-  it('fixes the name, the next step and the button to the screen while something is ticked', () => {
+  it('keeps the name, the next step and the button in one box, before and after ticking', () => {
     const { container } = show();
-    expect(container.querySelector('.work-dock.ticked')).toBeNull();
+    const dock = container.querySelector('.work-dock') as HTMLElement;
+    expect(dock.querySelector('input')).toBeTruthy();
+    expect(dock.textContent).toContain(words.idle);
+    expect(dock.textContent).toContain(words.save);
     tick('readme');
-    const dock = container.querySelector('.work-dock.ticked');
-    expect(dock?.querySelector('input')).toBeTruthy();
-    expect(dock?.querySelector('.work-next')?.textContent).toBe(words.nextName(1));
-    expect(dock?.textContent).toContain(words.save);
+    expect(dock.querySelector('.work-next')?.textContent).toBe(words.nextName(1));
     press(words.clearAll);
-    expect(container.querySelector('.work-dock.ticked')).toBeNull();
+    expect(container.querySelector('.work-dock')).toBe(dock);
+    expect(dock.textContent).toContain(words.idle);
   });
 
-  it('has no list that scrolls inside the pane, so no choice and no next step is hidden', () => {
+  it('gives that box a fixed height outside the flow of rows, and scrolls only the body above it', () => {
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../src/styles.css'), 'utf8');
-    for (const name of ['work-pane', 'work-rules-list', 'work-pick-list', 'work-chips', 'work-modes']) {
-      const blocks = [...css.matchAll(new RegExp(`\\.${name}(?![\\w-])[^{}]*\\{([^}]*)\\}`, 'g'))];
-      expect(blocks.map((block) => block[1]).join(''), name).not.toMatch(/max-height|overflow(-y)?:/);
+    const rules = (name: string): string =>
+      [...css.matchAll(new RegExp(`\\.${name}(?![\\w-])[^{}]*\\{([^}]*)\\}`, 'g'))]
+        .map((block) => block[1])
+        .join('');
+    expect(rules('work-dock')).toContain('height: 17rem');
+    expect(rules('work-dock')).not.toMatch(/position:/);
+    expect(rules('work-pane-body')).toContain('overflow-y: auto');
+    for (const name of ['work-rules-list', 'work-pick-list', 'work-chips', 'work-modes']) {
+      expect(rules(name), name).not.toMatch(/max-height|overflow(-y)?:/);
     }
   });
 

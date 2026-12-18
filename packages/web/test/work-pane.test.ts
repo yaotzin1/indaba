@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type Client, createClient } from '../src/client.js';
 import { WorkScreen } from '../src/ui/WorkScreen.js';
 import { ALL_TIME, choosePeriod, movedBetween, spanOf, withHandMade } from '../src/work-model.js';
+import { rulesMessages } from '../src/work-rules-messages.js';
 
 // specs/work-graph-feature-rules, AC-14 to AC-18: the side pane, the effect of a choice and the period.
 
@@ -146,14 +147,57 @@ describe('the side pane', () => {
   });
 });
 
+describe('the place of step 3', () => {
+  it('is below the scrolling body from the start, and ticking keeps it there', async () => {
+    const two: WorkGraphSummary = {
+      ...BEFORE,
+      files: [...BEFORE.files, { path: 'other.ts', touches: [[1, 1]] }],
+    };
+    const { container } = show(answer(two));
+    const pane = await screen.findByRole('complementary');
+    const dock = pane.querySelector('.work-dock') as HTMLElement;
+    const body = pane.querySelector('.work-pane-body') as HTMLElement;
+    expect(body.contains(dock)).toBe(false);
+    expect(pane.lastElementChild?.contains(dock)).toBe(true);
+    expect(dock.textContent).toContain(rulesMessages.idle);
+    const rows = [...container.querySelectorAll<HTMLInputElement>('.work-pick-list input')];
+    fireEvent.click(rows[0] as HTMLElement);
+    expect(pane.querySelector('.work-dock')).toBe(dock);
+    expect(dock.className).toBe('work-dock');
+    expect(dock.textContent).toContain(rulesMessages.nextName(1));
+    fireEvent.click(rows[1] as HTMLElement);
+    expect(rows.map((row) => row.checked).slice(0, 2)).toEqual([true, true]);
+    fireEvent.change(screen.getByLabelText('Feature name'), { target: { value: 'Billing' } });
+    expect(dock.textContent).toContain(rulesMessages.willCreate('Billing'));
+  });
+
+  it('ends the pane at the bottom of the window, wherever the pane starts', async () => {
+    const top = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ top: 240 } as DOMRect);
+    show(answer(BEFORE));
+    const pane = await screen.findByRole('complementary');
+    expect(pane.style.getPropertyValue('--pane-top')).toBe('240px');
+    top.mockReturnValue({ top: -50 } as DOMRect);
+    fireEvent.scroll(window);
+    expect(pane.style.getPropertyValue('--pane-top')).toBe('12px');
+    top.mockRestore();
+  });
+});
+
+describe('what moved', () => {
+  it('counts the files and the changes, in the singular and the plural', () => {
+    const { moved } = rulesMessages.effect;
+    expect(moved('a', 2, 1)).toBe('Updated "a": 1 file (from 2 changes) moved into it.');
+    expect(moved('a', 1, 3)).toBe('Updated "a": 3 files (from 1 change) moved into it.');
+    expect(moved('a', 0, 1)).toBe('Updated "a": 1 file moved into it.');
+  });
+});
+
 describe('the effect of a rule', () => {
   it('draws, badges and highlights the feature and says what moved, until dismissed', async () => {
     const { container, saveWorkSettings } = show(answer(BEFORE), answer(AFTER, CHOSEN));
     await screen.findByRole('complementary');
     assignLoose();
-    expect(
-      await screen.findByText('Updated "Billing": 1 whole change and 1 file moved into it.'),
-    ).toBeTruthy();
+    expect(await screen.findByText('Updated "Billing": 1 file (from 1 change) moved into it.')).toBeTruthy();
     expect(saveWorkSettings).toHaveBeenCalledWith(0, CHOSEN);
     expect(node(container, 'feature:Billing').classList.contains('updated')).toBe(true);
     expect(node(container, 'feature:Billing').querySelector('.badge')?.textContent).toBe('Updated');

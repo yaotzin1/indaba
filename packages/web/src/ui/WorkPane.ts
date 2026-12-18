@@ -4,7 +4,17 @@
  */
 
 import type { WorkGraphSummary, WorkSettings } from '@indaba/core';
-import { createElement as h, type ReactElement, type ReactNode, useEffect, useRef, useState } from 'react';
+import {
+  createElement as h,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { messages } from '../messages.js';
 import { choosePeriod, PERIODS, type Period } from '../work-model.js';
 import { rulesMessages } from '../work-rules-messages.js';
@@ -112,7 +122,7 @@ function Section(props: {
   );
 }
 
-/** The pane scrolls with the page, so a card that has just appeared or changed is brought into view. */
+/** The pane's body scrolls, so a card that has just appeared or changed is brought into view. */
 function Inspected(props: { readonly card: ReactElement }): ReactElement {
   const at = useRef<HTMLDivElement | null>(null);
   const { id } = props.card.props as { readonly id?: string };
@@ -122,6 +132,29 @@ function Inspected(props: { readonly card: ReactElement }): ReactElement {
     }
   }, [id]);
   return h('div', { ref: at }, props.card);
+}
+
+/**
+ * Tells the style where the pane starts on the screen, so that it ends at the bottom of the window and step 3 is in
+ * sight before the page is scrolled. Only the pane's height depends on it, so no row moves.
+ */
+function useVisibleHeight(): RefObject<HTMLElement | null> {
+  const pane = useRef<HTMLElement | null>(null);
+  const measure = useCallback(() => {
+    const top = pane.current?.getBoundingClientRect().top ?? 0;
+    pane.current?.style.setProperty('--pane-top', `${Math.max(12, Math.round(top))}px`);
+  }, []);
+  // What is above the pane can change with any render, such as a note that a change is being saved.
+  useLayoutEffect(measure);
+  useEffect(() => {
+    window.addEventListener('scroll', measure, { passive: true });
+    window.addEventListener('resize', measure);
+    return () => {
+      window.removeEventListener('scroll', measure);
+      window.removeEventListener('resize', measure);
+    };
+  }, [measure]);
+  return pane;
 }
 
 export interface WorkPaneProps {
@@ -153,42 +186,50 @@ export function WorkPane(props: WorkPaneProps): ReactElement {
     setAsked(props.pickUnsorted);
     setRules(true);
   }
+  const [dock, setDock] = useState<HTMLDivElement | null>(null);
+  const pane = useVisibleHeight();
   const button = (label: string, act: () => void): ReactElement =>
     h('button', { type: 'button', onClick: act }, label);
   const shared = { settings, busy, onChange };
   return h(
     'aside',
-    { className: 'panel work-pane', 'aria-label': messages.work.paneTitle },
+    { ref: pane, className: 'panel work-pane work-docked', 'aria-label': messages.work.paneTitle },
     h(
       'div',
-      { className: 'work-pane-bar' },
-      h('h3', null, messages.work.paneTitle),
-      button(side === 'right' ? messages.work.moveLeft : messages.work.moveRight, () =>
-        props.onSide(side === 'right' ? 'left' : 'right'),
-      ),
-      button(messages.work.hidePane, props.onHide),
-    ),
-    effect === undefined
-      ? null
-      : h(
-          'div',
-          { className: 'work-effect' },
-          h('p', { role: 'status' }, effect),
-          button(messages.work.dismiss, props.onDismiss),
+      { className: 'work-pane-body' },
+      h(
+        'div',
+        { className: 'work-pane-bar' },
+        h('h3', null, messages.work.paneTitle),
+        button(side === 'right' ? messages.work.moveLeft : messages.work.moveRight, () =>
+          props.onSide(side === 'right' ? 'left' : 'right'),
         ),
-    props.inspected === null ? null : h(Inspected, { card: props.inspected }),
-    h(PeriodControl, { period: props.period, disabled: props.saving, onPeriod: props.onPeriod }),
-    h(
-      Section,
-      { title: messages.work.panelTitle, open: grouping, onToggle: () => setGrouping(!grouping) },
-      h('p', { className: 'muted' }, messages.work.panelHelp),
-      h(WorkGroupingPanel, { grouping: summary.grouping, ...shared }),
+        button(messages.work.hidePane, props.onHide),
+      ),
+      effect === undefined
+        ? null
+        : h(
+            'div',
+            { className: 'work-effect' },
+            h('p', { role: 'status' }, effect),
+            button(messages.work.dismiss, props.onDismiss),
+          ),
+      props.inspected === null ? null : h(Inspected, { card: props.inspected }),
+      h(PeriodControl, { period: props.period, disabled: props.saving, onPeriod: props.onPeriod }),
+      h(
+        Section,
+        { title: messages.work.panelTitle, open: grouping, onToggle: () => setGrouping(!grouping) },
+        h('p', { className: 'muted' }, messages.work.panelHelp),
+        h(WorkGroupingPanel, { grouping: summary.grouping, ...shared }),
+      ),
+      h(
+        Section,
+        { title: rulesMessages.title, open: rules, onToggle: () => setRules(!rules) },
+        // Asking to pick unsorted items starts the form afresh, on the unsorted list.
+        h(WorkRules, { key: props.pickUnsorted, summary, dock, ...shared }),
+      ),
     ),
-    h(
-      Section,
-      { title: rulesMessages.title, open: rules, onToggle: () => setRules(!rules) },
-      // Asking to pick unsorted items starts the form afresh, on the unsorted list.
-      h(WorkRules, { key: props.pickUnsorted, summary, ...shared }),
-    ),
+    // Step 3 of the rules is drawn here, outside the part that scrolls.
+    h('div', { ref: setDock }),
   );
 }

@@ -53,7 +53,7 @@ export const rulesMessages = {
     moved: (feature: string, commits: number, files: number): string =>
       commits === 0
         ? `Updated "${feature}": ${counted(files, 'file')} moved into it.`
-        : `Updated "${feature}": ${counted(commits, 'whole change')} and ${counted(files, 'file')} moved into it.`,
+        : `Updated "${feature}": ${counted(files, 'file')} (from ${counted(commits, 'change')}) moved into it.`,
     noneInPeriod: (feature: string): string =>
       `Saved rule for "${feature}". Zero commits moved in this period; choose All time to check older changes.`,
     none: (feature: string): string =>

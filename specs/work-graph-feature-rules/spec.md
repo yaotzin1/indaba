@@ -69,8 +69,9 @@ A run on a library with scopes such as `release`, `docs` and `demo` listed them 
 
 ### Slice 3b: what a person found on the screen (2026-12-18)
 
-- [ ] AC-19 While something is ticked, the name box, a sentence saying what will happen and **Save rule** stay on the
-  screen, and the sentence says what to do next. The pane holds no scrolling box that can hide the next step.
+- [ ] AC-19 The name box, a sentence saying what to do next and **Save rule** have a reserved place at the bottom of
+  the pane from the start. It never overlaps a row, and ticking the first row moves nothing. Only the part of the pane
+  above it scrolls.
 - [ ] AC-20 A folder or file rule moves only the files that match it. A whole commit follows only when more than half
   of its files match, and never while each feature counts its own files. Every file is still counted once, and the
   sentence after saving reports the files that moved.

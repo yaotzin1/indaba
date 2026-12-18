@@ -1688,7 +1688,7 @@ button.brick:hover:not(:disabled) {
 .work-layout > .panel + .work-main {
   margin-top: 0;
 }
-/* The pane has no scroll of its own, so nothing in it hides the next step; the graph stays in sight instead. */
+/* The graph stays in sight while the page is scrolled. */
 @media (min-width: 1001px) {
   .work-main {
     position: sticky;
@@ -1768,25 +1768,28 @@ button.brick:hover:not(:disabled) {
   padding: 0 12px;
   margin: 12px 0;
 }
-.work-dock.ticked {
-  position: fixed;
-  z-index: 3;
-  right: 24px;
-  bottom: 0;
+/* The pane ends at the bottom of the window. Its body scrolls, and step 3 has a place of its own below it. */
+.work-docked {
+  position: sticky;
+  top: 12px;
+  display: flex;
+  flex-direction: column;
   box-sizing: border-box;
-  width: clamp(340px, 26vw, 440px);
-  background: var(--panel);
-  border: 2px solid var(--brand);
-  border-radius: var(--r-panel) var(--r-panel) 0 0;
-  padding: 8px 16px 12px;
+  height: calc(100vh - var(--pane-top, 12px) - 12px);
+  min-height: 28rem;
 }
-.work-layout.left .work-dock.ticked {
-  right: auto;
-  left: 24px;
+.work-pane-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
 }
-/* Room to scroll the last rows above the fixed box. */
-.work-layout:has(.work-dock.ticked) {
-  padding-bottom: 17rem;
+/* A fixed height: what step 3 says changes, but the room for the rows does not. */
+.work-dock {
+  box-sizing: border-box;
+  height: 17rem;
+  overflow-y: auto;
+  border-top: 2px solid var(--brand);
+  padding-top: 8px;
 }
 .work-dock h4 {
   margin: 4px 0;
@@ -1796,11 +1799,9 @@ button.brick:hover:not(:disabled) {
   margin: 8px 0;
 }
 @media (max-width: 1000px) {
-  .work-dock.ticked,
-  .work-layout.left .work-dock.ticked {
-    left: 0;
-    right: 0;
-    width: auto;
+  .work-docked {
+    position: static;
+    height: 90vh;
   }
 }
 .work-updated-row {

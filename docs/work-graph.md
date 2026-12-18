@@ -83,11 +83,12 @@ pattern. It takes three steps.
 2. **Check what is selected.** Everything you ticked stays listed here, whatever the filter shows. **Remove** unticks
    one item and **Clear all** unticks them all. Closing the section or hiding the pane also clears the selection.
 3. **Name the feature.** Type a name or pick an existing one, and press **Save rule**. A rule for a file or a folder
-   also applies to later commits, whereas a rule for a single change applies to that change only. While something is
-   ticked, the name box, a sentence saying what to do next and **Save rule** stay at the bottom of the screen.
+   also applies to later commits, whereas a rule for a single change applies to that change only. The name box,
+   a sentence saying what to do next and **Save rule** are always at the bottom of the pane, below the list, which
+   scrolls above them.
 
 After a save, the feature is drawn on the inner ring, ringed and marked **Updated**, and a sentence says how many
-commits and files moved. A feature that you made is always drawn, even when it holds no commit in the period you see.
+files moved into it and from how many changes. A feature that you made is always drawn, even when it holds no commit in the period you see.
 
 A folder or file rule moves only the files that match it, and the other files of a commit stay where they were, so
 one commit can then count in two features. The whole commit follows the rule when more than half of its files match,

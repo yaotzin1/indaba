@@ -14,6 +14,7 @@ import {
   type WorkSettings,
 } from '@indaba/core';
 import { createElement as h, type ReactElement, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { dayOf } from '../work-model.js';
 import { rulesMessages } from '../work-rules-messages.js';
 
@@ -25,6 +26,8 @@ export interface WorkRulesProps {
   readonly settings: WorkSettings;
   readonly busy: boolean;
   readonly onChange: (settings: WorkSettings) => void;
+  /** The place reserved for step 3 at the bottom of the pane; without one it follows step 2. */
+  readonly dock?: HTMLElement | null;
 }
 
 interface Entry {
@@ -228,6 +231,17 @@ function RulesForm(props: WorkRulesProps): ReactElement {
     }
   }
 
+  // The box has one size whether or not something is ticked, so no row moves or is covered when that changes.
+  const step3 = h(
+    'div',
+    { className: 'work-dock' },
+    h('h4', null, rulesMessages.step3),
+    textInput(rulesMessages.featureName, name, rulesMessages.featureHint, setName),
+    h('p', { className: picked.size === 0 ? 'muted' : 'work-next' }, preview),
+    button(rulesMessages.save, save, { disabled: busy }),
+    h('p', { role: 'alert', className: 'note', hidden: problem === undefined }, problem),
+  );
+
   return h(
     'div',
     null,
@@ -278,16 +292,7 @@ function RulesForm(props: WorkRulesProps): ReactElement {
             ),
           ),
     ),
-    // While something is ticked the style fixes this box to the screen, so the next step cannot be scrolled away.
-    h(
-      'div',
-      { className: picked.size === 0 ? 'work-dock' : 'work-dock ticked' },
-      h('h4', null, rulesMessages.step3),
-      textInput(rulesMessages.featureName, name, rulesMessages.featureHint, setName),
-      h('p', { className: picked.size === 0 ? 'muted' : 'work-next' }, preview),
-      button(rulesMessages.save, save, { disabled: busy }),
-      h('p', { role: 'alert', className: 'note', hidden: problem === undefined }, problem),
-    ),
+    props.dock ? createPortal(step3, props.dock) : step3,
     features.length === 0
       ? null
       : h(

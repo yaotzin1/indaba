@@ -37,9 +37,9 @@ beside **one** `<aside>` side pane (`clamp(340px, 26vw, 440px)`).
 
 ### Changes of 2026-12-18 (AC-19 to AC-23), which replace the text above and below where they differ
 
-- The pane has no scroll of its own and none of its lists scrolls. On wide screens the graph stays in sight instead.
-- While something is ticked, `3. Name the feature` (the input, the next-step sentence and `Save rule`) is fixed to
-  the bottom of the screen on the side of the pane. The sentence reads
+- The pane ends at the bottom of the window. Its body scrolls, and none of its lists scrolls on its own.
+- `3. Name the feature` (the input, the next-step sentence and `Save rule`) has a place of a fixed height below the
+  body, whether or not something is ticked. With nothing ticked it shows the idle help. The sentence then reads
   `{n} selected. Next: type a name under Feature name, then press Save rule.`, and once the name is valid
   `Next: press Save rule.` followed by the preview sentence.
 - The effect banner stays at the top of the screen while the pane is scrolled.
@@ -116,4 +116,4 @@ action so that a person never wonders which list or button to use.
 | Step 3 | Button & preview | `Save rule` | Idle help: `Tick items in step 1 and enter a feature name to see what Save rule will do.` Live preview (new): `Save rule will create "{feature}", move matching changes into it, and highlight it on the graph.` Live preview (existing): `Save rule will move matching changes into "{feature}" and highlight it on the graph.` |
 | Step 3 | Validation alerts | *(inline `role="alert"`)* | Bad name: `Enter a feature name of 1 to 80 characters other than "unsorted".` Empty selection: `Tick at least one folder, file or change in step 1 first.` Limit: `You reached the limit of 500 saved rules; undo an older rule first.` |
 | Saved rules | List & undo | `Saved rules ({n})` | Help: `Undo any rule to return its changes to automatic grouping.` Empty: `You have not saved any rules yet.` Row: `{kind} {target} → {feature}`, button `Undo`. |
-| Effects | Status banner | *(top of pane, `Dismiss`)* | Moved: `Updated "{feature}": {c} commits and {f} files moved into it.` Zero in period: `Saved rule for "{feature}". Zero commits moved in this period; choose All time to check older changes.` Zero overall: `Saved rule for "{feature}", although zero commits moved because another rule claimed those changes.` Undone: `Undid rule for {target}: {c} commits and {f} files left "{feature}".` Grouping switched: `Now grouping by {mode}: showing {features} features and {unsorted} unsorted commits.` Saving / storage: `Updating the graph…` / `The saved rules file could not be read, so Auto grouping is used.` / `Your change applies now, although it could not be saved to disk.` / `The graph could not be updated. Try again.` |
+| Effects | Status banner | *(top of pane, `Dismiss`)* | Moved: `Updated "{feature}": {f} files (from {c} changes) moved into it.` Zero in period: `Saved rule for "{feature}". Zero commits moved in this period; choose All time to check older changes.` Zero overall: `Saved rule for "{feature}", although zero commits moved because another rule claimed those changes.` Undone: `Undid rule for {target}: {c} commits and {f} files left "{feature}".` Grouping switched: `Now grouping by {mode}: showing {features} features and {unsorted} unsorted commits.` Saving / storage: `Updating the graph…` / `The saved rules file could not be read, so Auto grouping is used.` / `Your change applies now, although it could not be saved to disk.` / `The graph could not be updated. Try again.` |
