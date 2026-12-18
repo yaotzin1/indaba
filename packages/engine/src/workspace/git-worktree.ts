@@ -117,7 +117,7 @@ export class GitWorktree implements RestorableWorkspace, ForkableWorkspace {
     }
     // Stage everything (a worktree's index is private to it) so new files are included.
     // .indaba holds runtime state, never part of a change.
-    await this.git.run(['add', '-A', '--', '.', ':(exclude).indaba'], this.worktreePath);
+    await this.stageAll();
     return await this.git.run(['diff', '--cached', '--binary', 'HEAD'], this.worktreePath);
   }
 
@@ -296,7 +296,9 @@ export class GitWorktree implements RestorableWorkspace, ForkableWorkspace {
 
   /** .indaba holds runtime state, never part of a change or of a restore. */
   private async stageAll(): Promise<void> {
-    await this.git.run(['add', '-A', '--', '.', ':(exclude).indaba'], this.worktreePath);
+    // Not `add -- . :(exclude).indaba`: git fails when a path it is told about is ignored.
+    await this.git.run(['add', '-A'], this.worktreePath);
+    await this.git.run(['reset', '-q', '--', '.indaba'], this.worktreePath);
   }
 
   /**

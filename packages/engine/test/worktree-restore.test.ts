@@ -45,6 +45,25 @@ describe('RestorableWorkspace on a git worktree', () => {
     );
   });
 
+  // git refuses to be told to exclude an ignored path by name, and most projects ignore .indaba/.
+  it('diffs and checkpoints a project that ignores .indaba/, leaving it out', async () => {
+    const { space, dir } = await worktree();
+    await writeFile(join(dir, '.gitignore'), '.indaba/\n');
+    await mkdir(join(dir, '.indaba'), { recursive: true });
+    await writeFile(join(dir, '.indaba', 'state.json'), '{}\n');
+
+    await expect(space.diff()).resolves.not.toContain('state.json');
+    await expect(space.checkpoint()).resolves.toBeDefined();
+  });
+
+  it('leaves .indaba out of the diff of a project that does not ignore it', async () => {
+    const { space, dir } = await worktree();
+    await mkdir(join(dir, '.indaba'), { recursive: true });
+    await writeFile(join(dir, '.indaba', 'state.json'), '{}\n');
+
+    await expect(space.diff()).resolves.not.toContain('state.json');
+  });
+
   it('puts a tracked file back and removes a file the attempt created', async () => {
     const { space, dir } = await worktree();
     const checkpoint = await space.checkpoint();

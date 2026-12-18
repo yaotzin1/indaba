@@ -35,6 +35,9 @@ port". The PHP prototype that preceded them was never published.
 
 ### Fixed
 
+- **An isolated step no longer fails in a project that ignores `.indaba/`** (patch; track `fix`; `specs/parallel-steps`).
+  Staging a worktree named `.indaba` in an exclude, which git refuses for an ignored path, so steps that run at the
+  same time failed before their first change landed.
 - **The graph uses the whole width of a wide screen** (patch; track `fix`; `specs/work-graph-web`). The Graph screen of
   the web view stopped at 1280 pixels; it now takes the window, with a taller picture and a wider details panel.
 - **The `+N` node of the graph lists its files** (patch; track `fix`; `specs/work-graph-web`). Selecting it only said
