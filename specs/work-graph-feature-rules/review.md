@@ -42,7 +42,17 @@ which was outside its scope. The saved patch was applied to a branch and checked
 
 **Not run:** `pnpm e2e`, `pnpm smoke`, the web view in a browser and the monolith of the complaint.
 
+## 8. Slices 2 and 3 (2026-12-18)
+
+T-07 was written and joined with slice 3 in one Graph screen. **No gate, build or test has run on it**, because the
+session was not permitted to run Biome, `tsc` or `pnpm qa`. The code and its tests were checked by reading only.
+
+- Core stays pure and unchanged by T-07. Tags are read through `runSafely`, at most 10000.
+- The settings file is the only new write, and the header text of the web view now says so.
+- Repository names in the panel are React text, and the terminal passes them through `shown()`.
+- With one package or folder, the contract's sentence reads `1 package, such as core, hold …`, which is ungrammatical.
+  It was kept as written in `api-surface.md`.
+
 ## Known gaps
-- Clarifications C-03 and C-04 of `spec.md` remain open for slices 2 and 3.
 - The thresholds and name lists were tried on two repositories only.
 - The detection limits of `plan.md` remain in force and are documented in `docs/work-graph.md`.

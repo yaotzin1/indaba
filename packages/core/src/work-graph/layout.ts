@@ -8,6 +8,8 @@ import type {
 } from './layout-types.js';
 import { WORK_UNSORTED } from './model.js';
 
+/** What a person or git stated; every other rule is a guess. */
+const RECORDED_RULES: ReadonlySet<string> = new Set(['trailer', 'chosen', 'release']);
 const DEFAULT_MAX_NODES = 400;
 const MIN_MAX_NODES = 8;
 const DEFAULT_FILES_PER_FEATURE = 3;
@@ -174,11 +176,12 @@ function sectorAngle(sector: Sector, index: number, total: number): number {
 
 function isFeatureGuessed(feature: WorkSummaryFeature): boolean {
   for (const [rule, count] of Object.entries(feature.rules)) {
-    if (rule !== 'trailer' && (count ?? 0) > 0) {
+    if (!RECORDED_RULES.has(rule) && (count ?? 0) > 0) {
       return true;
     }
   }
-  return feature.commits > 0 && (feature.rules.trailer ?? 0) === 0;
+  const { trailer = 0, chosen = 0, release = 0 } = feature.rules;
+  return feature.commits > 0 && trailer + chosen + release === 0;
 }
 
 function fileWeightInFeature(file: IndexedFile, featureIndex: number): number {

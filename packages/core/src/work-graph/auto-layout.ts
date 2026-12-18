@@ -6,8 +6,14 @@
 import type { WorkGrouping, WorkGroupingLayout } from '../web-contract/graph.js';
 import type { WorkCommit, WorkModuleFolder } from './model.js';
 
+/** The part of a grouping that names project folders. */
+export type FolderGrouping = Pick<
+  WorkGrouping,
+  'layout' | 'modules' | 'covered' | 'considered' | 'examples' | 'reason'
+>;
+
 export interface DetectedLayout {
-  readonly grouping: WorkGrouping;
+  readonly grouping: FolderGrouping;
   readonly moduleFolders: readonly WorkModuleFolder[];
 }
 
@@ -74,7 +80,7 @@ function isConsidered(segments: Segments): boolean {
 }
 
 /** The folders that hold a path, deepest first. */
-function enclosing(path: string): readonly string[] {
+export function enclosing(path: string): readonly string[] {
   const folders: string[] = [];
   for (let end = path.lastIndexOf('/'); end > 0; end = path.lastIndexOf('/', end - 1)) {
     folders.push(path.slice(0, end));
@@ -159,7 +165,11 @@ const TIERS: readonly (readonly [Tier, (files: readonly Segments[]) => ReadonlyS
 ];
 
 /** How many files each module holds; a candidate that is too small hands its files to the enclosing one. */
-function moduleSizes(paths: readonly string[], candidates: ReadonlySet<string>): ReadonlyMap<string, number> {
+function moduleSizes(
+  paths: readonly string[],
+  candidates: ReadonlySet<string>,
+  least: number = MIN_MODULE_FILES,
+): ReadonlyMap<string, number> {
   const sizes = new Map<string, number>();
   const add = (path: string, count: number): void => {
     const folder = enclosing(path).find((f) => candidates.has(f));
@@ -173,7 +183,7 @@ function moduleSizes(paths: readonly string[], candidates: ReadonlySet<string>):
   const depth = (folder: string): number => folder.split('/').length;
   for (const folder of [...candidates].sort((a, b) => depth(b) - depth(a))) {
     const size = sizes.get(folder) ?? 0;
-    if (size < MIN_MODULE_FILES) {
+    if (size < least) {
       sizes.delete(folder);
       add(folder, size);
     }
@@ -216,27 +226,59 @@ function named(tier: Tier, sizes: ReadonlyMap<string, number>, considered: numbe
   };
 }
 
-/** `commits` as a `WorkHistory` holds them, newest first. */
-export function detectLayout(commits: readonly WorkCommit[]): DetectedLayout {
-  const files = [...livePaths(commits)].map((path) => path.split('/')).filter(isConsidered);
+const consideredFiles = (commits: readonly WorkCommit[]): readonly Segments[] =>
+  [...livePaths(commits)].map((path) => path.split('/')).filter(isConsidered);
+
+/** The first of these tiers that is accepted. */
+function accepted(files: readonly Segments[], tiers: typeof TIERS): DetectedLayout | undefined {
   const paths = files.map((segments) => segments.join('/'));
-  for (const [tier, candidatesOf] of TIERS) {
+  for (const [tier, candidatesOf] of tiers) {
     const sizes = moduleSizes(paths, candidatesOf(files));
     if (accepts(tier, [...sizes.values()], files.length)) {
       return named(tier, sizes, files.length);
     }
   }
+  return undefined;
+}
+
+/** Every candidate that holds a file, for a grouping a person asked for: no threshold applies. */
+function asked(tier: Tier, files: readonly Segments[], candidates: ReadonlySet<string>): DetectedLayout {
+  const paths = files.map((segments) => segments.join('/'));
+  const sizes = moduleSizes(paths, candidates, 1);
+  return sizes.size > 0 ? named(tier, sizes, files.length) : nothing(files.length);
+}
+
+function nothing(considered: number): DetectedLayout {
   return {
     grouping: {
       layout: 'none',
       modules: 0,
       covered: 0,
-      considered: files.length,
+      considered,
       examples: [],
-      reason: files.length < MIN_CONSIDERED_FILES ? 'too-few-files' : 'no-clear-modules',
+      reason: considered < MIN_CONSIDERED_FILES ? 'too-few-files' : 'no-clear-modules',
     },
     moduleFolders: [],
   };
+}
+
+/** `commits` as a `WorkHistory` holds them, newest first. */
+export function detectLayout(commits: readonly WorkCommit[]): DetectedLayout {
+  const files = consideredFiles(commits);
+  return accepted(files, TIERS) ?? nothing(files.length);
+}
+
+/** Every folder with a manifest is a module, however small. */
+export function detectPackages(commits: readonly WorkCommit[]): DetectedLayout {
+  const files = consideredFiles(commits);
+  return asked('packages', files, packageFolders(files));
+}
+
+/** The folder tiers of `Auto` without packages; when none is accepted, every top-level folder. */
+export function detectFolders(commits: readonly WorkCommit[]): DetectedLayout {
+  const files = consideredFiles(commits);
+  const folderTiers = TIERS.filter(([tier]) => tier !== 'packages');
+  return accepted(files, folderTiers) ?? asked('top-folders', files, new Set(contents(files, []).folders));
 }
 
 /** `moduleOf` for many paths over the same folders. */

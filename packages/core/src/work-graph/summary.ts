@@ -4,10 +4,11 @@ import type {
   WorkSummaryFeature,
   WorkSummaryFile,
 } from '../web-contract/graph.js';
-import type { WorkGraph } from './model.js';
+import { memberHolds, WORK_UNSORTED, type WorkGraph, type WorkMember } from './model.js';
 
 const MAX_WITH_PARTNERS = 5;
 const MIN_WITH_COUNT = 2;
+const MAX_UNSORTED_COMMITS = 200;
 
 /** Builds the wire summary of a work graph while preserving feature and file order. */
 export function summarizeWorkGraph(graph: WorkGraph): WorkGraphSummary {
@@ -16,7 +17,7 @@ export function summarizeWorkGraph(graph: WorkGraph): WorkGraphSummary {
     timeByCommit.set(commit.id, commit.time);
   }
 
-  const featuresByCommit = new Map<string, number[]>();
+  const featuresByCommit = new Map<string, (readonly [number, WorkMember])[]>();
   const featureDrafts = graph.features.map((feature, featureIndex) => {
     const rules: Partial<Record<WorkRuleName, number>> = {};
     const seenCommits = new Set<string>();
@@ -37,9 +38,9 @@ export function summarizeWorkGraph(graph: WorkGraph): WorkGraphSummary {
         seenCommits.add(member.id);
         const owners = featuresByCommit.get(member.id);
         if (owners !== undefined) {
-          owners.push(featureIndex);
+          owners.push([featureIndex, member]);
         } else {
-          featuresByCommit.set(member.id, [featureIndex]);
+          featuresByCommit.set(member.id, [[featureIndex, member]]);
         }
       }
     }
@@ -91,8 +92,10 @@ export function summarizeWorkGraph(graph: WorkGraph): WorkGraphSummary {
       if (owners === undefined) {
         continue;
       }
-      for (const owner of owners) {
-        touchCounts.set(owner, (touchCounts.get(owner) ?? 0) + 1);
+      for (const [owner, member] of owners) {
+        if (memberHolds(member, file)) {
+          touchCounts.set(owner, (touchCounts.get(owner) ?? 0) + 1);
+        }
       }
     }
 
@@ -129,6 +132,15 @@ export function summarizeWorkGraph(graph: WorkGraph): WorkGraphSummary {
     rules: draft.rules,
   }));
 
+  const unsorted = new Set(
+    graph.features.find((feature) => feature.name === WORK_UNSORTED)?.commits.map((member) => member.id),
+  );
+  // The history is newest first.
+  const unsortedCommits = graph.commits
+    .filter((commit) => unsorted.has(commit.id))
+    .slice(0, MAX_UNSORTED_COMMITS)
+    .map(({ id, time, subject }) => ({ id, time, subject }));
+
   return {
     version: graph.version,
     project: graph.project,
@@ -140,5 +152,6 @@ export function summarizeWorkGraph(graph: WorkGraph): WorkGraphSummary {
     features,
     files,
     grouping: graph.grouping,
+    unsortedCommits,
   };
 }

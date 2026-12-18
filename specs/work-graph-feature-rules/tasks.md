@@ -10,12 +10,16 @@
 
 ## Slice 2: choosing the grouping (AC-04 to AC-06, C-04, C-05)
 
+The core part of T-06 and T-08 and the settings validator are written, with tests, and have **not** been compiled or
+run. The contract for the rest is section 7 onwards of `api-surface.md`.
+
 - [ ] T-06 Grouping modes auto, specs, folders, packages and releases, and the choice of counting a shared commit in
   one feature or in each with its own files.
-- [ ] T-07 Reading tags in the engine, the `indaba graph` option, the server query and the panel of the web view.
+- [ ] T-07 Reading tags in the engine, the `indaba graph` option, the server query and the panel of the web view
+  (written, not yet compiled or tested).
 
 ## Slice 3: rules of your own (AC-07 to AC-10)
 
 - [ ] T-08 Hand-made assignments of folders, files and commits, applied by core, with undo.
 - [ ] T-09 The settings file in the engine, the server request that writes it, and sorting `unsorted` in the web view.
-- [ ] T-10 Documentation, CHANGELOG, DEPENDENCY_MAP, review.md, `pnpm qa` and the node gates.
+- [ ] T-10 Documentation, CHANGELOG, DEPENDENCY_MAP, review.md (written), `pnpm qa` and the node gates (not run).

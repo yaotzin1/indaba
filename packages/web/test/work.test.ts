@@ -1,5 +1,11 @@
 // @vitest-environment happy-dom
-import type { WorkGraphResponse, WorkGraphSummary, WorkLayout, WorkLayoutNode } from '@indaba/core';
+import {
+  DEFAULT_WORK_SETTINGS,
+  type WorkGraphResponse,
+  type WorkGraphSummary,
+  type WorkLayout,
+  type WorkLayoutNode,
+} from '@indaba/core';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createElement as h } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -24,12 +30,22 @@ const SUMMARY: WorkGraphSummary = {
   commitCount: 9,
   largeCommits: 1,
   grouping: {
+    mode: 'auto',
+    shared: 'one',
+    choices: [
+      { mode: 'auto', count: 3, examples: ['<i>auth</i>', 'billing'] },
+      { mode: 'specs', count: 0, examples: [] },
+      { mode: 'folders', count: 3, examples: ['auth', 'billing'] },
+      { mode: 'packages', count: 1, examples: ['core'] },
+      { mode: 'releases', count: 2, examples: ['v2', 'v1'] },
+    ],
     layout: 'source-folders',
     modules: 3,
     covered: 212,
     considered: 240,
     examples: ['<i>auth</i>', 'billing'],
   },
+  unsortedCommits: [],
   features: [
     {
       name: 'login',
@@ -93,7 +109,14 @@ afterEach(() => {
   layout.mockReset();
 });
 
-const OK: WorkGraphResponse = { root: 0, roots: ['demo'], state: 'ok', graph: SUMMARY };
+const OK: WorkGraphResponse = {
+  root: 0,
+  roots: ['demo'],
+  state: 'ok',
+  graph: SUMMARY,
+  settings: DEFAULT_WORK_SETTINGS,
+  settingsState: 'none',
+};
 
 function show(answer: () => Promise<WorkGraphResponse | undefined>, patch: Partial<WorkScreenProps> = {}) {
   const props: WorkScreenProps = {
@@ -133,16 +156,112 @@ describe('the Graph screen', () => {
     expect(screen.getByText(/7 files and 3 shared files/)).toBeTruthy();
   });
 
-  it('says which folders Auto took, above the toolbar in the picture and the list', async () => {
+  it('says which folders Auto took, above the panels in the picture and the list', async () => {
     const { container } = show(async () => OK);
     await screen.findByRole('group', { name: 'Graph of demo' });
     const said =
       'Auto grouping: 3 source folders, such as <i>auth</i> and billing, hold 212 of 240 files, not counting docs, tests and tooling folders. Other rules also apply.';
     const line = () => container.querySelector('.work-grouping');
     expect(line()?.textContent).toBe(said);
-    expect(line()?.nextElementSibling?.className).toBe('work-toolbar');
+    expect(line()?.nextElementSibling?.querySelector('summary')?.textContent).toBe('Grouping');
     fireEvent.click(screen.getByRole('button', { name: 'Show as list' }));
     expect(line()?.textContent).toBe(said);
+  });
+
+  /** A client whose graph is read `answers[0]` first and then `answers[1]`, and whose save does what is given. */
+  const regrouping = (
+    answers: readonly (WorkGraphResponse | undefined)[],
+    save: Client['saveWorkSettings'] = async () => ({ settingsState: 'saved' }),
+  ) => {
+    let reads = 0;
+    const workGraph = vi.fn(async () => {
+      reads += 1;
+      return answers[Math.min(reads, answers.length) - 1];
+    });
+    const saveWorkSettings = vi.fn(save);
+    const client = { workGraph, saveWorkSettings } as unknown as Client;
+    const onFatal = vi.fn();
+    const rendered = show(workGraph, { client, onFatal });
+    return { ...rendered, saveWorkSettings, onFatal };
+  };
+
+  it('saves the grouping chosen in the panel, reads the graph again and keeps the old one until then', async () => {
+    const releases: WorkGraphResponse = {
+      ...OK,
+      graph: { ...SUMMARY, grouping: { ...SUMMARY.grouping, mode: 'releases' } },
+      settings: { ...DEFAULT_WORK_SETTINGS, grouping: 'releases' },
+      settingsState: 'unsaved',
+    };
+    const { container, saveWorkSettings } = regrouping([OK, releases]);
+    fireEvent.click(await screen.findByRole('radio', { name: 'Releases' }));
+    expect(screen.getByText('Saving the grouping…')).toBeTruthy();
+    expect(container.querySelector('[data-node]')).toBeTruthy();
+    await screen.findByText('The grouping could not be saved. It applies until the server stops.');
+    expect(saveWorkSettings).toHaveBeenCalledWith(0, { ...DEFAULT_WORK_SETTINGS, grouping: 'releases' });
+    expect(screen.queryByText('Saving the grouping…')).toBeNull();
+    expect(container.querySelector('.work-grouping')?.textContent).toBe(
+      'Grouping by releases: 2 releases, the newest v2. Each holds the commits since the tag before it.',
+    );
+  });
+
+  it('asks to count a shared commit in each feature, and says when the saved grouping is unreadable', async () => {
+    const unreadable: WorkGraphResponse = { ...OK, settingsState: 'unreadable' };
+    const { saveWorkSettings } = regrouping([unreadable]);
+    expect(await screen.findByText('The saved grouping could not be read, so Auto is used.')).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: 'Count a commit that touches several features in each of them' }),
+    );
+    expect(saveWorkSettings).toHaveBeenCalledWith(0, { ...DEFAULT_WORK_SETTINGS, shared: 'each' });
+  });
+
+  it('says that a grouping could not be changed, and hands a lost server to the page', async () => {
+    const refused = async (): Promise<never> => {
+      throw new ApiFailure({ kind: 'server', message: 'no' });
+    };
+    regrouping([OK], refused);
+    fireEvent.click(await screen.findByRole('radio', { name: 'Specs' }));
+    expect(await screen.findByText('The grouping could not be changed.')).toBeTruthy();
+    cleanup();
+    regrouping([OK, undefined]);
+    fireEvent.click(await screen.findByRole('radio', { name: 'Specs' }));
+    expect(await screen.findByText('The grouping could not be changed.')).toBeTruthy();
+    cleanup();
+    const lost = regrouping([OK], async () => {
+      throw new ApiFailure({ kind: 'unauthorized' });
+    });
+    fireEvent.click(await screen.findByRole('radio', { name: 'Specs' }));
+    await waitFor(() => expect(lost.onFatal).toHaveBeenCalledWith({ kind: 'unauthorized' }));
+  });
+
+  it('words every grouping and every choice', () => {
+    const { grouping } = SUMMARY;
+    const said = (patch: Partial<typeof grouping>) => messages.work.grouping({ ...grouping, ...patch });
+    const none = { layout: 'none', modules: 0, covered: 0, examples: [] } as const;
+    expect(said({ mode: 'packages', layout: 'packages', modules: 1, examples: ['core'] })).toContain(
+      'Grouping by packages: 1 package, such as core, hold 212',
+    );
+    expect(said({ mode: 'folders', ...none })).toBe(
+      'Grouping by folders: no folders were found, so only chosen features are used.',
+    );
+    expect(said({ mode: 'specs', ...none })).toBe(
+      'Grouping by specs: no spec folder was found, so only stated and chosen features are used.',
+    );
+    const found = [{ mode: 'specs', count: 1, examples: ['login'] }] as const;
+    expect(said({ mode: 'specs', shared: 'each', choices: found })).toBe(
+      'Grouping by specs: 1 spec folder, such as login. A commit that states its feature keeps it. A commit that touches several features counts in each.',
+    );
+    expect(said({ mode: 'releases', shared: 'each', choices: [] })).toBe(
+      'Grouping by releases: there is no tag, so every commit is unreleased.',
+    );
+    expect(grouping.choices.map(messages.work.choice)).toEqual([
+      'Auto uses what each commit says and where its files are, for example the folders <i>auth</i> and billing.',
+      'Specs makes one feature of each folder under specs. This project has none.',
+      'Folders makes one feature of each main folder, for example auth and billing.',
+      'Packages makes one feature of each folder with a package file, for example core.',
+      'Releases makes one group of each git tag, for example v2 and v1.',
+    ]);
+    expect(messages.work.rule('chosen', ruleKind('chosen'), 1)).toBe('your choice, recorded: 1');
+    expect(messages.work.rule('release', ruleKind('release'), 2)).toBe('release, recorded: 2');
   });
 
   it('highlights the neighbours of a hovered or focused node', async () => {
@@ -325,7 +444,7 @@ describe('the Graph screen', () => {
     expect(screen.getByRole('status').textContent).toContain('Reading the history');
     cleanup();
     for (const [answer, text] of [
-      [{ root: 0, roots: ['demo'], state: 'not_git_repository' }, 'This folder is not a git repository'],
+      [{ ...OK, state: 'not_git_repository' }, 'This folder is not a git repository'],
       [{ ...OK, graph: { ...SUMMARY, commitCount: 0 } }, 'No commits yet'],
       [undefined, 'This server does not offer the graph.'],
     ] as const) {
@@ -383,7 +502,7 @@ describe('the graph address, client and helpers', () => {
   });
 
   it('refuses a graph whose grouping it cannot say', async () => {
-    const none = { layout: 'none', modules: 0, covered: 0, considered: 2, examples: [] };
+    const none = { ...SUMMARY.grouping, layout: 'none', modules: 0, covered: 0, considered: 2, examples: [] };
     const few = { ...SUMMARY, grouping: { ...none, reason: 'too-few-files' } };
     expect(await clientFor({ ...OK, graph: few }).client.workGraph(0)).toMatchObject({ graph: few });
     const { grouping } = SUMMARY;
@@ -414,7 +533,14 @@ describe('the graph address, client and helpers', () => {
     ] as const) {
       expect(messages.work.grouping({ ...grouping, layout })).toContain(`3 ${folders}, such as`);
     }
-    const none = { layout: 'none', modules: 0, covered: 0, considered: 2, examples: [] } as const;
+    const none = {
+      ...grouping,
+      layout: 'none',
+      modules: 0,
+      covered: 0,
+      considered: 2,
+      examples: [],
+    } as const;
     expect(messages.work.grouping({ ...none, reason: 'too-few-files' })).toBe(
       'Auto grouping: no project folders are used, because there are fewer than 6 files to judge, not counting docs, tests and tooling folders. Other rules still apply.',
     );

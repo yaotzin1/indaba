@@ -25,7 +25,7 @@ because reading it could download from its remote.
 - The files sit on the outside, each placed under the feature that changed it most often, while a dashed line shows that another feature changed the same file.
 - A dashed node with a `?` represents a feature that Indaba guessed — for example from a folder under `specs/`, a project folder or the scope of a commit message — whereas a solid node was recorded in the commit itself with an `Indaba-Feature:` trailer.
 - Groups hold what does not fit in the drawing budget: smaller features, files that many features changed, and commits that no rule could assign (`unsorted`).
-- Above the toolbar, one sentence states which project folders `Auto` took as features and why, such as `Auto grouping: 6 packages, such as core and engine, hold 212 of 240 files, not counting docs, tests and tooling folders. Other rules also apply.` When no folder tier qualifies, the sentence explains that fewer than 6 files were available to judge or that no clear set of modules was found, while noting that the other rules still apply.
+- Above the picture, one sentence says how the commits are grouped. With `Auto` it reads, for example, `Auto grouping: 6 packages, such as core and engine, hold 212 of 240 files, not counting docs, tests and tooling folders. Other rules also apply.` When `Auto` found no clear set of folders, the sentence says why.
 
 ## Explore it
 
@@ -40,9 +40,53 @@ content as tables.
 
 ![The work graph in the light theme](assets/work-graph-light.png)
 
-## How Indaba identifies features
+## Choose how to group
 
-By default Indaba uses `Auto` grouping. Every commit belongs to one feature, chosen by the first rule in this order that applies:
+Below the sentence, open the panel **Grouping** and pick one of five ways. Each way has a line under it that names
+examples from your own project. The picture changes as soon as Indaba has saved your choice.
+
+| Choice | What a feature is |
+| :--- | :--- |
+| **Auto** | What each commit says and where its files are. This is the default |
+| **Specs** | One folder under `specs/` |
+| **Folders** | One main folder of the project |
+| **Packages** | One folder that has a package file, such as `package.json` |
+| **Releases** | One git tag, holding the commits since the tag before it. Commits after the newest tag are `unreleased` |
+
+The box **Count a commit that touches several features in each of them** changes what happens to such a commit.
+Without it, the commit counts in one feature, the one that holds most of its files. With it, the commit counts in every
+feature it touches, and each feature gets only its own files. A commit that names its feature, or that you gave to a
+feature yourself, still counts in that one only.
+
+## Sort by hand
+
+Open the panel **Your own rules** when Indaba's guess is not what you mean. You do not have to write a file or a
+pattern.
+
+**Make a feature from folders.** Type a name in **Feature name**, find folders with **Find a folder**, tick them and
+press **Add feature**. Later commits in those folders go to the feature too.
+
+**Sort what is unsorted.** Under **Sort what is unsorted** you find the files, folders and commits that belong to no
+feature. Tick some of them, type a name in **Give to feature** and press **Assign**. A choice of a file or a folder also
+applies to later commits. A choice of a commit applies to that commit only.
+
+**Undo.** Every choice is listed under **Your choices**. Press **Undo** next to it to take it back.
+
+When two choices meet, a choice for a commit wins over one for a file, and a choice for a file wins over one for its
+folder. These choices do not apply while you group by **Releases**.
+
+A few limits apply. You can keep up to 500 choices. The list shows the 200 newest unsorted commits, and the folder
+search shows 100 folders at a time, so type more to narrow it. A choice names a path as it was when the commit was made,
+so it does not follow a file that you rename later.
+
+**Where it is saved.** Indaba saves the grouping and your choices in `.indaba/graph/settings.json` inside the project,
+on your computer only, and [`indaba graph`](cli.md#graph) uses them too. If that file is damaged, or was added to git,
+Indaba uses `Auto` and says so. If the file cannot be written, your choice applies until you stop the server.
+
+## How `Auto` identifies features
+
+With `Auto`, a commit that you gave to a feature yourself goes there. Otherwise rule 1 below decides, then your choices
+for files and folders, and then the first of rules 2 to 7 that applies:
 
 1. **The `Indaba-Feature:` trailer** in the commit message records the feature directly and draws it as a solid node.
 2. **A `specs/<name>/` folder** assigns the commit to `<name>` when the commit changes files under that one specification folder (folder names starting with `_` are ignored).
@@ -52,7 +96,7 @@ By default Indaba uses `Auto` grouping. Every commit belongs to one feature, cho
 6. **A conventional commit scope** (`feat(billing): …`) assigns the commit to its scope, unless the scope names housekeeping, a branch or a release.
 7. **`unsorted`** collects every commit that none of the rules above could name.
 
-Only the `Indaba-Feature:` trailer counts as recorded; rules 2 through 6 are guesses and show which rule matched. When different rules produce the same feature name, Indaba combines their commits into a single feature.
+The `Indaba-Feature:` trailer, your own choices and release tags count as recorded; rules 2 through 6 are guesses and show which rule matched. When different rules produce the same feature name, Indaba combines their commits into a single feature.
 
 To detect project folders, `Auto` inspects the live files at `HEAD` (ignoring hidden paths, documentation, specs, tests, examples, fixtures, scripts, build outputs and dependency folders) and tries four folder tiers in order:
 
@@ -95,20 +139,20 @@ In conventional commits (`feat(report-export): add the CSV button`), write the f
 
 ### Keep one feature per commit
 
-Keep each commit focused on a single feature. Every commit belongs to one feature in the graph, and commits that change at most 50 files also link their files together as files that change with one another.
+Keep each commit focused on a single feature. Unless you choose to count it in each, a commit belongs to one feature in the graph, and commits that change at most 50 files also link their files together as files that change with one another.
 
 When a commit has no trailer and touches no single `specs/<name>/` folder, the project-folder rule assigns the commit only if one detected module holds strictly more than half of the commit's files that lie in modules (test files inside a module vote for that module too). An even split between two modules has no majority and falls through to later rules, whereas an uneven commit that touches three files in `billing` and one file in `auth` assigns all four files to `billing`. Splitting unrelated edits into separate commits — or adding `Indaba-Feature:` when a single feature genuinely spans modules — keeps file ownership and co-change links honest.
 
 ## The same answers in a terminal
 
-[`indaba graph`](cli.md#graph) prints the `Auto grouping:` explanation, the features, the history of one file or the files of one feature, and it can print the full model as JSON.
+[`indaba graph`](cli.md#graph) prints the same grouping sentence, the features, the history of one file or the files of one feature, and it can print the full model as JSON.
 
 ## Limits
 
 - The picture draws the largest features and a few files of each, whereas **Show as list** and [`indaba graph`](cli.md#graph) list all of them.
 - A very long history is read newest first up to 20,000 commits (or a byte limit on git's output), and the screen states where it stopped.
 - A commit that changes more than 50 files is still counted in its feature, although Indaba adds no "changes with" links from it so that a wide formatting commit does not connect every file to every other file.
-- A commit that spans two or more modules lists all of its changed files under the one feature that won the commit.
+- Unless you count it in each, a commit that spans two or more modules lists all of its changed files under the one feature that won the commit.
 - A monolith whose directories group code by kind of file rather than by product area (such as `app/Http` and `app/Models`) has no clear module folders, so commits without trailers, specs, feature merges, tickets or feature scopes remain `unsorted`.
 - The skipped non-feature folder names (such as `services`, `components`, `jobs`, `events` or `pages`) apply in `src/`, `app/`, `lib/` and top-level folders, where they can hide a real product area that shares one of those names.
 - Sample or playground directories that are not on the ignored list, such as `demo/` or `sandbox/`, can become modules when they hold at least 3 considered files.

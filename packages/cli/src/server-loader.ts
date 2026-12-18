@@ -29,13 +29,24 @@ import type {
   WorkflowListResponse,
   WorkflowSourceResponse,
   WorkGraphSummary,
+  WorkSettings,
 } from '@indaba/core';
+
+/** The shape of `WorkSettingsBackend` of `@indaba/server`: the saved grouping of the work graph. */
+export interface UiWorkSettingsBackend {
+  read(
+    root: string,
+  ): Promise<{ readonly settings: WorkSettings; readonly state: 'none' | 'saved' | 'unreadable' }>;
+  write(root: string, settings: WorkSettings): Promise<'saved' | 'unsaved' | 'not_git_repository'>;
+}
 
 /** What the command line needs of `@indaba/server`. The package is optional, so its types are not imported. */
 export interface UiServerOptions {
   readonly graph?: (
     root: string,
+    settings: WorkSettings,
   ) => Promise<{ readonly state: 'ok' | 'not_git_repository'; readonly graph?: WorkGraphSummary }>;
+  readonly graphSettings?: UiWorkSettingsBackend;
   readonly roots: readonly string[];
   readonly staticDir: string;
   readonly discussionDirectories?: readonly string[];

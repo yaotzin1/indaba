@@ -18,6 +18,7 @@ export type {
   ServerHandle,
   ServerOptions,
   WorkGraphProvider,
+  WorkSettingsBackend,
 } from './server.js';
 export { CONTRACT_VERSION, MAX_BODY_BYTES, startServer } from './server.js';
 export type { Sleep } from './sse.js';

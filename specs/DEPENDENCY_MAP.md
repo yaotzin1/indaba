@@ -337,7 +337,7 @@ graph LR
     W["WG-2: work-graph-web"]
     R["WG-3: work-graph-replay"]
     N["WG-4: work-graph-runs"]
-    F["WG-5: work-graph-feature-rules (slice 1 built)"]
+    F["WG-5: work-graph-feature-rules (slices 1 to 3 written)"]
     Epic --> F
     I --> F
     W --> F
@@ -353,7 +353,7 @@ graph LR
 | | `WG-2` `work-graph-web` | 1 to 3 | yes, after `WG-1` |
 | | `WG-3` `work-graph-replay` | 1 | yes, after `WG-2` |
 | | `WG-4` `work-graph-runs` | 1 to 2 | the cost figures wait for `telemetry-model` |
-| | `WG-5` `work-graph-feature-rules` | 1 to 5 | slice 1 built (after `WG-1` and `WG-2`); slices 2 to 4 are drafts |
+| | `WG-5` `work-graph-feature-rules` | 1 to 5 | slice 1 built and slices 2 and 3 written (after `WG-1` and `WG-2`); slice 4 is a draft |
 
 ### Proposed epic `DOCS-SITE`: a cleaner documentation site and the rules that keep it clean
 
@@ -486,7 +486,7 @@ Open for the maintainer: whether to specify this epic, and what to do with `host
 | `work-graph-web` | Feature `WG-2`. Implemented (the Graph screen); pinch zoom, filters and reload on focus are deferred | `@indaba/core`, `@indaba/server`, `@indaba/web`, `indaba` |
 | `work-graph-replay` | Feature `WG-3`. Specified (stage 1; no code; needs `work-graph-web`) | `@indaba/core`, `@indaba/web` |
 | `work-graph-runs` | Feature `WG-4`. Specified (stage 1; no code; needs `work-graph-index`) | `@indaba/core`, `@indaba/engine`, `indaba` |
-| `work-graph-feature-rules` | Feature `WG-5`. Slice 1 implemented (`Auto` folder-layout detection, the `layout` rule, excluded merge and scope names, the `Auto grouping:` sentence in `indaba graph` and the Graph screen, web contract 1.8.0, and the git workflow guide in `docs/work-graph.md`); slices 2 to 4 are drafts | `@indaba/core` (`WorkGrouping`, `WorkModuleFolder`, `WorkFileModule`, `WorkRule` `'layout'`), `@indaba/server`, `@indaba/web`, `indaba`. No dependency added |
+| `work-graph-feature-rules` | Feature `WG-5`. Slice 1 implemented (`Auto` folder-layout detection, the `layout` rule, excluded merge and scope names, the `Auto grouping:` sentence in `indaba graph` and the Graph screen, and the git workflow guide in `docs/work-graph.md`). Slices 2 and 3 (grouping modes, rules of your own, `--group`, `--shared`, `PUT /api/v1/graph/settings`, web contract 1.9.0) are written and their gates have not run; slice 4 is a draft | `@indaba/core` (`WorkGrouping`, `WorkSettings`, `parseWorkSettings`), `@indaba/engine` (tags, settings file), `@indaba/server`, `@indaba/web`, `indaba`. No dependency added |
 | `harness-epic` | Epic. `H-1` to `H-4` merged 2026-12-11 (#217, #218, #220, #221, #222); `H-5` and the epic's close are open (specified 2026-12-10, section 8 decided). One source for every rule, `AGENTS.md` as a generated index, topic rules with triggers, a size report per agent, a digest per spec; five chore pull requests `H-1` to `H-5`. Context selection per step follows as its own spec | `workflow.ai.yml`, `AGENTS.md`, `.agents/rules`, `scripts/`; no package changes |
 | `desktop-app` | Dropped | kept for history |
 

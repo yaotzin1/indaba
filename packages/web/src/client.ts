@@ -34,7 +34,10 @@ import type {
   WorkflowSummary,
   WorkGraphResponse,
   WorkGraphSummary,
+  WorkSettings,
+  WorkSettingsResponse,
 } from '@indaba/core';
+import { parseWorkSettings } from '@indaba/core';
 import { SseParser } from './sse.js';
 
 /** The contract major this page speaks (`specs/web-app/api-surface.md`). A server with a newer one is refused. */
@@ -138,6 +141,8 @@ export interface Client {
   runs(): Promise<readonly RunSummary[]>;
   /** The work graph of one of the server's folders, or undefined when this server does not offer it. */
   workGraph(root: number): Promise<WorkGraphResponse | undefined>;
+  /** Saves how the work graph of a folder is grouped. Any answer but 200 is an `ApiFailure`. */
+  saveWorkSettings(root: number, settings: WorkSettings): Promise<WorkSettingsResponse>;
   run(id: string): Promise<RunView>;
   /** The workflows the server can start, or undefined when it does not start runs (specs/web-app-actions). */
   workflows(): Promise<WorkflowListResponse | undefined>;
@@ -548,14 +553,33 @@ const GROUPING_LAYOUTS: readonly unknown[] = [
 ];
 const GROUPING_REASONS: readonly unknown[] = ['too-few-files', 'no-clear-modules'];
 
-/** A reason is given exactly when no folders were taken. */
+const GROUPING_MODES: readonly unknown[] = ['auto', 'specs', 'folders', 'packages', 'releases'];
+const SETTINGS_STATES: readonly unknown[] = ['none', 'saved', 'unreadable', 'unsaved'];
+
+const isExamples = (value: unknown): boolean => isStrings(value) && value.length <= 2;
+
+const isGroupingChoice = (value: unknown): boolean =>
+  isRecord(value) &&
+  GROUPING_MODES.includes(value.mode) &&
+  isCount(value.count) &&
+  isExamples(value.examples);
+
+/** A reason is given exactly when `auto` took no folders. */
 const isGrouping = (value: unknown): boolean =>
   isRecord(value) &&
+  GROUPING_MODES.includes(value.mode) &&
+  (value.shared === 'one' || value.shared === 'each') &&
+  Array.isArray(value.choices) &&
+  value.choices.every(isGroupingChoice) &&
   GROUPING_LAYOUTS.includes(value.layout) &&
   [value.modules, value.covered, value.considered].every(isCount) &&
-  isStrings(value.examples) &&
-  value.examples.length <= 2 &&
-  (value.layout === 'none' ? GROUPING_REASONS.includes(value.reason) : value.reason === undefined);
+  isExamples(value.examples) &&
+  (value.mode === 'auto' && value.layout === 'none'
+    ? GROUPING_REASONS.includes(value.reason)
+    : value.reason === undefined);
+
+const isSummaryCommit = (value: unknown): boolean =>
+  isRecord(value) && typeof value.id === 'string' && isCount(value.time) && typeof value.subject === 'string';
 
 /** A work graph the page can draw: every index points at something, and every number is a count. */
 function isWorkGraph(value: unknown): value is WorkGraphSummary {
@@ -572,6 +596,8 @@ function isWorkGraph(value: unknown): value is WorkGraphSummary {
     isCount(value.commitCount) &&
     isCount(value.largeCommits) &&
     isGrouping(value.grouping) &&
+    Array.isArray(value.unsortedCommits) &&
+    value.unsortedCommits.every(isSummaryCommit) &&
     value.features.every(
       (f: unknown) =>
         isRecord(f) &&
@@ -596,6 +622,8 @@ function isWorkGraphResponse(value: unknown): value is WorkGraphResponse {
     isRecord(value) &&
     isCount(value.root) &&
     isStrings(value.roots) &&
+    parseWorkSettings(value.settings) !== undefined &&
+    SETTINGS_STATES.includes(value.settingsState) &&
     (value.state === 'not_git_repository' || (value.state === 'ok' && isWorkGraph(value.graph)))
   );
 }
@@ -822,6 +850,16 @@ export function createClient(options: ClientOptions): Client {
         throw new ApiFailure({ kind: 'server', message: 'The server sent a graph this page cannot read.' });
       }
       return body;
+    },
+
+    async saveWorkSettings(root, settings) {
+      const { status, body } = await post(`/graph/settings?root=${root}`, settings, 'PUT');
+      const state = isRecord(body) ? body.settingsState : undefined;
+      if (status === 200 && (state === 'saved' || state === 'unsaved')) {
+        return { settingsState: state };
+      }
+      const message = isApiError(body) ? body.message : `The server answered ${status}.`;
+      throw new ApiFailure({ kind: status === 404 ? 'not_found' : 'server', message });
     },
 
     async run(id) {

@@ -69,9 +69,9 @@ export function search(summary: WorkGraphSummary, text: string): readonly Match[
   ];
 }
 
-/** Only a trailer records a membership; every other rule is a guess, and `unsorted` is no rule at all. */
+/** A trailer, a choice and a release tag record a membership; other rules guess, and `unsorted` is no rule at all. */
 export function ruleKind(rule: WorkRuleName): 'recorded' | 'guessed' | 'none' {
-  if (rule === 'trailer') {
+  if (rule === 'trailer' || rule === 'chosen' || rule === 'release') {
     return 'recorded';
   }
   return rule === 'unsorted' ? 'none' : 'guessed';

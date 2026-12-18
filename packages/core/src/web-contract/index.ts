@@ -44,12 +44,21 @@ export type {
   WorkflowSummary,
 } from './api.js';
 export type {
+  WorkAssignment,
+  WorkAssignmentKind,
   WorkGraphResponse,
   WorkGraphSummary,
   WorkGrouping,
+  WorkGroupingChoice,
   WorkGroupingLayout,
+  WorkGroupingMode,
   WorkGroupingReason,
   WorkRuleName,
+  WorkSettings,
+  WorkSettingsResponse,
+  WorkSettingsState,
+  WorkSharedCount,
+  WorkSummaryCommit,
   WorkSummaryFeature,
   WorkSummaryFile,
 } from './graph.js';

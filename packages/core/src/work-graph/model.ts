@@ -3,8 +3,14 @@
  * reads no clock and no repository, and the same records give the same graph.
  */
 
-import type { WorkGrouping } from '../web-contract/graph.js';
-import { type DetectedLayout, detectLayout, moduleLookup } from './auto-layout.js';
+import type {
+  WorkGrouping,
+  WorkGroupingChoice,
+  WorkGroupingMode,
+  WorkSettings,
+} from '../web-contract/graph.js';
+import { detectFolders, detectLayout, detectPackages, enclosing, moduleLookup } from './auto-layout.js';
+import { DEFAULT_WORK_SETTINGS } from './settings.js';
 
 export interface WorkFileChange {
   readonly path: string;
@@ -33,10 +39,27 @@ export interface WorkHistory {
   readonly shallow: boolean;
   /** The oldest commit read, when a bound cut the history. */
   readonly stoppedAt: string | null;
+  /** The tags of the repository, for grouping by release; absent is the same as none. */
+  readonly tags?: readonly WorkTag[];
+}
+
+export interface WorkTag {
+  readonly name: string;
+  /** The id of the tagged commit; for an annotated tag, the commit it points at. */
+  readonly commit: string;
 }
 
 export type WorkLinkKind = 'recorded' | 'guessed';
-export type WorkRule = 'trailer' | 'spec-directory' | 'layout' | 'merge' | 'ticket' | 'scope' | 'unsorted';
+export type WorkRule =
+  | 'trailer'
+  | 'spec-directory'
+  | 'layout'
+  | 'merge'
+  | 'ticket'
+  | 'scope'
+  | 'unsorted'
+  | 'release'
+  | 'chosen';
 
 export interface WorkModuleFolder {
   /** Relative to the repository, with `/` and no trailing slash. */
@@ -60,6 +83,11 @@ export interface WorkMember {
    * Absent when there are none, and on a claimed merge commit.
    */
   readonly fileModules?: readonly WorkFileModule[];
+  /**
+   * The commit's files counted in this feature, named as in `commit.files`. Present only when the commit is counted in
+   * more than one feature; absent means all of its files.
+   */
+  readonly paths?: readonly string[];
 }
 
 export interface WorkFeature {
@@ -101,6 +129,8 @@ export interface WorkGraph {
 export const WORK_PAIR_FILE_LIMIT = 50;
 export const WORK_FEATURE_TRAILER = 'Indaba-Feature';
 export const WORK_UNSORTED = 'unsorted';
+/** The release group of the commits no tag holds yet. */
+export const WORK_UNRELEASED = 'unreleased';
 
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -165,43 +195,93 @@ function mergeGroups(history: WorkHistory): ReadonlyMap<string, string> {
   return groups;
 }
 
-function specDirectory(commit: WorkCommit): string | undefined {
-  const names = new Set<string>();
-  for (const file of commit.files) {
-    const name = /^specs\/([^/]+)\//.exec(file.path)?.[1];
-    if (name !== undefined && !name.startsWith('_')) {
-      names.add(name);
+const specName = (path: string): string | undefined => {
+  const name = /^specs\/([^/]+)\//.exec(path)?.[1];
+  return name?.startsWith('_') === true ? undefined : name;
+};
+
+/** Where one path of a commit belongs: a feature chosen by hand, or a folder found. */
+interface Place {
+  readonly name: string;
+  readonly chosen: boolean;
+}
+
+interface Share {
+  readonly name: string;
+  readonly rule: WorkRule;
+  readonly paths?: readonly string[];
+}
+
+/** The name that holds strictly more than half of the places. */
+function majority(names: readonly string[]): string | undefined {
+  const votes = new Map<string, number>();
+  for (const name of names) {
+    votes.set(name, (votes.get(name) ?? 0) + 1);
+  }
+  return [...votes].find(([, count]) => count * 2 > names.length)?.[0];
+}
+
+/**
+ * One share for each place the commit touches. A file that lies in none goes to the share with the most files, ties by
+ * name, so every file of a commit is counted exactly once.
+ */
+function split(
+  commit: WorkCommit,
+  placeOf: (path: string) => Place | undefined,
+  ruleOf: (chosen: boolean) => WorkRule,
+): readonly Share[] {
+  const shares = new Map<string, { chosen: boolean; placed: number }>();
+  for (const { path } of commit.files) {
+    const place = placeOf(path);
+    if (place !== undefined) {
+      const share = shares.get(place.name) ?? { chosen: false, placed: 0 };
+      shares.set(place.name, { chosen: share.chosen || place.chosen, placed: share.placed + 1 });
     }
   }
-  return names.size === 1 ? [...names][0] : undefined;
+  const ordered = [...shares].sort((a, b) => b[1].placed - a[1].placed || byText(a[0], b[0]));
+  const largest = ordered[0]?.[0];
+  return ordered.map(([name, { chosen }]) => ({
+    name,
+    rule: ruleOf(chosen),
+    ...(ordered.length > 1
+      ? {
+          paths: commit.files
+            .map((file) => file.path)
+            .filter((path) => (placeOf(path)?.name ?? largest) === name),
+        }
+      : {}),
+  }));
 }
 
-/** The module that holds strictly more than half of the paths that lie in any module. */
-function majorityModule(fileModules: readonly WorkFileModule[]): string | undefined {
-  const votes = new Map<string, number>();
-  for (const { module } of fileModules) {
-    votes.set(module, (votes.get(module) ?? 0) + 1);
-  }
-  return [...votes].find(([, count]) => count * 2 > fileModules.length)?.[0];
+interface Choices {
+  readonly commits: ReadonlyMap<string, string>;
+  readonly pathAt: (path: string) => string | undefined;
 }
 
-function featureOf(
-  commit: WorkCommit,
-  merges: ReadonlyMap<string, string>,
-  fileModules: readonly WorkFileModule[],
-): { name: string; rule: WorkRule } {
-  const stated = commit.trailers[WORK_FEATURE_TRAILER]?.find((v) => v.trim() !== '');
-  if (stated !== undefined) {
-    return { name: stated.trim(), rule: 'trailer' };
-  }
-  const spec = specDirectory(commit);
-  if (spec !== undefined) {
-    return { name: spec, rule: 'spec-directory' };
-  }
-  const layout = majorityModule(fileModules);
-  if (layout !== undefined) {
-    return { name: layout, rule: 'layout' };
-  }
+/** A choice of the file itself wins over one of its folder, and a deeper folder over a shallower one. */
+function choicesOf(settings: WorkSettings): Choices {
+  const byKind = (kind: string) =>
+    new Map(settings.assignments.filter((a) => a.kind === kind).map((a) => [a.target, a.feature]));
+  const files = byKind('file');
+  const folders = byKind('folder');
+  return {
+    commits: byKind('commit'),
+    pathAt: (path) => {
+      const folder = enclosing(path).find((f) => folders.has(f));
+      return files.get(path) ?? (folder === undefined ? undefined : folders.get(folder));
+    },
+  };
+}
+
+interface Rules {
+  readonly settings: WorkSettings;
+  readonly choices: Choices;
+  readonly merges: ReadonlyMap<string, string>;
+  readonly moduleAt: (path: string) => string | undefined;
+}
+
+/** The rules of `auto` that read no path: the merged branch, a ticket, the commit scope. */
+function guessedFromSubject(commit: WorkCommit, merges: ReadonlyMap<string, string>): Share {
   const merged = merges.get(commit.id);
   if (merged !== undefined && !isExcluded(merged, 'merge')) {
     return { name: merged, rule: 'merge' };
@@ -219,18 +299,211 @@ function featureOf(
   return { name: WORK_UNSORTED, rule: 'unsorted' };
 }
 
+/** The features of one commit, under every mode but `releases`. */
+function sharesOf(commit: WorkCommit, rules: Rules): readonly Share[] {
+  const { settings, choices, merges, moduleAt } = rules;
+  const mode: WorkGroupingMode = settings.grouping;
+  const each = settings.shared === 'each';
+  const picked = choices.commits.get(commit.id);
+  if (picked !== undefined) {
+    return [{ name: picked, rule: 'chosen' }];
+  }
+  const readsRecords = mode === 'auto' || mode === 'specs';
+  const stated = commit.trailers[WORK_FEATURE_TRAILER]?.find((v) => v.trim() !== '');
+  if (readsRecords && stated !== undefined) {
+    return [{ name: stated.trim(), rule: 'trailer' }];
+  }
+  const placeOf = (path: string): Place | undefined => {
+    const own = choices.pathAt(path);
+    if (own !== undefined) {
+      return { name: own, chosen: true };
+    }
+    const module = mode === 'specs' ? undefined : moduleAt(path);
+    return module === undefined ? undefined : { name: module, chosen: false };
+  };
+  // With `auto`, a merge repeats its branch's files, so they do not decide its feature.
+  const claimedMerge = mode === 'auto' && commit.parents.length > 1 && merges.has(commit.id);
+  const places = claimedMerge
+    ? []
+    : commit.files.map((file) => placeOf(file.path)).filter((place) => place !== undefined);
+  const winner = majority(places.map((place) => place.name));
+  if (places.some((place) => place.chosen)) {
+    if (each) {
+      return split(commit, placeOf, (chosen) => (chosen ? 'chosen' : 'layout'));
+    }
+    if (winner !== undefined && places.some((place) => place.chosen && place.name === winner)) {
+      return [{ name: winner, rule: 'chosen' }];
+    }
+  }
+  if (readsRecords) {
+    const specPlace = (path: string): Place | undefined => {
+      const name = specName(path);
+      return name === undefined ? undefined : { name, chosen: false };
+    };
+    const specs = split(commit, specPlace, () => 'spec-directory');
+    if (specs.length === 1 || (each && specs.length > 1)) {
+      return specs;
+    }
+  }
+  if (each && places.length > 0) {
+    return split(commit, placeOf, () => 'layout');
+  }
+  if (winner !== undefined) {
+    return [{ name: winner, rule: 'layout' }];
+  }
+  return [mode === 'auto' ? guessedFromSubject(commit, merges) : { name: WORK_UNSORTED, rule: 'unsorted' }];
+}
+
+interface Release {
+  readonly name: string;
+  readonly commits: readonly string[];
+}
+
+/** Each release holds what its tag reaches and no earlier tag does; the newest release comes first. */
+function releasesOf(history: WorkHistory): readonly Release[] {
+  const byId = new Map(history.commits.map((c) => [c.id, c]));
+  const position = new Map(history.commits.map((c, i) => [c.id, i]));
+  // Parents come after children in the history, so the tag furthest down is the earliest.
+  const tags = (history.tags ?? [])
+    .filter((tag) => position.has(tag.commit))
+    .sort((a, b) => (position.get(b.commit) ?? 0) - (position.get(a.commit) ?? 0) || byText(a.name, b.name));
+  const taken = new Set<string>();
+  const releases: Release[] = [];
+  for (const tag of tags) {
+    const commits: string[] = [];
+    const waiting = [tag.commit];
+    for (let id = waiting.pop(); id !== undefined; id = waiting.pop()) {
+      const commit = byId.get(id);
+      if (commit !== undefined && !taken.has(id)) {
+        taken.add(id);
+        commits.push(id);
+        waiting.push(...commit.parents);
+      }
+    }
+    if (commits.length > 0) {
+      releases.push({ name: tag.name, commits });
+    }
+  }
+  return releases.reverse();
+}
+
+interface Detected {
+  readonly grouping: WorkGrouping;
+  readonly moduleFolders: readonly WorkModuleFolder[];
+}
+
+function specChoice(commits: readonly WorkCommit[]): WorkGroupingChoice {
+  const counts = new Map<string, number>();
+  for (const commit of commits) {
+    const names = new Set(commit.files.map((file) => specName(file.path)).filter((n) => n !== undefined));
+    for (const name of names) {
+      counts.set(name, (counts.get(name) ?? 0) + 1);
+    }
+  }
+  const ordered = [...counts].sort((a, b) => b[1] - a[1] || byText(a[0], b[0]));
+  return { mode: 'specs', count: ordered.length, examples: ordered.slice(0, 2).map(([name]) => name) };
+}
+
+/** What the chosen grouping takes from the whole history, and what each grouping would find. */
+function detect(history: WorkHistory, settings: WorkSettings, releases: readonly Release[]): Detected {
+  const auto = detectLayout(history.commits);
+  const folders = detectFolders(history.commits);
+  const packages = detectPackages(history.commits);
+  const used = { auto, specs: undefined, folders, packages, releases: undefined }[settings.grouping];
+  const { layout, modules, covered, considered, examples, reason } = used?.grouping ?? {
+    layout: 'none' as const,
+    modules: 0,
+    covered: 0,
+    considered: 0,
+    examples: [],
+    reason: undefined,
+  };
+  const found = (mode: WorkGroupingMode, from: typeof auto): WorkGroupingChoice => ({
+    mode,
+    count: from.grouping.modules,
+    examples: from.grouping.examples,
+  });
+  return {
+    grouping: {
+      mode: settings.grouping,
+      shared: settings.shared,
+      choices: [
+        found('auto', auto),
+        specChoice(history.commits),
+        found('folders', folders),
+        found('packages', packages),
+        { mode: 'releases', count: releases.length, examples: releases.slice(0, 2).map((r) => r.name) },
+      ],
+      layout,
+      modules,
+      covered,
+      considered,
+      examples,
+      ...(settings.grouping === 'auto' && reason !== undefined ? { reason } : {}),
+    },
+    moduleFolders: used?.moduleFolders ?? [],
+  };
+}
+
+interface Membership {
+  readonly name: string;
+  readonly member: WorkMember;
+}
+
 interface MutableFile {
   path: string;
   readonly earlier: string[];
   readonly commits: string[];
 }
 
-export function buildWorkGraph(history: WorkHistory, options: { readonly project: string }): WorkGraph {
-  return graphFrom(history, options.project, detectLayout(history.commits));
+export function buildWorkGraph(
+  history: WorkHistory,
+  options: { readonly project: string; readonly settings?: WorkSettings },
+): WorkGraph {
+  const settings = options.settings ?? DEFAULT_WORK_SETTINGS;
+  const releases = releasesOf(history);
+  const detected = detect(history, settings, releases);
+  const moduleAt = moduleLookup(detected.moduleFolders);
+  const merges = mergeGroups(history);
+  const rules: Rules = { settings, choices: choicesOf(settings), merges, moduleAt };
+  const releaseOf = new Map(releases.flatMap((r) => r.commits.map((id) => [id, r.name] as const)));
+
+  const membersOf = (commit: WorkCommit): readonly Membership[] => {
+    const fileModules: WorkFileModule[] = [];
+    // A merge repeats what its branch already changed.
+    for (const { path } of commit.parents.length > 1 && merges.has(commit.id) ? [] : commit.files) {
+      const module = moduleAt(path);
+      if (module !== undefined) {
+        fileModules.push({ path, module });
+      }
+    }
+    const shares: readonly Share[] =
+      settings.grouping === 'releases'
+        ? [{ name: releaseOf.get(commit.id) ?? WORK_UNRELEASED, rule: 'release' }]
+        : sharesOf(commit, rules);
+    return shares.map(({ name, rule, paths }) => ({
+      name,
+      member: {
+        id: commit.id,
+        rule,
+        kind: rule === 'trailer' || rule === 'chosen' || rule === 'release' ? 'recorded' : 'guessed',
+        ...(fileModules.length > 0 ? { fileModules } : {}),
+        ...(paths === undefined ? {} : { paths }),
+      },
+    }));
+  };
+  const releaseOrder = [WORK_UNRELEASED, ...releases.map((r) => r.name)];
+  return graphFrom(history, options.project, detected, membersOf, releaseOrder);
 }
 
-function graphFrom(history: WorkHistory, project: string, detected: DetectedLayout): WorkGraph {
-  const moduleAt = moduleLookup(detected.moduleFolders);
+/** `order` places the features when they are releases; otherwise the one with the most commits comes first. */
+function graphFrom(
+  history: WorkHistory,
+  project: string,
+  detected: Detected,
+  membersOf: (commit: WorkCommit) => readonly Membership[],
+  order: readonly string[],
+): WorkGraph {
   const merges = mergeGroups(history);
   const features = new Map<string, WorkMember[]>();
   const live = new Map<string, MutableFile>();
@@ -240,26 +513,14 @@ function graphFrom(history: WorkHistory, project: string, detected: DetectedLayo
 
   const oldestFirst = [...history.commits].reverse();
   for (const commit of oldestFirst) {
-    // A merge repeats what its branch already changed.
-    const claimedMerge = commit.parents.length > 1 && merges.has(commit.id);
-    const fileModules: WorkFileModule[] = [];
-    for (const { path } of claimedMerge ? [] : commit.files) {
-      const module = moduleAt(path);
-      if (module !== undefined) {
-        fileModules.push({ path, module });
-      }
+    for (const { name, member } of membersOf(commit)) {
+      const members = features.get(name) ?? [];
+      members.push(member);
+      features.set(name, members);
     }
-    const { name, rule } = featureOf(commit, merges, fileModules);
-    const members = features.get(name) ?? [];
-    members.push({
-      id: commit.id,
-      rule,
-      kind: rule === 'trailer' ? 'recorded' : 'guessed',
-      ...(fileModules.length > 0 ? { fileModules } : {}),
-    });
-    features.set(name, members);
 
-    if (claimedMerge) {
+    // A merge repeats what its branch already changed.
+    if (commit.parents.length > 1 && merges.has(commit.id)) {
       continue;
     }
     const touched: MutableFile[] = [];
@@ -311,7 +572,11 @@ function graphFrom(history: WorkHistory, project: string, detected: DetectedLayo
     commits: history.commits,
     features: [...features]
       .map(([name, commits]) => ({ name, commits }))
-      .sort((x, y) => y.commits.length - x.commits.length || byText(x.name, y.name)),
+      .sort(
+        detected.grouping.mode === 'releases'
+          ? (x, y) => order.indexOf(x.name) - order.indexOf(y.name)
+          : (x, y) => y.commits.length - x.commits.length || byText(x.name, y.name),
+      ),
     files: all
       .map((f) => ({ path: f.path, earlier: f.earlier, commits: f.commits }))
       .sort((x, y) => byText(x.path, y.path)),
@@ -328,10 +593,32 @@ function fileAt(graph: WorkGraph, path: string): WorkFile | undefined {
   return graph.files.find((f) => f.path === path) ?? graph.files.find((f) => f.earlier.includes(path));
 }
 
+/** Whether a membership counts this file: a commit counted in several features divides its files between them. */
+export function memberHolds(member: WorkMember, file: Pick<WorkFile, 'path' | 'earlier'>): boolean {
+  return member.paths?.some((path) => path === file.path || file.earlier.includes(path)) ?? true;
+}
+
+/** The files a feature's commits changed. */
+export function filesOfFeature(graph: WorkGraph, feature: WorkFeature): readonly WorkFile[] {
+  const members = new Map(feature.commits.map((member) => [member.id, member]));
+  return graph.files.filter((file) =>
+    file.commits.some((id) => {
+      const member = members.get(id);
+      return member !== undefined && memberHolds(member, file);
+    }),
+  );
+}
+
 /** The features that changed a file, named by its newest or an earlier path. */
 export function featuresOfFile(graph: WorkGraph, path: string): readonly WorkFeature[] {
-  const commits = new Set(fileAt(graph, path)?.commits ?? []);
-  return graph.features.filter((feature) => feature.commits.some((c) => commits.has(c.id)));
+  const file = fileAt(graph, path);
+  if (file === undefined) {
+    return [];
+  }
+  const commits = new Set(file.commits);
+  return graph.features.filter((feature) =>
+    feature.commits.some((member) => commits.has(member.id) && memberHolds(member, file)),
+  );
 }
 
 /** The files that changed together with this one, most often first. */
@@ -349,10 +636,20 @@ export function workGraphBetween(graph: WorkGraph, since?: number, until?: numbe
   const commits = graph.commits.filter(
     (c) => (since === undefined || c.time >= since) && (until === undefined || c.time <= until),
   );
-  // The layout stays that of the whole history, so a span of time does not regroup.
+  // Grouping and assignment stay those of the whole history, so a span of time does not regroup.
+  const members = new Map<string, Membership[]>();
+  for (const { name, commits: held } of graph.features) {
+    for (const member of held) {
+      const list = members.get(member.id) ?? [];
+      list.push({ name, member });
+      members.set(member.id, list);
+    }
+  }
   return graphFrom(
     { head: graph.head, commits, shallow: graph.shallow, stoppedAt: graph.stoppedAt },
     graph.project,
     { grouping: graph.grouping, moduleFolders: graph.moduleFolders },
+    (commit) => members.get(commit.id) ?? [],
+    graph.features.map((feature) => feature.name),
   );
 }

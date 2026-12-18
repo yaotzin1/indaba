@@ -1,7 +1,13 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { WorkGraphResponse, WorkGraphSummary } from '@indaba/core';
+import {
+  DEFAULT_WORK_SETTINGS,
+  MAX_WORK_SETTINGS_BYTES,
+  type WorkGraphResponse,
+  type WorkGraphSummary,
+  type WorkSettings,
+} from '@indaba/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type ServerHandle, type ServerOptions, startServer } from '../src/index.js';
 
@@ -19,12 +25,16 @@ const graph: WorkGraphSummary = {
   commitCount: 1,
   largeCommits: 0,
   grouping: {
+    mode: 'auto',
+    shared: 'one',
+    choices: [{ mode: 'auto', count: 2, examples: [`c${ESCAPE}[31md`] }],
     layout: 'packages',
     modules: 2,
     covered: 6,
     considered: 6,
     examples: [`m${ESCAPE}[31mn`, 'o'],
   },
+  unsortedCommits: [{ id: 'a'.repeat(40), time: 1, subject: `s${ESCAPE}[2Jt` }],
   features: [
     { name: `a${ESCAPE}[31mb`, commits: 1, fileCount: 1, firstTime: 1, lastTime: 1, rules: { unsorted: 1 } },
   ],
@@ -80,10 +90,17 @@ describe('GET /api/v1/graph', () => {
     expect(asked).toEqual([join(base, 'second')]);
     expect(JSON.stringify(body)).not.toContain('\\u001b');
     expect(body.graph?.files[0]?.path).toBe('x');
-    expect(body.graph?.grouping).toEqual({ ...graph.grouping, examples: ['mn', 'o'] });
+    expect(body.graph?.grouping).toEqual({
+      ...graph.grouping,
+      examples: ['mn', 'o'],
+      choices: [{ mode: 'auto', count: 2, examples: ['cd'] }],
+    });
+    expect(body.graph?.unsortedCommits[0]?.subject).toBe('st');
+    expect(body.settings).toEqual(DEFAULT_WORK_SETTINGS);
+    expect(body.settingsState).toBe('none');
   });
 
-  it('answers 304 while the head is the same', async () => {
+  it('answers 304 while the whole answer is the same', async () => {
     await start(provider);
     const tag = (await get('/graph')).headers.get('etag') ?? '';
     expect((await get('/graph', { 'if-none-match': tag })).status).toBe(304);
@@ -104,7 +121,13 @@ describe('GET /api/v1/graph', () => {
     release();
     const [first] = await Promise.all(both);
     expect(asked).toHaveLength(1);
-    expect(await first?.json()).toEqual({ root: 0, roots: ['first', 'second'], state: 'not_git_repository' });
+    expect(await first?.json()).toEqual({
+      root: 0,
+      roots: ['first', 'second'],
+      state: 'not_git_repository',
+      settings: DEFAULT_WORK_SETTINGS,
+      settingsState: 'none',
+    });
   });
 
   it('refuses without the token, an unknown root, another method and a server with no provider', async () => {
@@ -135,5 +158,104 @@ describe('names that cleaning makes alike', () => {
     await start(async () => ({ state: 'ok', graph: twice }));
     const body = (await (await get('/graph')).json()) as WorkGraphResponse;
     expect(body.graph?.files.map((file) => file.path)).toEqual(['a.md', 'a.md (2)']);
+  });
+});
+
+// specs/work-graph-feature-rules, AC-08 and AC-09: saving the grouping.
+describe('PUT /api/v1/graph/settings', () => {
+  const chosen: WorkSettings = {
+    version: 1,
+    grouping: 'folders',
+    shared: 'each',
+    assignments: [{ kind: 'folder', target: 'src/a', feature: 'login' }],
+  };
+
+  async function startSaving(written: 'saved' | 'unsaved' | 'not_git_repository') {
+    const writes: [string, WorkSettings][] = [];
+    const used: WorkSettings[] = [];
+    const answers = { written };
+    server = await startServer({
+      roots: [join(base, 'first'), join(base, 'second')],
+      staticDir: join(base, 'site'),
+      token: TOKEN,
+      graph: async (_, settings) => {
+        used.push(settings);
+        return { state: 'ok', graph };
+      },
+      graphSettings: {
+        read: async () => ({ settings: DEFAULT_WORK_SETTINGS, state: 'unreadable' }),
+        write: async (root, settings) => {
+          writes.push([root, settings]);
+          return answers.written;
+        },
+      },
+    });
+    return { writes, used, answers };
+  }
+
+  const put = (body: string, query = '', headers: Record<string, string> = {}) =>
+    fetch(`http://127.0.0.1:${server?.port}/api/v1/graph/settings${query}`, {
+      method: 'PUT',
+      headers: {
+        authorization: `Bearer ${TOKEN}`,
+        'content-type': 'application/json',
+        origin: `http://127.0.0.1:${server?.port}`,
+        ...headers,
+      },
+      body,
+    });
+
+  const answered = async (query = '') => (await (await get(`/graph${query}`)).json()) as WorkGraphResponse;
+
+  it('writes the settings of the root named, and builds the graph with what is saved', async () => {
+    const { writes, used } = await startSaving('saved');
+    expect((await answered()).settingsState).toBe('unreadable');
+    const response = await put(JSON.stringify(chosen), '?root=1');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ settingsState: 'saved' });
+    expect(writes).toEqual([[join(base, 'second'), chosen]]);
+    expect(used).toEqual([DEFAULT_WORK_SETTINGS]);
+  });
+
+  it('keeps settings that could not be written, until a later write succeeds', async () => {
+    const { used, answers } = await startSaving('unsaved');
+    const before = (await get('/graph')).headers.get('etag') ?? '';
+    expect(await (await put(JSON.stringify(chosen))).json()).toEqual({ settingsState: 'unsaved' });
+    const after = await get('/graph', { 'if-none-match': before });
+    expect(after.status).toBe(200);
+    expect(await after.json()).toMatchObject({ settings: chosen, settingsState: 'unsaved' });
+    expect(used.at(-1)).toEqual(chosen);
+    // Another root is not affected.
+    expect((await answered('?root=1')).settingsState).toBe('unreadable');
+    answers.written = 'saved';
+    await put(JSON.stringify(chosen));
+    expect((await answered()).settingsState).toBe('unreadable');
+  });
+
+  it('refuses what it cannot take, and writes nothing', async () => {
+    const { writes } = await startSaving('saved');
+    const good = JSON.stringify(chosen);
+    expect((await put(good, '?root=2')).status).toBe(404);
+    expect((await put(good, '', { 'content-type': 'text/plain' })).status).toBe(415);
+    expect((await put(' '.repeat(MAX_WORK_SETTINGS_BYTES + 1))).status).toBe(413);
+    expect((await put('{')).status).toBe(400);
+    expect((await put(good, '', { authorization: 'Bearer no' })).status).toBe(401);
+    expect((await put(good, '', { origin: 'http://elsewhere.example' })).status).toBe(403);
+    expect((await get('/graph/settings')).status).toBe(405);
+    const refused = await put(JSON.stringify({ ...chosen, extra: true }));
+    expect(refused.status).toBe(422);
+    expect(await refused.json()).toEqual({
+      code: 'invalid_settings',
+      message: 'These settings are not allowed, so nothing was saved.',
+    });
+    expect(writes).toEqual([]);
+  });
+
+  it('answers 404 for a folder outside git and for a server with no backend', async () => {
+    await startSaving('not_git_repository');
+    expect((await put(JSON.stringify(chosen))).status).toBe(404);
+    await server?.close();
+    await start(provider);
+    expect((await put(JSON.stringify(chosen))).status).toBe(404);
   });
 });

@@ -109,6 +109,7 @@ function fake(initial: readonly RegistryEntryView[], options: { unavailable?: bo
     },
     stepLog: never,
     workGraph: never,
+    saveWorkSettings: never,
     discussion: never,
     workflows: async () => undefined,
     startRun: never,

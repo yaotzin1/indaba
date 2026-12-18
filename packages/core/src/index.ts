@@ -239,6 +239,8 @@ export type {
   StepStructure,
   StepView,
   StopRunResponse,
+  WorkAssignment,
+  WorkAssignmentKind,
   WorkflowChangedOnDisk,
   WorkflowCheckResponse,
   WorkflowEdit,
@@ -253,9 +255,16 @@ export type {
   WorkGraphResponse,
   WorkGraphSummary,
   WorkGrouping,
+  WorkGroupingChoice,
   WorkGroupingLayout,
+  WorkGroupingMode,
   WorkGroupingReason,
   WorkRuleName,
+  WorkSettings,
+  WorkSettingsResponse,
+  WorkSettingsState,
+  WorkSharedCount,
+  WorkSummaryCommit,
   WorkSummaryFeature,
   WorkSummaryFile,
 } from './web-contract/index.js';
@@ -280,17 +289,28 @@ export type {
   WorkModuleFolder,
   WorkPair,
   WorkRule,
+  WorkTag,
 } from './work-graph/model.js';
 export {
   buildWorkGraph,
   featureByName,
   featuresOfFile,
   filesChangingWith,
+  filesOfFeature,
   WORK_FEATURE_TRAILER,
   WORK_PAIR_FILE_LIMIT,
+  WORK_UNRELEASED,
   WORK_UNSORTED,
   workGraphBetween,
 } from './work-graph/model.js';
+export {
+  DEFAULT_WORK_SETTINGS,
+  MAX_WORK_SETTINGS_BYTES,
+  parseWorkSettings,
+  WORK_ASSIGNMENT_LIMIT,
+  WORK_FEATURE_NAME_LIMIT,
+  WORK_PATH_LIMIT,
+} from './work-graph/settings.js';
 export { summarizeWorkGraph } from './work-graph/summary.js';
 export type { AttentionItem, AttentionKind, AttentionState } from './workflow/attention.js';
 export { describeAttention, plainText } from './workflow/attention.js';

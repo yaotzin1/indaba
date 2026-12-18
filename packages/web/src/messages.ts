@@ -1,4 +1,59 @@
-import type { WorkGrouping } from '@indaba/core';
+import type { WorkGrouping, WorkGroupingChoice, WorkGroupingMode } from '@indaba/core';
+
+/** What each grouping does: its sentence, how its examples are introduced, and what it says with none. */
+const CHOICES: Readonly<Record<WorkGroupingMode, readonly [string, string, string]>> = {
+  auto: [
+    'Auto uses what each commit says and where its files are',
+    'for example the folders',
+    'It found no project folders.',
+  ],
+  specs: ['Specs makes one feature of each folder under specs', 'for example', 'This project has none.'],
+  folders: ['Folders makes one feature of each main folder', 'for example', 'This project has none.'],
+  packages: [
+    'Packages makes one feature of each folder with a package file',
+    'for example',
+    'This project has none.',
+  ],
+  releases: ['Releases makes one group of each git tag', 'for example', 'This project has no tag.'],
+};
+
+const counted = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? '' : 's'}`;
+
+const FOLDER_NOUNS = {
+  packages: 'package',
+  containers: 'module folder',
+  'source-folders': 'source folder',
+  'top-folders': 'top-level folder',
+} as const;
+
+function groupingSentence(grouping: WorkGrouping): string {
+  const { mode, layout, modules, covered, considered, examples, reason, choices } = grouping;
+  if (mode === 'specs' || mode === 'releases') {
+    const choice = choices.find((c) => c.mode === mode);
+    const found = choice?.count ?? 0;
+    const names = choice?.examples ?? [];
+    if (mode === 'specs') {
+      return found === 0
+        ? 'Grouping by specs: no spec folder was found, so only stated and chosen features are used.'
+        : `Grouping by specs: ${counted(found, 'spec folder')}, such as ${names.join(' and ')}. A commit that states its feature keeps it.`;
+    }
+    return found === 0
+      ? 'Grouping by releases: there is no tag, so every commit is unreleased.'
+      : `Grouping by releases: ${counted(found, 'release')}, the newest ${names[0] ?? ''}. Each holds the commits since the tag before it.`;
+  }
+  if (layout !== 'none') {
+    const held = `${counted(modules, FOLDER_NOUNS[layout])}, such as ${examples.join(' and ')}, hold ${covered} of ${considered} files, not counting docs, tests and tooling folders.`;
+    return mode === 'auto'
+      ? `Auto grouping: ${held} Other rules also apply.`
+      : `Grouping by ${mode}: ${held}`;
+  }
+  if (mode !== 'auto') {
+    return `Grouping by ${mode}: no ${mode} were found, so only chosen features are used.`;
+  }
+  return reason === 'too-few-files'
+    ? 'Auto grouping: no project folders are used, because there are fewer than 6 files to judge, not counting docs, tests and tooling folders. Other rules still apply.'
+    : 'Auto grouping: no project folders are used, because no clear set of modules was found. Other rules still apply.';
+}
 
 /**
  * Every string the page shows (AC-20). One catalogue, in English; a translation replaces this object. Functions take
@@ -10,7 +65,7 @@ export const messages = {
   skipToContent: 'Skip to the content',
   readOnly: 'Read-only',
   readOnlyTitle:
-    'This page never starts or changes a run; only the Settings screen writes, and only indaba.config',
+    'This page never starts or changes a run; it writes only indaba.config, from Settings, and the grouping of the graph',
   canRun: 'Runs and stops',
   canRunTitle:
     'This page can start a workflow and stop a run it started; runs started in a terminal are only shown',
@@ -104,20 +159,26 @@ export const messages = {
       changedWith: 'Often changed with',
     },
     grouping: (grouping: WorkGrouping): string => {
-      const { layout, modules, covered, considered, examples, reason } = grouping;
-      if (layout !== 'none') {
-        const folders = {
-          packages: 'packages',
-          containers: 'module folders',
-          'source-folders': 'source folders',
-          'top-folders': 'top-level folders',
-        }[layout];
-        return `Auto grouping: ${modules} ${folders}, such as ${examples.join(' and ')}, hold ${covered} of ${considered} files, not counting docs, tests and tooling folders. Other rules also apply.`;
-      }
-      return reason === 'too-few-files'
-        ? 'Auto grouping: no project folders are used, because there are fewer than 6 files to judge, not counting docs, tests and tooling folders. Other rules still apply.'
-        : 'Auto grouping: no project folders are used, because no clear set of modules was found. Other rules still apply.';
+      const each = grouping.shared === 'each' && grouping.mode !== 'releases';
+      return `${groupingSentence(grouping)}${each ? ' A commit that touches several features counts in each.' : ''}`;
     },
+    panelTitle: 'Grouping',
+    modes: {
+      auto: 'Auto',
+      specs: 'Specs',
+      folders: 'Folders',
+      packages: 'Packages',
+      releases: 'Releases',
+    },
+    choice: ({ mode, count, examples }: WorkGroupingChoice): string => {
+      const [lead, example, none] = CHOICES[mode];
+      return count === 0 ? `${lead}. ${none}` : `${lead}, ${example} ${examples.join(' and ')}.`;
+    },
+    sharedEach: 'Count a commit that touches several features in each of them',
+    saving: 'Saving the grouping…',
+    unreadable: 'The saved grouping could not be read, so Auto is used.',
+    unsaved: 'The grouping could not be saved. It applies until the server stops.',
+    changeFailed: 'The grouping could not be changed.',
     rule: (rule: string, kind: 'recorded' | 'guessed' | 'none', count: number): string => {
       const names: Readonly<Record<string, string>> = {
         trailer: 'Indaba-Feature trailer',
@@ -127,6 +188,8 @@ export const messages = {
         ticket: 'ticket number',
         scope: 'commit scope',
         unsorted: 'no rule matched',
+        release: 'release',
+        chosen: 'your choice',
       };
       const note = kind === 'none' ? '' : `, ${kind}`;
       return `${names[rule] ?? rule}${note}: ${count}`;

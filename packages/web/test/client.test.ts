@@ -851,3 +851,78 @@ describe('the form’s calls (specs/web-app-editing-forms, T-08)', () => {
     expect(await failureOf(client.editWorkflow('x', edits))).toEqual({ kind: 'unreachable' });
   });
 });
+
+// specs/work-graph-feature-rules: the grouping and its saved settings.
+describe('the work graph and its settings', () => {
+  const settings = { version: 1, grouping: 'auto', shared: 'one', assignments: [] } as const;
+  const grouping = {
+    mode: 'auto',
+    shared: 'one',
+    choices: [{ mode: 'auto', count: 0, examples: [] }],
+    layout: 'none',
+    modules: 0,
+    covered: 0,
+    considered: 0,
+    examples: [],
+    reason: 'too-few-files',
+  };
+  const graph = {
+    version: 1,
+    project: 'p',
+    head: null,
+    shallow: false,
+    stoppedAt: null,
+    commitCount: 1,
+    largeCommits: 0,
+    grouping,
+    features: [],
+    files: [],
+    unsortedCommits: [{ id: 'a', time: 1, subject: 's' }],
+  };
+  const response = { root: 0, roots: ['p'], state: 'ok', graph, settings, settingsState: 'none' };
+  const ask = (body: unknown) =>
+    createClient({ token: TOKEN, fetch: fakeFetch([json(body)]).fetch }).workGraph(0);
+  const withGrouping = (patch: object) => ({
+    ...response,
+    graph: { ...graph, grouping: { ...grouping, ...patch } },
+  });
+
+  it('accepts a whole answer, with a reason only where Auto took no folders', async () => {
+    await expect(ask(response)).resolves.toEqual(response);
+    const specs = withGrouping({ mode: 'specs', reason: undefined });
+    await expect(ask(specs)).resolves.toMatchObject({ graph: { grouping: { mode: 'specs' } } });
+  });
+
+  it.each([
+    ['settings that are not allowed', { ...response, settings: { ...settings, shared: 'all' } }],
+    ['an unknown state of the settings', { ...response, settingsState: 'lost' }],
+    ['an unknown mode', withGrouping({ mode: 'x' })],
+    ['an unknown count of shared commits', withGrouping({ shared: 'x' })],
+    ['a choice without a count', withGrouping({ choices: [{ mode: 'auto', examples: [] }] })],
+    ['a reason where none belongs', withGrouping({ mode: 'specs' })],
+    [
+      'an unsorted commit without a subject',
+      { ...response, graph: { ...graph, unsortedCommits: [{ id: 'a', time: 1 }] } },
+    ],
+  ])('refuses an answer with %s', async (_, body) => {
+    await expect(ask(body)).rejects.toThrow(ApiFailure);
+  });
+
+  it('saves the settings of a folder and takes no answer but 200', async () => {
+    const replies = fakeFetch([
+      json({ settingsState: 'unsaved' }),
+      json({ code: 'invalid_settings', message: 'Not allowed.' }, 422),
+      json({ code: 'not_found', message: 'Nothing.' }, 404),
+      json({}),
+    ]);
+    const client = createClient({ token: TOKEN, fetch: replies.fetch });
+    await expect(client.saveWorkSettings(1, settings)).resolves.toEqual({ settingsState: 'unsaved' });
+    expect(replies.calls[0]?.url).toBe('/api/v1/graph/settings?root=1');
+    expect(await failureOf(client.saveWorkSettings(1, settings))).toEqual({
+      kind: 'server',
+      message: 'Not allowed.',
+    });
+    expect((await failureOf(client.saveWorkSettings(1, settings))).kind).toBe('not_found');
+    expect((await failureOf(client.saveWorkSettings(1, settings))).kind).toBe('server');
+  });
+});

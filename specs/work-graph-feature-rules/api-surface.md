@@ -229,8 +229,252 @@ No surface calls a folder a technical layer.
 - `docs/cli.md` shows the grouping sentence and the new JSON fields.
 - Quoted interface text is copied from section 5.
 
-## 7. Later slices (not built now)
+## 7. Slices 2 and 3: the contract
 
-Slice 2 adds a grouping option to `indaba graph`, a grouping argument of the model and a query parameter of the graph
-request. It can count a shared commit in each feature from `fileModules`. Slice 3 adds a server request that saves
-settings under `.indaba/graph/`.
+> **Status**: written with the core change on 2026-12-18. Sections 1 to 6 describe slice 1 and stay true where this
+> section does not change them. The two builders are **A** (slice 2, choosing the grouping) and **B** (slice 3, rules of
+> your own). A builder who needs a different shape or string asks the architect.
+>
+> **The core change was not compiled, tested or formatted.** Running a tool was not permitted in the architect's
+> session. The builder who first runs the gates reports a failure in `packages/core` to the architect.
+
+The change stays **major**: `WorkRule` and `WorkRuleName` gain `release` and `chosen`, and `WorkGrouping`,
+`WorkGraphSummary` and `WorkGraphResponse` gain required fields. No dependency, event or span is added.
+
+## 8. Who owns which file
+
+A file that is not listed belongs to nobody and does not change. No builder edits `packages/core`.
+
+| Owner | Files |
+| :--- | :--- |
+| A | `packages/engine/src/work-graph/history.ts`, `cache.ts` and `packages/engine/test/work-graph.test.ts` |
+| A | `packages/cli/src/graph.ts`, `packages/cli/test/graph.test.ts` and `cli-reference.test.ts` |
+| A | `packages/web/src/ui/WorkScreen.ts`, `ui/WorkGroupingPanel.ts` (new), `ui/WorkDetails.ts`, `ui/WorkList.ts`, `messages.ts`, `work-model.ts` and `styles.css` |
+| A | every existing file of `packages/web/test` except `client.test.ts` |
+| A | `docs/**`, `README.md`, `CHANGELOG.md`, `specs/DEPENDENCY_MAP.md` and this directory's `spec.md`, `tasks.md` and `review.md` |
+| B | `packages/engine/src/work-graph/settings.ts` (new), `packages/engine/src/index.ts` and `packages/engine/test/work-graph-settings.test.ts` (new) |
+| B | `packages/server/**` |
+| B | `packages/cli/src/graph-provider.ts`, `server-loader.ts`, `ui.ts`, `main.ts` and `packages/cli/test/ui.test.ts` |
+| B | `packages/web/src/client.ts`, `ui/WorkRules.ts` (new), `work-rules-messages.ts` (new), `packages/web/test/client.test.ts` and `work-rules.test.ts` (new) |
+
+A imports `readWorkSettings`, `WorkRules` and `client.saveWorkSettings` from B, so A's `indaba graph` and web view
+compile only after B's files are merged.
+
+## 9. Core (done)
+
+The shapes are in `web-contract/graph.ts` and `work-graph/model.ts`. The package exports these new names.
+
+- Types: `WorkAssignment`, `WorkAssignmentKind`, `WorkGroupingChoice`, `WorkGroupingMode`, `WorkSettings`,
+  `WorkSettingsResponse`, `WorkSettingsState`, `WorkSharedCount`, `WorkSummaryCommit` and `WorkTag`.
+- Values: `parseWorkSettings(value: unknown): WorkSettings | undefined`, `DEFAULT_WORK_SETTINGS`,
+  `MAX_WORK_SETTINGS_BYTES` (65536), `WORK_ASSIGNMENT_LIMIT` (500), `WORK_FEATURE_NAME_LIMIT` (80),
+  `WORK_PATH_LIMIT` (400), `WORK_UNRELEASED` (`'unreleased'`) and `filesOfFeature(graph, feature)`.
+
+`buildWorkGraph(history, { project, settings? })` takes the settings, and `WorkHistory.tags` is optional.
+`WorkMember.paths` is present only when a commit is counted in several features. `WorkGraphSummary.unsortedCommits`
+holds at most 200 commits, newest first.
+
+### Behaviour
+
+The first rule that applies wins.
+
+| Mode | Rules in order |
+| :--- | :--- |
+| `auto` | commit choice, trailer, path choices, spec folder, project folder, merge, ticket, scope, `unsorted` |
+| `specs` | commit choice, trailer, path choices, spec folder, `unsorted` |
+| `folders`, `packages` | commit choice, path choices, project folder, `unsorted` |
+| `releases` | the release only; no choice made by hand applies |
+
+- A path belongs to the feature of its `file` choice, else of its deepest `folder` choice, else to its project folder.
+  Path choices apply when the chosen feature holds strictly more than half of the paths that belong anywhere. Paths that
+  belong nowhere do not vote.
+- A choice matches the path a change had after its commit, and later renames are not followed.
+- With `shared: 'each'`, a commit is a member of every feature its paths belong to, and `paths` divides its files. A
+  file that belongs nowhere goes to the feature with most of the commit's files, ties by name. A commit choice and a
+  trailer still give one feature.
+- A release holds what its tag reaches and no earlier tag does, and the other commits are `unreleased`. Features are
+  ordered `unreleased` first and then newest release first.
+- `packages` takes every folder with a manifest. `folders` takes the accepted folder tier of `auto` without
+  `packages`, and otherwise every top-level folder. Neither applies the 3-file minimum to what was asked for.
+- With `auto`, a claimed merge commit reads no path, so only a commit choice or a trailer moves it off its branch's rules.
+- `chosen`, `release` and `trailer` memberships are `recorded`, and every other one is `guessed`.
+
+## 10. Engine
+
+**A.** `readWorkHistory` returns `tags`, read with `for-each-ref refs/tags` through `runSafely`, at most 10000, newest
+first. `commit` is the peeled object for an annotated tag. The cache key includes the tag list, `CACHE_VERSION` becomes
+2 and the cached `tags` are validated.
+
+**B.** `work-graph/settings.ts`, both exported from the engine, both taking `WorkRepository`:
+
+```ts
+export function readWorkSettings(
+  repository: WorkRepository,
+): Promise<{ readonly settings: WorkSettings; readonly state: 'none' | 'saved' | 'unreadable' }>;
+/** False when nothing could be written safely. */
+export function writeWorkSettings(repository: WorkRepository, settings: WorkSettings): Promise<boolean>;
+```
+
+The only path is `<repository.root>/.indaba/graph/settings.json`. Neither function throws for a file system problem.
+
+- `.indaba` and `.indaba/graph` are each checked with `lstat` and must be real directories, never links.
+- A file that git tracks came with the repository, so it is `unreadable` and is not overwritten.
+- Reading gives `none` for a missing file. It gives `unreadable` with `DEFAULT_WORK_SETTINGS` for anything that is not a
+  regular file, is larger than `MAX_WORK_SETTINGS_BYTES`, is not JSON or fails `parseWorkSettings`.
+- Writing validates with `parseWorkSettings`, creates the two folders one level at a time and checks them again, writes
+  a new temporary file with flag `wx` beside the target and renames it over the target. A failure removes the temporary
+  file. Nothing else is written.
+
+## 11. Server and its wiring (B)
+
+`ServerOptions` changes, and `server-loader.ts` and `ui.ts` mirror it.
+
+```ts
+export type WorkGraphProvider = (root: string, settings: WorkSettings) => Promise<{ /* unchanged */ }>;
+export interface WorkSettingsBackend {
+  read(root: string): Promise<{ readonly settings: WorkSettings; readonly state: 'none' | 'saved' | 'unreadable' }>;
+  write(root: string, settings: WorkSettings): Promise<'saved' | 'unsaved' | 'not_git_repository'>;
+}
+// ServerOptions gains: readonly graphSettings?: WorkSettingsBackend;
+```
+
+`graph-provider.ts` implements the backend with `openWorkRepository` and the engine functions, `workGraphOf` passes the
+settings to `buildWorkGraph`, and `main.ts` hands both to `ui.ts`. A folder outside git reads as `none`.
+
+- **`GET /api/v1/graph?root=n`** adds `settings` and `settingsState` to every answer. Without a backend they are the
+  defaults and `none`. The `ETag` is built from the root and a hash of the whole body, and the shared read in progress
+  is keyed by root and settings.
+- **`PUT /api/v1/graph/settings?root=n`** is the only new request. Its body is a `WorkSettings` and nothing around it.
+  It needs the token, the `Host` check and the same-origin check, and `methodsOf` allows only `PUT` there.
+
+| Case | Answer |
+| :--- | :--- |
+| no backend or no such root or not a git repository | 404 `not_found` |
+| not `application/json` | 415, as other requests |
+| more than `MAX_WORK_SETTINGS_BYTES` | 413 `too_large` |
+| not JSON | 400 `bad_request` |
+| `parseWorkSettings` refuses it | 422 `invalid_settings`, `These settings are not allowed, so nothing was saved.` |
+| written | 200 `{ "settingsState": "saved" }` |
+| not written | 200 `{ "settingsState": "unsaved" }` |
+
+After `unsaved` the server keeps those settings in memory for that root and answers `GET` with them and `unsaved` until
+it stops or a later write succeeds. A log record never holds the body.
+
+`cleanGraph` also passes `unsortedCommits[].subject` and `grouping.choices[].examples` through `sanitize`. `settings`
+is sent as validated, because the page sends it back. `CONTRACT_VERSION` becomes `'1.9.0'`.
+
+## 12. `indaba graph` (A)
+
+Two options, both listed in `GRAPH_USAGE` and `docs/cli.md`, override the saved settings for this run and save nothing.
+
+```
+      --group <mode>      Group by auto, specs, folders, packages or releases (default: what the web view saved)
+      --shared <count>    Count a commit that touches several features in one of them or in each: one, each
+```
+
+- The errors are `--group takes auto, specs, folders, packages or releases.` and `--shared takes one or each.`
+- `--open` refuses both, and its message stays `--open takes only --workdir.`
+- Saved assignments apply with either option. An unreadable file prints
+  `The saved grouping could not be read, so Auto is used.` to stderr.
+- File counts and file lists of a feature come from `filesOfFeature`.
+- The grouping line of section 5 becomes the line of section 13.
+
+## 13. Screen strings
+
+### The grouping line (A, CLI and web)
+
+`{n}` is the count, `{a} and {b}` are the examples (only `{a}` when there is one), and each noun is singular for 1.
+
+| `mode` | Case | Exact text |
+| :--- | :--- | :--- |
+| `auto` | any | the three sentences of section 5 |
+| `specs` | found | `Grouping by specs: {n} spec folders, such as {a} and {b}. A commit that states its feature keeps it.` |
+| `specs` | none | `Grouping by specs: no spec folder was found, so only stated and chosen features are used.` |
+| `folders`, `packages` | layout not `none` | `Grouping by {mode}: {n} {folders}, such as {a} and {b}, hold {covered} of {considered} files, not counting docs, tests and tooling folders.` |
+| `folders` | `none` | `Grouping by folders: no folders were found, so only chosen features are used.` |
+| `packages` | `none` | `Grouping by packages: no packages were found, so only chosen features are used.` |
+| `releases` | found | `Grouping by releases: {n} releases, the newest {a}. Each holds the commits since the tag before it.` |
+| `releases` | none | `Grouping by releases: there is no tag, so every commit is unreleased.` |
+
+For `specs` and `releases`, `{n}` and the examples come from `grouping.choices`. With `shared: 'each'` and a mode other
+than `releases`, add ` A commit that touches several features counts in each.`
+
+### The panel (A, `messages.work`)
+
+The title is `Grouping`, and the radio labels are `Auto`, `Specs`, `Folders`, `Packages` and `Releases`. Each has one
+sentence from its `grouping.choices` entry.
+
+| Mode | With examples | With `count` 0 |
+| :--- | :--- | :--- |
+| `auto` | `Auto uses what each commit says and where its files are, for example the folders {a} and {b}.` | `Auto uses what each commit says and where its files are. It found no project folders.` |
+| `specs` | `Specs makes one feature of each folder under specs, for example {a} and {b}.` | `Specs makes one feature of each folder under specs. This project has none.` |
+| `folders` | `Folders makes one feature of each main folder, for example {a} and {b}.` | `Folders makes one feature of each main folder. This project has none.` |
+| `packages` | `Packages makes one feature of each folder with a package file, for example {a} and {b}.` | `Packages makes one feature of each folder with a package file. This project has none.` |
+| `releases` | `Releases makes one group of each git tag, for example {a} and {b}.` | `Releases makes one group of each git tag. This project has no tag.` |
+
+- Checkbox: `Count a commit that touches several features in each of them`.
+- While saving: `Saving the grouping…`.
+- `settingsState` `unreadable`: `The saved grouping could not be read, so Auto is used.`
+- `settingsState` `unsaved`: `The grouping could not be saved. It applies until the server stops.`
+- A failed request: `The grouping could not be changed.`
+- Rule names: `release: 'release'` and `chosen: 'your choice'`. `ruleKind` gives `recorded` for both.
+
+### Rules of your own (B, `rulesMessages` in `work-rules-messages.ts`)
+
+| Use | Exact text |
+| :--- | :--- |
+| Panel title | `Your own rules` |
+| Name input, folder search, button | `Feature name`, `Find a folder`, `Add feature` |
+| Sorting title | `Sort what is unsorted` |
+| Its three lists | `Files`, `Folders`, `Commits` |
+| Target input, button | `Give to feature`, `Assign` |
+| List of assignments, button | `Your choices`, `Undo` |
+| Kind of an assignment | `folder`, `file`, `commit` |
+| Empty | `Nothing is unsorted.` and `You have made no choices.` |
+| Bad name | `Give a name of 1 to 80 characters other than unsorted.` |
+| Nothing picked | `Pick at least one folder.` and `Pick at least one entry.` |
+| Limit reached | `There is room for no more choices.` |
+| Mode `releases` | `Your own rules do not apply while grouping by releases.` |
+
+## 14. The web view
+
+The components are fixed, so that A can mount B's one.
+
+```ts
+// A: ui/WorkGroupingPanel.ts
+export function WorkGroupingPanel(props: {
+  readonly grouping: WorkGrouping;
+  readonly settings: WorkSettings;
+  readonly busy: boolean;
+  readonly onChange: (settings: WorkSettings) => void;
+}): ReactElement;
+// B: ui/WorkRules.ts
+export function WorkRules(props: {
+  readonly summary: WorkGraphSummary;
+  readonly settings: WorkSettings;
+  readonly busy: boolean;
+  readonly onChange: (settings: WorkSettings) => void;
+}): ReactElement;
+// B: client.ts, on Client; it throws ApiFailure for any answer but 200
+saveWorkSettings(root: number, settings: WorkSettings): Promise<WorkSettingsResponse>;
+```
+
+- **A.** `WorkScreen` shows the grouping line, then `WorkGroupingPanel` and `WorkRules`, each in a closed `<details>`
+  whose summary is the panel title, then the toolbar. On `onChange` it calls `saveWorkSettings`, reads `workGraph`
+  again and keeps the old picture until the answer arrives. It shows the panels also when the graph has no features.
+- **B.** `client.workGraph` refuses an answer unless the new fields have their types: `parseWorkSettings(settings)`
+  succeeds, `settingsState` is one of the four, `grouping.mode`, `shared` and `choices` are valid and
+  `unsortedCommits` is valid. `reason` is present exactly when `mode` is `auto` and `layout` is `none`.
+- **B.** `WorkRules` never changes `grouping` or `shared`. A new assignment replaces one with the same `kind` and
+  `target`, and `Undo` removes it. It checks a new list with `parseWorkSettings` and its size against
+  `MAX_WORK_SETTINGS_BYTES` before `onChange`.
+- **B.** The folders offered are every folder of `summary.files`, at most 100 matches at a time. The unsorted files are
+  those that touch the feature `unsorted`, and the unsorted folders are the folders of those files. A commit row shows
+  seven characters of the id, the day and the subject.
+- **A** styles the classes `work-rules-panel`, `work-rules-row` and `work-rules-list`, which B uses. `work-rules` is
+  already taken.
+
+## 15. Known limits
+
+- A path the server had to clean is sent cleaned, so a choice made for it does not match.
+- Two served folders of one repository share one settings file.

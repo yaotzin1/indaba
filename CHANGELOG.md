@@ -32,6 +32,16 @@ port". The PHP prototype that preceded them was never published.
   `--feature` responses as well as on the full graph, `@indaba/server` sanitizes `grouping.examples` and raises
   `CONTRACT_VERSION` to `1.8.0`, and `docs/work-graph.md` corrects the trailer example to `Indaba-Feature:` and explains
   how to work with git. No runtime dependency was added.
+- **Breaking: you choose how the work graph is grouped, and you can sort it by hand** (major, minor below 1.0; track
+  `feature`; `specs/work-graph-feature-rules`, slices 2 and 3). The Graph screen gains the panels **Grouping** (`Auto`,
+  specs, folders, packages, releases, and counting a shared commit in each feature) and **Your own rules** (folders, files
+  and commits given to a feature, with undo), and `indaba graph` gains `--group` and `--shared`. The choice is saved in
+  `.indaba/graph/settings.json`. `WorkRule` and `WorkRuleName` gain `'release'` and `'chosen'`; `WorkGrouping` gains
+  `mode`, `shared` and `choices`, `WorkGraphSummary` gains `unsortedCommits` and `WorkGraphResponse` gains `settings` and
+  `settingsState`, all required. `@indaba/core` adds `parseWorkSettings`, `filesOfFeature` and the settings types and
+  limits, `WorkHistory` gains the optional `tags`, `@indaba/engine` adds `readWorkSettings` and `writeWorkSettings`,
+  and `@indaba/server` adds `PUT /api/v1/graph/settings` and raises `CONTRACT_VERSION` to `1.9.0`. No runtime
+  dependency was added.
 
 ### Fixed
 

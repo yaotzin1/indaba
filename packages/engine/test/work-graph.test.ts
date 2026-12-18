@@ -2,7 +2,13 @@ import { execFileSync } from 'node:child_process';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { openWorkRepository, parseWorkLog, readWorkHistory, workPath } from '../src/index.js';
+import {
+  cachedWorkHistory,
+  openWorkRepository,
+  parseWorkLog,
+  readWorkHistory,
+  workPath,
+} from '../src/index.js';
 import { makeTempDir } from './support.js';
 
 /**
@@ -56,5 +62,29 @@ describe('the git log reader', () => {
     const cut = await readWorkHistory(repository, { maxBytes: 1 });
     expect(cut.commits.length).toBeLessThan(3);
     expect((await readWorkHistory(repository)).stoppedAt).toBeNull();
+  });
+
+  it('reads tags, naming the commit of an annotated one, and notices a new tag despite the cache', async () => {
+    const dir = await makeTempDir();
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', ...args], {
+        cwd: dir,
+        stdio: 'ignore',
+        env: CLEAN_ENV,
+      });
+    git('init', '-b', 'main');
+    await writeFile(join(dir, 'a'), 'a');
+    git('add', '.');
+    git('commit', '-m', 'a');
+    const repository = await openWorkRepository(dir);
+    expect((await cachedWorkHistory(repository)).history.tags).toEqual([]);
+    git('tag', 'light');
+    git('tag', '-a', 'heavy', '-m', 'heavy');
+    const { history } = await cachedWorkHistory(repository);
+    expect([...(history.tags ?? [])].sort((a, b) => a.name.localeCompare(b.name))).toEqual([
+      { name: 'heavy', commit: repository.head },
+      { name: 'light', commit: repository.head },
+    ]);
+    expect((await cachedWorkHistory(repository)).history).toEqual(history);
   });
 });

@@ -301,6 +301,8 @@ settings are in [The web view](web-view.md). The page does not show the board ye
 indaba graph                                # features, detected project folders and co-changing files
 indaba graph --file packages/core/src/index.ts
 indaba graph --feature work-graph-index
+indaba graph --group releases               # one group per git tag; also auto, specs, folders, packages
+indaba graph --shared each                  # count a commit in every feature it touches
 indaba graph --open                         # open the Graph screen in the web view (needs @indaba/server)
 ```
 

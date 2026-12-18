@@ -75,7 +75,11 @@ function makeSummary(
     largeCommits: 0,
     features,
     files,
+    unsortedCommits: [],
     grouping: {
+      mode: 'auto',
+      shared: 'one',
+      choices: [],
       layout: 'none',
       modules: 0,
       covered: 0,

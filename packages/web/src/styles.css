@@ -1627,6 +1627,44 @@ button.brick:hover:not(:disabled) {
   margin: 8px 0;
   overflow-wrap: anywhere;
 }
+.work-settings {
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+.work-settings > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.work-settings fieldset {
+  border: 0;
+  margin: 8px 0;
+  padding: 0;
+}
+.work-settings label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.work-rules-panel section {
+  margin: 12px 0;
+}
+.work-rules-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 8px 0;
+}
+.work-rules-list {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  max-height: 18rem;
+  overflow: auto;
+}
+.work-modes p {
+  margin: 0 0 8px 1.6rem;
+}
 .work-match {
   font-weight: 500;
   padding: 4px 10px;

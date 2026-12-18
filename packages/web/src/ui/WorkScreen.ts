@@ -1,12 +1,20 @@
-import { layoutWorkGraph, type WorkGraphResponse, type WorkGraphSummary } from '@indaba/core';
-import { createElement as h, type ReactElement, useEffect, useMemo, useState } from 'react';
+import {
+  layoutWorkGraph,
+  type WorkGraphResponse,
+  type WorkGraphSummary,
+  type WorkSettings,
+} from '@indaba/core';
+import { createElement as h, type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiFailure, type Client, type Failure } from '../client.js';
 import { messages } from '../messages.js';
 import { search } from '../work-model.js';
+import { rulesMessages } from '../work-rules-messages.js';
 import type { Navigate } from './router.js';
 import { WorkCanvas } from './WorkCanvas.js';
 import { WorkDetails } from './WorkDetails.js';
+import { WorkGroupingPanel } from './WorkGroupingPanel.js';
 import { WorkList } from './WorkList.js';
+import { WorkRules } from './WorkRules.js';
 
 export interface WorkScreenProps {
   readonly client: Client;
@@ -127,7 +135,6 @@ function Picture(props: { readonly summary: WorkGraphSummary }): ReactElement {
   return h(
     'div',
     null,
-    h('p', { className: 'muted work-grouping' }, messages.work.grouping(summary.grouping)),
     toolbar,
     query.trim() === '' || asList
       ? null
@@ -186,7 +193,45 @@ function Picture(props: { readonly summary: WorkGraphSummary }): ReactElement {
 const notice = (title: string, text: string, action?: ReactElement): ReactElement =>
   h('div', { className: 'panel empty' }, h('h3', null, title), h('p', null, text), action);
 
-function contentOf(loaded: Loaded, onRetry: () => void): ReactElement {
+/** How a change of the grouping is going. */
+interface Change {
+  readonly busy: boolean;
+  readonly error?: string;
+}
+
+const IDLE: Change = { busy: false };
+
+/** The grouping line and the two panels that change the grouping. */
+function Grouping(props: {
+  readonly summary: WorkGraphSummary;
+  readonly response: WorkGraphResponse;
+  readonly change: Change;
+  readonly onChange: (settings: WorkSettings) => void;
+}): ReactElement {
+  const { summary, response, change, onChange } = props;
+  const shared = { settings: response.settings, busy: change.busy, onChange };
+  const panel = (title: string, content: ReactElement): ReactElement =>
+    h('details', { className: 'panel work-settings' }, h('summary', null, title), content);
+  const note = (text: string): ReactElement => h('p', { className: 'note' }, text);
+  return h(
+    'div',
+    null,
+    h('p', { className: 'muted work-grouping' }, messages.work.grouping(summary.grouping)),
+    response.settingsState === 'unreadable' ? note(messages.work.unreadable) : null,
+    response.settingsState === 'unsaved' ? note(messages.work.unsaved) : null,
+    change.busy ? h('p', { role: 'status', className: 'muted' }, messages.work.saving) : null,
+    change.error === undefined ? null : h('p', { role: 'alert', className: 'note' }, change.error),
+    panel(messages.work.panelTitle, h(WorkGroupingPanel, { grouping: summary.grouping, ...shared })),
+    panel(rulesMessages.title, h(WorkRules, { summary, ...shared })),
+  );
+}
+
+function contentOf(
+  loaded: Loaded,
+  onRetry: () => void,
+  change: Change,
+  onChange: (response: WorkGraphResponse, settings: WorkSettings) => void,
+): ReactElement {
   if (loaded.state === 'loading') {
     return h('p', { role: 'status' }, messages.work.loading);
   }
@@ -202,14 +247,25 @@ function contentOf(loaded: Loaded, onRetry: () => void): ReactElement {
     return notice(messages.work.notGit, messages.work.notGitBody);
   }
   const graph = response.graph;
-  if (graph === undefined || graph.commitCount === 0) {
+  if (graph === undefined) {
     return notice(messages.work.empty, messages.work.emptyBody);
+  }
+  const grouping = h(Grouping, {
+    key: response.root,
+    summary: graph,
+    response,
+    change,
+    onChange: (settings: WorkSettings) => onChange(response, settings),
+  });
+  if (graph.commitCount === 0) {
+    return h('div', null, grouping, notice(messages.work.empty, messages.work.emptyBody));
   }
   return h(
     'div',
     null,
     graph.shallow ? h('p', { className: 'note' }, messages.work.shallow) : null,
     graph.stoppedAt === null ? null : h('p', { className: 'note' }, messages.work.stopped),
+    grouping,
     h(Picture, { key: `${response.root}:${graph.head}`, summary: graph }),
   );
 }
@@ -219,8 +275,13 @@ export function WorkScreen(props: WorkScreenProps): ReactElement {
   const { client, root, navigate, onFatal, onRetry } = props;
   const [loaded, setLoaded] = useState<Loaded>({ state: 'loading' });
 
+  const [change, setChange] = useState<Change>(IDLE);
+  // Counts the folders left, so that the answer to a change made for an earlier one is dropped.
+  const left = useRef(0);
+
   useEffect(() => {
     let current = true;
+    setChange(IDLE);
     client.workGraph(root).then(
       (response) => {
         if (!current) {
@@ -249,8 +310,38 @@ export function WorkScreen(props: WorkScreenProps): ReactElement {
     );
     return () => {
       current = false;
+      left.current += 1;
     };
   }, [client, root, onFatal, navigate]);
+
+  // The old picture stays until the graph of the new settings has arrived.
+  const regroup = async (old: WorkGraphResponse, settings: WorkSettings): Promise<void> => {
+    const asked = left.current;
+    setChange({ busy: true });
+    try {
+      await client.saveWorkSettings(old.root, settings);
+      const response = await client.workGraph(old.root);
+      if (asked !== left.current) {
+        return;
+      }
+      if (response === undefined) {
+        setChange({ busy: false, error: messages.work.changeFailed });
+        return;
+      }
+      setLoaded({ state: 'loaded', response });
+      setChange(IDLE);
+    } catch (error) {
+      if (asked !== left.current) {
+        return;
+      }
+      const failure = error instanceof ApiFailure ? error.failure : undefined;
+      if (failure?.kind === 'unauthorized' || failure?.kind === 'unreachable') {
+        onFatal(failure);
+        return;
+      }
+      setChange({ busy: false, error: messages.work.changeFailed });
+    }
+  };
 
   const response = loaded.state === 'loaded' ? loaded.response : undefined;
   const picker =
@@ -283,6 +374,6 @@ export function WorkScreen(props: WorkScreenProps): ReactElement {
       h('div', null, h('h2', null, messages.work.title), h('p', { className: 'muted' }, messages.work.lead)),
       picker,
     ),
-    contentOf(loaded, onRetry),
+    contentOf(loaded, onRetry, change, (old, settings) => void regroup(old, settings)),
   );
 }

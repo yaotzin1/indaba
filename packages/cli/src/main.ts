@@ -75,7 +75,7 @@ import { userConfigFolder } from './config-folder.js';
 import { createEngine } from './engine-factory.js';
 import type { ExitHooks } from './exit.js';
 import { GRAPH_USAGE, graphCommand } from './graph.js';
-import { workGraphOf } from './graph-provider.js';
+import { workGraphOf, workSettingsBackend } from './graph-provider.js';
 import { homeGate, runHome } from './home.js';
 import { terminalInputAsker } from './input-prompt.js';
 import {
@@ -531,6 +531,7 @@ async function serveUi(
       workflowEditor,
       registry,
       graph: workGraphOf,
+      graphSettings: workSettingsBackend,
     });
   } catch (error) {
     const message = redact(error instanceof Error ? error.message : String(error), io.env);

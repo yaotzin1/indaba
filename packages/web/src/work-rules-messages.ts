@@ -1,0 +1,23 @@
+/** The words of the panel "Your own rules" (specs/work-graph-feature-rules, section 13 of its API surface). */
+export const rulesMessages = {
+  title: 'Your own rules',
+  featureName: 'Feature name',
+  findFolder: 'Find a folder',
+  addFeature: 'Add feature',
+  sortTitle: 'Sort what is unsorted',
+  files: 'Files',
+  folders: 'Folders',
+  commits: 'Commits',
+  target: 'Give to feature',
+  assign: 'Assign',
+  choices: 'Your choices',
+  undo: 'Undo',
+  kind: { folder: 'folder', file: 'file', commit: 'commit' },
+  nothingUnsorted: 'Nothing is unsorted.',
+  noChoices: 'You have made no choices.',
+  badName: 'Give a name of 1 to 80 characters other than unsorted.',
+  noFolder: 'Pick at least one folder.',
+  noEntry: 'Pick at least one entry.',
+  full: 'There is room for no more choices.',
+  releases: 'Your own rules do not apply while grouping by releases.',
+} as const;

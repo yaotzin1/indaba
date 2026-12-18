@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdir, readFile, rename, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { DEFAULT_WORK_SETTINGS } from '@indaba/core';
 import { describe, expect, it } from 'vitest';
 import { main } from '../src/index.js';
 import { captureIo, makeTempDir } from './support.js';
@@ -101,6 +102,40 @@ describe('indaba graph', () => {
       'Auto grouping: 2 packages, such as alpha and beta, hold 6 of 8 files, not counting docs, tests and tooling folders. Other rules also apply.\n\n',
     );
     expect(out).toContain('alpha  1 commit, 3 files (guessed: layout)');
+  });
+
+  it('groups as --group and --shared ask, or as was saved, and saves nothing', async () => {
+    const dir = await repository();
+    git(dir, 'tag', 'v1');
+    const releases = await graph(dir, '--group', 'releases', '--shared', 'each');
+    expect(releases.out).toContain(
+      'Grouping by releases: 1 release, the newest v1. Each holds the commits since the tag before it.\n',
+    );
+    expect(releases.out).toContain('v1  2 commits, ');
+    const specs = await graph(dir, '--group', 'specs', '--shared', 'each');
+    expect(specs.out).toContain(
+      'Grouping by specs: no spec folder was found, so only stated and chosen features are used. A commit that touches several features counts in each.\n',
+    );
+    for (const mode of ['folders', 'packages']) {
+      expect((await graph(dir, '--group', mode)).out).toContain(`Grouping by ${mode}: `);
+    }
+    const settings = join(dir, '.indaba', 'graph', 'settings.json');
+    await expect(readFile(settings)).rejects.toThrow();
+    await writeFile(settings, '{"version":1,"grouping":"specs","shared":"one","assignments":[]}');
+    expect((await graph(dir)).out).toContain('Grouping by specs: ');
+    await writeFile(settings, 'not json');
+    const damaged = await graph(dir);
+    expect(damaged.err).toContain('The saved grouping could not be read, so Auto is used.');
+    expect(damaged.out).toContain('Auto grouping: ');
+    for (const [args, message] of [
+      [['--group', 'tags'], '--group takes auto, specs, folders, packages or releases.'],
+      [['--shared', 'all'], '--shared takes one or each.'],
+      [['--open', '--group', 'auto'], '--open takes only --workdir.'],
+    ] as const) {
+      const refused = await graph(dir, ...args);
+      expect(refused.code).toBe(2);
+      expect(refused.err).toContain(message);
+    }
   });
 
   it('keeps a cache that git ignores and that a new commit replaces', async () => {
@@ -222,7 +257,7 @@ describe('indaba graph --open', () => {
         server: {
           defaultPageDirectory: () => '/page',
           startServer: async (options) => {
-            provided = await options.graph?.(options.roots[0] ?? '');
+            provided = await options.graph?.(options.roots[0] ?? '', DEFAULT_WORK_SETTINGS);
             return { url: 'http://127.0.0.1:1/#token=abc', port: 1, close: async () => {} };
           },
         },
