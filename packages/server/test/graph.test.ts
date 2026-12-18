@@ -146,6 +146,31 @@ describe('GET /api/v1/graph', () => {
   });
 });
 
+// specs/work-graph-feature-rules, AC-18: the period.
+describe('GET /api/v1/graph with a period', () => {
+  it('hands both days to the provider, the last one to its final second', async () => {
+    const periods: unknown[] = [];
+    await start(async (_, __, period) => {
+      periods.push(period);
+      return { state: 'ok', graph };
+    });
+    await get('/graph');
+    await get('/graph?since=1970-01-02&until=1970-01-02');
+    await get('/graph?since=1970-01-03');
+    expect(periods).toEqual([{}, { since: 86_400, until: 172_799 }, { since: 172_800 }]);
+  });
+
+  it('refuses a text that is no day and days in the wrong order', async () => {
+    await start(provider);
+    for (const query of ['since=yesterday', 'until=2026-02-30', 'since=2026-02-02&until=2026-02-01']) {
+      const response = await get(`/graph?${query}`);
+      expect(response.status).toBe(422);
+      expect(await response.json()).toMatchObject({ code: 'invalid_period' });
+    }
+    expect(asked).toEqual([]);
+  });
+});
+
 describe('names that cleaning makes alike', () => {
   it('stay apart, because they are the ids of the picture', async () => {
     const twice: WorkGraphSummary = {

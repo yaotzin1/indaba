@@ -163,7 +163,8 @@ describe('the Graph screen', () => {
       'Auto grouping: 3 source folders, such as <i>auth</i> and billing, hold 212 of 240 files, not counting docs, tests and tooling folders. Other rules also apply.';
     const line = () => container.querySelector('.work-grouping');
     expect(line()?.textContent).toBe(said);
-    expect(line()?.nextElementSibling?.querySelector('summary')?.textContent).toBe('Grouping');
+    // The radio group inside carries the same name for screen readers, so ask for the section heading.
+    expect(screen.getByText('How features are grouped', { selector: 'summary' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Show as list' }));
     expect(line()?.textContent).toBe(said);
   });
@@ -194,11 +195,14 @@ describe('the Graph screen', () => {
     };
     const { container, saveWorkSettings } = regrouping([OK, releases]);
     fireEvent.click(await screen.findByRole('radio', { name: 'Releases' }));
-    expect(screen.getByText('Saving the grouping…')).toBeTruthy();
+    expect(screen.getByText('Updating the graph…')).toBeTruthy();
     expect(container.querySelector('[data-node]')).toBeTruthy();
-    await screen.findByText('The grouping could not be saved. It applies until the server stops.');
+    await screen.findByText('Your change applies now, although it could not be saved to disk.');
     expect(saveWorkSettings).toHaveBeenCalledWith(0, { ...DEFAULT_WORK_SETTINGS, grouping: 'releases' });
-    expect(screen.queryByText('Saving the grouping…')).toBeNull();
+    expect(screen.queryByText('Updating the graph…')).toBeNull();
+    expect(
+      screen.getByText('Now grouping by Releases: showing 2 features and 0 unsorted commits.'),
+    ).toBeTruthy();
     expect(container.querySelector('.work-grouping')?.textContent).toBe(
       'Grouping by releases: 2 releases, the newest v2. Each holds the commits since the tag before it.',
     );
@@ -207,9 +211,11 @@ describe('the Graph screen', () => {
   it('asks to count a shared commit in each feature, and says when the saved grouping is unreadable', async () => {
     const unreadable: WorkGraphResponse = { ...OK, settingsState: 'unreadable' };
     const { saveWorkSettings } = regrouping([unreadable]);
-    expect(await screen.findByText('The saved grouping could not be read, so Auto is used.')).toBeTruthy();
+    expect(
+      await screen.findByText('The saved rules file could not be read, so Auto grouping is used.'),
+    ).toBeTruthy();
     fireEvent.click(
-      screen.getByRole('checkbox', { name: 'Count a commit that touches several features in each of them' }),
+      screen.getByRole('checkbox', { name: 'Count a change that touches several features in each of them' }),
     );
     expect(saveWorkSettings).toHaveBeenCalledWith(0, { ...DEFAULT_WORK_SETTINGS, shared: 'each' });
   });
@@ -220,11 +226,11 @@ describe('the Graph screen', () => {
     };
     regrouping([OK], refused);
     fireEvent.click(await screen.findByRole('radio', { name: 'Specs' }));
-    expect(await screen.findByText('The grouping could not be changed.')).toBeTruthy();
+    expect(await screen.findByText('The graph could not be updated. Try again.')).toBeTruthy();
     cleanup();
     regrouping([OK, undefined]);
     fireEvent.click(await screen.findByRole('radio', { name: 'Specs' }));
-    expect(await screen.findByText('The grouping could not be changed.')).toBeTruthy();
+    expect(await screen.findByText('The graph could not be updated. Try again.')).toBeTruthy();
     cleanup();
     const lost = regrouping([OK], async () => {
       throw new ApiFailure({ kind: 'unauthorized' });
@@ -254,11 +260,11 @@ describe('the Graph screen', () => {
       'Grouping by releases: there is no tag, so every commit is unreleased.',
     );
     expect(grouping.choices.map(messages.work.choice)).toEqual([
-      'Auto uses what each commit says and where its files are, for example the folders <i>auth</i> and billing.',
-      'Specs makes one feature of each folder under specs. This project has none.',
-      'Folders makes one feature of each main folder, for example auth and billing.',
-      'Packages makes one feature of each folder with a package file, for example core.',
-      'Releases makes one group of each git tag, for example v2 and v1.',
+      'Combines change notes and project folders, such as <i>auth</i> and billing (recommended).',
+      'This project has no specs/ folders.',
+      'Makes one feature per main folder, such as auth and billing.',
+      'Makes one feature per package folder, such as core.',
+      'Makes one group per tagged version, such as v2 and v1.',
     ]);
     expect(messages.work.rule('chosen', ruleKind('chosen'), 1)).toBe('your choice, recorded: 1');
     expect(messages.work.rule('release', ruleKind('release'), 2)).toBe('release, recorded: 2');
@@ -283,7 +289,7 @@ describe('the Graph screen', () => {
     const { container } = show(async () => OK);
     await screen.findByRole('group', { name: 'Graph of demo' });
     fireEvent.click(nodeOf(container, 'feature:login'));
-    const panel = screen.getByRole('complementary', { name: 'Details' });
+    const panel = screen.getByRole('region', { name: 'Inspected on graph' });
     expect(within(panel).getByText('Indaba-Feature trailer, recorded: 4').className).toBe(
       'work-rule recorded',
     );
@@ -304,15 +310,15 @@ describe('the Graph screen', () => {
     fireEvent.click(within(panel).getByText('src/b.ts'));
     // src/b.ts is not drawn, so it is brought to the centre.
     expect(layout).toHaveBeenLastCalledWith(SUMMARY, { focus: 'file:src/b.ts' });
-    fireEvent.click(within(panel).getByText('Clear selection'));
-    expect(within(panel).getByText('Select a node to read about it.')).toBeTruthy();
+    fireEvent.click(within(panel).getByText('Close details'));
+    expect(screen.queryByRole('region', { name: 'Inspected on graph' })).toBeNull();
   });
 
   it('describes the project and the folded nodes', async () => {
     const { container } = show(async () => OK);
     await screen.findByRole('group', { name: 'Graph of demo' });
-    const panel = screen.getByRole('complementary', { name: 'Details' });
     fireEvent.click(nodeOf(container, 'project'));
+    const panel = screen.getByRole('region', { name: 'Inspected on graph' });
     expect(within(panel).getByText('Commits too large to link files')).toBeTruthy();
     expect(within(panel).queryByText('Focus on this')).toBeNull();
     fireEvent.click(nodeOf(container, 'group:shared'));

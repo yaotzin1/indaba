@@ -4,6 +4,7 @@ import {
   summarizeWorkGraph,
   type WorkGraphSummary,
   type WorkSettings,
+  workGraphBetween,
 } from '@indaba/core';
 import {
   cachedWorkHistory,
@@ -18,14 +19,17 @@ import type { UiWorkSettingsBackend } from './server-loader.js';
 export async function workGraphOf(
   directory: string,
   settings: WorkSettings,
+  period: { readonly since?: number; readonly until?: number } = {},
 ): Promise<{ readonly state: 'ok' | 'not_git_repository'; readonly graph?: WorkGraphSummary }> {
   try {
     const repository = await openWorkRepository(directory);
     const { history } = await cachedWorkHistory(repository);
-    return {
-      state: 'ok',
-      graph: summarizeWorkGraph(buildWorkGraph(history, { project: repository.project, settings })),
-    };
+    const whole = buildWorkGraph(history, { project: repository.project, settings });
+    const graph =
+      period.since === undefined && period.until === undefined
+        ? whole
+        : workGraphBetween(whole, period.since, period.until);
+    return { state: 'ok', graph: summarizeWorkGraph(graph) };
   } catch (error) {
     if (error instanceof NotAWorkRepository) {
       return { state: 'not_git_repository' };

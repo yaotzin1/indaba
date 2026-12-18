@@ -478,3 +478,13 @@ saveWorkSettings(root: number, settings: WorkSettings): Promise<WorkSettingsResp
 
 - A path the server had to clean is sent cleaned, so a choice made for it does not match.
 - Two served folders of one repository share one settings file.
+
+## Slice 3b: the period (AC-18)
+
+This is a minor addition. `GET /api/v1/graph` takes the optional `since` and `until` days (`YYYY-MM-DD`, UTC, both
+included), and answers `422 invalid_period` for a text that is no day or for days in the wrong order. The contract
+becomes 1.10.0. `WorkGraphProvider` of `@indaba/server` takes an optional third argument, `WorkPeriod`
+(`since?` and `until?` in seconds since the epoch), and the command line narrows the graph with `workGraphBetween`.
+
+A feature that a rule names and that holds no commit is added by the page with zero counts, so that it is drawn. The
+majority rule of section 9 is unchanged, so such a rule still moves no commit.

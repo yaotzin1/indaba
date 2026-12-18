@@ -215,6 +215,21 @@ describe('choices made by hand', () => {
   });
 });
 
+describe('a feature made by hand in the drawn graph', () => {
+  it('is drawn although more than 36 features hold more commits, and under a tight node budget', () => {
+    const many = Array.from({ length: 40 }, (_, n) => [
+      commit(2 * n + 1, `feat(f${n}): x`, [`f${n}.ts`]),
+      commit(2 * n + 2, `feat(f${n}): y`, [`f${n}.ts`]),
+    ]).flat();
+    const chosen = { assignments: [{ kind: 'file' as const, target: 'own.ts', feature: 'Own' }] };
+    const summary = summarizeWorkGraph(graphOf([...many, commit(99, 'x', ['own.ts'])], chosen));
+    for (const options of [undefined, { maxNodes: 12 }]) {
+      const node = layoutWorkGraph(summary, options).nodes.find((n) => n.id === 'feature:Own');
+      expect(node).toMatchObject({ guessed: false });
+    }
+  });
+});
+
 describe('the settings validator', () => {
   const good = {
     version: 1,

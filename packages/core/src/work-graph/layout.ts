@@ -339,7 +339,10 @@ function prepareSummary(summary: WorkGraphSummary): PreparedSummary {
     }
   }
 
-  const rankedNamedFeatures = [...namedFeatures].sort(compareFeatureRank);
+  // Features made by hand come first, so that neither the cap nor the node budget folds them away.
+  const rankedNamedFeatures = [...namedFeatures].sort(
+    (a, b) => Number(isHandMade(b)) - Number(isHandMade(a)) || compareFeatureRank(a, b),
+  );
   const sharedThreshold = sharedThresholdFor(namedFeatures.length);
   const files: IndexedFile[] = [];
   const fileById = new Map<string, IndexedFile>();
@@ -399,6 +402,23 @@ function prepareSummary(summary: WorkGraphSummary): PreparedSummary {
   };
 }
 
+/** A feature a person made: a commit is there by their choice, or it holds none yet. Both are always drawn. */
+function isHandMade(feature: IndexedFeature): boolean {
+  return (feature.data.rules.chosen ?? 0) > 0 || feature.data.commits === 0;
+}
+
+const handMadeCount = (features: readonly IndexedFeature[]): number => features.filter(isHandMade).length;
+
+/** How many features the inner ring offers: the cap, or more when more were made by hand. */
+function drawnLimit(ranked: readonly IndexedFeature[]): number {
+  return Math.min(Math.max(MAX_DRAWN_FEATURES, handMadeCount(ranked)), ranked.length);
+}
+
+/** How far a tight node budget may shrink the ring before the files give way instead. */
+function leastFeatures(ranked: readonly IndexedFeature[]): number {
+  return Math.min(ranked.length, Math.max(1, handMadeCount(ranked)));
+}
+
 function selectInnerRingFeatures(
   ranked: readonly IndexedFeature[],
   featureLimit: number,
@@ -407,15 +427,15 @@ function selectInnerRingFeatures(
   if (featureLimit <= 0) {
     return { selected: [], folded: ranked };
   }
-  const topUncapped = ranked.slice(0, MAX_DRAWN_FEATURES);
+  const topUncapped = ranked.slice(0, drawnLimit(ranked));
   const openedUncapped = topUncapped.find((f) => f.id === requestedOpenId);
-  const chosen = ranked.slice(0, featureLimit);
-  if (openedUncapped !== undefined && !chosen.some((f) => f.id === openedUncapped.id)) {
-    chosen[chosen.length - 1] = openedUncapped;
+  const selected = ranked.slice(0, featureLimit);
+  if (openedUncapped !== undefined && !selected.some((f) => f.id === openedUncapped.id)) {
+    selected[selected.length - 1] = openedUncapped;
   }
-  const chosenIds = new Set(chosen.map((f) => f.id));
-  const folded = ranked.filter((f) => !chosenIds.has(f.id));
-  return { selected: chosen, folded };
+  const selectedIds = new Set(selected.map((f) => f.id));
+  const folded = ranked.filter((f) => !selectedIds.has(f.id));
+  return { selected, folded };
 }
 
 function computePlan(
@@ -627,12 +647,12 @@ function renderOverviewOrOpen(
   maxNodes: number,
   requestedFilesPerFeature: number,
 ): WorkLayout {
-  let featureLimit = Math.min(MAX_DRAWN_FEATURES, prepared.rankedNamedFeatures.length);
+  let featureLimit = drawnLimit(prepared.rankedNamedFeatures);
   let openChildLimit = MAX_OPEN_CHILDREN;
   let fpf = Math.min(requestedFilesPerFeature, prepared.nonSharedFiles.length);
   let plan = computePlan(prepared, requestedOpenId, featureLimit, openChildLimit, fpf);
 
-  const minFeatures = prepared.rankedNamedFeatures.length > 0 ? 1 : 0;
+  const minFeatures = leastFeatures(prepared.rankedNamedFeatures);
   while (plan.totalNodes > maxNodes && featureLimit > minFeatures) {
     featureLimit -= 1;
     plan = computePlan(prepared, requestedOpenId, featureLimit, openChildLimit, fpf);
@@ -1093,11 +1113,11 @@ function resolveRestingGroups(
   maxNodes: number,
   filesPerFeature: number,
 ): OverviewPlan {
-  let featureLimit = Math.min(MAX_DRAWN_FEATURES, prepared.rankedNamedFeatures.length);
+  let featureLimit = drawnLimit(prepared.rankedNamedFeatures);
   let fpf = Math.min(filesPerFeature, prepared.nonSharedFiles.length);
   let plan = computePlan(prepared, undefined, featureLimit, MAX_OPEN_CHILDREN, fpf);
 
-  const minFeatures = prepared.rankedNamedFeatures.length > 0 ? 1 : 0;
+  const minFeatures = leastFeatures(prepared.rankedNamedFeatures);
   while (plan.totalNodes > maxNodes && featureLimit > minFeatures) {
     featureLimit -= 1;
     plan = computePlan(prepared, undefined, featureLimit, MAX_OPEN_CHILDREN, fpf);

@@ -26,4 +26,5 @@ run. The contract for the rest is section 7 onwards of `api-surface.md`.
 
 ## Slice 3b: usability (AC-14 to AC-18)
 
-- [ ] T-11 The side pane, the visible selection, the effect of a choice and the period, with tests and documentation.
+- [ ] T-11 The side pane, the visible selection, the effect of a choice and the period, with tests and documentation
+  (written, not yet compiled or tested).

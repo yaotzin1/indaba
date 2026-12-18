@@ -7,14 +7,22 @@ import {
 import { createElement as h, type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiFailure, type Client, type Failure } from '../client.js';
 import { messages } from '../messages.js';
-import { search } from '../work-model.js';
+import {
+  ALL_TIME,
+  featureId,
+  movedBetween,
+  type Period,
+  type Span,
+  search,
+  spanOf,
+  withHandMade,
+} from '../work-model.js';
 import { rulesMessages } from '../work-rules-messages.js';
 import type { Navigate } from './router.js';
 import { WorkCanvas } from './WorkCanvas.js';
 import { WorkDetails } from './WorkDetails.js';
-import { WorkGroupingPanel } from './WorkGroupingPanel.js';
 import { WorkList } from './WorkList.js';
-import { WorkRules } from './WorkRules.js';
+import { type PaneSide, readPaneSide, savePaneSide, WorkPane } from './WorkPane.js';
 
 export interface WorkScreenProps {
   readonly client: Client;
@@ -26,14 +34,84 @@ export interface WorkScreenProps {
   readonly onRetry: () => void;
 }
 
+/** The period the graph on screen was read with. */
+interface Shown {
+  readonly choice: Period['choice'];
+  readonly span: Span | 'all';
+}
+
+const WHOLE: Shown = { choice: 'all', span: 'all' };
+
 type Loaded =
   | { readonly state: 'loading' }
   | { readonly state: 'unavailable' }
   | { readonly state: 'failed'; readonly message: string }
-  | { readonly state: 'loaded'; readonly response: WorkGraphResponse };
+  | { readonly state: 'loaded'; readonly response: WorkGraphResponse; readonly shown: Shown };
 
 /** How many search results are offered as buttons; the picture and the list hold the rest. */
 const OFFERED = 8;
+
+/** What the last change did, and the feature to highlight for it. */
+interface Effect {
+  readonly id: number;
+  readonly text: string;
+  readonly feature?: string;
+}
+
+/** How a change of the grouping or the period is going. */
+interface Change {
+  readonly busy: boolean;
+  readonly saving: boolean;
+  readonly error?: string;
+  readonly effect?: Effect | undefined;
+}
+
+const IDLE: Change = { busy: false, saving: false };
+
+const keyOf = (a: { readonly kind: string; readonly target: string; readonly feature: string }): string =>
+  JSON.stringify([a.kind, a.target, a.feature]);
+
+/** The sentence about what saving these settings did, comparing the graph before and after (AC-17). */
+function effectOf(
+  before: WorkGraphResponse,
+  after: WorkGraphResponse,
+  next: WorkSettings,
+  wholeHistory: boolean,
+): Omit<Effect, 'id'> | undefined {
+  const old = before.settings;
+  const was = before.graph;
+  const is = after.graph;
+  if (was === undefined || is === undefined) {
+    return undefined;
+  }
+  const { effect } = rulesMessages;
+  if (old.grouping !== next.grouping || old.shared !== next.shared) {
+    const unsorted = is.features.find((f) => f.name === 'unsorted');
+    const features = is.features.length - (unsorted === undefined ? 0 : 1);
+    return { text: effect.grouped(messages.work.modes[next.grouping], features, unsorted?.commits ?? 0) };
+  }
+  const had = new Set(old.assignments.map(keyOf));
+  const added = next.assignments.find((a) => !had.has(keyOf(a)));
+  if (added !== undefined) {
+    const { feature } = added;
+    const moved = movedBetween(was, is, feature);
+    if (moved.commits > 0 || moved.files > 0) {
+      const text = effect.moved(feature, Math.max(0, moved.commits), Math.max(0, moved.files));
+      return { feature, text };
+    }
+    return { feature, text: wholeHistory ? effect.none(feature) : effect.noneInPeriod(feature) };
+  }
+  const kept = new Set(next.assignments.map(keyOf));
+  const removed = old.assignments.find((a) => !kept.has(keyOf(a)));
+  if (removed === undefined) {
+    return undefined;
+  }
+  const moved = movedBetween(was, is, removed.feature);
+  const target = removed.kind === 'commit' ? removed.target.slice(0, 7) : removed.target;
+  return {
+    text: effect.undone(target, removed.feature, Math.max(0, -moved.commits), Math.max(0, -moved.files)),
+  };
+}
 
 function legendMark(kind: string): ReactElement {
   if (kind.startsWith('link ')) {
@@ -75,13 +153,44 @@ function Legend(): ReactElement {
   );
 }
 
-function Picture(props: { readonly summary: WorkGraphSummary }): ReactElement {
-  const { summary } = props;
+const notice = (title: string, text: string, action?: ReactElement): ReactElement =>
+  h('div', { className: 'panel empty' }, h('h3', null, title), h('p', null, text), action);
+
+interface BoardProps {
+  readonly response: WorkGraphResponse;
+  readonly graph: WorkGraphSummary;
+  readonly shown: Shown;
+  readonly period: Period;
+  readonly change: Change;
+  readonly onPeriod: (period: Period) => void;
+  readonly onChange: (settings: WorkSettings) => void;
+}
+
+/** The summary strip, the toolbar, the picture or the list, and the one side pane. */
+function Board(props: BoardProps): ReactElement {
+  const { response, graph, shown, period, change } = props;
   const [open, setOpen] = useState<string | undefined>(undefined);
   const [focus, setFocus] = useState<string | undefined>(undefined);
   const [selected, setSelected] = useState<string | undefined>(undefined);
   const [query, setQuery] = useState('');
   const [asList, setAsList] = useState(false);
+  const [side, setSide] = useState<PaneSide>(readPaneSide);
+  const [hidden, setHidden] = useState(false);
+  const [picking, setPicking] = useState(0);
+  const [updated, setUpdated] = useState<string | undefined>(undefined);
+  const [dismissed, setDismissed] = useState(0);
+  const [seen, setSeen] = useState(0);
+  const { effect } = change;
+  // A new effect leaves any narrow view, so that what changed can be seen.
+  if (effect !== undefined && effect.id !== seen) {
+    setSeen(effect.id);
+    setUpdated(effect.feature);
+    if (effect.feature !== undefined) {
+      setFocus(undefined);
+      setSelected(undefined);
+    }
+  }
+  const summary = useMemo(() => withHandMade(graph, response.settings), [graph, response.settings]);
   const layout = useMemo(
     () =>
       layoutWorkGraph(summary, {
@@ -98,18 +207,38 @@ function Picture(props: { readonly summary: WorkGraphSummary }): ReactElement {
     (node.kind === 'group' || node.kind === 'feature') &&
     Math.hypot(node.x, node.y) < 300;
   const canOpen = focus === undefined && selected !== undefined && (open === selected || onInnerRing);
+  const select = (id: string | undefined): void => {
+    setSelected(id);
+    if (id !== undefined && id !== (updated === undefined ? undefined : featureId(updated))) {
+      setUpdated(undefined);
+    }
+  };
   // A match that is not drawn is brought to the centre, where it can be seen.
   const pick = (id: string): void => {
-    setSelected(id);
+    select(id);
     if (!layout.nodes.some((n) => n.id === id)) {
       setFocus(id);
     }
   };
+  const empty = graph.commitCount === 0;
   const { folded } = layout;
+  const { span } = shown;
+
+  const status =
+    span === 'all'
+      ? messages.work.showingAll(graph.commitCount, graph.files.length)
+      : messages.work.showingPeriod(
+          messages.work.periods[shown.choice],
+          span.since,
+          span.until,
+          graph.commitCount,
+          graph.files.length,
+        );
 
   const toolbar = h(
     'div',
     { className: 'work-toolbar' },
+    hidden ? h('button', { type: 'button', onClick: () => setHidden(false) }, messages.work.showPane) : null,
     h(
       'label',
       { className: 'work-search' },
@@ -132,10 +261,7 @@ function Picture(props: { readonly summary: WorkGraphSummary }): ReactElement {
     ),
   );
 
-  return h(
-    'div',
-    null,
-    toolbar,
+  const matchRow =
     query.trim() === '' || asList
       ? null
       : h(
@@ -151,87 +277,119 @@ function Picture(props: { readonly summary: WorkGraphSummary }): ReactElement {
                 match.label,
               ),
             ),
-        ),
-    asList
-      ? h(WorkList, { summary, query })
-      : h(
-          'div',
-          { className: 'work-layout' },
-          h(
-            'div',
-            { className: 'panel work-stage' },
-            h(WorkCanvas, {
-              layout,
-              project: summary.project,
-              selected,
-              found,
-              focus,
-              onSelect: setSelected,
-            }),
-            folded.features + folded.files + folded.shared === 0
-              ? null
-              : h('p', { className: 'muted work-folded' }, messages.work.folded(folded)),
-            h(Legend),
-          ),
-          h(WorkDetails, {
-            summary,
-            id: selected,
-            node,
-            drawn: new Set(layout.nodes.map((n) => n.id)),
-            open,
-            focus,
-            canOpen,
-            onSelect: pick,
-            onOpen: setOpen,
-            onFocus: setFocus,
-            onClose: () => setSelected(undefined),
-          }),
-        ),
-  );
-}
+        );
 
-const notice = (title: string, text: string, action?: ReactElement): ReactElement =>
-  h('div', { className: 'panel empty' }, h('h3', null, title), h('p', null, text), action);
+  let view: ReactElement;
+  if (empty) {
+    view =
+      span === 'all'
+        ? notice(messages.work.empty, messages.work.emptyBody)
+        : notice(
+            messages.work.emptyPeriod,
+            messages.work.emptyPeriodBody(span.since, span.until),
+            h('button', { type: 'button', onClick: () => props.onPeriod(ALL_TIME) }, messages.work.showAll),
+          );
+  } else if (asList) {
+    view = h(WorkList, { summary, query, updated });
+  } else {
+    view = h(
+      'div',
+      { className: 'panel work-stage' },
+      h(WorkCanvas, {
+        key: graph.head,
+        layout,
+        project: summary.project,
+        selected,
+        found,
+        focus,
+        updated: updated === undefined ? undefined : featureId(updated),
+        onSelect: select,
+      }),
+      h('p', { className: 'muted work-folded' }, messages.work.hint),
+      h('p', { className: 'muted work-folded' }, messages.work.keys),
+      folded.features + folded.files + folded.shared === 0
+        ? null
+        : h('p', { className: 'muted work-folded' }, messages.work.folded(folded)),
+      h(Legend),
+    );
+  }
 
-/** How a change of the grouping is going. */
-interface Change {
-  readonly busy: boolean;
-  readonly error?: string;
-}
+  const inspected =
+    selected === undefined || asList || empty
+      ? null
+      : h(WorkDetails, {
+          summary,
+          id: selected,
+          node,
+          drawn: new Set(layout.nodes.map((n) => n.id)),
+          open,
+          focus,
+          canOpen,
+          onSelect: pick,
+          onOpen: setOpen,
+          onFocus: setFocus,
+          onClose: () => setSelected(undefined),
+          onPickUnsorted: hidden ? undefined : () => setPicking(picking + 1),
+          onShowPane: hidden ? () => setHidden(false) : undefined,
+        });
 
-const IDLE: Change = { busy: false };
+  let aside: ReactElement | null = null;
+  if (!hidden) {
+    aside = h(WorkPane, {
+      key: 'pane',
+      summary,
+      settings: response.settings,
+      side,
+      busy: change.busy,
+      saving: change.saving,
+      period,
+      effect: effect !== undefined && effect.id !== dismissed ? effect.text : undefined,
+      inspected,
+      pickUnsorted: picking,
+      onPeriod: props.onPeriod,
+      onChange: props.onChange,
+      onSide: (next: PaneSide) => {
+        setSide(next);
+        savePaneSide(next);
+      },
+      onHide: () => setHidden(true),
+      onDismiss: () => {
+        setDismissed(effect?.id ?? 0);
+        setUpdated(undefined);
+      },
+    });
+  } else if (inspected !== null) {
+    aside = h('div', { key: 'card', className: 'panel work-pane' }, inspected);
+  }
+  const main = h('div', { key: 'main', className: 'work-main' }, view);
+  const classes = ['work-layout', side, aside === null ? 'alone' : ''].filter((c) => c !== '').join(' ');
 
-/** The grouping line and the two panels that change the grouping. */
-function Grouping(props: {
-  readonly summary: WorkGraphSummary;
-  readonly response: WorkGraphResponse;
-  readonly change: Change;
-  readonly onChange: (settings: WorkSettings) => void;
-}): ReactElement {
-  const { summary, response, change, onChange } = props;
-  const shared = { settings: response.settings, busy: change.busy, onChange };
-  const panel = (title: string, content: ReactElement): ReactElement =>
-    h('details', { className: 'panel work-settings' }, h('summary', null, title), content);
-  const note = (text: string): ReactElement => h('p', { className: 'note' }, text);
   return h(
     'div',
     null,
-    h('p', { className: 'muted work-grouping' }, messages.work.grouping(summary.grouping)),
-    response.settingsState === 'unreadable' ? note(messages.work.unreadable) : null,
-    response.settingsState === 'unsaved' ? note(messages.work.unsaved) : null,
+    h('p', { className: 'work-period-line' }, status),
+    h('p', { className: 'muted work-grouping' }, messages.work.grouping(graph.grouping)),
+    response.settingsState === 'unreadable' ? h('p', { className: 'note' }, messages.work.unreadable) : null,
+    response.settingsState === 'unsaved' ? h('p', { className: 'note' }, messages.work.unsaved) : null,
     change.busy ? h('p', { role: 'status', className: 'muted' }, messages.work.saving) : null,
     change.error === undefined ? null : h('p', { role: 'alert', className: 'note' }, change.error),
-    panel(messages.work.panelTitle, h(WorkGroupingPanel, { grouping: summary.grouping, ...shared })),
-    panel(rulesMessages.title, h(WorkRules, { summary, ...shared })),
+    toolbar,
+    matchRow,
+    h('div', { className: classes }, ...(side === 'left' ? [aside, main] : [main, aside])),
   );
 }
 
-function contentOf(
-  loaded: Loaded,
-  onRetry: () => void,
-  change: Change,
-  onChange: (response: WorkGraphResponse, settings: WorkSettings) => void,
-): ReactElement {
+interface ContentProps {
+  readonly loaded: Loaded;
+  readonly period: Period;
+  readonly change: Change;
+  readonly onRetry: () => void;
+  readonly onPeriod: (period: Period) => void;
+  readonly onChange: (settings: WorkSettings) => void;
+}
+
+function contentOf(props: ContentProps): ReactElement {
+  const { loaded, onRetry } = props;
   if (loaded.state === 'loading') {
     return h('p', { role: 'status' }, messages.work.loading);
   }
@@ -242,7 +400,7 @@ function contentOf(
     const retry = h('button', { type: 'button', onClick: onRetry }, messages.work.retry);
     return notice(messages.work.failed, loaded.message, retry);
   }
-  const { response } = loaded;
+  const { response, shown } = loaded;
   if (response.state === 'not_git_repository') {
     return notice(messages.work.notGit, messages.work.notGitBody);
   }
@@ -250,23 +408,21 @@ function contentOf(
   if (graph === undefined) {
     return notice(messages.work.empty, messages.work.emptyBody);
   }
-  const grouping = h(Grouping, {
-    key: response.root,
-    summary: graph,
-    response,
-    change,
-    onChange: (settings: WorkSettings) => onChange(response, settings),
-  });
-  if (graph.commitCount === 0) {
-    return h('div', null, grouping, notice(messages.work.empty, messages.work.emptyBody));
-  }
   return h(
     'div',
     null,
     graph.shallow ? h('p', { className: 'note' }, messages.work.shallow) : null,
     graph.stoppedAt === null ? null : h('p', { className: 'note' }, messages.work.stopped),
-    grouping,
-    h(Picture, { key: `${response.root}:${graph.head}`, summary: graph }),
+    h(Board, {
+      key: response.root,
+      response,
+      graph,
+      shown,
+      period: props.period,
+      change: props.change,
+      onPeriod: props.onPeriod,
+      onChange: props.onChange,
+    }),
   );
 }
 
@@ -274,14 +430,16 @@ function contentOf(
 export function WorkScreen(props: WorkScreenProps): ReactElement {
   const { client, root, navigate, onFatal, onRetry } = props;
   const [loaded, setLoaded] = useState<Loaded>({ state: 'loading' });
-
+  const [period, setPeriod] = useState<Period>(ALL_TIME);
   const [change, setChange] = useState<Change>(IDLE);
-  // Counts the folders left, so that the answer to a change made for an earlier one is dropped.
-  const left = useRef(0);
+  // Counts the requests made and the folders left, so that an answer that is no longer wanted is dropped.
+  const latest = useRef(0);
+  const effects = useRef(0);
 
   useEffect(() => {
     let current = true;
     setChange(IDLE);
+    setPeriod(ALL_TIME);
     client.workGraph(root).then(
       (response) => {
         if (!current) {
@@ -291,7 +449,9 @@ export function WorkScreen(props: WorkScreenProps): ReactElement {
         if (response === undefined && root !== 0) {
           navigate({ name: 'graph', root: 0 });
         } else {
-          setLoaded(response === undefined ? { state: 'unavailable' } : { state: 'loaded', response });
+          setLoaded(
+            response === undefined ? { state: 'unavailable' } : { state: 'loaded', response, shown: WHOLE },
+          );
         }
       },
       (error: unknown) => {
@@ -310,28 +470,44 @@ export function WorkScreen(props: WorkScreenProps): ReactElement {
     );
     return () => {
       current = false;
-      left.current += 1;
+      latest.current += 1;
     };
   }, [client, root, onFatal, navigate]);
 
-  // The old picture stays until the graph of the new settings has arrived.
-  const regroup = async (old: WorkGraphResponse, settings: WorkSettings): Promise<void> => {
-    const asked = left.current;
-    setChange({ busy: true });
+  /** Reads the graph again, after saving settings when some are given. The old picture stays until it arrives. */
+  const read = async (shown: Shown, settings?: WorkSettings): Promise<void> => {
+    if (loaded.state !== 'loaded') {
+      return;
+    }
+    const before = loaded.response;
+    latest.current += 1;
+    const asked = latest.current;
+    setChange((now) => ({ busy: true, saving: settings !== undefined, effect: now.effect }));
     try {
-      await client.saveWorkSettings(old.root, settings);
-      const response = await client.workGraph(old.root);
-      if (asked !== left.current) {
+      if (settings !== undefined) {
+        await client.saveWorkSettings(before.root, settings);
+      }
+      const response = await (shown.span === 'all'
+        ? client.workGraph(before.root)
+        : client.workGraph(before.root, shown.span));
+      if (asked !== latest.current) {
         return;
       }
       if (response === undefined) {
-        setChange({ busy: false, error: messages.work.changeFailed });
+        setChange({ ...IDLE, error: messages.work.changeFailed });
         return;
       }
-      setLoaded({ state: 'loaded', response });
-      setChange(IDLE);
+      setLoaded({ state: 'loaded', response, shown });
+      const said =
+        settings === undefined ? undefined : effectOf(before, response, settings, shown.span === 'all');
+      if (said === undefined) {
+        setChange(IDLE);
+        return;
+      }
+      effects.current += 1;
+      setChange({ ...IDLE, effect: { id: effects.current, ...said } });
     } catch (error) {
-      if (asked !== left.current) {
+      if (asked !== latest.current) {
         return;
       }
       const failure = error instanceof ApiFailure ? error.failure : undefined;
@@ -339,7 +515,20 @@ export function WorkScreen(props: WorkScreenProps): ReactElement {
         onFatal(failure);
         return;
       }
-      setChange({ busy: false, error: messages.work.changeFailed });
+      setChange({ ...IDLE, error: messages.work.changeFailed });
+    }
+  };
+
+  const onPeriod = (next: Period): void => {
+    setPeriod(next);
+    const span = spanOf(next, Date.now());
+    if (span !== 'invalid') {
+      void read({ choice: next.choice, span });
+    }
+  };
+  const onChange = (settings: WorkSettings): void => {
+    if (loaded.state === 'loaded') {
+      void read(loaded.shown, settings);
     }
   };
 
@@ -374,6 +563,6 @@ export function WorkScreen(props: WorkScreenProps): ReactElement {
       h('div', null, h('h2', null, messages.work.title), h('p', { className: 'muted' }, messages.work.lead)),
       picker,
     ),
-    contentOf(loaded, onRetry, change, (old, settings) => void regroup(old, settings)),
+    contentOf({ loaded, period, change, onRetry, onPeriod, onChange }),
   );
 }

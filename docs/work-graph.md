@@ -40,9 +40,23 @@ content as tables.
 
 ![The work graph in the light theme](assets/work-graph-light.png)
 
+## The side pane
+
+One pane beside the graph, called **Organise graph**, holds the period, the grouping and your own rules. It is open when
+you arrive. **Move to left** and **Move to right** change its side, and the browser remembers the side. **Hide panel**
+gives the graph the whole width, and **Show panel** brings the pane back. A circle that you click is described in the
+same pane, under **Inspected on graph**.
+
+## Show one period
+
+Under **Time period**, pick **All time**, the last 7, 30 or 90 days, the last year, or **Between two dates**. The
+picture, the list and the counts then show only the changes of those days, counted in UTC with both ends included. A
+line above the graph says which period you see. The grouping stays the one of the whole history, so a period does not
+move changes between features. When a period holds no change, **Show all time** takes you back.
+
 ## Choose how to group
 
-Below the sentence, open the panel **Grouping** and pick one of five ways. Each way has a line under it that names
+In the pane, open **How features are grouped** and pick one of five ways. Each way has a line under it that names
 examples from your own project. The picture changes as soon as Indaba has saved your choice.
 
 | Choice | What a feature is |
@@ -53,31 +67,35 @@ examples from your own project. The picture changes as soon as Indaba has saved 
 | **Packages** | One folder that has a package file, such as `package.json` |
 | **Releases** | One git tag, holding the commits since the tag before it. Commits after the newest tag are `unreleased` |
 
-The box **Count a commit that touches several features in each of them** changes what happens to such a commit.
+The box **Count a change that touches several features in each of them** changes what happens to such a commit.
 Without it, the commit counts in one feature, the one that holds most of its files. With it, the commit counts in every
 feature it touches, and each feature gets only its own files. A commit that names its feature, or that you gave to a
 feature yourself, still counts in that one only.
 
 ## Sort by hand
 
-Open the panel **Your own rules** when Indaba's guess is not what you mean. You do not have to write a file or a
-pattern.
+Open **Your own rules** in the pane when Indaba's guess is not what you mean. You do not have to write a file or a
+pattern. It takes three steps.
 
-**Make a feature from folders.** Type a name in **Feature name**, find folders with **Find a folder**, tick them and
-press **Add feature**. Later commits in those folders go to the feature too.
+1. **Tick what belongs together.** **Unsorted** lists the folders, files and single changes that belong to no feature,
+   and **All folders** lists every folder with the feature it is in now. **Filter list** narrows the rows.
+2. **Check what is selected.** Everything you ticked stays listed here, whatever the filter shows. **Remove** unticks
+   one item and **Clear all** unticks them all. Closing the section or hiding the pane also clears the selection.
+3. **Name the feature.** Type a name or pick an existing one, and press **Save rule**. A rule for a file or a folder
+   also applies to later commits, whereas a rule for a single change applies to that change only.
 
-**Sort what is unsorted.** Under **Sort what is unsorted** you find the files, folders and commits that belong to no
-feature. Tick some of them, type a name in **Give to feature** and press **Assign**. A choice of a file or a folder also
-applies to later commits. A choice of a commit applies to that commit only.
+After a save, the feature is drawn on the inner ring, ringed and marked **Updated**, and a sentence says how many
+commits and files moved. A feature that you made is always drawn, even when it holds no commit in the period you see.
+A folder or file rule wins a commit only when it covers most of the commit's files, so a rule can move nothing, and the
+sentence then says so.
 
-**Undo.** Every choice is listed under **Your choices**. Press **Undo** next to it to take it back.
+**Undo.** Every rule is listed under **Saved rules**. Press **Undo** next to it to take it back.
 
 When two choices meet, a choice for a commit wins over one for a file, and a choice for a file wins over one for its
 folder. These choices do not apply while you group by **Releases**.
 
-A few limits apply. You can keep up to 500 choices. The list shows the 200 newest unsorted commits, and the folder
-search shows 100 folders at a time, so type more to narrow it. A choice names a path as it was when the commit was made,
-so it does not follow a file that you rename later.
+A few limits apply. You can keep up to 500 rules, and the list shows the 200 newest unsorted commits. A choice names a
+path as it was when the commit was made, so it does not follow a file that you rename later.
 
 **Where it is saved.** Indaba saves the grouping and your choices in `.indaba/graph/settings.json` inside the project,
 on your computer only, and [`indaba graph`](cli.md#graph) uses them too. If that file is damaged, or was added to git,

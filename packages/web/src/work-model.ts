@@ -2,7 +2,85 @@
  * The pure part of the Graph screen (specs/work-graph-web): what is next to what, what a search finds, and where the
  * picture is zoomed to. The layout itself is `layoutWorkGraph` of @indaba/core.
  */
-import type { WorkGraphSummary, WorkLayout, WorkLayoutNode, WorkRuleName } from '@indaba/core';
+import type { WorkGraphSummary, WorkLayout, WorkLayoutNode, WorkRuleName, WorkSettings } from '@indaba/core';
+
+/** The periods a person can choose (specs/work-graph-feature-rules, AC-18), in the order they are offered. */
+export const PERIODS = ['all', '7', '30', '90', 'year', 'custom'] as const;
+export type PeriodChoice = (typeof PERIODS)[number];
+
+export interface Period {
+  readonly choice: PeriodChoice;
+  /** The two days of `custom`, as a date input holds them. */
+  readonly from: string;
+  readonly to: string;
+}
+
+export const ALL_TIME: Period = { choice: 'all', from: '', to: '' };
+
+export interface Span {
+  readonly since: string;
+  readonly until: string;
+}
+
+const DAY_MS = 86_400_000;
+const DAYS: Readonly<Record<'7' | '30' | '90' | 'year', number>> = { '7': 7, '30': 30, '90': 90, year: 365 };
+
+/** The day `back` days before `now`, in UTC as git times are read. */
+const dayBefore = (now: number, back: number): string =>
+  new Date(now - back * DAY_MS).toISOString().slice(0, 10);
+
+/** The period as the person chose it, with the last 30 days filled in when they first ask for two dates. */
+export function choosePeriod(period: Period, choice: PeriodChoice, now: number): Period {
+  if (choice !== 'custom' || period.from !== '' || period.to !== '') {
+    return { ...period, choice };
+  }
+  return { choice, from: dayBefore(now, 29), to: dayBefore(now, 0) };
+}
+
+/**
+ * The days to ask for, both included: `all` for the whole history, and `invalid` when two dates are incomplete or in
+ * the wrong order.
+ */
+export function spanOf(period: Period, now: number): Span | 'all' | 'invalid' {
+  const { choice, from, to } = period;
+  if (choice === 'all') {
+    return 'all';
+  }
+  if (choice === 'custom') {
+    return from === '' || to === '' || from > to ? 'invalid' : { since: from, until: to };
+  }
+  return { since: dayBefore(now, DAYS[choice] - 1), until: dayBefore(now, 0) };
+}
+
+/**
+ * The summary with a feature for every name a person gave that holds no commit here, so that a feature made by hand is
+ * always drawn (AC-17). They go last, so the indices of `touches` stay.
+ */
+export function withHandMade(summary: WorkGraphSummary, settings: WorkSettings): WorkGraphSummary {
+  if (summary.grouping.mode === 'releases') {
+    return summary;
+  }
+  const known = new Set(summary.features.map((feature) => feature.name));
+  const missing = [...new Set(settings.assignments.map((a) => a.feature))].filter((name) => !known.has(name));
+  if (missing.length === 0) {
+    return summary;
+  }
+  const empty = { commits: 0, fileCount: 0, firstTime: 0, lastTime: 0, rules: {} };
+  return { ...summary, features: [...summary.features, ...missing.map((name) => ({ name, ...empty }))] };
+}
+
+/** How many commits and files a feature gained between two readings; negative when it lost some. */
+export function movedBetween(
+  before: WorkGraphSummary,
+  after: WorkGraphSummary,
+  feature: string,
+): { readonly commits: number; readonly files: number } {
+  const of = (summary: WorkGraphSummary) => summary.features.find((f) => f.name === feature);
+  return {
+    commits: (of(after)?.commits ?? 0) - (of(before)?.commits ?? 0),
+    files: (of(after)?.fileCount ?? 0) - (of(before)?.fileCount ?? 0),
+  };
+}
 
 /** Half the side of the square the picture is drawn in; the layout stays within 500 and the rest is for names. */
 export const HALF = 570;

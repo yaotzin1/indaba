@@ -1,20 +1,16 @@
 import type { WorkGrouping, WorkGroupingChoice, WorkGroupingMode } from '@indaba/core';
 
-/** What each grouping does: its sentence, how its examples are introduced, and what it says with none. */
+/** What each grouping does: its sentence before the examples, what follows them, and what it says with none. */
 const CHOICES: Readonly<Record<WorkGroupingMode, readonly [string, string, string]>> = {
   auto: [
-    'Auto uses what each commit says and where its files are',
-    'for example the folders',
-    'It found no project folders.',
+    'Combines change notes and project folders',
+    ' (recommended)',
+    'Uses change notes and folder names; no main folders stood out yet.',
   ],
-  specs: ['Specs makes one feature of each folder under specs', 'for example', 'This project has none.'],
-  folders: ['Folders makes one feature of each main folder', 'for example', 'This project has none.'],
-  packages: [
-    'Packages makes one feature of each folder with a package file',
-    'for example',
-    'This project has none.',
-  ],
-  releases: ['Releases makes one group of each git tag', 'for example', 'This project has no tag.'],
+  specs: ['Makes one feature per folder under specs/', '', 'This project has no specs/ folders.'],
+  folders: ['Makes one feature per main folder', '', 'This project has no main folders yet.'],
+  packages: ['Makes one feature per package folder', '', 'This project has no package folders.'],
+  releases: ['Makes one group per tagged version', '', 'This project has no tagged versions yet.'],
 };
 
 const counted = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? '' : 's'}`;
@@ -121,13 +117,42 @@ export const messages = {
     zoomOut: 'Zoom out',
     zoomReset: 'Show the whole graph',
     keys: 'Arrow keys move between nodes. Enter selects. Shift with arrows moves the picture, + and - zoom, 0 resets.',
-    detailsLabel: 'Details',
-    detailsNone: 'Select a node to read about it.',
+    detailsLabel: 'Inspected on graph',
+    hint: 'Click any circle to read its details, or move with the arrow keys and press Enter.',
     open: 'Open',
     closeGroup: 'Close',
     focus: 'Focus on this',
     overview: 'Back to the overview',
-    clear: 'Clear selection',
+    clear: 'Close details',
+    pickUnsorted: 'Pick unsorted items',
+    paneTitle: 'Organise graph',
+    moveLeft: 'Move to left',
+    moveRight: 'Move to right',
+    hidePane: 'Hide panel',
+    showPane: 'Show panel',
+    dismiss: 'Dismiss',
+    updated: 'Updated',
+    periodTitle: 'Time period',
+    periodHelp: 'Show only changes saved during this time.',
+    periods: {
+      all: 'All time',
+      '7': 'Last 7 days',
+      '30': 'Last 30 days',
+      '90': 'Last 90 days',
+      year: 'Last year',
+      custom: 'Between two dates',
+    },
+    fromDate: 'From date',
+    toDate: 'To date',
+    wrongDates: 'Choose a start date that is on or before the end date.',
+    emptyPeriod: 'No changes in this period',
+    emptyPeriodBody: (since: string, until: string): string =>
+      `No changes were saved between ${since} and ${until}. Pick a wider period or show everything.`,
+    showAll: 'Show all time',
+    showingAll: (commits: number, files: number): string =>
+      `Showing all time: ${counted(commits, 'commit')} (saved sets of changes) across ${counted(files, 'file')}.`,
+    showingPeriod: (label: string, since: string, until: string, commits: number, files: number): string =>
+      `Showing ${label} (${since} to ${until}): ${counted(commits, 'commit')} across ${counted(files, 'file')}.`,
     project: 'Project',
     feature: 'Feature',
     file: 'File',
@@ -162,7 +187,9 @@ export const messages = {
       const each = grouping.shared === 'each' && grouping.mode !== 'releases';
       return `${groupingSentence(grouping)}${each ? ' A commit that touches several features counts in each.' : ''}`;
     },
-    panelTitle: 'Grouping',
+    panelTitle: 'How features are grouped',
+    panelHelp:
+      'Choose how Indaba turns project history into feature circles. Your own rules override every choice except Releases.',
     modes: {
       auto: 'Auto',
       specs: 'Specs',
@@ -171,14 +198,15 @@ export const messages = {
       releases: 'Releases',
     },
     choice: ({ mode, count, examples }: WorkGroupingChoice): string => {
-      const [lead, example, none] = CHOICES[mode];
-      return count === 0 ? `${lead}. ${none}` : `${lead}, ${example} ${examples.join(' and ')}.`;
+      const [lead, after, none] = CHOICES[mode];
+      return count === 0 ? none : `${lead}, such as ${examples.join(' and ')}${after}.`;
     },
-    sharedEach: 'Count a commit that touches several features in each of them',
-    saving: 'Saving the grouping…',
-    unreadable: 'The saved grouping could not be read, so Auto is used.',
-    unsaved: 'The grouping could not be saved. It applies until the server stops.',
-    changeFailed: 'The grouping could not be changed.',
+    sharedEach: 'Count a change that touches several features in each of them',
+    sharedHelp: 'When unticked, each change goes to the single feature that holds most of its files.',
+    saving: 'Updating the graph…',
+    unreadable: 'The saved rules file could not be read, so Auto grouping is used.',
+    unsaved: 'Your change applies now, although it could not be saved to disk.',
+    changeFailed: 'The graph could not be updated. Try again.',
     rule: (rule: string, kind: 'recorded' | 'guessed' | 'none', count: number): string => {
       const names: Readonly<Record<string, string>> = {
         trailer: 'Indaba-Feature trailer',

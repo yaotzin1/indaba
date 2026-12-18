@@ -140,7 +140,11 @@ export interface Client {
   contract(): Promise<ContractResponse>;
   runs(): Promise<readonly RunSummary[]>;
   /** The work graph of one of the server's folders, or undefined when this server does not offer it. */
-  workGraph(root: number): Promise<WorkGraphResponse | undefined>;
+  workGraph(
+    root: number,
+    /** Only the commits between these days (`YYYY-MM-DD`, UTC), both included; absent means all of them. */
+    period?: { readonly since: string; readonly until: string },
+  ): Promise<WorkGraphResponse | undefined>;
   /** Saves how the work graph of a folder is grouped. Any answer but 200 is an `ApiFailure`. */
   saveWorkSettings(root: number, settings: WorkSettings): Promise<WorkSettingsResponse>;
   run(id: string): Promise<RunView>;
@@ -836,10 +840,11 @@ export function createClient(options: ClientOptions): Client {
       return items.filter(isRunSummary);
     },
 
-    async workGraph(root) {
+    async workGraph(root, period) {
       let body: unknown;
       try {
-        body = await json(`/graph?root=${root}`);
+        const span = period === undefined ? '' : `&since=${period.since}&until=${period.until}`;
+        body = await json(`/graph?root=${root}${span}`);
       } catch (error) {
         if (error instanceof ApiFailure && error.failure.kind === 'not_found') {
           return undefined;

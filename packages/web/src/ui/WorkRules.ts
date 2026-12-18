@@ -1,6 +1,7 @@
 /**
- * Rules of your own (specs/work-graph-feature-rules, AC-07 and AC-10): a person gives folders, files and commits to a
- * feature and can undo each choice. It changes only the `assignments` of the settings.
+ * Rules of your own (specs/work-graph-feature-rules, AC-07, AC-10, AC-15 and AC-16): a person ticks folders, files and
+ * commits, sees what is selected in one place, and gives it to a feature. It changes only the `assignments` of the
+ * settings. The selection lives in this component, so closing or hiding it clears the selection.
  */
 
 import {
@@ -16,9 +17,8 @@ import { createElement as h, type ReactElement, useMemo, useState } from 'react'
 import { dayOf } from '../work-model.js';
 import { rulesMessages } from '../work-rules-messages.js';
 
-/** The most folders offered for one search. */
-const OFFERED = 100;
 const UNSORTED = 'unsorted';
+const KINDS = ['folder', 'file', 'commit'] as const;
 
 export interface WorkRulesProps {
   readonly summary: WorkGraphSummary;
@@ -31,6 +31,8 @@ interface Entry {
   readonly kind: WorkAssignmentKind;
   readonly target: string;
   readonly label: string;
+  /** The feature a folder is in now. */
+  readonly current?: string;
 }
 
 const keyOf = (entry: { readonly kind: string; readonly target: string }): string =>
@@ -44,34 +46,51 @@ const isTarget = (entry: Entry): boolean => allowed({ kind: entry.kind, target: 
 
 const parentOf = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf('/')));
 
-function foldersOf(paths: readonly string[]): readonly string[] {
-  const folders = new Set<string>();
-  for (const path of paths) {
-    for (let folder = parentOf(path); folder !== ''; folder = parentOf(folder)) {
-      folders.add(folder);
+/** Every folder of the project, with the feature most changes of its files belong to. */
+function allFolders(summary: WorkGraphSummary): readonly Entry[] {
+  const folders = new Map<string, Map<number, number>>();
+  for (const file of summary.files) {
+    for (let folder = parentOf(file.path); folder !== ''; folder = parentOf(folder)) {
+      const votes = folders.get(folder) ?? new Map<number, number>();
+      for (const [feature, commits] of file.touches) {
+        votes.set(feature, (votes.get(feature) ?? 0) + commits);
+      }
+      folders.set(folder, votes);
     }
   }
-  return [...folders].sort();
+  return [...folders]
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([folder, votes]): Entry => {
+      const most = [...votes].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
+      const current = most === undefined ? undefined : summary.features[most[0]]?.name;
+      return {
+        kind: 'folder',
+        target: folder,
+        label: folder,
+        ...(current === undefined ? {} : { current }),
+      };
+    })
+    .filter(isTarget);
 }
 
-const entry = (kind: WorkAssignmentKind, target: string, label = target): Entry => ({ kind, target, label });
-
 /** What belongs to no feature. An entry that could not be saved, such as a cleaned path, is not offered. */
-function unsortedOf(summary: WorkGraphSummary) {
+function unsortedOf(summary: WorkGraphSummary): readonly Entry[] {
   const at = summary.features.findIndex((feature) => feature.name === UNSORTED);
   const paths = summary.files
     .filter((file) => file.touches.some(([feature]) => feature === at))
     .map((file) => file.path);
   const folders = [...new Set(paths.map(parentOf))].filter((folder) => folder !== '').sort();
-  return {
-    files: paths.map((path) => entry('file', path)).filter(isTarget),
-    folders: folders.map((folder) => entry('folder', folder)).filter(isTarget),
-    commits: summary.unsortedCommits
-      .map((commit) =>
-        entry('commit', commit.id, `${commit.id.slice(0, 7)} ${dayOf(commit.time)} ${commit.subject}`),
-      )
-      .filter(isTarget),
-  };
+  return [
+    ...folders.map((folder): Entry => ({ kind: 'folder', target: folder, label: folder })),
+    ...paths.map((path): Entry => ({ kind: 'file', target: path, label: path })),
+    ...summary.unsortedCommits.map(
+      (commit): Entry => ({
+        kind: 'commit',
+        target: commit.id,
+        label: `${dayOf(commit.time)} — ${commit.subject} (${commit.id.slice(0, 7)})`,
+      }),
+    ),
+  ].filter(isTarget);
 }
 
 /** The settings with these choices added, or undefined when there is no room for them. */
@@ -91,63 +110,63 @@ function withChoices(
     : next;
 }
 
-/** A list of checkboxes. */
-function Picks(props: {
-  readonly title: string;
-  readonly entries: readonly Entry[];
-  readonly picked: ReadonlyMap<string, Entry>;
-  readonly toggle: (entry: Entry) => void;
-}): ReactElement | null {
-  const { title, entries, picked, toggle } = props;
-  if (entries.length === 0) {
-    return null;
-  }
-  return h(
-    'fieldset',
-    null,
-    h('legend', null, title),
-    h(
-      'ul',
-      { className: 'work-rules-list' },
-      ...entries.map((item) =>
-        h(
-          'li',
-          { key: keyOf(item) },
-          h(
-            'label',
-            null,
-            h('input', { type: 'checkbox', checked: picked.has(keyOf(item)), onChange: () => toggle(item) }),
-            item.label,
-          ),
-        ),
-      ),
-    ),
-  );
-}
+const button = (label: string, act: () => void, more: object = {}): ReactElement =>
+  h('button', { key: label, type: 'button', onClick: act, ...more }, label);
 
-/** A set of picked entries, the feature they go to, and what stops them from being given to it. */
-function useChoice(props: WorkRulesProps, nothingPicked: string) {
+const textInput = (
+  label: string,
+  value: string,
+  placeholder: string,
+  set: (value: string) => void,
+): ReactElement =>
+  h(
+    'label',
+    { className: 'work-rules-field' },
+    label,
+    h('input', {
+      className: 'work-input',
+      type: 'text',
+      value,
+      placeholder,
+      onChange: (event: { readonly target: { readonly value: string } }) => set(event.target.value),
+    }),
+  );
+
+function RulesForm(props: WorkRulesProps): ReactElement {
+  const { summary, settings, busy, onChange } = props;
   const [picked, setPicked] = useState<ReadonlyMap<string, Entry>>(new Map());
   const [name, setName] = useState('');
   const [problem, setProblem] = useState<string | undefined>(undefined);
+  const [query, setQuery] = useState('');
+  const [wantedTab, setTab] = useState<'unsorted' | 'all' | undefined>(undefined);
+  const unsorted = useMemo(() => unsortedOf(summary), [summary]);
+  const folders = useMemo(() => allFolders(summary), [summary]);
+  const tab = wantedTab ?? (unsorted.length > 0 ? 'unsorted' : 'all');
+  const wanted = query.trim().toLowerCase();
+  const matching = (entries: readonly Entry[]): readonly Entry[] =>
+    entries.filter((item) => item.label.toLowerCase().includes(wanted));
+  const features = summary.features.map((f) => f.name).filter((f) => f !== UNSORTED);
+  const feature = name.trim();
+  const selected = [...picked.values()];
+
   const toggle = (item: Entry): void => {
     const next = new Map(picked);
     if (!next.delete(keyOf(item))) {
       next.set(keyOf(item), item);
     }
     setPicked(next);
+    setProblem(undefined);
   };
-  const submit = (): void => {
-    const feature = name.trim();
+  const save = (): void => {
     if (!isFeatureName(feature)) {
       setProblem(rulesMessages.badName);
       return;
     }
     if (picked.size === 0) {
-      setProblem(nothingPicked);
+      setProblem(rulesMessages.noSelection);
       return;
     }
-    const next = withChoices(props.settings, [...picked.values()], feature);
+    const next = withChoices(settings, selected, feature);
     if (next === undefined) {
       setProblem(rulesMessages.full);
       return;
@@ -155,136 +174,152 @@ function useChoice(props: WorkRulesProps, nothingPicked: string) {
     setProblem(undefined);
     setPicked(new Map());
     setName('');
-    props.onChange(next);
+    onChange(next);
   };
-  return { picked, toggle, name, setName, problem, submit };
-}
 
-function textInput(label: string, value: string, set: (value: string) => void): ReactElement {
+  const row = (item: Entry): ReactElement =>
+    h(
+      'li',
+      { key: keyOf(item) },
+      h(
+        'label',
+        { className: 'work-pick-row' },
+        h('input', {
+          type: 'checkbox',
+          checked: picked.has(keyOf(item)),
+          onChange: () => toggle(item),
+        }),
+        h('span', { className: 'work-pick-name' }, item.label),
+        h('span', { className: 'work-badge' }, rulesMessages.kind[item.kind]),
+        item.current === undefined
+          ? null
+          : h('span', { className: 'muted' }, rulesMessages.currentlyIn(item.current)),
+      ),
+    );
+  const rows = (): readonly ReactElement[] => {
+    const found = matching(tab === 'unsorted' ? unsorted : folders);
+    if (found.length === 0) {
+      const none = wanted === '' ? rulesMessages.nothingUnsorted : rulesMessages.noMatch(query.trim());
+      return [h('p', { key: 'none', className: 'muted' }, none)];
+    }
+    if (tab === 'all') {
+      return [h('ul', { key: 'all', className: 'work-rules-list' }, ...found.map(row))];
+    }
+    return KINDS.flatMap((kind): ReactElement[] => {
+      const items = found.filter((item) => item.kind === kind);
+      return items.length === 0
+        ? []
+        : [
+            h('h5', { key: `${kind}-title` }, rulesMessages.groups[kind](items.length)),
+            h('ul', { key: kind, className: 'work-rules-list' }, ...items.map(row)),
+          ];
+    });
+  };
+  const tabButton = (value: 'unsorted' | 'all', label: string): ReactElement =>
+    button(label, () => setTab(value), { 'aria-pressed': tab === value });
+
+  let preview: string = rulesMessages.idle;
+  if (picked.size > 0 && isFeatureName(feature)) {
+    preview = features.includes(feature)
+      ? rulesMessages.willMove(feature)
+      : rulesMessages.willCreate(feature);
+  }
+
   return h(
-    'label',
+    'div',
     null,
-    label,
-    h('input', {
-      className: 'work-input',
-      type: 'text',
-      value,
-      onChange: (event: { readonly target: { readonly value: string } }) => set(event.target.value),
-    }),
-  );
-}
-
-function submitRow(
-  input: ReactElement | null,
-  button: string,
-  busy: boolean,
-  choice: { readonly problem: string | undefined; readonly submit: () => void },
-): readonly ReactElement[] {
-  return [
+    h('h4', null, rulesMessages.step1),
+    h('p', { className: 'muted' }, rulesMessages.step1Help),
     h(
       'div',
-      { key: 'row', className: 'work-rules-row' },
-      input,
-      h('button', { type: 'button', disabled: busy, onClick: choice.submit }, button),
+      { className: 'work-rules-row', role: 'group', 'aria-label': rulesMessages.tabsLabel },
+      tabButton('unsorted', rulesMessages.unsortedTab(unsorted.length)),
+      tabButton('all', rulesMessages.allTab(folders.length)),
     ),
-    h('p', { key: 'problem', role: 'alert', className: 'note', hidden: !choice.problem }, choice.problem),
-  ];
-}
-
-function AddFeature(props: WorkRulesProps): ReactElement {
-  const choice = useChoice(props, rulesMessages.noFolder);
-  const [query, setQuery] = useState('');
-  const { files } = props.summary;
-  const folders = useMemo(() => foldersOf(files.map((file) => file.path)), [files]);
-  const wanted = query.trim().toLowerCase();
-  const matches = folders
-    .filter((folder) => folder.toLowerCase().includes(wanted))
-    .map((folder) => entry('folder', folder))
-    .filter(isTarget)
-    .slice(0, OFFERED);
-  // A picked folder stays in sight when the search no longer finds it, so nothing hidden is given away.
-  const shown = new Set(matches.map(keyOf));
-  const kept = [...choice.picked.values()].filter((item) => !shown.has(keyOf(item)));
-  return h(
-    'section',
-    null,
     h(
       'div',
       { className: 'work-rules-row' },
-      textInput(rulesMessages.featureName, choice.name, choice.setName),
-      textInput(rulesMessages.findFolder, query, setQuery),
+      textInput(rulesMessages.filter, query, rulesMessages.filterHint, setQuery),
+      query === '' ? null : button(rulesMessages.clearFilter, () => setQuery('')),
     ),
-    h(Picks, {
-      title: rulesMessages.folders,
-      entries: [...kept, ...matches],
-      picked: choice.picked,
-      toggle: choice.toggle,
-    }),
-    ...submitRow(null, rulesMessages.addFeature, props.busy, choice),
+    h('div', { className: 'work-pick-list' }, ...rows()),
+    h(
+      'div',
+      { className: 'work-selected' },
+      h(
+        'div',
+        { className: 'work-rules-row' },
+        h('h4', null, rulesMessages.step2(picked.size)),
+        picked.size === 0 ? null : button(rulesMessages.clearAll, () => setPicked(new Map())),
+      ),
+      picked.size === 0
+        ? h('p', { className: 'muted' }, rulesMessages.nothingSelected)
+        : h(
+            'ul',
+            { className: 'work-rules-list' },
+            ...selected.map((item) =>
+              h(
+                'li',
+                { key: keyOf(item), className: 'work-rules-row' },
+                h('span', { className: 'work-pick-name' }, `${rulesMessages.kind[item.kind]}: ${item.label}`),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    'aria-label': rulesMessages.unselect(item.label),
+                    onClick: () => toggle(item),
+                  },
+                  rulesMessages.remove,
+                ),
+              ),
+            ),
+          ),
+    ),
+    h('h4', null, rulesMessages.step3),
+    textInput(rulesMessages.featureName, name, rulesMessages.featureHint, setName),
+    features.length === 0
+      ? null
+      : h(
+          'div',
+          { className: 'work-rules-row work-chips' },
+          h('span', { className: 'muted' }, rulesMessages.existing),
+          ...features.map((existing) =>
+            button(existing, () => setName(existing), { className: 'work-match' }),
+          ),
+        ),
+    h('p', { className: 'muted' }, preview),
+    button(rulesMessages.save, save, { disabled: busy }),
+    h('p', { role: 'alert', className: 'note', hidden: problem === undefined }, problem),
   );
 }
 
-function SortUnsorted(props: WorkRulesProps): ReactElement {
-  const choice = useChoice(props, rulesMessages.noEntry);
-  const { summary } = props;
-  const { files, folders, commits } = useMemo(() => unsortedOf(summary), [summary]);
-  const title = h('h4', null, rulesMessages.sortTitle);
-  if (files.length + folders.length + commits.length === 0) {
-    return h('section', null, title, h('p', { className: 'muted' }, rulesMessages.nothingUnsorted));
-  }
-  const list = (name: string, entries: readonly Entry[]): ReactElement =>
-    h(Picks, { title: name, entries, picked: choice.picked, toggle: choice.toggle });
-  return h(
-    'section',
-    null,
-    title,
-    list(rulesMessages.files, files),
-    list(rulesMessages.folders, folders),
-    list(rulesMessages.commits, commits),
-    ...submitRow(
-      textInput(rulesMessages.target, choice.name, choice.setName),
-      rulesMessages.assign,
-      props.busy,
-      choice,
-    ),
-  );
-}
-
-function Choices(props: WorkRulesProps): ReactElement {
+function SavedRules(props: WorkRulesProps): ReactElement {
   const { settings, busy, onChange } = props;
   const { assignments } = settings;
   return h(
     'section',
     null,
-    h('h4', null, rulesMessages.choices),
+    h('h4', null, rulesMessages.saved(assignments.length)),
+    h('p', { className: 'muted' }, rulesMessages.savedHelp),
     assignments.length === 0
-      ? h('p', { className: 'muted' }, rulesMessages.noChoices)
+      ? h('p', { className: 'muted' }, rulesMessages.noRules)
       : h(
           'ul',
           { className: 'work-rules-list' },
-          ...assignments.map((assignment) =>
-            h(
+          ...assignments.map((assignment) => {
+            const { kind, target, feature } = assignment;
+            const shown = kind === 'commit' ? target.slice(0, 7) : target;
+            return h(
               'li',
               { key: keyOf(assignment), className: 'work-rules-row' },
-              h('span', { className: 'muted' }, rulesMessages.kind[assignment.kind]),
-              h(
-                'span',
-                null,
-                assignment.kind === 'commit' ? assignment.target.slice(0, 7) : assignment.target,
-              ),
-              h('span', null, assignment.feature),
-              h(
-                'button',
-                {
-                  type: 'button',
-                  disabled: busy,
-                  onClick: () =>
-                    onChange({ ...settings, assignments: assignments.filter((a) => a !== assignment) }),
-                },
+              h('span', { className: 'work-pick-name' }, `${rulesMessages.kind[kind]} ${shown} → ${feature}`),
+              button(
                 rulesMessages.undo,
+                () => onChange({ ...settings, assignments: assignments.filter((a) => a !== assignment) }),
+                { disabled: busy },
               ),
-            ),
-          ),
+            );
+          }),
         ),
   );
 }
@@ -296,8 +331,8 @@ export function WorkRules(props: WorkRulesProps): ReactElement {
   return h(
     'div',
     { className: 'work-rules-panel' },
-    h(AddFeature, props),
-    h(SortUnsorted, props),
-    h(Choices, props),
+    h('p', { className: 'muted' }, rulesMessages.lead),
+    h(RulesForm, props),
+    h(SavedRules, props),
   );
 }

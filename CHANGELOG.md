@@ -15,6 +15,20 @@ port". The PHP prototype that preceded them was never published.
 
 ## [Unreleased]
 
+### Added
+
+- **The Graph screen has one side pane, a period and visible effects** (minor; track `feature`;
+  `specs/work-graph-feature-rules`, slice 3b). Grouping, your own rules and the period are in one pane that can be put
+  on either side or hidden. What is selected is listed with its count, and a saved rule highlights its feature and says
+  how many commits and files moved. `GET /api/v1/graph` takes `since` and `until` (`YYYY-MM-DD`, both included; web
+  contract 1.10.0), and `@indaba/server` exports `WorkPeriod`, which `WorkGraphProvider` takes as an optional third
+  argument.
+
+### Fixed
+
+- A feature made by hand could be missing from the drawn graph, because it was folded into `Other features` when others
+  held more commits. It is now always drawn.
+
 ### Changed
 
 - **Breaking: the work graph detects project folders by default and skips non-feature branch and scope names** (major,

@@ -36,6 +36,10 @@ export interface WorkDetailsProps {
   readonly onOpen: (id: string | undefined) => void;
   readonly onFocus: (id: string | undefined) => void;
   readonly onClose: () => void;
+  /** Jumps to the unsorted items of the pane; absent while the pane is hidden. */
+  readonly onPickUnsorted?: (() => void) | undefined;
+  /** Brings the hidden pane back; absent while it is shown. */
+  readonly onShowPane?: (() => void) | undefined;
 }
 
 const facts = (rows: readonly (readonly [string, ReactNode])[]): ReactElement =>
@@ -118,8 +122,13 @@ function featureBody(props: WorkDetailsProps, feature: WorkSummaryFeature): Body
       facts([
         [messages.work.facts.commits, feature.commits],
         [messages.work.facts.files, feature.fileCount],
-        [messages.work.facts.first, dayOf(feature.firstTime)],
-        [messages.work.facts.last, dayOf(feature.lastTime)],
+        // A feature made by hand may hold no commit here, and then it has no dates.
+        ...(feature.commits === 0
+          ? []
+          : ([
+              [messages.work.facts.first, dayOf(feature.firstTime)],
+              [messages.work.facts.last, dayOf(feature.lastTime)],
+            ] as const)),
       ]),
       h('h4', { key: 'rules-title' }, messages.work.rulesTitle),
       h(Rules, { key: 'rules', rules: feature.rules }),
@@ -207,23 +216,14 @@ function body(props: WorkDetailsProps, id: string): Body {
 const button = (label: string, act: () => void): ReactElement =>
   h('button', { key: label, type: 'button', onClick: act }, label);
 
-/** What is known about the selected node, with what can be done with it. */
-export function WorkDetails(props: WorkDetailsProps): ReactElement {
-  const { id, open, focus } = props;
-  const panel = { className: 'panel work-details', 'aria-label': messages.work.detailsLabel };
-  if (id === undefined) {
-    return h(
-      'aside',
-      panel,
-      h('h3', null, messages.work.detailsLabel),
-      h('p', { className: 'muted' }, messages.work.detailsNone),
-      h('p', { className: 'muted' }, messages.work.keys),
-    );
-  }
+/** The card of the node inspected on the graph, with what can be done with it. */
+export function WorkDetails(props: WorkDetailsProps & { readonly id: string }): ReactElement {
+  const { id, open, focus, onPickUnsorted, onShowPane } = props;
   const { title, parts } = body(props, id);
   return h(
-    'aside',
-    panel,
+    'section',
+    { className: 'work-details', 'aria-label': messages.work.detailsLabel },
+    h('p', { className: 'muted' }, messages.work.detailsLabel),
     h('h3', null, title),
     h(
       'div',
@@ -239,6 +239,10 @@ export function WorkDetails(props: WorkDetailsProps): ReactElement {
             props.onFocus(focus === id ? undefined : id),
           ),
       button(messages.work.clear, props.onClose),
+      id === 'group:unsorted' && onPickUnsorted !== undefined
+        ? button(messages.work.pickUnsorted, onPickUnsorted)
+        : null,
+      onShowPane === undefined ? null : button(messages.work.showPane, onShowPane),
     ),
     ...parts,
   );

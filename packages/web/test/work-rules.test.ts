@@ -11,11 +11,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WorkRules } from '../src/ui/WorkRules.js';
 import { rulesMessages as words } from '../src/work-rules-messages.js';
 
-// specs/work-graph-feature-rules, AC-07 and AC-10: rules of your own.
+// specs/work-graph-feature-rules, AC-07, AC-10, AC-15 and AC-16: rules of your own.
 
 afterEach(cleanup);
 
 const ID = 'abcdef0123'.repeat(4);
+const COMMIT = `1970-01-02 — <b>fix</b> (${ID.slice(0, 7)})`;
 
 const SUMMARY: WorkGraphSummary = {
   version: 1,
@@ -57,55 +58,72 @@ function show(settings: WorkSettings = DEFAULT_WORK_SETTINGS, summary = SUMMARY,
 const type = (label: string, value: string): void => {
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 };
-const tick = (label: string): void => {
-  fireEvent.click(screen.getAllByLabelText(label).at(-1) as HTMLElement);
+/** The row of an entry is a label holding its checkbox, its name and its badge. */
+const tick = (name: string): void => {
+  const box = screen.getAllByRole('checkbox').find((b) => b.parentElement?.children[1]?.textContent === name);
+  fireEvent.click(box as HTMLElement);
 };
 const press = (name: string): void => {
   fireEvent.click(screen.getByRole('button', { name }));
 };
 const problems = (): string[] => screen.queryAllByRole('alert').map((alert) => alert.textContent ?? '');
+const selected = (): string => screen.getByRole('heading', { name: /2\. Selected/ }).textContent ?? '';
 
 describe('rules of your own', () => {
-  it('names a feature and gives it the folders picked, keeping a picked one in sight', () => {
-    const { onChange } = show();
-    press(words.addFeature);
-    expect(problems()).toEqual([words.badName]);
-    type(words.featureName, 'Unsorted');
-    press(words.addFeature);
-    expect(problems()).toEqual([words.badName]);
-    type(words.featureName, ' sign in ');
-    press(words.addFeature);
-    expect(problems()).toEqual([words.noFolder]);
-    fireEvent.click(screen.getAllByLabelText('src/auth')[0] as HTMLElement);
-    type(words.findFolder, 'LIB');
-    expect(screen.queryByLabelText('src')).toBeNull();
-    expect(screen.getByLabelText('src/auth')).toBeTruthy();
-    press(words.addFeature);
-    expect(onChange).toHaveBeenCalledWith({
-      ...DEFAULT_WORK_SETTINGS,
-      assignments: [{ kind: 'folder', target: 'src/auth', feature: 'sign in' }],
-    });
-    expect(problems()).toEqual([]);
+  it('offers the unsorted items first, grouped and named, as text only', () => {
+    const { container } = show();
+    for (const title of ['Unsorted folders (1)', 'Unsorted files (2)', 'Unsorted changes (1)']) {
+      expect(screen.getByRole('heading', { name: title })).toBeTruthy();
+    }
+    expect(screen.getByText(COMMIT)).toBeTruthy();
+    expect(container.querySelector('b')).toBeNull();
+    expect(screen.queryByText('src/auth')).toBeNull();
+    press(words.allTab(4));
+    expect(screen.getByText('src/auth')).toBeTruthy();
+    // `src` and `src/auth` both hold only the file of that feature.
+    expect(screen.getAllByText(words.currentlyIn('login'))).toHaveLength(2);
   });
 
-  it('gives unsorted files, folders and commits a feature, replacing an earlier choice', () => {
+  it('keeps what is selected in sight under a filter and another tab, and unselects it', () => {
+    show();
+    expect(screen.getByText(words.nothingSelected)).toBeTruthy();
+    tick('readme');
+    tick('lib/x');
+    type(words.filter, 'zzz');
+    expect(screen.getByText(words.noMatch('zzz'))).toBeTruthy();
+    press(words.allTab(4));
+    expect(selected()).toBe('2. Selected (2)');
+    expect(screen.getByText('file: readme')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: words.unselect('readme') }));
+    expect(selected()).toBe('2. Selected (1)');
+    press(words.clearFilter);
+    press(words.clearAll);
+    expect(selected()).toBe('2. Selected (0)');
+  });
+
+  it('gives what is selected a feature, replacing an earlier rule, and says what it will do', () => {
     const settings: WorkSettings = {
       ...DEFAULT_WORK_SETTINGS,
       assignments: [{ kind: 'file', target: 'readme', feature: 'old' }],
     };
-    const { onChange, container } = show(settings);
-    expect(container.querySelector('b')).toBeNull();
-    expect(screen.queryByLabelText('src/auth/in.ts')).toBeNull();
-    type(words.target, 'docs');
-    press(words.assign);
-    expect(problems()).toEqual([words.noEntry]);
+    const { onChange } = show(settings);
+    expect(screen.getByText(words.idle)).toBeTruthy();
+    press(words.save);
+    expect(problems()).toEqual([words.badName]);
+    type(words.featureName, 'Unsorted');
+    press(words.save);
+    expect(problems()).toEqual([words.badName]);
+    type(words.featureName, ' docs ');
+    press(words.save);
+    expect(problems()).toEqual([words.noSelection]);
     tick('readme');
     tick('lib/x');
-    tick(`${ID.slice(0, 7)} 1970-01-02 <b>fix</b>`);
-    // Ticked twice is not picked.
-    tick('lib/x/y.ts');
-    tick('lib/x/y.ts');
-    press(words.assign);
+    tick(COMMIT);
+    expect(screen.getByText(words.willCreate('docs'))).toBeTruthy();
+    press('login');
+    expect(screen.getByText(words.willMove('login'))).toBeTruthy();
+    type(words.featureName, 'docs');
+    press(words.save);
     expect(onChange).toHaveBeenCalledWith({
       ...DEFAULT_WORK_SETTINGS,
       assignments: [
@@ -114,9 +132,11 @@ describe('rules of your own', () => {
         { kind: 'commit', target: ID, feature: 'docs' },
       ],
     });
+    expect(selected()).toBe('2. Selected (0)');
+    expect(problems()).toEqual([]);
   });
 
-  it('lists the choices and undoes one', () => {
+  it('lists the saved rules and undoes one', () => {
     const settings: WorkSettings = {
       ...DEFAULT_WORK_SETTINGS,
       assignments: [
@@ -125,18 +145,20 @@ describe('rules of your own', () => {
       ],
     };
     const { onChange } = show(settings);
-    expect(screen.getByText(ID.slice(0, 7))).toBeTruthy();
+    expect(screen.getByRole('heading', { name: words.saved(2) })).toBeTruthy();
+    expect(screen.getByText(`single change ${ID.slice(0, 7)} → a`)).toBeTruthy();
     fireEvent.click(screen.getAllByRole('button', { name: words.undo })[0] as HTMLElement);
     expect(onChange).toHaveBeenCalledWith({ ...settings, assignments: [settings.assignments[1]] });
   });
 
-  it('says when nothing is unsorted and no choice was made', () => {
+  it('says when nothing is unsorted and no rule was saved', () => {
     show(DEFAULT_WORK_SETTINGS, { ...SUMMARY, features: [], files: [], unsortedCommits: [] });
+    press(words.unsortedTab(0));
     expect(screen.getByText(words.nothingUnsorted)).toBeTruthy();
-    expect(screen.getByText(words.noChoices)).toBeTruthy();
+    expect(screen.getByText(words.noRules)).toBeTruthy();
   });
 
-  it('refuses a choice there is no room for', () => {
+  it('refuses a rule there is no room for', () => {
     const settings: WorkSettings = {
       ...DEFAULT_WORK_SETTINGS,
       assignments: Array.from({ length: WORK_ASSIGNMENT_LIMIT }, (_, n) => ({
@@ -146,16 +168,16 @@ describe('rules of your own', () => {
       })),
     };
     const { onChange } = show(settings);
-    type(words.target, 'docs');
+    type(words.featureName, 'docs');
     tick('readme');
-    press(words.assign);
+    press(words.save);
     expect(problems()).toEqual([words.full]);
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  it('waits while saving, and does not apply to releases', () => {
+  it('waits while saving, and is paused for releases', () => {
     show(DEFAULT_WORK_SETTINGS, SUMMARY, true);
-    expect((screen.getByRole('button', { name: words.addFeature }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: words.save }) as HTMLButtonElement).disabled).toBe(true);
     cleanup();
     show({ ...DEFAULT_WORK_SETTINGS, grouping: 'releases' });
     expect(screen.getByText(words.releases)).toBeTruthy();

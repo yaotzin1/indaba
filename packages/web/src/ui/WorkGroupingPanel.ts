@@ -48,9 +48,11 @@ export function WorkGroupingPanel(props: {
       h('input', {
         type: 'checkbox',
         checked: settings.shared === 'each',
+        'aria-describedby': 'work-shared-help',
         onChange: () => onChange({ ...settings, shared: settings.shared === 'each' ? 'one' : 'each' }),
       }),
       messages.work.sharedEach,
     ),
+    h('p', { id: 'work-shared-help', className: 'muted' }, messages.work.sharedHelp),
   );
 }

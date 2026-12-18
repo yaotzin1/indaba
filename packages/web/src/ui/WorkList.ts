@@ -66,6 +66,8 @@ export function WorkList(props: {
   readonly summary: WorkGraphSummary;
   /** The text of the search box: only the features and files whose name holds it are listed. */
   readonly query?: string;
+  /** The feature the last rule changed. */
+  readonly updated?: string | undefined;
 }): ReactElement {
   const { summary } = props;
   const wanted = (props.query ?? '').trim().toLowerCase();
@@ -87,12 +89,22 @@ export function WorkList(props: {
           ? null
           : h(
               'tr',
-              { key: feature.name },
-              h('th', { scope: 'row', className: 'work-cell work-rowhead' }, feature.name),
+              {
+                key: feature.name,
+                className: feature.name === props.updated ? 'work-updated-row' : undefined,
+              },
+              h(
+                'th',
+                { scope: 'row', className: 'work-cell work-rowhead' },
+                feature.name,
+                feature.name === props.updated
+                  ? h('span', { className: 'work-badge' }, messages.work.updated)
+                  : null,
+              ),
               h('td', { className: 'work-cell' }, feature.commits),
               h('td', { className: 'work-cell' }, feature.fileCount),
-              h('td', { className: 'work-cell' }, dayOf(feature.firstTime)),
-              h('td', { className: 'work-cell' }, dayOf(feature.lastTime)),
+              h('td', { className: 'work-cell' }, feature.commits === 0 ? '' : dayOf(feature.firstTime)),
+              h('td', { className: 'work-cell' }, feature.commits === 0 ? '' : dayOf(feature.lastTime)),
               h('td', { className: 'work-cell' }, h(Rules, { rules: feature.rules })),
             );
       },

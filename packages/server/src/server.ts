@@ -56,7 +56,7 @@ import {
 } from './workflow-store.js';
 
 /** The contract between the page and the server; the major is what the page checks. */
-export const CONTRACT_VERSION = '1.9.0';
+export const CONTRACT_VERSION = '1.10.0';
 
 const API = '/api/v1';
 const SETTINGS_PATH = `${API}/settings/logging`;
@@ -111,10 +111,43 @@ export interface LoggingSettingsBackend {
 const DEFAULT_POLL_MS = 1000;
 const DEFAULT_COALESCE_MS = 50;
 
+/** A span of time in seconds since the epoch, both ends included; an absent end is open. */
+export interface WorkPeriod {
+  readonly since?: number;
+  readonly until?: number;
+}
+
+/** A `YYYY-MM-DD` day in UTC as seconds since the epoch, or undefined when the text is not a real day. */
+function daySeconds(text: string): number | undefined {
+  const time = /^\d{4}-\d{2}-\d{2}$/.test(text) ? Date.parse(`${text}T00:00:00Z`) : Number.NaN;
+  return Number.isNaN(time) || new Date(time).toISOString().slice(0, 10) !== text ? undefined : time / 1000;
+}
+
+/** The `since` and `until` days of a request; `invalid` when one is not a day or they are in the wrong order. */
+function periodOf(url: string): WorkPeriod | 'invalid' {
+  const query = new URL(url, 'http://localhost').searchParams;
+  const period: { since?: number; until?: number } = {};
+  for (const name of ['since', 'until'] as const) {
+    const text = query.get(name);
+    if (text === null) {
+      continue;
+    }
+    const seconds = daySeconds(text);
+    if (seconds === undefined) {
+      return 'invalid';
+    }
+    period[name] = name === 'since' ? seconds : seconds + 86_399;
+  }
+  const { since, until } = period;
+  return since !== undefined && until !== undefined && since > until ? 'invalid' : period;
+}
+
 /** What the command line reads from a served folder for the work graph (specs/work-graph-web). */
 export type WorkGraphProvider = (
   root: string,
   settings: WorkSettings,
+  /** Only the commits of this span; an empty one is the whole history. */
+  period?: WorkPeriod,
 ) => Promise<{ readonly state: 'ok' | 'not_git_repository'; readonly graph?: WorkGraphSummary }>;
 
 /** The saved grouping of a served folder. The command line supplies it, so the server writes no file itself. */
@@ -701,11 +734,19 @@ export async function startServer(options: ServerOptions): Promise<ServerHandle>
       return;
     }
     const { index, root } = served;
+    const period = periodOf(req.url ?? '/');
+    if (period === 'invalid') {
+      refuse(req, res, 422, {
+        code: 'invalid_period',
+        message: 'A period is two days written as YYYY-MM-DD, the first not after the second.',
+      });
+      return;
+    }
     const { settings, state } = await settingsOf(index, root);
-    const key = `${index} ${JSON.stringify(settings)}`;
+    const key = `${index} ${JSON.stringify(period)} ${JSON.stringify(settings)}`;
     let pending = reading.get(key);
     if (pending === undefined) {
-      pending = options.graph(root, settings).finally(() => reading.delete(key));
+      pending = options.graph(root, settings, period).finally(() => reading.delete(key));
       reading.set(key, pending);
     }
     const answer = await pending;

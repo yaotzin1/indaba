@@ -45,6 +45,7 @@ export interface UiServerOptions {
   readonly graph?: (
     root: string,
     settings: WorkSettings,
+    period?: { readonly since?: number; readonly until?: number },
   ) => Promise<{ readonly state: 'ok' | 'not_git_repository'; readonly graph?: WorkGraphSummary }>;
   readonly graphSettings?: UiWorkSettingsBackend;
   readonly roots: readonly string[];

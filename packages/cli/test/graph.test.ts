@@ -244,6 +244,7 @@ describe('indaba graph --open', () => {
     const dir = await repository();
     const stop = new AbortController();
     let provided: unknown;
+    let narrowed: unknown;
     let opened = '';
     const captured = captureIo(dir, {});
     const done = main(['graph', '--open'], {
@@ -258,6 +259,8 @@ describe('indaba graph --open', () => {
           defaultPageDirectory: () => '/page',
           startServer: async (options) => {
             provided = await options.graph?.(options.roots[0] ?? '', DEFAULT_WORK_SETTINGS);
+            // A period that ends before any commit leaves the graph empty (AC-18).
+            narrowed = await options.graph?.(options.roots[0] ?? '', DEFAULT_WORK_SETTINGS, { until: 1 });
             return { url: 'http://127.0.0.1:1/#token=abc', port: 1, close: async () => {} };
           },
         },
@@ -270,6 +273,7 @@ describe('indaba graph --open', () => {
     expect(await done).toBe(0);
     expect(opened).toBe('http://127.0.0.1:1/graph#token=abc');
     expect(provided).toMatchObject({ state: 'ok', graph: { commitCount: 2 } });
+    expect(narrowed).toMatchObject({ state: 'ok', graph: { commitCount: 0 } });
   });
 
   it('says that a folder is no repository, and refuses options it cannot show', async () => {
