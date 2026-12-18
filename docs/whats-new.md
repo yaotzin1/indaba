@@ -5,6 +5,20 @@ brought, newest first, and what to do when you upgrade. The [CHANGELOG](../CHANG
 class; [upgrading.md](upgrading.md) has the steps. What `latest` points to is not the same thing as the newest release:
 `npm view indaba dist-tags` says where each tag is.
 
+## 0.8.0-alpha.0 (2026-12-18)
+
+The work graph: see which features changed which files. **It holds breaking changes to the graph, hence the minor.**
+
+- **`indaba graph`** reads the git history of any repository and shows the features, their files and the files that
+  change together. It calls no model and sends nothing anywhere.
+- **The Graph screen of the web view** draws it (`indaba graph --open`), with search, zoom, a list and a period.
+- **You choose how the work is grouped** (automatic, specs, folders, packages or releases) and you can give folders,
+  files and commits to a feature of your own.
+- **Fixes:** a step running in its own worktree no longer fails in a project that ignores `.indaba/`, and git run in a
+  step's temporary folder no longer finds the project's repository.
+
+Steps: [upgrading.md](upgrading.md#to-080-alpha0). The page [work-graph.md](work-graph.md) explains the picture.
+
 ## 0.7.0-alpha.0 (2026-12-17)
 
 Split credentials are redacted, and agents' replies are drawn from their Markdown.
