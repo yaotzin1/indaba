@@ -82,6 +82,7 @@ export function WorkCanvas(props: WorkCanvasProps): ReactElement {
   const [view, setView] = useState<View>(HOME);
   const [hovered, setHovered] = useState<string | undefined>(undefined);
   const [focused, setFocused] = useState<string | undefined>(undefined);
+  const [allLines, setAllLines] = useState(false);
   const svg = useRef<SVGSVGElement | null>(null);
   const drag = useRef<{ x: number; y: number; moved: boolean } | undefined>(undefined);
   const dragged = useRef(false);
@@ -103,6 +104,8 @@ export function WorkCanvas(props: WorkCanvasProps): ReactElement {
   const byId = new Map(layout.nodes.map((node) => [node.id, node]));
   const active = [hovered, focused, selected].find((id) => id !== undefined && byId.has(id));
   const near = active === undefined ? undefined : neighbourhood(layout, active);
+  // Dashed lines are drawn for these nodes only, unless all are asked for.
+  const pointed = new Set([hovered, focused, selected, props.focus]);
   // One node takes the Tab key; the arrows move between the others.
   const tabStop = [focused, selected].find((id) => id !== undefined && byId.has(id)) ?? layout.nodes[0]?.id;
   const files = layout.nodes.filter((node) => node.kind === 'file').length;
@@ -215,6 +218,9 @@ export function WorkCanvas(props: WorkCanvasProps): ReactElement {
     if (from === undefined || to === undefined) {
       return null;
     }
+    if (item.kind !== 'primary' && !allLines && !pointed.has(item.from) && !pointed.has(item.to)) {
+      return null;
+    }
     const lit = active !== undefined && (item.from === active || item.to === active);
     const state = lit ? ' lit' : active === undefined ? '' : ' dim';
     const changed = item.kind === 'primary' && (item.from === updated || item.to === updated);
@@ -311,6 +317,12 @@ export function WorkCanvas(props: WorkCanvasProps): ReactElement {
   return h(
     'div',
     { className: 'work-canvas', onKeyDown },
+    h(
+      'label',
+      { className: 'work-lines' },
+      h('input', { type: 'checkbox', checked: allLines, onChange: () => setAllLines(!allLines) }),
+      messages.work.allLines,
+    ),
     h(
       'svg',
       {

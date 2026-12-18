@@ -1,4 +1,7 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   DEFAULT_WORK_SETTINGS,
   WORK_ASSIGNMENT_LIMIT,
@@ -119,9 +122,9 @@ describe('rules of your own', () => {
     tick('readme');
     tick('lib/x');
     tick(COMMIT);
-    expect(screen.getByText(words.willCreate('docs'))).toBeTruthy();
+    expect(screen.getByText(words.nextSave(words.willCreate('docs')))).toBeTruthy();
     press('login');
-    expect(screen.getByText(words.willMove('login'))).toBeTruthy();
+    expect(screen.getByText(words.nextSave(words.willMove('login')))).toBeTruthy();
     type(words.featureName, 'docs');
     press(words.save);
     expect(onChange).toHaveBeenCalledWith({
@@ -134,6 +137,26 @@ describe('rules of your own', () => {
     });
     expect(selected()).toBe('2. Selected (0)');
     expect(problems()).toEqual([]);
+  });
+
+  it('fixes the name, the next step and the button to the screen while something is ticked', () => {
+    const { container } = show();
+    expect(container.querySelector('.work-dock.ticked')).toBeNull();
+    tick('readme');
+    const dock = container.querySelector('.work-dock.ticked');
+    expect(dock?.querySelector('input')).toBeTruthy();
+    expect(dock?.querySelector('.work-next')?.textContent).toBe(words.nextName(1));
+    expect(dock?.textContent).toContain(words.save);
+    press(words.clearAll);
+    expect(container.querySelector('.work-dock.ticked')).toBeNull();
+  });
+
+  it('has no list that scrolls inside the pane, so no choice and no next step is hidden', () => {
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../src/styles.css'), 'utf8');
+    for (const name of ['work-pane', 'work-rules-list', 'work-pick-list', 'work-chips', 'work-modes']) {
+      const blocks = [...css.matchAll(new RegExp(`\\.${name}(?![\\w-])[^{}]*\\{([^}]*)\\}`, 'g'))];
+      expect(blocks.map((block) => block[1]).join(''), name).not.toMatch(/max-height|overflow(-y)?:/);
+    }
   });
 
   it('lists the saved rules and undoes one', () => {

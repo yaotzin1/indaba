@@ -150,6 +150,7 @@ function Legend(): ReactElement {
       item('link cochange', legend.cochange),
     ),
     h('p', { className: 'muted work-note' }, legend.size),
+    h('p', { className: 'muted work-note' }, legend.dashed),
   );
 }
 

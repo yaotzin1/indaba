@@ -67,6 +67,18 @@ A run on a library with scopes such as `release`, `docs` and `demo` listed them 
 - [ ] AC-18 A person shows only the changes of a period: the last 7, 30 or 90 days, the last year, between two dates,
   or all. The graph, the list and the counts follow it, and the screen says which period is shown.
 
+### Slice 3b: what a person found on the screen (2026-12-18)
+
+- [ ] AC-19 While something is ticked, the name box, a sentence saying what will happen and **Save rule** stay on the
+  screen, and the sentence says what to do next. The pane holds no scrolling box that can hide the next step.
+- [ ] AC-20 A folder or file rule moves only the files that match it. A whole commit follows only when more than half
+  of its files match, and never while each feature counts its own files. Every file is still counted once, and the
+  sentence after saving reports the files that moved.
+- [ ] AC-21 The prefixes `refs/heads/`, `refs/remotes/` and a remote name such as `origin/` are removed from a merged
+  branch before it is compared with the excluded names, and the cleaned name is shown. `feature/x` stays whole.
+- [ ] AC-22 Dashed lines are drawn for the node that is hovered, focused or selected. A visible control shows them all.
+- [ ] AC-23 Every grouping choice, **Releases** included, is shown without an inner scroll.
+
 ## 4. Non-goals
 
 - No reading of file contents and no import analysis.
@@ -96,6 +108,7 @@ schema, confines folders to the project, and writes only its own settings file, 
 | C-03 | Where are the settings saved? | `.indaba/graph/settings.json`, local to one computer (maintainer, 2026-12-18). |
 | C-04 | What does grouping by git tag mean? | One group per release, holding the commits since the tag before it (maintainer, 2026-12-18). |
 | C-05 | A commit that touches several features | By default it belongs to one, by the majority of its files (maintainer, 2026-12-18). The panel can switch to counting it in each, with each feature's own files (slice 2), so the model records membership per file. |
+| C-06 | A rule that matches a minority of a commit | Only the matching files move, so such a commit is counted in both features, each with its own files (AC-20). |
 
 ## Artifacts not written
 

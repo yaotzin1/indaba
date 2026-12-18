@@ -35,6 +35,16 @@ beside **one** `<aside>` side pane (`clamp(340px, 26vw, 440px)`).
   6. **Own-rules section (`Your own rules`):** A `<details open>` block holds one three-step form
      (`1. Tick what belongs together`, `2. Selected ({n})`, `3. Name the feature`) and `Saved rules ({n})`.
 
+### Changes of 2026-12-18 (AC-19 to AC-23), which replace the text above and below where they differ
+
+- The pane has no scroll of its own and none of its lists scrolls. On wide screens the graph stays in sight instead.
+- While something is ticked, `3. Name the feature` (the input, the next-step sentence and `Save rule`) is fixed to
+  the bottom of the screen on the side of the pane. The sentence reads
+  `{n} selected. Next: type a name under Feature name, then press Save rule.`, and once the name is valid
+  `Next: press Save rule.` followed by the preview sentence.
+- The effect banner stays at the top of the screen while the pane is scrolled.
+- Dashed lines show for the hovered, focused or selected circle, and `Show all dashed lines` shows them all.
+
 ## 2. Period control (AC-18)
 
 `Time period` presents a single-choice radio pill group in this order: `All time` (default), `Last 7 days`,

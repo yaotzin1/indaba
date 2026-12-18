@@ -1659,8 +1659,6 @@ button.brick:hover:not(:disabled) {
   list-style: none;
   margin: 8px 0;
   padding: 0;
-  max-height: 18rem;
-  overflow: auto;
 }
 .work-modes p {
   margin: 0 0 8px 1.6rem;
@@ -1690,12 +1688,11 @@ button.brick:hover:not(:disabled) {
 .work-layout > .panel + .work-main {
   margin-top: 0;
 }
+/* The pane has no scroll of its own, so nothing in it hides the next step; the graph stays in sight instead. */
 @media (min-width: 1001px) {
-  .work-pane {
+  .work-main {
     position: sticky;
     top: 12px;
-    max-height: calc(100vh - 120px);
-    overflow-y: auto;
   }
 }
 @media (max-width: 1000px) {
@@ -1725,6 +1722,9 @@ button.brick:hover:not(:disabled) {
   border-radius: var(--r-item);
   padding: 8px 12px;
   margin: 12px 0;
+  position: sticky;
+  top: 8px;
+  z-index: 1;
 }
 .work-period {
   border: 0;
@@ -1745,10 +1745,6 @@ button.brick:hover:not(:disabled) {
 .work-rules-field {
   display: grid;
   gap: 4px;
-}
-.work-pick-list {
-  max-height: 15rem;
-  overflow-y: auto;
 }
 .work-settings .work-pick-row {
   display: flex;
@@ -1772,9 +1768,40 @@ button.brick:hover:not(:disabled) {
   padding: 0 12px;
   margin: 12px 0;
 }
-.work-chips {
-  max-height: 8rem;
-  overflow-y: auto;
+.work-dock.ticked {
+  position: fixed;
+  z-index: 3;
+  right: 24px;
+  bottom: 0;
+  box-sizing: border-box;
+  width: clamp(340px, 26vw, 440px);
+  background: var(--panel);
+  border: 2px solid var(--brand);
+  border-radius: var(--r-panel) var(--r-panel) 0 0;
+  padding: 8px 16px 12px;
+}
+.work-layout.left .work-dock.ticked {
+  right: auto;
+  left: 24px;
+}
+/* Room to scroll the last rows above the fixed box. */
+.work-layout:has(.work-dock.ticked) {
+  padding-bottom: 17rem;
+}
+.work-dock h4 {
+  margin: 4px 0;
+}
+.work-next {
+  font-weight: 600;
+  margin: 8px 0;
+}
+@media (max-width: 1000px) {
+  .work-dock.ticked,
+  .work-layout.left .work-dock.ticked {
+    left: 0;
+    right: 0;
+    width: auto;
+  }
 }
 .work-updated-row {
   background: var(--brand-wash);
@@ -1826,6 +1853,19 @@ button.brick:hover:not(:disabled) {
 }
 .work-canvas > svg:active {
   cursor: grabbing;
+}
+.work-lines {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-item);
+  padding: 4px 10px;
+  font-size: 0.85rem;
 }
 .work-zoom {
   position: absolute;

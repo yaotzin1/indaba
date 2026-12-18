@@ -23,6 +23,7 @@ because reading it could download from its remote.
 - The project sits in the middle.
 - The features sit on the inner ring, ordered clockwise by the date of their first change, where a larger node indicates that the feature changed more files.
 - The files sit on the outside, each placed under the feature that changed it most often, while a dashed line shows that another feature changed the same file.
+- Dashed lines are drawn for the circle that you point at, focus with the keyboard or select. Tick **Show all dashed lines** in the corner of the picture to see every one.
 - A dashed node with a `?` represents a feature that Indaba guessed — for example from a folder under `specs/`, a project folder or the scope of a commit message — whereas a solid node was recorded in the commit itself with an `Indaba-Feature:` trailer.
 - Groups hold what does not fit in the drawing budget: smaller features, files that many features changed, and commits that no rule could assign (`unsorted`).
 - Above the picture, one sentence says how the commits are grouped. With `Auto` it reads, for example, `Auto grouping: 6 packages, such as core and engine, hold 212 of 240 files, not counting docs, tests and tooling folders. Other rules also apply.` When `Auto` found no clear set of folders, the sentence says why.
@@ -82,12 +83,17 @@ pattern. It takes three steps.
 2. **Check what is selected.** Everything you ticked stays listed here, whatever the filter shows. **Remove** unticks
    one item and **Clear all** unticks them all. Closing the section or hiding the pane also clears the selection.
 3. **Name the feature.** Type a name or pick an existing one, and press **Save rule**. A rule for a file or a folder
-   also applies to later commits, whereas a rule for a single change applies to that change only.
+   also applies to later commits, whereas a rule for a single change applies to that change only. While something is
+   ticked, the name box, a sentence saying what to do next and **Save rule** stay at the bottom of the screen.
 
 After a save, the feature is drawn on the inner ring, ringed and marked **Updated**, and a sentence says how many
 commits and files moved. A feature that you made is always drawn, even when it holds no commit in the period you see.
-A folder or file rule wins a commit only when it covers most of the commit's files, so a rule can move nothing, and the
-sentence then says so.
+
+A folder or file rule moves only the files that match it, and the other files of a commit stay where they were, so
+one commit can then count in two features. The whole commit follows the rule when more than half of its files match,
+unless you count a commit in each feature it touches. A rule moves nothing when a commit's trailer or your choice for
+that commit already decided it, and the sentence then says so. Under `Auto`, folder and file rules also leave merge commits
+of a named branch where they are.
 
 **Undo.** Every rule is listed under **Saved rules**. Press **Undo** next to it to take it back.
 
@@ -103,13 +109,13 @@ Indaba uses `Auto` and says so. If the file cannot be written, your choice appli
 
 ## How `Auto` identifies features
 
-With `Auto`, a commit that you gave to a feature yourself goes there. Otherwise rule 1 below decides, then your choices
-for files and folders, and then the first of rules 2 to 7 that applies:
+With `Auto`, a commit that you gave to a feature yourself goes there. Otherwise rule 1 below decides. If it does not
+apply, your choices for files and folders take their files, and the first of rules 2 to 7 that applies places the rest:
 
 1. **The `Indaba-Feature:` trailer** in the commit message records the feature directly and draws it as a solid node.
 2. **A `specs/<name>/` folder** assigns the commit to `<name>` when the commit changes files under that one specification folder (folder names starting with `_` are ignored).
 3. **A project folder** (`project folder` in the web view, `layout` in the terminal) assigns the commit when `Auto` found a clear set of modules in the repository and one module holds strictly more than half of the commit's files that lie in modules.
-4. **A merged branch** assigns the commits brought in by a merge commit (`Merge pull request #… from owner/<branch>` or `Merge branch '<branch>'`), where an inner merge wins over an outer one and non-feature branch names fall through.
+4. **A merged branch** assigns the commits brought in by a merge commit (`Merge pull request #… from owner/<branch>` or `Merge branch '<branch>'`), where an inner merge wins over an outer one and non-feature branch names fall through. Indaba first removes `refs/heads/`, `refs/remotes/` and a remote name such as `origin/`, so `origin/develop` is read as `develop`.
 5. **A ticket identifier** in the commit subject (`ABC-123` or `#123`) groups commits by that ticket, while ignoring a trailing `(#123)` pull request number added by a squash merge.
 6. **A conventional commit scope** (`feat(billing): …`) assigns the commit to its scope, unless the scope names housekeeping, a branch or a release.
 7. **`unsorted`** collects every commit that none of the rules above could name.

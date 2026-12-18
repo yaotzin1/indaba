@@ -177,8 +177,10 @@ describe('choices made by hand', () => {
       feature: 'Extra',
     });
     const graph = graphOf(mono, chosen);
-    // Files that lie nowhere do not vote, so commit 2 follows its one chosen file.
-    expect(members(graph)).toEqual({ Extra: [3], Payments: [1, 2] });
+    // Commit 2 has one chosen file of three, so only that file moves and the other two stay.
+    expect(members(graph)).toEqual({ Extra: [3], Payments: [1, 2], unsorted: [2] });
+    expect(featureByName(graph, 'Payments')?.commits[1]?.paths).toEqual(['src/pay/a.ts']);
+    expect(featureByName(graph, 'unsorted')?.commits[0]?.paths).toEqual(['src/mail/m.ts', 'src/mail/n.ts']);
     expect(featureByName(graph, 'Payments')?.commits[0]).toMatchObject({ rule: 'chosen', kind: 'recorded' });
     expect(members(graphOf(mono))).toEqual({ unsorted: [1, 2, 3] });
   });
@@ -189,7 +191,29 @@ describe('choices made by hand', () => {
       target: 'src/pay/a.ts',
       feature: 'One',
     });
-    expect(members(graphOf(mono, chosen))).toEqual({ Mail: [2], unsorted: [1, 3] });
+    expect(members(graphOf(mono, chosen))).toEqual({ All: [1], One: [1, 2], Mail: [2], unsorted: [3] });
+  });
+
+  it('moves a whole commit only when more than half of its files match', () => {
+    const first = commit(1, 'x', [...files('small', 2), ...files('other', 8)]);
+    const half = commit(2, 'x', ['small/f0.ts', 'other/f0.ts']);
+    const most = commit(3, 'x', ['small/f0.ts', 'small/f1.ts', 'other/f0.ts']);
+    const graph = graphOf([first, half, most], choose(folder('small', 'Small')));
+    expect(members(graph)).toEqual({ Small: [1, 2, 3], unsorted: [1, 2] });
+    const small = featureByName(graph, 'Small');
+    expect(small?.commits.map((m) => m.paths)).toEqual([files('small', 2), ['small/f0.ts'], undefined]);
+    const summary = summarizeWorkGraph(graph);
+    const touches = summary.files.reduce((sum, f) => sum + f.touches.reduce((n, [, c]) => n + c, 0), 0);
+    expect(touches).toBe(first.files.length + half.files.length + most.files.length);
+  });
+
+  it('keeps the files a rule does not match in the module they were in', () => {
+    const graph = graphOf(
+      [...modules, shared],
+      choose({ kind: 'file', target: 'notes.md', feature: 'Notes' }),
+    );
+    expect(members(graph)).toEqual({ a: [1, 3], b: [2], Notes: [3] });
+    expect(featureByName(graph, 'a')?.commits[1]).toMatchObject({ rule: 'layout' });
   });
 
   it('applies a commit choice to that commit only, above a trailer', () => {

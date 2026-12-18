@@ -219,10 +219,13 @@ function RulesForm(props: WorkRulesProps): ReactElement {
     button(label, () => setTab(value), { 'aria-pressed': tab === value });
 
   let preview: string = rulesMessages.idle;
-  if (picked.size > 0 && isFeatureName(feature)) {
-    preview = features.includes(feature)
-      ? rulesMessages.willMove(feature)
-      : rulesMessages.willCreate(feature);
+  if (picked.size > 0) {
+    preview = rulesMessages.nextName(picked.size);
+    if (isFeatureName(feature)) {
+      preview = rulesMessages.nextSave(
+        features.includes(feature) ? rulesMessages.willMove(feature) : rulesMessages.willCreate(feature),
+      );
+    }
   }
 
   return h(
@@ -275,8 +278,16 @@ function RulesForm(props: WorkRulesProps): ReactElement {
             ),
           ),
     ),
-    h('h4', null, rulesMessages.step3),
-    textInput(rulesMessages.featureName, name, rulesMessages.featureHint, setName),
+    // While something is ticked the style fixes this box to the screen, so the next step cannot be scrolled away.
+    h(
+      'div',
+      { className: picked.size === 0 ? 'work-dock' : 'work-dock ticked' },
+      h('h4', null, rulesMessages.step3),
+      textInput(rulesMessages.featureName, name, rulesMessages.featureHint, setName),
+      h('p', { className: picked.size === 0 ? 'muted' : 'work-next' }, preview),
+      button(rulesMessages.save, save, { disabled: busy }),
+      h('p', { role: 'alert', className: 'note', hidden: problem === undefined }, problem),
+    ),
     features.length === 0
       ? null
       : h(
@@ -287,9 +298,6 @@ function RulesForm(props: WorkRulesProps): ReactElement {
             button(existing, () => setName(existing), { className: 'work-match' }),
           ),
         ),
-    h('p', { className: 'muted' }, preview),
-    button(rulesMessages.save, save, { disabled: busy }),
-    h('p', { role: 'alert', className: 'note', hidden: problem === undefined }, problem),
   );
 }
 

@@ -28,6 +28,14 @@ port". The PHP prototype that preceded them was never published.
 
 - A feature made by hand could be missing from the drawn graph, because it was folded into `Other features` when others
   held more commits. It is now always drawn.
+- A folder or file rule of the work graph could move far more than it matched, such as a whole first commit for two
+  small folders. It now moves only the matching files, and a whole commit only when more than half of its files match,
+  so a commit can count in two features. `buildWorkGraph` gives such memberships `paths`.
+- Merged branches such as `origin/develop` or `refs/heads/develop` were shown as features. The ref and remote prefixes
+  are now removed before the excluded names are compared.
+- On the Graph screen, `Save rule` could be out of sight after ticking rows, and the `Releases` choice was hidden in a
+  scrolling list. The name box, the next step and `Save rule` now stay on the screen, and the pane's lists no longer
+  scroll on their own. Dashed lines are drawn for the circle you point at or select, or all of them on request.
 
 ### Changed
 

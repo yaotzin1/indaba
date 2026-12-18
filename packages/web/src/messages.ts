@@ -202,8 +202,10 @@ export const messages = {
       return count === 0 ? none : `${lead}, such as ${examples.join(' and ')}${after}.`;
     },
     sharedEach: 'Count a change that touches several features in each of them',
-    sharedHelp: 'When unticked, each change goes to the single feature that holds most of its files.',
+    sharedHelp:
+      'When unticked, each change goes to the single feature that holds most of its files, although your folder and file rules can still take their own files out of it.',
     saving: 'Updating the graph…',
+    allLines: 'Show all dashed lines',
     unreadable: 'The saved rules file could not be read, so Auto grouping is used.',
     unsaved: 'Your change applies now, although it could not be saved to disk.',
     changeFailed: 'The graph could not be updated. Try again.',
@@ -251,6 +253,7 @@ export const messages = {
       secondary: 'Also changed by',
       cochange: 'Changed together',
       size: 'A larger feature changed more files.',
+      dashed: 'Dashed lines show for the circle you point at or select.',
     },
   },
 

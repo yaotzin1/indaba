@@ -76,9 +76,23 @@ export function movedBetween(
   feature: string,
 ): { readonly commits: number; readonly files: number } {
   const of = (summary: WorkGraphSummary) => summary.features.find((f) => f.name === feature);
+  /** How many commits of the feature changed each of its files. */
+  const touched = (summary: WorkGraphSummary): ReadonlyMap<string, number> => {
+    const at = summary.features.findIndex((f) => f.name === feature);
+    return new Map(
+      summary.files.flatMap((file) =>
+        file.touches.filter(([owner]) => owner === at).map(([, commits]) => [file.path, commits] as const),
+      ),
+    );
+  };
+  const was = touched(before);
+  const is = touched(after);
+  // A file the feature already held still moved when more of its commits are counted there now.
+  const more = (a: ReadonlyMap<string, number>, b: ReadonlyMap<string, number>): number =>
+    [...a].filter(([path, commits]) => commits > (b.get(path) ?? 0)).length;
   return {
     commits: (of(after)?.commits ?? 0) - (of(before)?.commits ?? 0),
-    files: (of(after)?.fileCount ?? 0) - (of(before)?.fileCount ?? 0),
+    files: more(is, was) - more(was, is),
   };
 }
 

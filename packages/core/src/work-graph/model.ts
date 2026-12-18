@@ -153,13 +153,27 @@ function isExcluded(name: string, rule: 'merge' | 'scope'): boolean {
   );
 }
 
-/** The name a merge subject gives its branch, without the remote owner. */
+/**
+ * A branch without the prefixes that say where the ref lives: `refs/heads/`, `refs/remotes/<remote>/` and a remote
+ * name. `tracking` says that git called it a remote-tracking branch, so its first segment is the remote, whatever it is.
+ */
+function cleanBranch(name: string, tracking: boolean): string {
+  const remote = /^(?:refs\/)?remotes\/(?:[^/]+\/)?(?=.)/;
+  if (remote.test(name)) {
+    return name.replace(remote, '');
+  }
+  const local = name.replace(/^refs\/heads\/(?=.)/, '');
+  return local.replace(tracking ? /^[^/]+\/(?=.)/ : /^(?:origin|upstream)\/(?=.)/, '');
+}
+
+/** The name a merge subject gives its branch, without the remote owner or a ref prefix. */
 function branchName(subject: string): string | undefined {
   const pull = /^Merge pull request #\d+ from [^/\s]+\/(\S+)/.exec(subject);
   if (pull?.[1] !== undefined) {
-    return pull[1];
+    return cleanBranch(pull[1], false);
   }
-  return /^Merge (?:remote-tracking )?branch '([^']+)'/.exec(subject)?.[1];
+  const merged = /^Merge (remote-tracking )?branch '([^']+)'/.exec(subject);
+  return merged?.[2] === undefined ? undefined : cleanBranch(merged[2], merged[1] !== undefined);
 }
 
 /**
@@ -200,25 +214,19 @@ const specName = (path: string): string | undefined => {
   return name?.startsWith('_') === true ? undefined : name;
 };
 
-/** Where one path of a commit belongs: a feature chosen by hand, or a folder found. */
-interface Place {
-  readonly name: string;
-  readonly chosen: boolean;
-}
-
 interface Share {
   readonly name: string;
   readonly rule: WorkRule;
   readonly paths?: readonly string[];
 }
 
-/** The name that holds strictly more than half of the places. */
-function majority(names: readonly string[]): string | undefined {
+/** The name that holds strictly more than half of `total`, the number of names when not given. */
+function majority(names: readonly string[], total: number = names.length): string | undefined {
   const votes = new Map<string, number>();
   for (const name of names) {
     votes.set(name, (votes.get(name) ?? 0) + 1);
   }
-  return [...votes].find(([, count]) => count * 2 > names.length)?.[0];
+  return [...votes].find(([, count]) => count * 2 > total)?.[0];
 }
 
 /**
@@ -227,27 +235,24 @@ function majority(names: readonly string[]): string | undefined {
  */
 function split(
   commit: WorkCommit,
-  placeOf: (path: string) => Place | undefined,
-  ruleOf: (chosen: boolean) => WorkRule,
+  placeOf: (path: string) => string | undefined,
+  rule: WorkRule,
 ): readonly Share[] {
-  const shares = new Map<string, { chosen: boolean; placed: number }>();
+  const placed = new Map<string, number>();
   for (const { path } of commit.files) {
-    const place = placeOf(path);
-    if (place !== undefined) {
-      const share = shares.get(place.name) ?? { chosen: false, placed: 0 };
-      shares.set(place.name, { chosen: share.chosen || place.chosen, placed: share.placed + 1 });
+    const name = placeOf(path);
+    if (name !== undefined) {
+      placed.set(name, (placed.get(name) ?? 0) + 1);
     }
   }
-  const ordered = [...shares].sort((a, b) => b[1].placed - a[1].placed || byText(a[0], b[0]));
+  const ordered = [...placed].sort((a, b) => b[1] - a[1] || byText(a[0], b[0]));
   const largest = ordered[0]?.[0];
-  return ordered.map(([name, { chosen }]) => ({
+  return ordered.map(([name]) => ({
     name,
-    rule: ruleOf(chosen),
+    rule,
     ...(ordered.length > 1
       ? {
-          paths: commit.files
-            .map((file) => file.path)
-            .filter((path) => (placeOf(path)?.name ?? largest) === name),
+          paths: commit.files.map((file) => file.path).filter((path) => (placeOf(path) ?? largest) === name),
         }
       : {}),
   }));
@@ -299,59 +304,85 @@ function guessedFromSubject(commit: WorkCommit, merges: ReadonlyMap<string, stri
   return { name: WORK_UNSORTED, rule: 'unsorted' };
 }
 
-/** The features of one commit, under every mode but `releases`. */
-function sharesOf(commit: WorkCommit, rules: Rules): readonly Share[] {
-  const { settings, choices, merges, moduleAt } = rules;
+/** Where the rules that read no file or folder choice put a commit. */
+function foundShares(commit: WorkCommit, rules: Rules, claimedMerge: boolean): readonly Share[] {
+  const { settings, merges, moduleAt } = rules;
   const mode: WorkGroupingMode = settings.grouping;
   const each = settings.shared === 'each';
-  const picked = choices.commits.get(commit.id);
-  if (picked !== undefined) {
-    return [{ name: picked, rule: 'chosen' }];
-  }
-  const readsRecords = mode === 'auto' || mode === 'specs';
-  const stated = commit.trailers[WORK_FEATURE_TRAILER]?.find((v) => v.trim() !== '');
-  if (readsRecords && stated !== undefined) {
-    return [{ name: stated.trim(), rule: 'trailer' }];
-  }
-  const placeOf = (path: string): Place | undefined => {
-    const own = choices.pathAt(path);
-    if (own !== undefined) {
-      return { name: own, chosen: true };
-    }
-    const module = mode === 'specs' ? undefined : moduleAt(path);
-    return module === undefined ? undefined : { name: module, chosen: false };
-  };
-  // With `auto`, a merge repeats its branch's files, so they do not decide its feature.
-  const claimedMerge = mode === 'auto' && commit.parents.length > 1 && merges.has(commit.id);
+  const placeOf = (path: string): string | undefined => (mode === 'specs' ? undefined : moduleAt(path));
   const places = claimedMerge
     ? []
-    : commit.files.map((file) => placeOf(file.path)).filter((place) => place !== undefined);
-  const winner = majority(places.map((place) => place.name));
-  if (places.some((place) => place.chosen)) {
-    if (each) {
-      return split(commit, placeOf, (chosen) => (chosen ? 'chosen' : 'layout'));
-    }
-    if (winner !== undefined && places.some((place) => place.chosen && place.name === winner)) {
-      return [{ name: winner, rule: 'chosen' }];
-    }
-  }
-  if (readsRecords) {
-    const specPlace = (path: string): Place | undefined => {
-      const name = specName(path);
-      return name === undefined ? undefined : { name, chosen: false };
-    };
-    const specs = split(commit, specPlace, () => 'spec-directory');
+    : commit.files.map((file) => placeOf(file.path)).filter((name) => name !== undefined);
+  if (mode === 'auto' || mode === 'specs') {
+    const specs = split(commit, specName, 'spec-directory');
     if (specs.length === 1 || (each && specs.length > 1)) {
       return specs;
     }
   }
   if (each && places.length > 0) {
-    return split(commit, placeOf, () => 'layout');
+    return split(commit, placeOf, 'layout');
   }
+  const winner = majority(places);
   if (winner !== undefined) {
     return [{ name: winner, rule: 'layout' }];
   }
   return [mode === 'auto' ? guessedFromSubject(commit, merges) : { name: WORK_UNSORTED, rule: 'unsorted' }];
+}
+
+/**
+ * Takes the files a person gave a feature out of the shares found, and leaves the others where they were. The whole
+ * commit follows, in the count of one feature, only when more than half of all its files went to the same choice.
+ */
+function moveChosen(
+  commit: WorkCommit,
+  found: readonly Share[],
+  choices: Choices,
+  each: boolean,
+): readonly Share[] {
+  const chosen = new Map<string, string>();
+  for (const { path } of commit.files) {
+    const name = choices.pathAt(path);
+    if (name !== undefined) {
+      chosen.set(path, name);
+    }
+  }
+  if (chosen.size === 0) {
+    return found;
+  }
+  const whole = each ? undefined : majority([...chosen.values()], commit.files.length);
+  const shares = new Map<string, { rule: WorkRule; readonly paths: string[] }>();
+  for (const { path } of commit.files) {
+    const stays = found.find((share) => share.paths?.includes(path) ?? true);
+    const given = chosen.get(path) ?? whole;
+    const name = given ?? stays?.name ?? WORK_UNSORTED;
+    const share = shares.get(name) ?? { rule: stays?.rule ?? 'unsorted', paths: [] };
+    share.rule = given === undefined ? share.rule : 'chosen';
+    share.paths.push(path);
+    shares.set(name, share);
+  }
+  return [...shares].map(([name, { rule, paths }]) => ({
+    name,
+    rule,
+    ...(shares.size > 1 ? { paths } : {}),
+  }));
+}
+
+/** The features of one commit, under every mode but `releases`. */
+function sharesOf(commit: WorkCommit, rules: Rules): readonly Share[] {
+  const { settings, choices, merges } = rules;
+  const mode: WorkGroupingMode = settings.grouping;
+  const picked = choices.commits.get(commit.id);
+  if (picked !== undefined) {
+    return [{ name: picked, rule: 'chosen' }];
+  }
+  const stated = commit.trailers[WORK_FEATURE_TRAILER]?.find((v) => v.trim() !== '');
+  if ((mode === 'auto' || mode === 'specs') && stated !== undefined) {
+    return [{ name: stated.trim(), rule: 'trailer' }];
+  }
+  // With `auto`, a merge repeats its branch's files, so they do not decide its feature.
+  const claimedMerge = mode === 'auto' && commit.parents.length > 1 && merges.has(commit.id);
+  const found = foundShares(commit, rules, claimedMerge);
+  return claimedMerge ? found : moveChosen(commit, found, choices, settings.shared === 'each');
 }
 
 interface Release {

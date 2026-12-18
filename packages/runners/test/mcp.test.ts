@@ -1,7 +1,7 @@
 import { existsSync, statSync } from 'node:fs';
 import { readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import type { McpServerDefinition, Runner } from '@indaba/core';
 import { McpCapability, mcpCapabilityOf } from '@indaba/core';
 import { describe, expect, it } from 'vitest';
@@ -65,7 +65,8 @@ describe('McpConfigWriter', () => {
     const { file, directory } = await McpConfigWriter.writeClaudeFile(servers);
     try {
       expect(dirname(file)).toBe(directory);
-      expect(directory.startsWith(tmpdir())).toBe(true);
+      // The environment may spell the temporary directory with other separators than `join` returns.
+      expect(dirname(directory)).toBe(resolve(tmpdir()));
       expect(await readFile(file, 'utf8')).toBe(McpConfigWriter.claudeJson(servers));
       if (process.platform !== 'win32') {
         expect(statSync(file).mode & 0o777).toBe(0o600);

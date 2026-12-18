@@ -290,6 +290,36 @@ describe('excluded names', () => {
     expect(ruleOf(`chore(${scope}): y`, [])).toEqual(['unsorted', 'unsorted']);
   });
 
+  it.each([
+    "Merge branch 'refs/heads/develop'",
+    "Merge branch 'origin/develop'",
+    "Merge branch 'refs/remotes/origin/main'",
+    "Merge remote-tracking branch 'mirror/develop'",
+    "Merge remote-tracking branch 'refs/remotes/origin/develop'",
+    'Merge pull request #1 from someone/origin/develop',
+  ])('strips the ref and remote prefixes of %s before it compares', (subject) => {
+    const graph = graphOf([
+      commit('m', subject, [], { parents: ['r', 's'] }),
+      commit('s', 'side', ['q'], { parents: ['r'] }),
+      commit('r', 'start', []),
+    ]);
+    // The merge commit itself may still name a ticket; the branch's commit must not get a feature from the branch.
+    expect(featureByName(graph, 'unsorted')?.commits.map((c) => c.id)).toContain('s');
+  });
+
+  it.each([
+    ["Merge branch 'feature/x'", 'feature/x'],
+    ["Merge branch 'origin/feature/x'", 'feature/x'],
+    ["Merge remote-tracking branch 'origin/billing'", 'billing'],
+  ])('shows the cleaned name of %s', (subject, name) => {
+    const graph = graphOf([
+      commit('m', subject, [], { parents: ['r', 's'] }),
+      commit('s', 'side', ['q'], { parents: ['r'] }),
+      commit('r', 'start', []),
+    ]);
+    expect(featureByName(graph, name)?.commits.map((c) => c.id)).toContain('s');
+  });
+
   it('keeps a name that only a branch may not have, and demo', () => {
     expect(ruleOf('feat(dev): y', [])).toEqual(['dev', 'scope']);
     expect(merged('demo')).toBe('demo');

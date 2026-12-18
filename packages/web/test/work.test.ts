@@ -145,7 +145,8 @@ describe('the Graph screen', () => {
     const { container } = show(async () => OK);
     await screen.findByRole('group', { name: 'Graph of demo' });
     expect(container.querySelectorAll('[data-node]')).toHaveLength(6);
-    expect(container.querySelectorAll('.work-canvas line')).toHaveLength(2);
+    // The dashed line of the layout is not drawn while no node is pointed at.
+    expect(container.querySelectorAll('.work-canvas line')).toHaveLength(1);
     expect(container.querySelector('b')).toBeNull();
     expect(container.querySelector('.work-canvas a')).toBeNull();
     const guessed = nodeOf(container, 'feature:<b>search</b>');
@@ -268,6 +269,27 @@ describe('the Graph screen', () => {
     ]);
     expect(messages.work.rule('chosen', ruleKind('chosen'), 1)).toBe('your choice, recorded: 1');
     expect(messages.work.rule('release', ruleKind('release'), 2)).toBe('release, recorded: 2');
+  });
+
+  it('draws dashed lines for a hovered, focused or selected node, or all when asked', async () => {
+    const { container } = show(async () => OK);
+    await screen.findByRole('group', { name: 'Graph of demo' });
+    const dashed = () => container.querySelectorAll('.work-canvas line.secondary').length;
+    const file = nodeOf(container, 'file:src/a.ts');
+    expect(dashed()).toBe(0);
+    fireEvent.pointerEnter(file);
+    expect(dashed()).toBe(1);
+    fireEvent.pointerLeave(file);
+    expect(dashed()).toBe(0);
+    fireEvent.focus(file);
+    expect(dashed()).toBe(1);
+    fireEvent.blur(file);
+    fireEvent.click(file);
+    expect(dashed()).toBe(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Close details' }));
+    expect(dashed()).toBe(0);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Show all dashed lines' }));
+    expect(dashed()).toBe(1);
   });
 
   it('highlights the neighbours of a hovered or focused node', async () => {

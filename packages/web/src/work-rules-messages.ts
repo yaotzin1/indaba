@@ -7,7 +7,7 @@ export const rulesMessages = {
   releases: 'Your own rules are paused while grouping by Releases. Switch grouping above to use them.',
   step1: '1. Tick what belongs together',
   step1Help:
-    'Tick one or more rows below. Folder and file rules also catch future changes, whereas a single-change rule moves only that one change.',
+    'Tick one or more rows below. A folder or file rule moves only the matching files, taking a whole change when most of its files match, and it also catches future changes, whereas a single-change rule moves only that one change.',
   tabsLabel: 'What to show',
   unsortedTab: (n: number): string => `Unsorted (${n})`,
   allTab: (n: number): string => `All folders (${n})`,
@@ -36,9 +36,12 @@ export const rulesMessages = {
   save: 'Save rule',
   idle: 'Tick items in step 1 and enter a feature name to see what Save rule will do.',
   willCreate: (feature: string): string =>
-    `Save rule will create "${feature}", move matching changes into it, and highlight it on the graph.`,
+    `Save rule will create "${feature}", move what matches into it, and highlight it on the graph.`,
   willMove: (feature: string): string =>
-    `Save rule will move matching changes into "${feature}" and highlight it on the graph.`,
+    `Save rule will move what matches into "${feature}" and highlight it on the graph.`,
+  nextName: (n: number): string =>
+    `${n} selected. Next: type a name under Feature name, then press Save rule.`,
+  nextSave: (what: string): string => `Next: press Save rule. ${what}`,
   badName: 'Enter a feature name of 1 to 80 characters other than "unsorted".',
   noSelection: 'Tick at least one folder, file or change in step 1 first.',
   full: 'You reached the limit of 500 saved rules; undo an older rule first.',
@@ -48,7 +51,9 @@ export const rulesMessages = {
   undo: 'Undo',
   effect: {
     moved: (feature: string, commits: number, files: number): string =>
-      `Updated "${feature}": ${counted(commits, 'commit')} and ${counted(files, 'file')} moved into it.`,
+      commits === 0
+        ? `Updated "${feature}": ${counted(files, 'file')} moved into it.`
+        : `Updated "${feature}": ${counted(commits, 'whole change')} and ${counted(files, 'file')} moved into it.`,
     noneInPeriod: (feature: string): string =>
       `Saved rule for "${feature}". Zero commits moved in this period; choose All time to check older changes.`,
     none: (feature: string): string =>

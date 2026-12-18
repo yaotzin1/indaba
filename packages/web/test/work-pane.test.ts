@@ -128,7 +128,7 @@ describe('the side pane', () => {
   it('forgets the selection when the rules are closed', async () => {
     show(answer(BEFORE));
     await screen.findByRole('complementary');
-    fireEvent.click(screen.getAllByRole('checkbox')[1] as HTMLElement);
+    fireEvent.click(screen.getByRole('checkbox', { name: /loose\.ts/ }));
     expect(screen.queryByText('2. Selected (0)')).toBeNull();
     fireEvent.click(screen.getByText('Your own rules'));
     expect(screen.queryByLabelText('Feature name')).toBeNull();
@@ -151,7 +151,9 @@ describe('the effect of a rule', () => {
     const { container, saveWorkSettings } = show(answer(BEFORE), answer(AFTER, CHOSEN));
     await screen.findByRole('complementary');
     assignLoose();
-    expect(await screen.findByText('Updated "Billing": 1 commit and 1 file moved into it.')).toBeTruthy();
+    expect(
+      await screen.findByText('Updated "Billing": 1 whole change and 1 file moved into it.'),
+    ).toBeTruthy();
     expect(saveWorkSettings).toHaveBeenCalledWith(0, CHOSEN);
     expect(node(container, 'feature:Billing').classList.contains('updated')).toBe(true);
     expect(node(container, 'feature:Billing').querySelector('.badge')?.textContent).toBe('Updated');
@@ -237,6 +239,12 @@ describe('the pure parts', () => {
     expect(withHandMade(AFTER, CHOSEN)).toBe(AFTER);
     const releases = { ...BEFORE, grouping: { ...BEFORE.grouping, mode: 'releases' as const } };
     expect(withHandMade(releases, CHOSEN)).toBe(releases);
+  });
+
+  it('counts a file the feature already held when more of its changes moved in', () => {
+    const more: WorkGraphSummary = { ...AFTER, files: [{ path: 'loose.ts', touches: [[1, 2]] }] };
+    expect(movedBetween(AFTER, more, 'Billing')).toEqual({ commits: 0, files: 1 });
+    expect(movedBetween(more, AFTER, 'Billing')).toEqual({ commits: 0, files: -1 });
   });
 
   it('counts what moved', () => {

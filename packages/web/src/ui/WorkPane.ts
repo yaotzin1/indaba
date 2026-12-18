@@ -4,7 +4,7 @@
  */
 
 import type { WorkGraphSummary, WorkSettings } from '@indaba/core';
-import { createElement as h, type ReactElement, type ReactNode, useState } from 'react';
+import { createElement as h, type ReactElement, type ReactNode, useEffect, useRef, useState } from 'react';
 import { messages } from '../messages.js';
 import { choosePeriod, PERIODS, type Period } from '../work-model.js';
 import { rulesMessages } from '../work-rules-messages.js';
@@ -112,6 +112,18 @@ function Section(props: {
   );
 }
 
+/** The pane scrolls with the page, so a card that has just appeared or changed is brought into view. */
+function Inspected(props: { readonly card: ReactElement }): ReactElement {
+  const at = useRef<HTMLDivElement | null>(null);
+  const { id } = props.card.props as { readonly id?: string };
+  useEffect(() => {
+    if (id !== undefined) {
+      at.current?.scrollIntoView?.({ block: 'nearest' });
+    }
+  }, [id]);
+  return h('div', { ref: at }, props.card);
+}
+
 export interface WorkPaneProps {
   readonly summary: WorkGraphSummary;
   readonly settings: WorkSettings;
@@ -164,7 +176,7 @@ export function WorkPane(props: WorkPaneProps): ReactElement {
           h('p', { role: 'status' }, effect),
           button(messages.work.dismiss, props.onDismiss),
         ),
-    props.inspected,
+    props.inspected === null ? null : h(Inspected, { card: props.inspected }),
     h(PeriodControl, { period: props.period, disabled: props.saving, onPeriod: props.onPeriod }),
     h(
       Section,
