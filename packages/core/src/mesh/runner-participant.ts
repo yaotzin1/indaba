@@ -26,9 +26,23 @@ export interface RunnerParticipantOptions {
   readonly timeoutSeconds?: number;
 }
 
+/** The most characters of an error that a failed turn keeps. */
+const MAX_FAILURE_CHARS = 300;
+
+/** The last line of an error that is not empty, cut short, without splitting a character. */
+function failureLine(text: string): string {
+  const lines = text.split(/[\r\n\u2028\u2029]+/).filter((line) => line.trim() !== '');
+  const last = lines.at(-1)?.trim() ?? '';
+  // Twice the limit in UTF-16 units always holds the limit in characters.
+  return Array.from(last.slice(0, 2 * MAX_FAILURE_CHARS))
+    .slice(0, MAX_FAILURE_CHARS)
+    .join('');
+}
+
 /**
  * Adapts a runner into a debate participant by wrapping the topic and the transcript
- * so far in the message protocol.
+ * so far in the message protocol. A call that fails is made once more, at once, unless the debate
+ * was cancelled; a turn that fails twice is a message marked `failed`.
  */
 export class RunnerParticipant implements Participant {
   readonly role: string;
@@ -47,17 +61,23 @@ export class RunnerParticipant implements Participant {
       ...(mcpServers !== undefined ? { mcpServers } : {}),
       ...(timeoutSeconds !== undefined ? { timeoutSeconds } : {}),
     };
-    const result =
+    const call = (): Promise<RunResult> =>
       invoke === undefined
-        ? await runner.run(request, signal)
-        : await invoke(runner, request, { round, role: this.role });
+        ? runner.run(request, signal)
+        : invoke(runner, request, { round, role: this.role });
+    let result = await call();
+    if (!result.succeeded() && signal?.aborted !== true) {
+      result = await call();
+    }
 
     if (!result.succeeded()) {
       return new AgentMessage(
         this.role,
         MessageType.Critique,
-        `The runner failed and could not take part: ${result.failureText()}`,
+        `The runner failed and could not take part: ${failureLine(result.failureText())}`,
         round,
+        // A call that a cancel stopped says nothing about whether the participant can run.
+        signal?.aborted === true ? undefined : true,
       );
     }
     return AgentMessage.fromReply(this.role, result.output, round);

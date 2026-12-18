@@ -8,6 +8,8 @@ export const ConsensusOutcome = {
   /** The same positions were repeated: more rounds would not help. */
   Stalled: 'stalled',
   MaxRoundsExceeded: 'max_rounds_exceeded',
+  /** Participants could not run, so those left could not meet the quorum. */
+  ParticipantFailed: 'participant_failed',
 } as const;
 export type ConsensusOutcome = (typeof ConsensusOutcome)[keyof typeof ConsensusOutcome];
 
@@ -35,7 +37,7 @@ export class ConsensusResult {
       latest.set(m.sender, m);
     }
     return [...latest.values()]
-      .filter((m) => m.type !== MessageType.Agreement)
+      .filter((m) => m.type !== MessageType.Agreement || m.failed === true)
       .map((m) => `${m.sender} (${m.type}): ${m.content}`)
       .join('\n');
   }
@@ -43,7 +45,8 @@ export class ConsensusResult {
 
 /**
  * Detects a debate that has stopped making progress: with N participants, the last N
- * messages repeat the N before them verbatim (modulo whitespace and case).
+ * messages repeat the N before them verbatim (modulo whitespace and case). A failure is not a
+ * repeated position: a pair of failed messages is left out, and a failed message never matches another.
  */
 export class PingPongDetector {
   isStalled(messages: readonly AgentMessage[], participants: number): boolean {
@@ -51,12 +54,22 @@ export class PingPongDetector {
       return false;
     }
     const recent = messages.slice(-2 * participants);
+    let compared = 0;
     for (let i = 0; i < participants; i += 1) {
-      if (recent[i]?.fingerprint() !== recent[i + participants]?.fingerprint()) {
+      const before = recent[i];
+      const after = recent[i + participants];
+      if (before?.failed === true && after?.failed === true) {
+        continue;
+      }
+      if (before?.failed === true || after?.failed === true) {
         return false;
       }
+      if (before?.fingerprint() !== after?.fingerprint()) {
+        return false;
+      }
+      compared += 1;
     }
-    return true;
+    return compared > 0;
   }
 }
 
@@ -69,8 +82,9 @@ export interface ConsensusArbiterOptions {
 }
 
 /**
- * Runs rounds of structured debate until the quorum is met, the debate stalls or the
- * round budget is spent. Participants take turns in the order given; quorum is evaluated
+ * Runs rounds of structured debate until the quorum is met, the debate stalls, the
+ * round budget is spent or too many participants have failed for the quorum to be met.
+ * Participants take turns in the order given; quorum is evaluated
  * once per full round over each participant's latest message.
  */
 export class ConsensusArbiter {
@@ -98,6 +112,9 @@ export class ConsensusArbiter {
         const message = await participant.respond(topic, board, round);
         board.post(message);
         observer?.(message);
+        if (message.failed === true && !this.quorumReachable(board, participants, round, decision)) {
+          return new ConsensusResult(ConsensusOutcome.ParticipantFailed, round, [...board.messages()]);
+        }
       }
       if (this.quorumMet(board, participants, decision)) {
         return new ConsensusResult(ConsensusOutcome.Reached, round, [...board.messages()]);
@@ -115,11 +132,28 @@ export class ConsensusArbiter {
     participants: readonly Participant[],
     decision: DecisionType,
   ): boolean {
-    const agreeing = participants.filter(
-      (p) => board.latestBy(p.role)?.type === MessageType.Agreement,
-    ).length;
-    return decision === DecisionType.Consensus
-      ? agreeing === participants.length
-      : agreeing * 2 > participants.length;
+    const agreeing = participants.filter((p) => {
+      const latest = board.latestBy(p.role);
+      return latest?.type === MessageType.Agreement && latest.failed !== true;
+    }).length;
+    return this.isQuorum(agreeing, participants.length, decision);
+  }
+
+  /** Whether those who have not failed in this round, spoken or still to speak, are enough to meet the quorum. */
+  private quorumReachable(
+    board: Blackboard,
+    participants: readonly Participant[],
+    round: number,
+    decision: DecisionType,
+  ): boolean {
+    const failed = participants.filter((p) => {
+      const latest = board.latestBy(p.role);
+      return latest?.round === round && latest.failed === true;
+    }).length;
+    return this.isQuorum(participants.length - failed, participants.length, decision);
+  }
+
+  private isQuorum(count: number, total: number, decision: DecisionType): boolean {
+    return decision === DecisionType.Consensus ? count === total : count * 2 > total;
   }
 }

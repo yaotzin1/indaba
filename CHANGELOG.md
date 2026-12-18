@@ -15,6 +15,16 @@ port". The PHP prototype that preceded them was never published.
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking: a debate stops when a participant cannot run** (major, a minor below 1.0; track `feature`;
+  `specs/debate-participant-failed`). Before, a participant whose runner failed was recorded as an ordinary `CRITIQUE`
+  holding the whole error, and the debate went on, usually to `max_rounds_exceeded`. Now a failed turn is tried once
+  more, and a second failure keeps only the last line of the error (at most 300 characters). When the quorum can no
+  longer be met, the step ends at once with the new outcome `participant_failed` and its arbiter is not asked.
+  `ConsensusOutcome` gains `ParticipantFailed`, so code that switches over every outcome needs the new case, and
+  `AgentMessage` gains an optional `failed` field. A retried call is a call you may pay for.
+
 ## [0.8.0-alpha.0] - 2026-12-18
 
 The twelfth preview, published under the `next` tag. It adds the work graph: `indaba graph` and the Graph screen of the
