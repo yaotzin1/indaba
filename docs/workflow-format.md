@@ -383,7 +383,10 @@ Indaba narrows what it is handed. Until `agent-sandbox` can contain it, these fi
 - **A confined temporary directory.** `TEMP`, `TMP` and `TMPDIR` point at `<working directory>/.indaba/tmp`, which is created
   before the process starts and removed when it ends (success, failure, timeout, stall or abort). A build or test that honours
   `$TEMP` stays on the project's drive instead of filling the system drive. It is under `.indaba`, so it never shows up in a
-  step's diff. A process that ignores the variables and opens an absolute path is not stopped: that needs a sandbox.
+  step's diff. It holds a `.git` file (`gitdir: none`), so git run from a folder under it fails as it does
+  outside a repository instead of finding your project (the wording of its error depends on the git version), while a
+  repository created deeper inside works as usual. A process that ignores the
+  variables and opens an absolute path is not stopped: that needs a sandbox.
 - **An allowlist of the environment.** A child receives the operating system and toolchain basics (`PATH`, `HOME`, locale,
   certificates, proxies), the variables whose names start with its own provider's prefix (`ANTHROPIC_` and `CLAUDE_` for
   `claude-code`, `OPENAI_` and `CODEX_` for `codex`, and so on), and what the runner was told to pass (`passEnv`). Nothing else:
