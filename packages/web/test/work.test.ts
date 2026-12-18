@@ -200,6 +200,9 @@ describe('the Graph screen', () => {
     expect(within(panel).getByRole('heading', { name: 'Shared files (3)' })).toBeTruthy();
     fireEvent.click(nodeOf(container, 'more:files:feature:login'));
     expect(within(panel).getByRole('heading', { name: '7 more files' })).toBeTruthy();
+    expect(within(panel).getByRole('heading', { name: 'Files not in the picture (1)' })).toBeTruthy();
+    expect(within(panel).getByRole('button', { name: 'src/b.ts' })).toBeTruthy();
+    expect(within(panel).queryByRole('button', { name: 'src/a.ts' })).toBeNull();
     expect(within(panel).queryByText('Open')).toBeNull();
   });
 

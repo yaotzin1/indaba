@@ -33,6 +33,13 @@ port". The PHP prototype that preceded them was never published.
   `CONTRACT_VERSION` to `1.8.0`, and `docs/work-graph.md` corrects the trailer example to `Indaba-Feature:` and explains
   how to work with git. No runtime dependency was added.
 
+### Fixed
+
+- **The graph uses the whole width of a wide screen** (patch; track `fix`; `specs/work-graph-web`). The Graph screen of
+  the web view stopped at 1280 pixels; it now takes the window, with a taller picture and a wider details panel.
+- **The `+N` node of the graph lists its files** (patch; track `fix`; `specs/work-graph-web`). Selecting it only said
+  that more files exist; the details panel now lists every file of that feature that is not in the picture.
+
 ### Added
 
 - **The work graph in the web view** (minor; track `feature`; `specs/work-graph-web`). `indaba graph --open`, or the

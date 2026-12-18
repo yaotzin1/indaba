@@ -373,6 +373,10 @@ main {
   max-width: 1280px;
   margin: 0 auto;
 }
+/* The graph is read by its size, so it takes the whole window on a wide screen. */
+main:has(.work-layout) {
+  max-width: none;
+}
 .back {
   margin-bottom: 4px;
 }
@@ -1630,7 +1634,7 @@ button.brick:hover:not(:disabled) {
 }
 .work-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-columns: minmax(0, 1fr) clamp(320px, 22vw, 440px);
   gap: 16px;
   align-items: start;
   margin-top: 12px;
@@ -1654,7 +1658,7 @@ button.brick:hover:not(:disabled) {
 .work-canvas > svg {
   display: block;
   width: 100%;
-  height: clamp(420px, 100vh - 330px, 900px);
+  height: clamp(420px, 100vh - 260px, 1600px);
   touch-action: none;
   cursor: grab;
   user-select: none;
@@ -1837,6 +1841,8 @@ button.brick:hover:not(:disabled) {
 }
 .work-rules,
 .work-related {
+  max-height: 60vh;
+  overflow-y: auto;
   margin: 0 0 12px;
   padding: 0;
   list-style: none;

@@ -170,6 +170,7 @@ function Picture(props: { readonly summary: WorkGraphSummary }): ReactElement {
             summary,
             id: selected,
             node,
+            drawn: new Set(layout.nodes.map((n) => n.id)),
             open,
             focus,
             canOpen,

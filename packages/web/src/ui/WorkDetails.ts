@@ -26,6 +26,8 @@ export interface WorkDetailsProps {
   readonly id: string | undefined;
   /** The node as drawn, when it is drawn. */
   readonly node: WorkLayoutNode | undefined;
+  /** The ids of every node in the picture. */
+  readonly drawn: ReadonlySet<string>;
   readonly open: string | undefined;
   readonly focus: string | undefined;
   /** Whether the node sits on the inner ring, where it can be opened. */
@@ -55,7 +57,12 @@ interface Entry {
 /** At most this many related names in the panel; the list view holds all of them. */
 const SHOWN = 12;
 
-function related(title: string, entries: readonly Entry[], onSelect: (id: string) => void): ReactNode {
+function related(
+  title: string,
+  entries: readonly Entry[],
+  onSelect: (id: string) => void,
+  shown: number = SHOWN,
+): ReactNode {
   if (entries.length === 0) {
     return null;
   }
@@ -67,7 +74,7 @@ function related(title: string, entries: readonly Entry[], onSelect: (id: string
       'ul',
       { className: 'work-related' },
       ...entries
-        .slice(0, SHOWN)
+        .slice(0, shown)
         .map((entry) =>
           h(
             'li',
@@ -81,8 +88,8 @@ function related(title: string, entries: readonly Entry[], onSelect: (id: string
           ),
         ),
     ),
-    entries.length > SHOWN
-      ? h('p', { className: 'muted' }, messages.work.andMore(entries.length - SHOWN))
+    entries.length > shown
+      ? h('p', { className: 'muted' }, messages.work.andMore(entries.length - shown))
       : null,
   );
 }
@@ -147,6 +154,23 @@ function fileBody(props: WorkDetailsProps, path: string): Body | undefined {
   };
 }
 
+/** The files of a feature that the picture leaves out, all of them: this is the one place to reach them. */
+function leftOut(props: WorkDetailsProps, id: string): ReactNode {
+  const { summary, drawn, onSelect } = props;
+  const index = summary.features.findIndex((f) => `more:files:${featureId(f.name)}` === id);
+  if (index < 0) {
+    return null;
+  }
+  const files = summary.files
+    .flatMap((file) =>
+      file.touches
+        .filter(([at]) => at === index && !drawn.has(fileId(file.path)))
+        .map(([, count]) => ({ id: fileId(file.path), label: file.path, count })),
+    )
+    .sort((a, b) => b.count - a.count);
+  return related(messages.work.filesLeftOut(files.length), files, onSelect, files.length);
+}
+
 function body(props: WorkDetailsProps, id: string): Body {
   const { summary, node } = props;
   const feature = summary.features.find((f) => featureId(f.name) === id);
@@ -177,7 +201,7 @@ function body(props: WorkDetailsProps, id: string): Body {
     title =
       node.kind === 'group' ? messages.work.group(id, node.count) : messages.work.more(node.count, node.unit);
   }
-  return { title, parts: [h('p', { key: 'about' }, messages.work.aboutFolded(id))] };
+  return { title, parts: [h('p', { key: 'about' }, messages.work.aboutFolded(id)), leftOut(props, id)] };
 }
 
 const button = (label: string, act: () => void): ReactElement =>

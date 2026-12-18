@@ -137,6 +137,7 @@ export const messages = {
       return `Shared files (${count})`;
     },
     more: (count: number, unit: string): string => `${count} more ${unit}`,
+    filesLeftOut: (count: number): string => `Files not in the picture (${count})`,
     aboutFolded: (id: string): string => {
       if (id === 'group:features')
         return 'Features with fewer commits, folded together. Open it to see them.';
