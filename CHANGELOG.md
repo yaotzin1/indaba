@@ -15,6 +15,12 @@ port". The PHP prototype that preceded them was never published.
 
 ## [Unreleased]
 
+### Fixed
+
+- **An isolated step no longer fails in a project that ignores `.indaba/`** (patch; track `fix`; `specs/parallel-steps`).
+  Staging a worktree named `.indaba` in an exclude, which git refuses for an ignored path, so steps that run at the
+  same time failed before their first change landed.
+
 ### Added
 
 - **The work graph in the web view** (minor; track `feature`; `specs/work-graph-web`). `indaba graph --open`, or the
