@@ -1619,6 +1619,10 @@ button.brick:hover:not(:disabled) {
 .work-matches {
   margin: 8px 0;
 }
+.work-grouping {
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
 .work-match {
   font-weight: 500;
   padding: 4px 10px;

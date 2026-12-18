@@ -46,6 +46,9 @@ export type {
 export type {
   WorkGraphResponse,
   WorkGraphSummary,
+  WorkGrouping,
+  WorkGroupingLayout,
+  WorkGroupingReason,
   WorkRuleName,
   WorkSummaryFeature,
   WorkSummaryFile,

@@ -51,7 +51,9 @@ describe('indaba graph', () => {
     const dir = await repository();
     const { code, out } = await graph(dir);
     expect(code).toBe(0);
-    expect(out).toContain('2 commits, 2 features, 2 files');
+    expect(out).toContain(
+      '2 commits, 2 features, 2 files\nAuto grouping: no project folders are used, because there are fewer than 6 files to judge, not counting docs, tests and tooling folders. Other rules still apply.\n\n',
+    );
     expect(out).toContain('core  1 commit, 2 files (guessed: scope)');
     expect(out).toContain('Alpha  1 commit, 2 files\n');
     expect(out).toContain('2x  src/b.ts  src/c.ts');
@@ -71,6 +73,34 @@ describe('indaba graph', () => {
       files: [{ path: 'src/b.ts' }, { path: 'src/c.ts', earlier: ['src/a.ts'] }],
     });
     expect(json.out).not.toContain('example.invalid');
+    expect(file.out).not.toContain('Auto grouping');
+    expect(feature.out).not.toContain('Auto grouping');
+    const grouping = { layout: 'none', reason: 'too-few-files' };
+    expect(parsed).toMatchObject({ grouping, moduleFolders: [] });
+    for (const narrowed of [
+      ['--file', 'src/c.ts'],
+      ['--feature', 'Alpha'],
+    ]) {
+      const answer: unknown = JSON.parse((await graph(dir, ...narrowed, '--json')).out);
+      expect(answer).toMatchObject({ version: 1, grouping });
+    }
+  });
+
+  it('says which folders Auto took as features', async () => {
+    const dir = await repository();
+    for (const name of ['alpha', 'beta']) {
+      await mkdir(join(dir, 'packages', name), { recursive: true });
+      for (const file of ['package.json', 'one.ts', 'two.ts']) {
+        await writeFile(join(dir, 'packages', name, file), `${name} ${file}\n`);
+      }
+      git(dir, 'add', '.');
+      git(dir, 'commit', '-m', `add ${name}`);
+    }
+    const { out } = await graph(dir);
+    expect(out).toContain(
+      'Auto grouping: 2 packages, such as alpha and beta, hold 6 of 8 files, not counting docs, tests and tooling folders. Other rules also apply.\n\n',
+    );
+    expect(out).toContain('alpha  1 commit, 3 files (guessed: layout)');
   });
 
   it('keeps a cache that git ignores and that a new commit replaces', async () => {

@@ -50,7 +50,7 @@ import {
 } from './workflow-store.js';
 
 /** The contract between the page and the server; the major is what the page checks. */
-export const CONTRACT_VERSION = '1.7.0';
+export const CONTRACT_VERSION = '1.8.0';
 
 const API = '/api/v1';
 const SETTINGS_PATH = `${API}/settings/logging`;
@@ -197,6 +197,7 @@ function cleanGraph(graph: WorkGraphSummary): WorkGraphSummary {
   return {
     ...graph,
     project: sanitize(graph.project),
+    grouping: { ...graph.grouping, examples: graph.grouping.examples.map((name) => sanitize(name)) },
     features: graph.features.map((feature) => ({ ...feature, name: featureName(feature.name) })),
     files: graph.files.map((file) => ({
       ...file,

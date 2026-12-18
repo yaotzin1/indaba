@@ -1,3 +1,5 @@
+import type { WorkGrouping } from '@indaba/core';
+
 /**
  * Every string the page shows (AC-20). One catalogue, in English; a translation replaces this object. Functions take
  * the values a sentence needs, so word order stays a translator's choice.
@@ -101,10 +103,26 @@ export const messages = {
       changedBy: 'Changed by',
       changedWith: 'Often changed with',
     },
+    grouping: (grouping: WorkGrouping): string => {
+      const { layout, modules, covered, considered, examples, reason } = grouping;
+      if (layout !== 'none') {
+        const folders = {
+          packages: 'packages',
+          containers: 'module folders',
+          'source-folders': 'source folders',
+          'top-folders': 'top-level folders',
+        }[layout];
+        return `Auto grouping: ${modules} ${folders}, such as ${examples.join(' and ')}, hold ${covered} of ${considered} files, not counting docs, tests and tooling folders. Other rules also apply.`;
+      }
+      return reason === 'too-few-files'
+        ? 'Auto grouping: no project folders are used, because there are fewer than 6 files to judge, not counting docs, tests and tooling folders. Other rules still apply.'
+        : 'Auto grouping: no project folders are used, because no clear set of modules was found. Other rules still apply.';
+    },
     rule: (rule: string, kind: 'recorded' | 'guessed' | 'none', count: number): string => {
       const names: Readonly<Record<string, string>> = {
         trailer: 'Indaba-Feature trailer',
         'spec-directory': 'spec folder',
+        layout: 'project folder',
         merge: 'merged branch',
         ticket: 'ticket number',
         scope: 'commit scope',

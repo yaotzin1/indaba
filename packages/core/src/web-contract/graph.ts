@@ -1,6 +1,31 @@
 /** The work graph as the server sends it (specs/work-graph-web). Types only. */
 
-export type WorkRuleName = 'trailer' | 'spec-directory' | 'merge' | 'ticket' | 'scope' | 'unsorted';
+export type WorkRuleName =
+  | 'trailer'
+  | 'spec-directory'
+  | 'layout'
+  | 'merge'
+  | 'ticket'
+  | 'scope'
+  | 'unsorted';
+
+export type WorkGroupingLayout = 'packages' | 'containers' | 'source-folders' | 'top-folders' | 'none';
+
+export type WorkGroupingReason = 'too-few-files' | 'no-clear-modules';
+
+/** Which project folders `Auto` took as features, and why. The numbers describe the whole history read. */
+export interface WorkGrouping {
+  readonly layout: WorkGroupingLayout;
+  /** How many modules; 0 when `layout` is `none`. */
+  readonly modules: number;
+  /** Considered files that lie in a module; 0 when `layout` is `none`. */
+  readonly covered: number;
+  readonly considered: number;
+  /** The names of the two modules with the most considered files, ties by name; empty when `layout` is `none`. */
+  readonly examples: readonly string[];
+  /** Present exactly when `layout` is `none`. */
+  readonly reason?: WorkGroupingReason;
+}
 
 export interface WorkSummaryFeature {
   readonly name: string;
@@ -31,6 +56,7 @@ export interface WorkGraphSummary {
   readonly largeCommits: number;
   readonly features: readonly WorkSummaryFeature[];
   readonly files: readonly WorkSummaryFile[];
+  readonly grouping: WorkGrouping;
 }
 
 export interface WorkGraphResponse {

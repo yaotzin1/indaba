@@ -127,6 +127,7 @@ function Picture(props: { readonly summary: WorkGraphSummary }): ReactElement {
   return h(
     'div',
     null,
+    h('p', { className: 'muted work-grouping' }, messages.work.grouping(summary.grouping)),
     toolbar,
     query.trim() === '' || asList
       ? null

@@ -31,6 +31,7 @@ More logging settings are in the `logging:` section of `indaba.config` ([logging
 | [`plan [file]`](#plan) | Show the execution order without running it |
 | [`run [file]`](#run) | Execute a workflow |
 | [`quick <goal>`](#quick) | Run one goal with the agents you name, without a workflow file |
+| [`graph`](#graph) | Show which features changed which files, read from git history |
 | [`watch [run]`](#watch) | Follow or read a run from the files it writes |
 | [`report [run]`](#report) | Gather the log, trace and environment of a run into a folder |
 | [`settings`](#settings) | Show or change the logging settings of the project |
@@ -119,16 +120,35 @@ where its transcript is.
 
 `indaba graph [options]`
 
-Shows which features changed which files and which files change together, read from the git history of the project. It
-works on any repository, without a workflow file. It changes nothing but its cache under `.indaba/graph`, calls no
-model and sends nothing anywhere. Author names and addresses are never read. A partial clone is refused.
+The command shows which features changed which files and which files change together, read from the git history of the
+project. It works on any repository without a workflow file, changes nothing outside its cache under `.indaba/graph`,
+calls no model and sends nothing anywhere. Author names and addresses are never read, and a partial clone is refused.
 
-A commit belongs to one feature, by the first of these that applies: an `Indaba-Feature:` trailer (recorded); the one
-`specs/<name>/` folder it changes; the branch a merge brought it in from; a ticket id in the subject (a trailing
-`(#n)` is ignored); the scope of a conventional commit; otherwise `unsorted`. All but the first are guesses, and the
-output says so.
+Every commit belongs to one feature, chosen by the first rule that applies: an `Indaba-Feature:` trailer (recorded);
+the one `specs/<name>/` folder it changes; a project folder (`layout`) detected by `Auto` when one module holds strictly
+more than half of the commit's files that lie in modules; the branch a merge brought it in from (integration, release
+and housekeeping branch names fall through); a ticket id in the subject (a trailing `(#n)` is ignored); the scope of a
+conventional commit (non-feature scopes such as `release`, `docs`, `ci`, `deps`, `chore` or `main` fall through); or
+`unsorted`. Every rule after `Indaba-Feature:` is a guess, and the text output marks each guessed feature with its rule
+ids, such as `(guessed: layout)`.
 
-Exit status: 0, or 2 for a mistake in the options or a folder that is not a git repository, or 1 for anything else.
+In the text overview (when the repository has commits and neither `--file` nor `--feature` is passed), the second line
+directly below `{project}: … commits, … features, … files` states which project folders `Auto` chose and why:
+
+- When a folder tier qualifies (`packages`, `module folders`, `source folders` or `top-level folders`), it prints `Auto grouping: {n} {folders}, such as {a} and {b}, hold {covered} of {considered} files, not counting docs, tests and tooling folders. Other rules also apply.`
+- When fewer than 6 considered files exist, it prints `Auto grouping: no project folders are used, because there are fewer than 6 files to judge, not counting docs, tests and tooling folders. Other rules still apply.`
+- When no folder tier qualifies otherwise, it prints `Auto grouping: no project folders are used, because no clear set of modules was found. Other rules still apply.`
+
+With `--json` and neither `--file` nor `--feature`, the command prints the `WorkGraph` object (`version: 1`), which
+includes `grouping` (`{ layout, modules, covered, considered, examples, reason? }`), `moduleFolders` (`[{ folder, name }]`,
+sorted by `folder`), and on each feature commit member an optional `fileModules` list (`[{ path, module }]` for the
+commit's files that lie in a module, omitted when none do or on a claimed merge commit). `--file <path> --json` prints
+`{ version, path, grouping, features, pairs }`, and `--feature <name> --json` prints `{ version, grouping, feature }`.
+Time spans given with `--since` and `--until` reuse the `grouping` and `moduleFolders` detected from the whole history
+read.
+
+The exit status is 0 on success, 2 for a mistake in the options or a folder that is not a git repository, and 1 for
+anything else.
 
 | Option | Meaning |
 | :--- | :--- |

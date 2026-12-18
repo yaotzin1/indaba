@@ -15,6 +15,24 @@ port". The PHP prototype that preceded them was never published.
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking: the work graph detects project folders by default and skips non-feature branch and scope names** (major,
+  minor below 1.0; track `feature`; `specs/work-graph-feature-rules`, slice 1). **Before:** `buildWorkGraph` grouped
+  commits by `Indaba-Feature:` trailer, `specs/<name>/`, merged branch (including `main`, `release/...` and `merge <id>`
+  fallbacks), ticket id, conventional commit scope (including `release`, `docs`, `ci`, `deps` and `chore`), and
+  `unsorted`, and `WorkRule` / `WorkRuleName` had six members. **After:** `Auto` inspects the live files at `HEAD` across
+  four tiers (`packages`, `containers`, `source-folders`, `top-folders`), inserts the `layout` rule between
+  `spec-directory` and `merge` when one detected module holds strictly more than half of a commit's module paths, and
+  lets excluded merge and scope names fall through to the next rule. `WorkRule` and `WorkRuleName` gain `'layout'`;
+  `@indaba/core` exports `WorkGrouping`, `WorkGroupingLayout`, `WorkGroupingReason`, `WorkModuleFolder` and
+  `WorkFileModule`; `WorkGraph` gains `grouping` and `moduleFolders`, `WorkMember` gains the optional `fileModules`, and
+  `WorkGraphSummary` gains `grouping` (`version` remains `1`). `indaba graph` and the Graph screen show one `Auto
+  grouping:` sentence explaining what `Auto` chose, `indaba graph --json` includes `grouping` on `--file` and
+  `--feature` responses as well as on the full graph, `@indaba/server` sanitizes `grouping.examples` and raises
+  `CONTRACT_VERSION` to `1.8.0`, and `docs/work-graph.md` corrects the trailer example to `Indaba-Feature:` and explains
+  how to work with git. No runtime dependency was added.
+
 ### Added
 
 - **The work graph in the web view** (minor; track `feature`; `specs/work-graph-web`). `indaba graph --open`, or the

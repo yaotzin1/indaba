@@ -75,6 +75,14 @@ function makeSummary(
     largeCommits: 0,
     features,
     files,
+    grouping: {
+      layout: 'none',
+      modules: 0,
+      covered: 0,
+      considered: 0,
+      examples: [],
+      reason: 'too-few-files',
+    },
     ...overrides,
   };
 }

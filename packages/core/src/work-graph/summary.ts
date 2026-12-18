@@ -139,5 +139,6 @@ export function summarizeWorkGraph(graph: WorkGraph): WorkGraphSummary {
     largeCommits: graph.largeCommits,
     features,
     files,
+    grouping: graph.grouping,
   };
 }

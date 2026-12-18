@@ -9,6 +9,8 @@ import {
   type Logger,
   type WorkFeature,
   type WorkGraph,
+  type WorkGrouping,
+  type WorkGroupingLayout,
   workGraphBetween,
 } from '@indaba/core';
 import {
@@ -114,6 +116,25 @@ const shown = (text: string): string => sanitize(text).replaceAll(/\s+/g, ' ');
 
 const count = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
+const FOLDERS: Readonly<Record<Exclude<WorkGroupingLayout, 'none'>, string>> = {
+  packages: 'packages',
+  containers: 'module folders',
+  'source-folders': 'source folders',
+  'top-folders': 'top-level folders',
+};
+
+/** What `Auto` took as features; the web view says the same sentence. */
+function groupingLine(grouping: WorkGrouping): string {
+  const { layout, modules, covered, considered, examples, reason } = grouping;
+  if (layout !== 'none') {
+    const such = examples.map(shown).join(' and ');
+    return `Auto grouping: ${modules} ${FOLDERS[layout]}, such as ${such}, hold ${covered} of ${considered} files, not counting docs, tests and tooling folders. Other rules also apply.`;
+  }
+  return reason === 'too-few-files'
+    ? 'Auto grouping: no project folders are used, because there are fewer than 6 files to judge, not counting docs, tests and tooling folders. Other rules still apply.'
+    : 'Auto grouping: no project folders are used, because no clear set of modules was found. Other rules still apply.';
+}
+
 function featureLine(graph: WorkGraph, feature: WorkFeature): string {
   const ids = new Set(feature.commits.map((c) => c.id));
   const files = graph.files.filter((f) => f.commits.some((id) => ids.has(id))).length;
@@ -147,6 +168,7 @@ function overview(graph: WorkGraph): string[] {
   }
   return [
     `${shown(graph.project)}: ${count(graph.commits.length, 'commit')}, ${count(graph.features.length, 'feature')}, ${count(graph.files.length, 'file')}`,
+    groupingLine(graph.grouping),
     '',
     'Features, most commits first:',
     ...listed(graph.features, (f) => featureLine(graph, f)),
@@ -247,11 +269,12 @@ export async function graphCommand(
           ? {
               version: graph.version,
               path,
+              grouping: graph.grouping,
               features: featuresOfFile(graph, path),
               pairs: filesChangingWith(graph, path),
             }
           : feature !== undefined
-            ? { version: graph.version, feature }
+            ? { version: graph.version, grouping: graph.grouping, feature }
             : graph;
       io.stdout.write(`${JSON.stringify(answer)}\n`);
       return EXIT_OK;

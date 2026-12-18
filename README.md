@@ -73,7 +73,9 @@ The site is built from [`docs/`](docs/README.md).
   board. `indaba watch --plain` ends with it and the dashboard has a board pane
   ([docs/playbook.md](docs/playbook.md#reading-the-board)).
 - **What changed what.** `indaba graph` reads the git history of any repository and shows which features touched which
-  files and which files change together. It is in the repository and not yet in a published release.
+  files and which files change together, detecting packages or module folders automatically alongside `Indaba-Feature:`
+  trailers, `specs/` folders, merged branches, tickets and commit scopes ([docs/work-graph.md](docs/work-graph.md)). It
+  is in the repository and not yet in a published release.
 - **No file for a one-off.** `indaba quick "Is plan.md ready?" --agent claude-code --agent antigravity:<model>` runs one
   goal with the agents and models you name: one agent runs it, two or more debate it, at `read` unless you allow more.
   It shows the folder, the commit and the full text before it starts, `--plan` starts nothing, and `--save` keeps it as
@@ -217,7 +219,9 @@ the page and its safety model; [docs/web-view-development.md](docs/web-view-deve
 ## The work graph
 
 `indaba graph --open` draws which features changed which files, read from the git history of any repository, including
-the work done before Indaba. The [work graph page](docs/work-graph.md) explains the picture.
+the work done before Indaba. By default `Auto` detects the project's packages or module folders, skips release and
+housekeeping branch or scope names, and states why it grouped the files as it did; the
+[work graph page](docs/work-graph.md) explains the picture and how to work with git so the features are exact.
 
 ![The work graph of this repository](docs/assets/work-graph-overview.png)
 

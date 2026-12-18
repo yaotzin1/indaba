@@ -539,6 +539,24 @@ function isStartStatus(value: unknown): value is StartStatusResponse {
 const isPair = (value: unknown, below: number): boolean =>
   Array.isArray(value) && value.length === 2 && isCount(value[0]) && value[0] < below && isCount(value[1]);
 
+const GROUPING_LAYOUTS: readonly unknown[] = [
+  'packages',
+  'containers',
+  'source-folders',
+  'top-folders',
+  'none',
+];
+const GROUPING_REASONS: readonly unknown[] = ['too-few-files', 'no-clear-modules'];
+
+/** A reason is given exactly when no folders were taken. */
+const isGrouping = (value: unknown): boolean =>
+  isRecord(value) &&
+  GROUPING_LAYOUTS.includes(value.layout) &&
+  [value.modules, value.covered, value.considered].every(isCount) &&
+  isStrings(value.examples) &&
+  value.examples.length <= 2 &&
+  (value.layout === 'none' ? GROUPING_REASONS.includes(value.reason) : value.reason === undefined);
+
 /** A work graph the page can draw: every index points at something, and every number is a count. */
 function isWorkGraph(value: unknown): value is WorkGraphSummary {
   if (!isRecord(value) || !Array.isArray(value.features) || !Array.isArray(value.files)) {
@@ -553,6 +571,7 @@ function isWorkGraph(value: unknown): value is WorkGraphSummary {
     (value.stoppedAt === null || typeof value.stoppedAt === 'string') &&
     isCount(value.commitCount) &&
     isCount(value.largeCommits) &&
+    isGrouping(value.grouping) &&
     value.features.every(
       (f: unknown) =>
         isRecord(f) &&

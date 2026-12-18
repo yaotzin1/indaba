@@ -65,7 +65,7 @@ and a test change second.
 ## Progress
 
 What is done and what is not, from the first day a spec was written to its last change. Last checked against
-`main` on 2026-12-17 (commit `d8111c0`, release `0.7.0-alpha.0`). Every date is a commit date from git; a bar is the time the spec
+`main` on 2026-12-17 (commit `d8111c0`, release `0.7.0-alpha.0`), and updated on 2026-12-18 for `work-graph-feature-rules` slice 1. Every date is a commit date from git; a bar is the time the spec
 directory was being worked on, not an estimate. Grey is implemented, at least in part (the Status column of the
 next table gives the exceptions); blue is specified and waiting.
 The Status column of the next table gives the same facts with the exceptions.
@@ -126,6 +126,7 @@ gantt
     tui-epic (release 1 built) :active, 2026-11-06, 1d
     message-rendering (slices 1 and 2) :active, 2026-12-05, 2026-12-17
     harness-epic (H-1 to H-4 built) :active, 2026-12-10, 2026-12-11
+    work-graph-epic (WG-1, WG-2, WG-5 slice 1 built) :active, 2026-12-17, 2026-12-18
     section Specified, not started
     acp-agent-install      :active, 2026-10-05, 2026-10-16
     debate-findings        :active, 2026-10-10, 2026-10-16
@@ -157,7 +158,6 @@ gantt
     run-preview              :active, 2026-11-19, 1d
     run-integration          :active, 2026-11-19, 1d
     telemetry-epic           :active, 2026-12-09, 1d
-    work-graph-epic            :active, 2026-12-17, 1d
 ```
 
 `desktop-app` was dropped and is left out of the chart.
@@ -337,9 +337,10 @@ graph LR
     W["WG-2: work-graph-web"]
     R["WG-3: work-graph-replay"]
     N["WG-4: work-graph-runs"]
-    F["WG-5: work-graph-feature-rules (draft)"]
+    F["WG-5: work-graph-feature-rules (slice 1 built)"]
     Epic --> F
     I --> F
+    W --> F
     Epic --> I & W & R & N
     I --> W --> R
     I --> N
@@ -352,7 +353,7 @@ graph LR
 | | `WG-2` `work-graph-web` | 1 to 3 | yes, after `WG-1` |
 | | `WG-3` `work-graph-replay` | 1 | yes, after `WG-2` |
 | | `WG-4` `work-graph-runs` | 1 to 2 | the cost figures wait for `telemetry-model` |
-| | `WG-5` `work-graph-feature-rules` (draft) | 1 to 4 | yes, after `WG-1` |
+| | `WG-5` `work-graph-feature-rules` | 1 to 5 | slice 1 built (after `WG-1` and `WG-2`); slices 2 to 4 are drafts |
 
 ### Proposed epic `DOCS-SITE`: a cleaner documentation site and the rules that keep it clean
 
@@ -480,11 +481,12 @@ Open for the maintainer: whether to specify this epic, and what to do with `host
 | `telemetry-tui` | Feature `TEL-2`. Specified (stages 1 to 5; no code; needs `telemetry-model`) | `@indaba/tui` |
 | `telemetry-web` | Feature `TEL-3`. Specified (stages 1 to 5; no code; needs `telemetry-model`) | `@indaba/web`, `@indaba/server` (optional cache-token fields, C-02) |
 | `telemetry-history` | Feature `TEL-4`. Specified (stages 1 to 5; no code; needs `TEL-1` to `TEL-3`) | `@indaba/core`, `@indaba/engine`, `indaba` (`indaba telemetry`) |
-| `work-graph-epic` | Epic. Specified (stage 1; clarifications proposed; no code) | orders `WG-1` to `WG-4`; `@indaba/core`, `@indaba/engine`, `@indaba/server`, `@indaba/web`, `indaba` |
+| `work-graph-epic` | Epic. In progress (`WG-1`, `WG-2` and slice 1 of `WG-5` implemented; `WG-3` and `WG-4` specified with no code) | orders `WG-1` to `WG-5`; `@indaba/core`, `@indaba/engine`, `@indaba/server`, `@indaba/web`, `indaba` |
 | `work-graph-index` | Feature `WG-1`. Implemented (`indaba graph`); the commit bound is not measured | `@indaba/core` (`buildWorkGraph`), `@indaba/engine`, `indaba` (`indaba graph`) |
 | `work-graph-web` | Feature `WG-2`. Implemented (the Graph screen); pinch zoom, filters and reload on focus are deferred | `@indaba/core`, `@indaba/server`, `@indaba/web`, `indaba` |
 | `work-graph-replay` | Feature `WG-3`. Specified (stage 1; no code; needs `work-graph-web`) | `@indaba/core`, `@indaba/web` |
 | `work-graph-runs` | Feature `WG-4`. Specified (stage 1; no code; needs `work-graph-index`) | `@indaba/core`, `@indaba/engine`, `indaba` |
+| `work-graph-feature-rules` | Feature `WG-5`. Slice 1 implemented (`Auto` folder-layout detection, the `layout` rule, excluded merge and scope names, the `Auto grouping:` sentence in `indaba graph` and the Graph screen, web contract 1.8.0, and the git workflow guide in `docs/work-graph.md`); slices 2 to 4 are drafts | `@indaba/core` (`WorkGrouping`, `WorkModuleFolder`, `WorkFileModule`, `WorkRule` `'layout'`), `@indaba/server`, `@indaba/web`, `indaba`. No dependency added |
 | `harness-epic` | Epic. `H-1` to `H-4` merged 2026-12-11 (#217, #218, #220, #221, #222); `H-5` and the epic's close are open (specified 2026-12-10, section 8 decided). One source for every rule, `AGENTS.md` as a generated index, topic rules with triggers, a size report per agent, a digest per spec; five chore pull requests `H-1` to `H-5`. Context selection per step follows as its own spec | `workflow.ai.yml`, `AGENTS.md`, `.agents/rules`, `scripts/`; no package changes |
 | `desktop-app` | Dropped | kept for history |
 

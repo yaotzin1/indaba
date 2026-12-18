@@ -24,13 +24,17 @@ person or a view can query.
 
 - [x] AC-01 Nodes are the project, features, files and commits. Links are `project has feature`, `feature has commit`,
   `commit changed file` (recorded unless the membership is guessed) and `file changes with file` (guessed, with its count).
-- [x] AC-02 Each commit belongs to exactly one feature, by the first rule that applies: (1) an `Indaba-Feature:` trailer;
-  (2) a `specs/<name>/` directory, when the commit changes files under exactly one (names starting with `_` do not
-  count); (3) the branch of a merge commit that brought it in, walking first parents, where the innermost merge wins and
-  the group is named from the merged branch name in the subject, or the merge commit's short id; (4) a ticket id in the
-  subject (`ABC-123` or `#123`), where a trailing `(#n)` added by a squash merge is ignored; (5) the scope of a
-  conventional commit subject; (6) otherwise `unsorted`. Rule 1 is recorded and rules 2 to 5 are guesses. The rule is
-  stored with each commit, because one feature can gather commits by different rules.
+- [x] AC-02 Each commit belongs to exactly one feature, chosen by the first rule that applies: (1) an `Indaba-Feature:`
+  trailer; (2) a `specs/<name>/` directory, when the commit changes files under exactly one (names starting with `_` do
+  not count); (3) a project folder (`layout`) detected by `Auto` from the repository's live paths, when one module holds
+  strictly more than half of the commit's paths that lie in modules (claimed merge commits skip this rule; see
+  [`work-graph-feature-rules`](../work-graph-feature-rules/spec.md)); (4) the branch of a merge commit that brought it
+  in, walking first parents, where the innermost merge wins and the group is named from the merged branch name in the
+  subject, unless `work-graph-feature-rules` excludes that name (integration lines, releases, housekeeping names and the
+  `merge <short-id>` fallback fall through to the next rule); (5) a ticket id in the subject (`ABC-123` or `#123`),
+  where a trailing `(#n)` added by a squash merge is ignored; (6) the scope of a conventional commit subject, unless
+  `work-graph-feature-rules` excludes that scope; (7) otherwise `unsorted`. Rule 1 is recorded and rules 2 to 6 are
+  guesses. The rule is stored with each commit, because one feature can gather commits by different rules.
 - [x] AC-03 A renamed file is one node under its newest path, with its earlier paths listed.
 - [x] AC-04 A commit that changes more than 50 files adds no `changes with` link (a reformatting commit would link
   everything to everything). The commit is still listed, and the answer says how many were left out of the links.

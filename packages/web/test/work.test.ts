@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { createElement as h } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiFailure, type Client, createClient } from '../src/client.js';
+import { messages } from '../src/messages.js';
 import { hrefOf, parseRoute } from '../src/ui/router.js';
 import { WorkScreen, type WorkScreenProps } from '../src/ui/WorkScreen.js';
 import { dayOf, HOME, labelPlace, MAX_SCALE, ruleKind, search, shorten, zoomAt } from '../src/work-model.js';
@@ -22,6 +23,13 @@ const SUMMARY: WorkGraphSummary = {
   stoppedAt: 'def',
   commitCount: 9,
   largeCommits: 1,
+  grouping: {
+    layout: 'source-folders',
+    modules: 3,
+    covered: 212,
+    considered: 240,
+    examples: ['<i>auth</i>', 'billing'],
+  },
   features: [
     {
       name: 'login',
@@ -123,6 +131,18 @@ describe('the Graph screen', () => {
     expect(screen.getByText(/This clone is shallow/)).toBeTruthy();
     expect(screen.getByText(/only its newest part/)).toBeTruthy();
     expect(screen.getByText(/7 files and 3 shared files/)).toBeTruthy();
+  });
+
+  it('says which folders Auto took, above the toolbar in the picture and the list', async () => {
+    const { container } = show(async () => OK);
+    await screen.findByRole('group', { name: 'Graph of demo' });
+    const said =
+      'Auto grouping: 3 source folders, such as <i>auth</i> and billing, hold 212 of 240 files, not counting docs, tests and tooling folders. Other rules also apply.';
+    const line = () => container.querySelector('.work-grouping');
+    expect(line()?.textContent).toBe(said);
+    expect(line()?.nextElementSibling?.className).toBe('work-toolbar');
+    fireEvent.click(screen.getByRole('button', { name: 'Show as list' }));
+    expect(line()?.textContent).toBe(said);
   });
 
   it('highlights the neighbours of a hovered or focused node', async () => {
@@ -357,6 +377,49 @@ describe('the graph address, client and helpers', () => {
     const broken = { ...SUMMARY, files: [{ path: 'a', touches: [[9, 1]] }] };
     await expect(clientFor({ ...OK, graph: broken }).client.workGraph(0)).rejects.toThrow(ApiFailure);
     await expect(clientFor({}, 500).client.workGraph(0)).rejects.toThrow(ApiFailure);
+  });
+
+  it('refuses a graph whose grouping it cannot say', async () => {
+    const none = { layout: 'none', modules: 0, covered: 0, considered: 2, examples: [] };
+    const few = { ...SUMMARY, grouping: { ...none, reason: 'too-few-files' } };
+    expect(await clientFor({ ...OK, graph: few }).client.workGraph(0)).toMatchObject({ graph: few });
+    const { grouping } = SUMMARY;
+    for (const broken of [
+      undefined,
+      { ...grouping, layout: 'folders' },
+      { ...grouping, modules: -1 },
+      { ...grouping, covered: '2' },
+      { ...grouping, considered: undefined },
+      { ...grouping, examples: ['a', 'b', 'c'] },
+      { ...grouping, examples: [1] },
+      { ...grouping, reason: 'too-few-files' },
+      none,
+      { ...none, reason: 'other' },
+    ]) {
+      const answer = { ...OK, graph: { ...SUMMARY, grouping: broken } };
+      await expect(clientFor(answer).client.workGraph(0)).rejects.toThrow(ApiFailure);
+    }
+  });
+
+  it('words every grouping and names the layout rule', () => {
+    const { grouping } = SUMMARY;
+    for (const [layout, folders] of [
+      ['packages', 'packages'],
+      ['containers', 'module folders'],
+      ['source-folders', 'source folders'],
+      ['top-folders', 'top-level folders'],
+    ] as const) {
+      expect(messages.work.grouping({ ...grouping, layout })).toContain(`3 ${folders}, such as`);
+    }
+    const none = { layout: 'none', modules: 0, covered: 0, considered: 2, examples: [] } as const;
+    expect(messages.work.grouping({ ...none, reason: 'too-few-files' })).toBe(
+      'Auto grouping: no project folders are used, because there are fewer than 6 files to judge, not counting docs, tests and tooling folders. Other rules still apply.',
+    );
+    expect(messages.work.grouping({ ...none, reason: 'no-clear-modules' })).toBe(
+      'Auto grouping: no project folders are used, because no clear set of modules was found. Other rules still apply.',
+    );
+    expect(messages.work.rule('layout', 'guessed', 3)).toBe('project folder, guessed: 3');
+    expect(ruleKind('layout')).toBe('guessed');
   });
 
   it('zooms within bounds, shortens names and places labels', () => {

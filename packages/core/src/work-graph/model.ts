@@ -3,6 +3,9 @@
  * reads no clock and no repository, and the same records give the same graph.
  */
 
+import type { WorkGrouping } from '../web-contract/graph.js';
+import { type DetectedLayout, detectLayout, moduleLookup } from './auto-layout.js';
+
 export interface WorkFileChange {
   readonly path: string;
   /** The earlier path of a renamed file. */
@@ -33,12 +36,30 @@ export interface WorkHistory {
 }
 
 export type WorkLinkKind = 'recorded' | 'guessed';
-export type WorkRule = 'trailer' | 'spec-directory' | 'merge' | 'ticket' | 'scope' | 'unsorted';
+export type WorkRule = 'trailer' | 'spec-directory' | 'layout' | 'merge' | 'ticket' | 'scope' | 'unsorted';
+
+export interface WorkModuleFolder {
+  /** Relative to the repository, with `/` and no trailing slash. */
+  readonly folder: string;
+  /** The feature name the `layout` rule gives. */
+  readonly name: string;
+}
+
+export interface WorkFileModule {
+  readonly path: string;
+  /** The `name` of the module the file lies in. */
+  readonly module: string;
+}
 
 export interface WorkMember {
   readonly id: string;
   readonly rule: WorkRule;
   readonly kind: WorkLinkKind;
+  /**
+   * The commit's files that lie in a module, in the order of `commit.files`, whatever rule assigned the commit.
+   * Absent when there are none, and on a claimed merge commit.
+   */
+  readonly fileModules?: readonly WorkFileModule[];
 }
 
 export interface WorkFeature {
@@ -71,6 +92,9 @@ export interface WorkGraph {
   readonly stoppedAt: string | null;
   /** How many commits changed too many files to link them with each other. */
   readonly largeCommits: number;
+  readonly grouping: WorkGrouping;
+  /** Sorted by `folder`; empty when `grouping.layout` is `none`. */
+  readonly moduleFolders: readonly WorkModuleFolder[];
 }
 
 /** A commit that changes more files than this links none of them with each other. */
@@ -79,6 +103,25 @@ export const WORK_FEATURE_TRAILER = 'Indaba-Feature';
 export const WORK_UNSORTED = 'unsorted';
 
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+const words = (text: string): ReadonlySet<string> => new Set(text.split(' '));
+
+/** Kinds of change and main lines, which name no feature. */
+const EXCLUDED_NAMES = words(
+  'release releases docs doc ci cd deps deps-dev dependencies build chore test tests lint style config main master',
+);
+const EXCLUDED_BRANCHES = words('develop development dev trunk next staging production prod');
+const EXCLUDED_PREFIXES = words('release releases hotfix version dependabot renovate');
+
+function isExcluded(name: string, rule: 'merge' | 'scope'): boolean {
+  const text = name.toLowerCase();
+  return (
+    EXCLUDED_NAMES.has(text) ||
+    EXCLUDED_PREFIXES.has(text.split('/')[0] ?? '') ||
+    /^v?\d+(\.(\d+|x))+$/.test(text) ||
+    (rule === 'merge' && (EXCLUDED_BRANCHES.has(text) || /^merge [0-9a-f]{7}$/.test(text)))
+  );
+}
 
 /** The name a merge subject gives its branch, without the remote owner. */
 function branchName(subject: string): string | undefined {
@@ -133,9 +176,19 @@ function specDirectory(commit: WorkCommit): string | undefined {
   return names.size === 1 ? [...names][0] : undefined;
 }
 
+/** The module that holds strictly more than half of the paths that lie in any module. */
+function majorityModule(fileModules: readonly WorkFileModule[]): string | undefined {
+  const votes = new Map<string, number>();
+  for (const { module } of fileModules) {
+    votes.set(module, (votes.get(module) ?? 0) + 1);
+  }
+  return [...votes].find(([, count]) => count * 2 > fileModules.length)?.[0];
+}
+
 function featureOf(
   commit: WorkCommit,
   merges: ReadonlyMap<string, string>,
+  fileModules: readonly WorkFileModule[],
 ): { name: string; rule: WorkRule } {
   const stated = commit.trailers[WORK_FEATURE_TRAILER]?.find((v) => v.trim() !== '');
   if (stated !== undefined) {
@@ -145,8 +198,12 @@ function featureOf(
   if (spec !== undefined) {
     return { name: spec, rule: 'spec-directory' };
   }
+  const layout = majorityModule(fileModules);
+  if (layout !== undefined) {
+    return { name: layout, rule: 'layout' };
+  }
   const merged = merges.get(commit.id);
-  if (merged !== undefined) {
+  if (merged !== undefined && !isExcluded(merged, 'merge')) {
     return { name: merged, rule: 'merge' };
   }
   // A squash merge ends the subject with the pull request's number, which names one commit and no feature.
@@ -156,7 +213,7 @@ function featureOf(
     return { name: ticket, rule: 'ticket' };
   }
   const scope = /^[a-z]+\(([^)]+)\)!?:/.exec(subject)?.[1];
-  if (scope !== undefined) {
+  if (scope !== undefined && !isExcluded(scope, 'scope')) {
     return { name: scope, rule: 'scope' };
   }
   return { name: WORK_UNSORTED, rule: 'unsorted' };
@@ -169,6 +226,11 @@ interface MutableFile {
 }
 
 export function buildWorkGraph(history: WorkHistory, options: { readonly project: string }): WorkGraph {
+  return graphFrom(history, options.project, detectLayout(history.commits));
+}
+
+function graphFrom(history: WorkHistory, project: string, detected: DetectedLayout): WorkGraph {
+  const moduleAt = moduleLookup(detected.moduleFolders);
   const merges = mergeGroups(history);
   const features = new Map<string, WorkMember[]>();
   const live = new Map<string, MutableFile>();
@@ -178,13 +240,26 @@ export function buildWorkGraph(history: WorkHistory, options: { readonly project
 
   const oldestFirst = [...history.commits].reverse();
   for (const commit of oldestFirst) {
-    const { name, rule } = featureOf(commit, merges);
+    // A merge repeats what its branch already changed.
+    const claimedMerge = commit.parents.length > 1 && merges.has(commit.id);
+    const fileModules: WorkFileModule[] = [];
+    for (const { path } of claimedMerge ? [] : commit.files) {
+      const module = moduleAt(path);
+      if (module !== undefined) {
+        fileModules.push({ path, module });
+      }
+    }
+    const { name, rule } = featureOf(commit, merges, fileModules);
     const members = features.get(name) ?? [];
-    members.push({ id: commit.id, rule, kind: rule === 'trailer' ? 'recorded' : 'guessed' });
+    members.push({
+      id: commit.id,
+      rule,
+      kind: rule === 'trailer' ? 'recorded' : 'guessed',
+      ...(fileModules.length > 0 ? { fileModules } : {}),
+    });
     features.set(name, members);
 
-    // A merge repeats what its branch already changed.
-    if (commit.parents.length > 1 && merges.get(commit.id) !== undefined) {
+    if (claimedMerge) {
       continue;
     }
     const touched: MutableFile[] = [];
@@ -231,7 +306,7 @@ export function buildWorkGraph(history: WorkHistory, options: { readonly project
 
   return {
     version: 1,
-    project: options.project,
+    project,
     head: history.head,
     commits: history.commits,
     features: [...features]
@@ -244,6 +319,8 @@ export function buildWorkGraph(history: WorkHistory, options: { readonly project
     shallow: history.shallow,
     stoppedAt: history.stoppedAt,
     largeCommits,
+    grouping: detected.grouping,
+    moduleFolders: detected.moduleFolders,
   };
 }
 
@@ -272,8 +349,10 @@ export function workGraphBetween(graph: WorkGraph, since?: number, until?: numbe
   const commits = graph.commits.filter(
     (c) => (since === undefined || c.time >= since) && (until === undefined || c.time <= until),
   );
-  return buildWorkGraph(
+  // The layout stays that of the whole history, so a span of time does not regroup.
+  return graphFrom(
     { head: graph.head, commits, shallow: graph.shallow, stoppedAt: graph.stoppedAt },
-    { project: graph.project },
+    graph.project,
+    { grouping: graph.grouping, moduleFolders: graph.moduleFolders },
   );
 }

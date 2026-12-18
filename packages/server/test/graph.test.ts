@@ -18,6 +18,13 @@ const graph: WorkGraphSummary = {
   stoppedAt: null,
   commitCount: 1,
   largeCommits: 0,
+  grouping: {
+    layout: 'packages',
+    modules: 2,
+    covered: 6,
+    considered: 6,
+    examples: [`m${ESCAPE}[31mn`, 'o'],
+  },
   features: [
     { name: `a${ESCAPE}[31mb`, commits: 1, fileCount: 1, firstTime: 1, lastTime: 1, rules: { unsorted: 1 } },
   ],
@@ -73,6 +80,7 @@ describe('GET /api/v1/graph', () => {
     expect(asked).toEqual([join(base, 'second')]);
     expect(JSON.stringify(body)).not.toContain('\\u001b');
     expect(body.graph?.files[0]?.path).toBe('x');
+    expect(body.graph?.grouping).toEqual({ ...graph.grouping, examples: ['mn', 'o'] });
   });
 
   it('answers 304 while the head is the same', async () => {

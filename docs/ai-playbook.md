@@ -35,6 +35,7 @@ index (both are rebuilt with the site, so they match the documentation).
 | `indaba run <file>` | execute | step changes, then `Task <id> finished: <STATE> (trace <32 hex>)` | 0 completed, 1 failed, 2 escalated (a human is needed), 130 cancelled |
 | `indaba quick "<goal>" --agent <runner>[:<model>]... --plan` | what one goal would run, without a file: folder, commit, agents, level, the full text | text; starts nothing | 0; 1 when the folder or a plugin cannot be used; 2 for a usage error |
 | `indaba quick "<goal>" --agent <runner>[:<model>]...` | run that goal: one agent, or a debate of several | the preview, then as `run`, then `Transcript: <path>` after a debate | as `run`; 2 also for a usage error, before anything starts |
+| `indaba graph --json` | features, files, co-changing pairs and detected project folders from git history (`--file <path>` or `--feature <name>` narrows it) | JSON (`version: 1`, `grouping`, `moduleFolders`, `features`, `files`, `pairs`) | 0; 2 for a usage error or a folder that is not a git repository; 1 otherwise |
 | `indaba watch latest --plain` | the steps and board of the newest run | text lines | the run's: 0, 1, 2, 130, or 3 when the files end without a final state |
 | `indaba catalog --json` | what a workflow field may name | JSON; its `catalog` field is the shape's version | 0 |
 | `indaba schema` | JSON Schema of the file | JSON | 0 |
@@ -42,7 +43,7 @@ index (both are rebuilt with the site, so they match the documentation).
 
 Rules: pass `-w <dir>` when the project is not the current directory. Pass `--plugin <file>` on **every** command when the
 workflow names a runner or guard a plugin registers, or `validate` will say the name is unknown. Never use `--tui`, the
-dashboard, bare `indaba` (the home screen) or `indaba ui` from an agent: they need a terminal and are for people.
+dashboard, bare `indaba` (the home screen), `indaba ui` or `indaba graph --open` from an agent: they need a terminal or start a local server and are for people.
 
 ## Reading a run without a terminal
 
@@ -140,5 +141,4 @@ step, that step's earlier notes are replaced.
 
 ## Where to read more
 
-[Command line](cli.md) for every command and option, [Workflow format](workflow-format.md) for every field, [Playbook](playbook.md) for the human recipes,
-[Extending](extending.md) for plugins, [Logging](logging.md) for logs and `indaba report`.
+Read [Command line](cli.md) for every command and option, [Workflow format](workflow-format.md) for every field, [Playbook](playbook.md) for the human recipes, [Work graph](work-graph.md) for how git history maps to features, [Extending](extending.md) for plugins, and [Logging](logging.md) for logs and `indaba report`.
