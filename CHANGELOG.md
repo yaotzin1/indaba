@@ -15,6 +15,14 @@ port". The PHP prototype that preceded them was never published.
 
 ## [Unreleased]
 
+## [0.8.0-alpha.0] - 2026-12-18
+
+The twelfth preview, published under the `next` tag. It adds the work graph: `indaba graph` and the Graph screen of the
+web view show which features changed which files, and you choose how the work is grouped. **It holds breaking changes**
+to how the work graph groups commits and to the types of `buildWorkGraph`; the entries marked "Breaking" below describe
+them. The work graph was not part of any earlier release, so they matter only to someone who used it from the source
+tree. `indaba`'s optional peer range for `@indaba/server` is now `>=0.8.0-alpha.0`.
+
 ### Added
 
 - **The Graph screen has one side pane, a period and visible effects** (minor; track `feature`;
@@ -975,7 +983,8 @@ published, so nothing below was ever released.
 - Development governance: `workflow.ai.yml` (the *development* workflow, not the format Indaba
   executes), the agent instruction set, skills, rules, hooks and CI.
 
-[Unreleased]: https://github.com/yaotzin1/indaba/compare/v0.7.0-alpha.0...HEAD
+[Unreleased]: https://github.com/yaotzin1/indaba/compare/v0.8.0-alpha.0...HEAD
+[0.8.0-alpha.0]: https://github.com/yaotzin1/indaba/compare/v0.7.0-alpha.0...v0.8.0-alpha.0
 [0.7.0-alpha.0]: https://github.com/yaotzin1/indaba/compare/v0.6.0-alpha.0...v0.7.0-alpha.0
 [0.6.0-alpha.0]: https://github.com/yaotzin1/indaba/compare/v0.5.0-alpha.0...v0.6.0-alpha.0
 [0.5.0-alpha.0]: https://github.com/yaotzin1/indaba/compare/v0.4.0-alpha.0...v0.5.0-alpha.0
