@@ -45,7 +45,7 @@ I accept QA's five changes. The one design for slice 1 is below, and all its thr
     - `api-surface.md` and `review.md` are written.
     - The slice also updates `docs/` (including `docs/cli.md`), the README, both playbooks, `CHANGELOG.md` and `DEPENDENCY_MAP.md`, and the site build passes.
 
-12. **Tests:** QA's section 3 list applies, adjusted to these decisions, with observed runs recorded on this repository and on the 743-commit monolith.
+12. **Tests:** QA's section 3 list applies, adjusted to these decisions, with observed runs recorded on this repository and on a large layered monolith.
 
 **The maintainer must confirm C-05 (one feature per commit) before any code is written.**
 
