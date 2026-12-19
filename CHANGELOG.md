@@ -17,6 +17,9 @@ port". The PHP prototype that preceded them was never published.
 
 ### Added
 
+- **The work graph can be turned like a wheel** (minor; track `feature`; `specs/work-graph-turn`). `[` and `]`, Shift
+  with the scroll wheel and two buttons turn the picture around the project, and a search turns it towards what it
+  found. `0` and **Show the whole graph** also undo the turn.
 - **A `frozen` guard keeps existing tests, fixtures and configs from being weakened while allowing new files** (minor;
   track `feature`; `specs/frozen-guard`, `SR-2` of `specs/spec-ratchet-epic`). A step can declare `type: "frozen"` with
   confined `paths` globs and an optional `waive_from_input` naming a `text` workflow input (`<exact-relative-path>:
