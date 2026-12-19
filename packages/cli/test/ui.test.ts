@@ -272,7 +272,8 @@ describe('indaba ui', () => {
       loadServer: () => Promise.resolve({ missing: 'not found' }),
     });
     expect(code).toBe(1);
-    expect(captured.stdout()).toContain('@indaba/server');
+    expect(captured.stdout()).toContain('npm install -g indaba @indaba/server');
+    expect(captured.stdout()).toContain('npx -p indaba@next -p @indaba/server@next indaba ui');
     expect(captured.stdout()).toContain('not found');
   });
 
