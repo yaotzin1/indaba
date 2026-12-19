@@ -42,7 +42,7 @@ None.
 | Surface | Name | Change |
 | :--- | :--- | :--- |
 | workflow file | step field `for_each` | added |
-| interpolation | `${{ item.<field> }}` in a template's goal, outputs, `touches` and guard parameters | added |
+| interpolation | `${{ item.<field> }}` in a template's `goal`, `input_artifacts`, `outputs` and `touches`; `${{ item.id }}` only in `permissions.fs.write` and guard `paths` (spec AC-03, C-04) | added |
 | JSON schema and catalog | `for_each` | added, with its description |
 | span attributes | `indaba.fanout.items`, `indaba.fanout.digest` on the template's span; `indaba.expansion.digest` on any expanded step's span | added |
 | `indaba.config` | `parallel.max_fan_out` | added |

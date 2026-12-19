@@ -15,7 +15,7 @@ describe('catalogOf', () => {
     });
     expect(catalog.catalog).toBe(1);
     expect(catalog.runners).toEqual([{ name: 'shell', description: 'Runs commands.' }]);
-    expect(catalog.guards.map((g) => g.name)).toEqual(['git_diff_empty', 'diff_within_scope']);
+    expect(catalog.guards.map((g) => g.name)).toEqual(['git_diff_empty', 'diff_within_scope', 'frozen']);
     expect(catalog.arbiters).toEqual([]);
     expect(catalog.values.decisionTypes).toEqual(Object.values(DecisionType));
     expect(catalog.values.isolation).toEqual(Object.values(Isolation));

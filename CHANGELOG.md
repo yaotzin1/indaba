@@ -15,6 +15,21 @@ port". The PHP prototype that preceded them was never published.
 
 ## [Unreleased]
 
+### Added
+
+- **A `frozen` guard keeps existing tests, fixtures and configs from being weakened while allowing new files** (minor;
+  track `feature`; `specs/frozen-guard`, `SR-2` of `specs/spec-ratchet-epic`). A step can declare `type: "frozen"` with
+  confined `paths` globs and an optional `waive_from_input` naming a `text` workflow input (`<exact-relative-path>:
+  <reason>`, wildcards refused). Before Attempt 1 begins, the engine hashes every pre-existing matched file via streaming
+  SHA-256 without calling `git` and persists the `GuardBaseline` under `.indaba/baselines/` across retries, conflict
+  resolutions and resumed runs; new files pass, whereas modifying, deleting, moving or replacing a pre-existing matched
+  file fails unless waived by input. `@indaba/core` exports `GuardType.Frozen`, `BaselineCapableGuard`,
+  `isBaselineCapableGuard`, `GuardBaseline`, `BaselineEntry`, `BaselineEntryKind`, `FrozenWaiver`, `GuardCheckContext`,
+  `parseFrozenWaivers`, `diffFrozenBaseline` and `formatFrozenFailure`; `@indaba/engine` exports `FrozenGuard` and
+  `GuardCheckOptions` and records `indaba.guard.frozen.baseline_count`, `indaba.guard.frozen.violations` and
+  `indaba.guard.frozen.waived` on step spans; `indaba plan --explain` notes `waive_from_input` and `[this step only]`. No
+  runtime dependency was added.
+
 ### Changed
 
 - **Breaking: a debate stops when a participant cannot run** (major, a minor below 1.0; track `feature`;

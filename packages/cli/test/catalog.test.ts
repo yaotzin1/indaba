@@ -57,7 +57,7 @@ describe('indaba catalog', () => {
       'openclaw',
     ]);
     expect(catalog.runners.every((r) => r.description !== '' && r.description.length <= 200)).toBe(true);
-    expect(catalog.guards.map((g) => g.name)).toEqual(['git_diff_empty', 'diff_within_scope']);
+    expect(catalog.guards.map((g) => g.name)).toEqual(['git_diff_empty', 'diff_within_scope', 'frozen']);
     expect(catalog.guards.every((g) => g.description !== '')).toBe(true);
     // A workflow can name `human` even where no terminal is attached, so it is listed.
     expect(catalog.arbiters).toEqual([

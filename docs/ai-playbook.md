@@ -93,7 +93,7 @@ step, that step's earlier notes are replaced.
 
 - One goal per step, written as an instruction a stranger could follow, with the output you expect (a file, a verdict, `BOARD` lines).
 - Give every step that edits files `isolation: git_worktree` and a `guards` entry that checks the result. A step without a guard
-  is a step whose failure nobody notices.
+  is a step whose failure nobody notices; add `type: "frozen"` over existing tests, fixtures, snapshots, test configs and gate scripts when an agent may add new tests without weakening old ones.
 - Give a step that is slower or faster than the rest its own `timeout_seconds` (1 to 86400, per call) instead of raising `--timeout` for the whole run.
 - Steps run at the same time only when the limit is above 1 (`max_parallel`, `--parallel`, `INDABA_PARALLEL`, default 1), and only those that work in a worktree; each gets a fork, tells what it intends to change, may negotiate and resolve a conflict, and lands one at a time. There is no review before landing yet (`step-verdicts`). Declare `touches` on a shell step so the others know what it changes.
 - Declare what Indaba cannot infer with a top-level `requires` list (`env`, `file`, `tool`, `account`, `decision`, `asset`, each with a `description` and, if useful, `how` and `critical`); it is shown before the run and never refuses one. `indaba plan` prints it.

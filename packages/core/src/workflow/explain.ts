@@ -84,6 +84,7 @@ export interface ExplainedGuard {
   readonly paths: readonly string[];
   /** `implied` when a `permissions` block adds it; `declared` when the step wrote it. */
   readonly source: 'declared' | 'implied';
+  readonly waiveFromInput?: string;
 }
 
 export type SettingValue =
@@ -357,7 +358,12 @@ function explainStep(
     if (group.length > 0) {
       settings.push({
         key: 'guards',
-        value: group.map((g) => ({ type: g.type, paths: g.paths, source })),
+        value: group.map((g) => ({
+          type: g.type,
+          paths: g.paths,
+          source,
+          ...(g.waiveFromInput !== undefined ? { waiveFromInput: g.waiveFromInput } : {}),
+        })),
         origin:
           source === 'declared'
             ? originOf('file', at('guards'), origins)

@@ -33,7 +33,10 @@ function guardText(guard: ExplainedGuard): string {
   // a scope guard with no path lets the step change nothing; saying so is clearer than saying nothing
   const none = guard.type === 'diff_within_scope' ? ' nothing' : '';
   const paths = guard.paths.length === 0 ? none : ` ${list(guard.paths, '')}`;
-  return `${oneLine(guard.type)}${paths} (${guard.source})`;
+  const waive =
+    guard.waiveFromInput === undefined ? '' : ` [waive_from_input=${oneLine(guard.waiveFromInput)}]`;
+  const scope = guard.type === 'frozen' ? ' [this step only]' : '';
+  return `${oneLine(guard.type)}${paths}${waive}${scope} (${guard.source})`;
 }
 
 function valueText(setting: ExplainedSetting): string {

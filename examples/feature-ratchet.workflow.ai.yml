@@ -1,0 +1,88 @@
+version: "1.0"
+name: "feature-ratchet"
+
+# Iterative feature development without silent regressions (specs/frozen-guard).
+#
+# The `implement` step may edit `src/**` and add new requirement tests under `tests/specs/**`,
+# while `type: "frozen"` hashes every pre-existing file under `tests/specs/**`, `tests/fixtures/**`,
+# `**/__snapshots__/**`, `vitest.config.ts` and `scripts/**` once before Attempt 1.
+# New test files pass; modifying, deleting, moving or replacing an earlier feature's test or test
+# runner config fails the step and keeps the Attempt-1 baseline across retries unless the person
+# passed an exact `<relative-path>: <reason>` waiver via `--input frozen_waivers=...`.
+#
+# Try it:
+#   indaba validate examples/feature-ratchet.workflow.ai.yml
+#   indaba plan     examples/feature-ratchet.workflow.ai.yml --explain
+#   indaba run      examples/feature-ratchet.workflow.ai.yml --input feature_spec=specs/billing/spec.md
+
+inputs:
+  feature_spec:
+    type: path
+    kind: file
+    must_exist: false
+    default: "specs/next-feature/spec.md"
+    description: "Relative path to the feature specification being implemented"
+  frozen_waivers:
+    type: text
+    list: true
+    default: []
+    description: "Exact '<relative-path>: <reason>' waivers when an existing frozen test or fixture must change"
+
+roles:
+  implementer:
+    runner: ["acp", "claude-code"]
+    agent: "claude"
+  reviewer:
+    runner: "claude-code"
+
+steps:
+  - id: "implement"
+    role: "implementer"
+    goal: >-
+      Read ${{ inputs.feature_spec }} and implement the feature under src/** together with a new
+      requirement test file under tests/specs/**. Do not modify, delete or rename any pre-existing
+      test, fixture, snapshot, test configuration or gate script. End with:
+      BOARD result: <files added or updated>
+    isolation: "git_worktree"
+    permissions:
+      level: "edit"
+      fs:
+        read: ["specs/**", "src/**", "tests/**", "scripts/**", "package.json", "vitest.config.ts"]
+        write: ["src/**", "tests/specs/**"]
+      terminal: "deny"
+    guards:
+      - type: "frozen"
+        paths:
+          - "tests/specs/**"
+          - "tests/fixtures/**"
+          - "**/__snapshots__/**"
+          - "vitest.config.ts"
+          - "scripts/**"
+        waive_from_input: "frozen_waivers"
+    board:
+      post: [result]
+
+  - id: "verify"
+    depends_on: ["implement"]
+    runner: "shell"
+    commands:
+      - "pnpm test"
+      - "pnpm typecheck"
+    on_failure:
+      action: "retry_step"
+      target: "implement"
+      max_retries: 2
+
+  - id: "review"
+    depends_on: ["verify"]
+    role: "reviewer"
+    goal: >-
+      Check that the changes satisfy ${{ inputs.feature_spec }} and that the new requirement test
+      under tests/specs/** genuinely exercises the acceptance criteria without weakening earlier behaviour.
+    isolation: "git_worktree"
+    permissions:
+      level: "read"
+    board:
+      read:
+        steps: ["implement"]
+        kinds: [result]

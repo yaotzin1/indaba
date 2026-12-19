@@ -51,9 +51,12 @@ const SPECS = `  specs:
 describe('a workflow without inputs is unchanged (AC-01, T-09)', () => {
   it('parses every shipped example the same with and without options', () => {
     const dir = fileURLToPath(new URL('../../../examples/', import.meta.url));
-    // review-specs is the one example that asks for inputs; its own test is below
+    // review-specs and feature-ratchet ask for inputs; their own tests are below
     const files = readdirSync(dir).filter(
-      (name) => name.endsWith('.workflow.ai.yml') && name !== 'review-specs.workflow.ai.yml',
+      (name) =>
+        name.endsWith('.workflow.ai.yml') &&
+        name !== 'review-specs.workflow.ai.yml' &&
+        name !== 'feature-ratchet.workflow.ai.yml',
     );
     expect(files.length).toBeGreaterThan(3);
     for (const file of files) {
