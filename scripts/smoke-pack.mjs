@@ -208,7 +208,7 @@ ${dashboard.stderr}`);
         const validate = node([bin, 'validate', path.join(ROOT, 'examples', 'task-pipeline.workflow.ai.yml')], bare);
         if (validate.status !== 0) fail(`indaba validate on the example failed\n${validate.stdout}\n${validate.stderr}`);
         const ui = node([bin, 'ui', '--no-open'], bare);
-        if (ui.status !== 1 || !ui.stdout.includes('npm install -g @indaba/server')) {
+        if (ui.status !== 1 || !ui.stdout.includes('npm install -g indaba @indaba/server')) {
             fail(`indaba ui without @indaba/server should say what to install and exit 1; it exited ${ui.status}\n${ui.stdout}\n${ui.stderr}`);
         }
 

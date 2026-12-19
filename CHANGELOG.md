@@ -21,6 +21,9 @@ port". The PHP prototype that preceded them was never published.
   `fix`). When `agy` denied an action and ended with `SUCCESS` and an empty response, the JSON lines became the agent's
   reply, for example in a debate. The call now fails and names what was denied, and a successful empty answer with
   nothing denied stays empty.
+- **`indaba ui` without `@indaba/server` now says how to install both packages together** (patch; track `fix`). The
+  old advice, `npm install -g @indaba/server`, did not help when `indaba` was run by `npx`, which does not see global
+  packages.
 
 ### Added
 
