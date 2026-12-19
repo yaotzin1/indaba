@@ -3,7 +3,7 @@
 > **Semver impact**: minor for everything here: new exports, new optional server resources, a new optional per-user profiles file, new span attributes. Nothing that exists changes behaviour. Classified under
 > `.agents/skills/api_surface/SKILL.md`. `AssistantReply['kind']` and `ImpactReason` are closed unions consumers may switch on; a member added later is a major in practice.
 > **Depends on**: `WorkflowEdit`, `WorkflowPath` and `JsonValue` of `@indaba/core` (web-contract); `WorkflowDocument`, `Catalog`, `catalogOf` and `workflowJsonSchema` of `@indaba/engine` (`specs/workflow-editor`);
-> `StructuredQuestion` and `checkQuestion` of `specs/question-contract` (not yet implemented: this spec ships with or after it); the level `read` of `specs/agent-permissions` (not yet implemented, see AC-21);
+> `StructuredQuestion` and `checkQuestion` of `specs/question-contract` (built with the core part of this spec; `parseAskLines` and the `ask` loop stay with that spec); the level `read` of `specs/agent-permissions` (implemented);
 > `userConfigFolder` of `indaba` (CLI), which `indaba ui` already uses for what a person confirmed.
 
 ## `@indaba/core` (pure)
@@ -37,7 +37,7 @@ export function parseAssistantReply(output: string): { readonly reply: Assistant
  * AC-13: whether an edit is high-impact, decided from the edit and the state of the draft **just before it** (the clone after the earlier edits), never from the model's words.
  * The check looks inside the value of a `set` and the step of an `addStep`, recursively. Structured reasons for the front end to put in words.
  */
-export type ImpactReason = 'permissions' | 'mcp' | 'shell_command' | 'runner' | 'guard_changed' | 'arbiter' | 'gate_approves';
+export type ImpactReason = 'permissions' | 'mcp' | 'shell_command' | 'runner' | 'guard_changed' | 'arbiter' | 'isolation' | 'gate_approves';
 export function classifyEdit(edit: ProposedEdit, draftBefore: JsonValue): { readonly highImpact: boolean; readonly reasons: readonly ImpactReason[] };
 // `gate_approves` exists only when `review-gate` is implemented; until then no field can produce it.
 ```

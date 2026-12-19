@@ -17,6 +17,10 @@ port". The PHP prototype that preceded them was never published.
 
 ### Added
 
+- **The pure core of the workflow assistant** (minor; track `feature`; `specs/workflow-assistant`, T-01 to T-03).
+  `@indaba/core` reads a model's reply as a closed structure (`parseAssistantReply`), decides which proposed edits a
+  person must accept one by one (`classifyEdit`), and checks a structured question (`checkQuestion`, from
+  `specs/question-contract`). Nothing calls a model yet, and no command or page uses it.
 - **A `frozen` guard keeps existing tests, fixtures and configs from being weakened while allowing new files** (minor;
   track `feature`; `specs/frozen-guard`, `SR-2` of `specs/spec-ratchet-epic`). A step can declare `type: "frozen"` with
   confined `paths` globs and an optional `waive_from_input` naming a `text` workflow input (`<exact-relative-path>:

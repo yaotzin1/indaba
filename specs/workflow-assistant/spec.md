@@ -1,7 +1,7 @@
 # Specification: Workflow assistant (describe it in words, the editor fills in the data)
 
-> **Status**: Draft, specification only: nothing here is implemented and this change adds no code.
-> **Stage entry**: 1 to 4 written (specify, clarify, tasks); the decisions in section 8 are recommended and the maintainer confirms them
+> **Status**: Being implemented, `@indaba/core` first (from 2026-12-19).
+> **Stage entry**: 6 (the decisions in section 8 were taken as recommended on 2026-12-19, with AC-22 added)
 > **Semver impact**: minor (new optional server resources, a new optional panel, a new optional per-user profiles file, new span attributes; nothing that exists changes behaviour).
 > **Licence**: MIT, in this repository (the maintainer, 2026-10-23; see C-01 for the line against the wizard, which is not part of this repository).
 > **Builds on**: [`specs/workflow-editor`](../workflow-editor/spec.md) (the document and the edits), [`specs/web-app-editing-core`](../web-app-editing-core/spec.md) and
@@ -76,7 +76,7 @@ An **assistant profile** is the person's choice of model (AC-03). The **context 
 - [ ] AC-12. Before it is shown, the proposal is applied to a **copy** of the draft and validated by `validate` with the catalog. A proposal whose result is invalid is shown as invalid, with the problems. The repair happens inside the same turn: the assistant is asked **once** to repair it, with only that failure as input (retries are bounded and isolated, `AGENTS.md`),
   and the turn's usage is the sum of both calls. If the repair also fails, the turn is the proposal marked invalid, which cannot be accepted. Output that is not the closed structure becomes a `refusal` turn with the reason of the parse. A proposal never changes the draft itself until the person accepts it.
 - [ ] AC-13. **High-impact edits are marked and are accepted one by one.** The class is decided edit by edit, against the state of the draft just before that edit, and looks inside the value of a `set` and the step of an `addStep`, so nesting does not hide it. An edit is high-impact when it writes a `permissions` block or level, adds or changes an `mcp` list, adds or changes a
-  `shell` command, changes a step's `runner` or a role's `runner`, changes or removes a guard, sets an arbiter, or (once `review-gate` is implemented; until then no such field exists) sets a gate's `if_nobody` or deadline to anything that approves. They are shown first and
+  `shell` command, changes a step's `runner` or a role's `runner`, changes or removes a guard, sets, changes or removes an arbiter, removes a step's `isolation`, removes a step that has `commands`, `guards` or an arbiter, or (once `review-gate` is implemented; until then no such field exists) sets a gate's `if_nobody` or deadline to anything that approves. They are shown first and
   separately in plain words ("this lets an agent change anything", "this runs a command"), **"accept all" does not include them**, and a proposal that includes `permissions.level: full` shows the sentence of
   `agent-permissions` AC-04. The model cannot make an edit non-high-impact: the class is decided by the program from the edit, never from the model's words. (This is what makes a prompt-injected document harmless: it
   can at most put a marked change in front of a person.)
@@ -105,6 +105,12 @@ An **assistant profile** is the person's choice of model (AC-03). The **context 
   message catalogue) and the confirmation steps.
 - [ ] AC-21. A profile's runner is resolved by name in the runner registry, plugins included, and started through the `Runner` contract; a built-in has no way a plugin lacks. A plugin runner is offered as a profile only if it
   declares the level `read` through the `PermissionCapable` contract of `agent-permissions` (C-04 there); until that contract exists, only the built-in API runners (no tools) and the ACP runner (every request refused) are offered.
+
+**What a gate does and does not check**
+
+- [ ] AC-22. A proposal that adds or changes a guard shows, for each such guard, what it checks and what it does not check, in plain words. The text comes from the program, keyed by the guard type, and never from the
+  model. A guard type without a text (a plugin's) is shown as "Indaba does not know what this guard checks". The edit view is where this appears first; the data is produced in `@indaba/engine` so that other front
+  ends can show it.
 
 ## 4. Non-goals
 
@@ -154,7 +160,7 @@ An **assistant profile** is the person's choice of model (AC-03). The **context 
 
 ## 8. Clarifications
 
-All of these are **recommended; the maintainer confirms**.
+All of these were **taken as recommended on 2026-12-19**.
 
 - **C-01. The assistant here, the wizard elsewhere.** The maintainer decided on 2026-10-22 that editing is built in this repository and the wizard (a guided sequence with templates) is not, and on 2026-10-23 that this assistant is built here. The line: the assistant
   is free-form, works on a draft that is already open, has no templates and no fixed questions, and is an option the person turns on with a model of their choice; the wizard creates a workflow through a fixed sequence for a person who
