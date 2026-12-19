@@ -15,6 +15,13 @@ port". The PHP prototype that preceded them was never published.
 
 ## [Unreleased]
 
+### Fixed
+
+- **An `antigravity` call that gives no answer no longer passes its raw event stream on as the answer** (patch; track
+  `fix`). When `agy` denied an action and ended with `SUCCESS` and an empty response, the JSON lines became the agent's
+  reply, for example in a debate. The call now fails and names what was denied, and a successful empty answer with
+  nothing denied stays empty.
+
 ### Added
 
 - **A `frozen` guard keeps existing tests, fixtures and configs from being weakened while allowing new files** (minor;
