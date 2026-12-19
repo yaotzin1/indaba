@@ -103,6 +103,8 @@ export const MIN_SCALE = 0.5;
 export const MAX_SCALE = 8;
 export const ZOOM_STEP = 1.3;
 export const PAN_STEP = 60;
+/** How far one key press, one wheel notch or one button turns the wheel, in degrees. */
+export const TURN_STEP = 15;
 
 /** Where the picture is: a scale, and the shift of its centre in the units of the drawing. */
 export interface View {
@@ -122,6 +124,36 @@ export function zoomAt(view: View, factor: number, px = 0, py = 0): View {
 
 export function panBy(view: View, dx: number, dy: number): View {
   return { k: view.k, x: view.x + dx, y: view.y + dy };
+}
+
+const hundredths = (value: number): number => Math.round(value * 100) / 100;
+
+/** The picture turned around its centre, clockwise by `degrees`; links follow, as they name their nodes. */
+export function turnLayout(layout: WorkLayout, degrees: number): WorkLayout {
+  if (degrees % 360 === 0) {
+    return layout;
+  }
+  const radians = (degrees * Math.PI) / 180;
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  return {
+    ...layout,
+    nodes: layout.nodes.map((node) => ({
+      ...node,
+      x: hundredths(node.x * cos - node.y * sin),
+      y: hundredths(node.x * sin + node.y * cos),
+    })),
+  };
+}
+
+/**
+ * The turn that brings a node (at its unturned place) to where the person is looking: towards the middle of what is on
+ * screen, or to the right of the centre, where names read level, when the centre itself is in the middle.
+ */
+export function turnTowards(view: View, node: { readonly x: number; readonly y: number }): number {
+  const seen = { x: -view.x / view.k, y: -view.y / view.k };
+  const target = Math.hypot(seen.x, seen.y) < 1 ? 0 : Math.atan2(seen.y, seen.x);
+  return hundredths(((target - Math.atan2(node.y, node.x)) * 180) / Math.PI);
 }
 
 /** The ids of a node and of every node a link joins it to. */
