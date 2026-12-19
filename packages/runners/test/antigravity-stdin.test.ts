@@ -112,6 +112,51 @@ describe('AntigravityRunner sends the prompt on standard input (specs/prompt-on-
     expect(run.exitCode).toBe(1);
   });
 
+  it('is a failure when agy ends with no answer after denying an action, and never shows the stream as the answer', async () => {
+    const denied = [{ action: 'command', display_name: 'Bash' }];
+    const seen: string[] = [];
+    const run = await new AntigravityRunner({
+      spawner: printing(
+        `${init}${result({ status: 'SUCCESS', response: '', usage, denied_actions: denied })}`,
+      ),
+    }).run({ prompt: 'p', workdir: TMP, onOutput: (chunk) => seen.push(chunk) });
+
+    expect(run.exitCode).toBe(1);
+    expect(run.output).toBe('');
+    expect(seen).toEqual([]);
+    expect(run.errorOutput).toContain('an action was denied: Bash.');
+    expect(run.usage?.outputTokens).toBe(1504);
+  });
+
+  it('keeps an empty answer empty when nothing was denied', async () => {
+    const run = await new AntigravityRunner({
+      spawner: printing(`${init}${result({ status: 'SUCCESS', response: '', denied_actions: [] })}`),
+    }).run({ prompt: 'p', workdir: TMP });
+
+    expect(run.exitCode).toBe(0);
+    expect(run.output).toBe('');
+  });
+
+  it('names only a few short denied actions and ignores entries that are not named', async () => {
+    const denied = [null, 'x', {}, { action: 'a'.repeat(200) }, ...Array(9).fill({ action: 'command' })];
+    const run = await new AntigravityRunner({
+      spawner: printing(result({ status: 'SUCCESS', response: '', denied_actions: denied })),
+    }).run({ prompt: 'p', workdir: TMP });
+
+    expect(run.errorOutput).toContain(`denied: ${'a'.repeat(40)}, command, command, command, command.`);
+  });
+
+  it('keeps the answer and succeeds when an action was denied but the agent still answered', async () => {
+    const run = await new AntigravityRunner({
+      spawner: printing(
+        result({ status: 'SUCCESS', response: 'done', denied_actions: [{ action: 'command' }] }),
+      ),
+    }).run({ prompt: 'p', workdir: TMP });
+
+    expect(run.exitCode).toBe(0);
+    expect(run.output).toBe('done');
+  });
+
   it('shows output that is no stream as it came', async () => {
     const run = await new AntigravityRunner({
       spawner: printing('flag needs an argument: -p\n', { exitCode: 2 }),

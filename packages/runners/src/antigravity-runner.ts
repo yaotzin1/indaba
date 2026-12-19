@@ -89,23 +89,30 @@ export class AntigravityRunner extends AbstractCliRunner implements McpCapable {
       const parsed = parseAntigravityStream(raw.output);
       // Output that is no stream at all (a usage message, an older CLI) is shown as it came, never swallowed.
       // The stream's strings are decoded JSON, so an escape sequence the CLI printed is a real one again: strip it here too.
-      // A stream with nothing readable in it (cut by a timeout, say) shows the raw lines rather than nothing.
-      const text = parsed.recognised && parsed.text !== '' ? stripAnsi(parsed.text) : raw.output;
+      // A stream with nothing readable in it (cut by a timeout, say) shows the raw lines rather than nothing. A successful
+      // result with an empty answer is different: the stream was read, and the answer is empty.
+      const text =
+        parsed.recognised && (parsed.text !== '' || parsed.succeeded) ? stripAnsi(parsed.text) : raw.output;
       if (consumer !== undefined && text !== '') {
         consumer(text);
       }
       // `agy` can exit 0 with status ERROR in its result event (an input it could not decode): that is a failure.
-      // A stream that ends with no result event is no answer either: exit 0 does not make it one.
-      const failed = parsed.recognised && (!parsed.complete || !parsed.succeeded);
+      // A stream that ends with no result event is no answer either: exit 0 does not make it one. Nor does SUCCESS with
+      // an empty answer after `agy` denied an action (observed 2026-12-19).
+      const unanswered = parsed.succeeded && parsed.text === '' && parsed.denied !== undefined;
+      const failed = parsed.recognised && (!parsed.complete || !parsed.succeeded || unanswered);
       const exitCode = raw.exitCode === 0 && failed ? 1 : raw.exitCode;
       const incomplete = raw.exitCode === 0 && parsed.recognised && !parsed.complete;
+      const reason = incomplete
+        ? "The agent's stream ended without a result event."
+        : unanswered
+          ? `The agent gave no answer after an action was denied: ${parsed.denied?.join(', ')}.`
+          : '';
       return new ProcessRunResult(
         {
           exitCode,
           output: text,
-          errorOutput: incomplete
-            ? `${raw.errorOutput}The agent's stream ended without a result event.`.trim()
-            : raw.errorOutput,
+          errorOutput: reason === '' ? raw.errorOutput : `${raw.errorOutput}${reason}`.trim(),
           durationMs: raw.durationMs,
           ...(parsed.usage !== undefined ? { usage: parsed.usage } : {}),
           ...(request.model !== undefined ? { model: request.model } : {}),

@@ -37,11 +37,15 @@ Nothing here is implemented. The order puts what is pure first and the page last
 - [ ] T-12. Questions with options and recommendation (AC-06); explanations (AC-07); cost and "unknown" (AC-15); the words in the message catalogue.
 - [ ] T-13. A keyboard path for every action of the panel (`web-app` AC-20).
 
+## Gate explanation (AC-22)
+
+- [ ] T-15. The texts per built-in guard type and the "unknown guard" case in `@indaba/engine`, shown in the proposal view. Its exports are added to `api-surface.md` before it is built.
+
 ## Documentation
 
 - [ ] T-14. `docs/` page; `CHANGELOG.md`; `specs/DEPENDENCY_MAP.md`; the amendments listed in `api-surface.md` are sent to the owners of the web-app specs. Fill `review.md`.
 
 ## Order and dependencies
 
-T-01 to T-04 depend on nothing unimplemented. The question path (T-07) needs the check of `question-contract`; until it exists, a minimal copy of `checkQuestion` is carried and replaced. `gate_approves` (T-02) and the
+T-01 to T-04 depend on nothing unimplemented. The question path (T-07) needs the check of `question-contract`; it was built with the core part of this spec. `gate_approves` (T-02) and the
 plugin-runner profiles (AC-21) wait for `review-gate` and `agent-permissions`.

@@ -64,8 +64,12 @@ there is nothing else to install. Without it the command says so and exits 1:
 
 ```text
 indaba ui needs the package @indaba/server, which could not be loaded (...).
-Install it next to indaba, then try again: npm install -g @indaba/server
+It must be installed next to indaba. For a global install: npm install -g indaba @indaba/server
+With npx, name both packages: npx -p indaba@next -p @indaba/server@next indaba ui
 ```
+
+Both packages have to be installed in the same place. A global `@indaba/server` is not found by an `indaba` that
+`npx` runs from its own cache.
 
 Both packages are on npm under the `next` tag (`0.8.0-alpha.0`): `npx -p indaba@next -p @indaba/server@next indaba ui`.
 To work on Indaba itself, use a checkout of this repository: with Node 22 and pnpm 9, build once and use
