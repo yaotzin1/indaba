@@ -8,6 +8,7 @@ import type {
 import {
   applyBound,
   DagBuilder,
+  defineStep,
   describeEnforcement,
   effectiveLevel,
   isConsensusStep,
@@ -16,6 +17,7 @@ import {
   PermissionLevel as Level,
   PERMISSION_ORDER,
   permissionCapabilitiesOf,
+  resolvePermissions,
   runsInProject,
   SHELL_RUNNER,
   unsupportedBy,
@@ -116,8 +118,41 @@ function hasMcp(step: StepDefinition, workflow: WorkflowDefinition): boolean {
 }
 
 /**
- * AC-07, AC-08, AC-18: what the permissions of every agent step, and of every debate that writes a level, mean for the
- * runners of its chains. A runner that is not
+ * Synthetic step views for owner roles that no step in `workflow.steps` uses directly (specs/path-ownership, AC-15),
+ * so preflight checks (unsupported levels, `full` acknowledgement, MCP conflicts) cover owner-only roles too.
+ */
+function ownerOnlySteps(workflow: WorkflowDefinition): readonly StepDefinition[] {
+  if (workflow.owners === undefined) {
+    return [];
+  }
+  const usedRoles = new Set(workflow.steps.map((s) => s.role).filter((r): r is string => r !== undefined));
+  const out: StepDefinition[] = [];
+  for (const roleName of Object.keys(workflow.owners)) {
+    if (usedRoles.has(roleName) || !Object.hasOwn(workflow.roles, roleName)) {
+      continue;
+    }
+    const role = workflow.roles[roleName];
+    if (role === undefined) {
+      continue;
+    }
+    const permissions = resolvePermissions({
+      ...(role.permissions === undefined ? {} : { role: role.permissions }),
+      ...(workflow.defaultPermissions === undefined ? {} : { defaults: workflow.defaultPermissions }),
+    });
+    out.push(
+      defineStep({
+        id: `owner:${roleName}`,
+        role: roleName,
+        ...(permissions !== undefined ? { permissions } : {}),
+      }),
+    );
+  }
+  return out;
+}
+
+/**
+ * AC-07, AC-08, AC-18: what the permissions of every agent step, every debate that writes a level, and every
+ * owner-only role (specs/path-ownership, AC-15) mean for the runners of their chains. A runner that is not
  * registered is skipped here (the parser and the run report it). A written level that a runner of the chain cannot
  * honour is an error; everything else is a fact or a note.
  */
@@ -126,7 +161,7 @@ export function checkPermissions(
   runners: PermissionRunners,
 ): PermissionFinding[] {
   const findings: PermissionFinding[] = [];
-  for (const step of workflow.steps) {
+  for (const step of [...workflow.steps, ...ownerOnlySteps(workflow)]) {
     if (!takesLevel(step, workflow)) {
       continue;
     }
@@ -203,12 +238,12 @@ function dropDuplicateFacts(findings: PermissionFinding[]): PermissionFinding[] 
   });
 }
 
-/** AC-05: the steps whose effective level is `full`, with the runners of their chains, in workflow order. */
+/** AC-05: the steps (and owner-only roles, specs/path-ownership AC-15) whose effective level is `full`, with the runners of their chains, in workflow order. */
 export function fullAccessSteps(
   workflow: WorkflowDefinition,
   runners: PermissionRunners,
 ): readonly { readonly stepId: string; readonly runners: readonly string[] }[] {
-  return workflow.steps
+  return [...workflow.steps, ...ownerOnlySteps(workflow)]
     .filter((step) => takesLevel(step, workflow) && step.permissions?.level === Level.Full)
     .map((step) => ({
       stepId: step.id,
@@ -310,7 +345,25 @@ export function applyRunBounds(
     }
     return result;
   });
-  return { workflow: { ...workflow, steps }, errors, findings: dropDuplicateFacts(findings) };
+  const roles =
+    everywhere === undefined || workflow.owners === undefined
+      ? workflow.roles
+      : Object.fromEntries(
+          Object.entries(workflow.roles).map(([name, role]) => {
+            if (!Object.hasOwn(workflow.owners ?? {}, name)) {
+              return [name, role];
+            }
+            const effective = resolvePermissions({
+              ...(role.permissions === undefined ? {} : { role: role.permissions }),
+              ...(workflow.defaultPermissions === undefined ? {} : { defaults: workflow.defaultPermissions }),
+            });
+            const bounded = applyBound(effective, everywhere);
+            return bounded.changed && bounded.permissions !== undefined
+              ? [name, { ...role, permissions: bounded.permissions }]
+              : [name, role];
+          }),
+        );
+  return { workflow: { ...workflow, roles, steps }, errors, findings: dropDuplicateFacts(findings) };
 }
 
 /**

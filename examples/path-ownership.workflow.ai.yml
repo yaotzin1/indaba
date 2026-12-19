@@ -1,0 +1,59 @@
+version: "1.0"
+name: "path-ownership"
+
+# Path ownership: one role owns shared core/contract paths while other steps work in parallel and
+# send change requests to the owner rather than editing owned paths directly (specs/path-ownership).
+#
+# Try it:
+#   indaba validate examples/path-ownership.workflow.ai.yml
+#   indaba plan     examples/path-ownership.workflow.ai.yml --explain
+#   indaba run      examples/path-ownership.workflow.ai.yml --parallel 2
+
+artifacts:
+  patch: ".indaba/artifacts/path-ownership.patch"
+
+roles:
+  core:
+    runner: ["acp", "claude-code"]
+    agent: "claude"
+    permissions:
+      level: "edit"
+      fs:
+        read: ["src/**", "tests/**", "package.json"]
+        write: ["src/core/**"]
+      terminal: "deny"
+  plugin:
+    runner: ["acp", "claude-code"]
+    agent: "claude"
+    permissions:
+      level: "edit"
+      fs:
+        read: ["src/**", "tests/**", "package.json"]
+        write: ["src/plugins/**"]
+      terminal: "deny"
+
+owners:
+  core:
+    - "src/core/**"
+
+steps:
+  - id: "sort-plugin"
+    role: "plugin"
+    isolation: "git_worktree"
+    goal: >-
+      Implement the sorting plugin under src/plugins/sort/. If you need a new hook or exported type
+      under src/core/**, request it from the core owner instead of editing src/core/** directly.
+
+  - id: "filter-plugin"
+    role: "plugin"
+    isolation: "git_worktree"
+    goal: >-
+      Implement the filtering plugin under src/plugins/filter/. If you need a new hook or exported
+      type under src/core/**, request it from the core owner instead of editing src/core/** directly.
+
+  - id: "verify"
+    depends_on: ["sort-plugin", "filter-plugin"]
+    runner: "shell"
+    commands:
+      - "pnpm test"
+      - "pnpm typecheck"

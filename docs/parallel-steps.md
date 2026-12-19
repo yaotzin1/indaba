@@ -59,10 +59,9 @@ Indaba says it plainly where the limit is above 1 and at the start of such a run
 ## What you see
 
 - The header of `watch --plain`, the [terminal dashboard](terminal.md) and the web run screen says `N running` when more
-  than one step is under way, and a step that waits says `waiting for <step>`.
-- The dashboard's board pane shows the intents and contracts. The web view has no board yet.
-- The trace has an `indaba.step.wait` span for each wait (`indaba.step.id`, `indaba.wait.blocker`, `indaba.wait.count`) and an
-  `indaba.resolution` span for each resolution of a collision. The root span records the limit and where it came from
+  than one step is under way, and a step that waits says `waiting for <step>` (or `waiting for owner:<role>` when waiting on a path owner).
+- The dashboard's board pane shows intents, contracts, change requests and request answers; `watch --plain`, the dashboard detail pane and the web run screen show open and settled path-ownership requests on the requesting step and by owner.
+- The trace has an `indaba.step.wait` span for each wait (`indaba.step.id`, `indaba.wait.blocker`, `indaba.wait.count`), an `indaba.resolution` span for each resolution of a collision, and an `indaba.ownership.call` span for each owner call (`indaba.ownership.owner`, `indaba.ownership.request`, `indaba.ownership.outcome`). The root span records the limit and where it came from
   (`indaba.workflow.max_parallel.source`: `flag`, `env`, `config`, `workflow` or `default`).
 
 ## What is not there yet

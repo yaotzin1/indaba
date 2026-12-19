@@ -2,6 +2,12 @@ export interface Clock {
   now(): Date;
 }
 
+/** Injected deadline timer so decision logic never calls platform timers directly (specs/path-ownership, AC-09). */
+export interface Timer {
+  /** Resolves after `ms` milliseconds, or cleans up and resolves early if `signal` aborts. */
+  after(ms: number, signal: AbortSignal): Promise<void>;
+}
+
 export interface IdGenerator {
   /** A fresh lowercase hexadecimal id of exactly `hexLength` characters (32 for a trace, 16 for a span). */
   next(hexLength: number): string;

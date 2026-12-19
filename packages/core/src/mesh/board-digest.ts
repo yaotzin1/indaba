@@ -5,6 +5,7 @@ import {
   BoardKind,
   type BoardLimits,
   DEFAULT_BOARD_LIMITS,
+  ENGINE_ONLY_KINDS,
   type RunBoard,
 } from './board.js';
 
@@ -50,9 +51,9 @@ function omittedLine(count: number): string {
  */
 export function buildDigest(board: RunBoard, selection: DigestSelection): Digest {
   const view = { steps: selection.steps, excludeStep: selection.forStep };
-  // Intents and contracts are the engine's: the engine hands each to the prompt that needs it, and `board.read` cannot ask for
-  // them (specs/parallel-steps, AC-11a).
-  const kinds = selection.kinds.filter((k) => k !== BoardKind.Intent && k !== BoardKind.Contract);
+  // Engine-written coordination entries (intents, contracts, change requests and answers) are handed directly to the
+  // prompts that need them, and `board.read` cannot ask for them (specs/parallel-steps AC-11a, specs/path-ownership AC-16).
+  const kinds = selection.kinds.filter((k) => !ENGINE_ONLY_KINDS.includes(k));
   const withFacts = kinds.includes(BoardKind.Fact);
   const facts = withFacts ? latestFacts(board.entries({ ...view, kinds: [BoardKind.Fact] })) : [];
   const rest = board

@@ -1,6 +1,7 @@
 import {
   type AttemptView,
   type OutputBlockView,
+  type OwnershipRequestView,
   type RunnerView,
   type RunState,
   type RunStatus,
@@ -11,7 +12,15 @@ import {
 import type { RunRecord, SpanEndedRecord, SpanStartedRecord } from './records.js';
 import { readStructure, WORKFLOW_STRUCTURE_ATTRIBUTE } from './structure.js';
 
-export type { AttemptView, OutputBlockView, RunnerView, RunState, SkippedRunnerView, StepView };
+export type {
+  AttemptView,
+  OutputBlockView,
+  OwnershipRequestView,
+  RunnerView,
+  RunState,
+  SkippedRunnerView,
+  StepView,
+};
 
 /**
  * What a run looks like at one moment, built by feeding it records one at a time. Pure: the same records in
@@ -147,7 +156,34 @@ function startedSpan(state: RunState, record: SpanStartedRecord): RunState {
     }
   }
 
+  // An owner call answering a change request (specs/path-ownership, AC-16, AC-17).
+  if (record.name === 'indaba.ownership.call') {
+    const id = text(record.attributes['indaba.ownership.request']) ?? record.spanId;
+    const ownerRole = text(record.attributes['indaba.ownership.owner']) ?? '?';
+    const requester = text(record.attributes['indaba.ownership.requester']) ?? '?';
+    const existing = base.ownershipRequests ?? [];
+    const entry: OwnershipRequestView = {
+      id,
+      stepId: requester,
+      owner: ownerRole,
+      status: 'open',
+      startedAt: record.at,
+      endedAt: undefined,
+    };
+    const next = existing.some((item) => item.id === id)
+      ? existing.map((item) => (item.id === id ? entry : item))
+      : [...existing, entry];
+    return {
+      ...base,
+      ownershipRequests: next,
+      owners: { ...base.owners, [record.spanId]: { kind: 'ownership', stepId: id } },
+    };
+  }
+
   const parent = base.owners[record.parentSpanId];
+  if (parent?.kind === 'ownership') {
+    return { ...base, owners: { ...base.owners, [record.spanId]: { kind: 'runner', stepId: undefined } } };
+  }
   if (parent?.kind === 'step' && parent.stepId !== undefined) {
     const space = record.name.indexOf(' ');
     const operation = space < 0 ? record.name : record.name.slice(0, space);
@@ -240,6 +276,37 @@ function endedSpan(state: RunState, record: SpanEndedRecord): RunState {
 
   if (owner?.kind === 'wait' && owner.stepId !== undefined) {
     return withStep(base, owner.stepId, (step) => ({ ...step, waitingFor: undefined }));
+  }
+
+  if (owner?.kind === 'ownership' && owner.stepId !== undefined) {
+    const raw = text(attributes['indaba.ownership.outcome']);
+    const status: OwnershipRequestView['status'] =
+      raw === 'accepted' || raw === 'rejected' || raw === 'failed' || raw === 'withdrawn' ? raw : 'failed';
+    const existing = base.ownershipRequests ?? [];
+    return {
+      ...base,
+      ownershipRequests: existing.map((item) =>
+        item.id === owner.stepId ? { ...item, status, endedAt: record.at } : item,
+      ),
+    };
+  }
+
+  if (owner?.kind === 'runner' && owner.stepId === undefined) {
+    const cost = number(attributes['indaba.cost.usd']);
+    const reasoning = number(attributes['indaba.usage.reasoning_tokens']);
+    const operation = text(attributes[Tracer.ATTR_OPERATION]) ?? 'invoke_agent';
+    const priced = operation === 'execute_tool' ? undefined : cost;
+    const unknownAdded = operation === 'execute_tool' || cost !== undefined ? 0 : 1;
+    return {
+      ...base,
+      reasoningTokens:
+        reasoning === undefined ? base.reasoningTokens : (base.reasoningTokens ?? 0) + reasoning,
+      cost: {
+        usd: base.cost.usd + (priced ?? 0),
+        unknown: base.cost.unknown + unknownAdded,
+        calls: base.cost.calls + (operation === 'execute_tool' ? 0 : 1),
+      },
+    };
   }
 
   if (owner?.kind === 'runner' && owner.stepId !== undefined) {

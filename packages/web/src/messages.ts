@@ -545,6 +545,7 @@ export const messages = {
       version: 'Version',
       name: 'Name',
       artifacts: 'Artifacts',
+      owners: 'Owners',
       mcp_servers: 'MCP servers',
       defaults: 'Defaults',
       mcp_policy: 'MCP policy',
@@ -808,6 +809,8 @@ export const messages = {
       'A total that includes a call with no price says so. A step with no budget says no limit, never zero.',
     notFoundTitle: 'Run not found',
     notFoundBody: 'No run on this machine has this id. It may have been deleted with its trace.',
+    ownershipTitle: 'Path ownership requests',
+    ownershipOwnerLine: (owner: string, summary: string): string => `Owner ${owner}: ${summary}`,
     notes: 'Records this page could not read',
   },
 
@@ -846,6 +849,9 @@ export const messages = {
       `Permissions: ${allowed} allowed, ${refused} refused.`,
     consensus: (outcome: string, rounds: number): string =>
       `The debate ended ${outcome} after ${rounds} ${rounds === 1 ? 'round' : 'rounds'}.`,
+    ownershipTitle: 'Change requests',
+    ownershipLine: (id: string, owner: string, status: string): string =>
+      `${id} to owner ${owner}: ${status}`,
     failFails: 'No on_failure is set: the run ends as failed and nothing runs again.',
     failEscalates: 'on_failure is escalate: the run ends as escalated at once, for a person to look at.',
     failRetry: (target: string, max: number, used: number): string =>

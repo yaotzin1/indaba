@@ -25,6 +25,8 @@ export const BOARD_KINDS: readonly BoardEntryKind[] = [
   'tool_intent',
   'intent',
   'contract',
+  'change_request',
+  'request_answer',
 ];
 
 export interface BoardItem {

@@ -1,5 +1,6 @@
 import type { McpServerDefinition, Runner, StepDefinition, WorkflowDefinition } from '@indaba/core';
 import {
+  defineStep,
   isConsensusStep,
   McpCapability,
   McpPolicy,
@@ -102,8 +103,17 @@ export class McpPlanner {
   /** Errors are what blocks a run; warnings are informational. */
   preflight(workflow: WorkflowDefinition): McpIssue[] {
     const issues: McpIssue[] = [];
+    const usedRoles = new Set(workflow.steps.map((s) => s.role).filter((r): r is string => r !== undefined));
+    const ownerSteps: StepDefinition[] = [];
+    if (workflow.owners !== undefined) {
+      for (const roleName of Object.keys(workflow.owners)) {
+        if (!usedRoles.has(roleName) && Object.hasOwn(workflow.roles, roleName)) {
+          ownerSteps.push(defineStep({ id: `owner:${roleName}`, role: roleName }));
+        }
+      }
+    }
 
-    for (const step of workflow.steps) {
+    for (const step of [...workflow.steps, ...ownerSteps]) {
       for (const [roleName, names] of this.chains(workflow, step)) {
         // What would actually run: the first runner of the chain that can provide every required server.
         let chosen: { readonly name: string; readonly resolution: McpResolution } | undefined;

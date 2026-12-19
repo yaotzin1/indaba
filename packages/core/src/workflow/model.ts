@@ -212,6 +212,8 @@ export interface WorkflowDefinition {
   readonly inputs?: Readonly<Record<string, InputDefinition>>;
   /** The declared inputs no step refers to, in declaration order (AC-08): `validate` and `plan` warn about them. */
   readonly unusedInputs?: readonly string[];
+  /** `owners`: role name to project-relative paths or globs that only that role may change (specs/path-ownership, AC-01). */
+  readonly owners?: Readonly<Record<string, readonly string[]>>;
 }
 
 /** One declared need of a workflow. Shown to the person before the run; it never stops a start. */

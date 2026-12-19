@@ -87,6 +87,7 @@ describe('the fields of the form, from the schema (AC-06, AC-07)', () => {
       ['max_waits', 'integer'],
       ['requires', 'source'],
       ['artifacts', 'source'],
+      ['owners', 'source'],
       ['mcp_servers', 'source'],
       ['defaults', 'group'],
       ['owner', 'source'],

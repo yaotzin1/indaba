@@ -1994,4 +1994,26 @@ describe('the model notice (specs/model-mismatch-notice, C-02)', () => {
     );
     expect(container.querySelectorAll('p.note')).toHaveLength(1);
   });
+
+  it('renders ownership change requests on the step panel (AC-16)', () => {
+    const ownedNode = {
+      ...node('code'),
+      step: step('code', { status: 'RUNNING' }),
+    };
+    const { container } = render(
+      h(StepPanel, {
+        node: ownedNode,
+        structureKnown: true,
+        retriedBy: [],
+        now: NOW,
+        ownershipRequests: [
+          { id: '#2', stepId: 'code', owner: 'core', status: 'open', startedAt: T(1) },
+          { id: '#3', stepId: 'code', owner: 'core', status: 'accepted', startedAt: T(2), endedAt: T(3) },
+        ],
+      }),
+    );
+    expect(container.textContent).toContain('Change requests');
+    expect(container.textContent).toContain('#2 to owner core: open');
+    expect(container.textContent).toContain('#3 to owner core: accepted');
+  });
 });

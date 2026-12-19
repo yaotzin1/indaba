@@ -321,6 +321,25 @@
         }
       ]
     },
+    "owners": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          },
+          "description": "Map of role name to project-relative paths or globs that only that role may change directly; other steps send change requests to the owner."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "steps": {
       "anyOf": [
         {
@@ -851,7 +870,9 @@
                                         "tool_intent",
                                         "decision",
                                         "intent",
-                                        "contract"
+                                        "contract",
+                                        "change_request",
+                                        "request_answer"
                                       ]
                                     },
                                     "description": "Default: note, question, result, fact and decision."

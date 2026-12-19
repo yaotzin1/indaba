@@ -6,6 +6,7 @@ import {
   defineStep,
   type Intent,
   MessageType,
+  mayRoleChangePath,
   meets,
   mustWait,
   NEGOTIATION_INSTRUCTION,
@@ -32,6 +33,13 @@ export type Decision =
   | { readonly kind: 'go'; readonly intent: Intent; readonly contract: Contract | undefined }
   /** Back to waiting until the step `blocker` is COMPLETED (AC-13, AC-16). */
   | { readonly kind: 'wait'; readonly blocker: string }
+  /** Sent one or more ownership change requests and must wait until they settle (specs/path-ownership, AC-06). */
+  | {
+      readonly kind: 'requests';
+      readonly intent: Intent;
+      readonly requests: readonly { readonly owner: string; readonly text: string }[];
+      readonly ignoredRequests: number;
+    }
   /** The step ends here: its intent call failed, the run was cancelled, or the decider said stop. */
   | { readonly kind: 'end'; readonly outcome: StepOutcome };
 
@@ -50,11 +58,14 @@ export interface CoordinationOptions {
   readonly working: Map<string, Intent>;
   /** The attempt a step is about to make, for the board's entries. */
   readonly attemptOf: (stepId: string) => number;
+  /** Settled ownership outcomes/feedback from an earlier intent call of `stepId` (specs/path-ownership, AC-06). */
+  readonly ownershipContextOf?: (stepId: string) => string | undefined;
 }
 
 interface Declared {
   readonly step: StepDefinition;
   readonly intent: Intent;
+  readonly ignoredRequests: number;
 }
 
 /** The text of an intent on the board and in a negotiation: one line, and only what `parseIntent` kept. */
@@ -119,8 +130,16 @@ export class Coordination {
       }
       if ('outcome' in answer) {
         decisions.set(step.id, { kind: 'end', outcome: answer.outcome });
+      } else if (answer.intent.requests !== undefined && answer.intent.requests.length > 0) {
+        // AC-06: steps with ownership requests wait until every request settles, freeing their slot.
+        decisions.set(step.id, {
+          kind: 'requests',
+          intent: answer.intent,
+          requests: answer.intent.requests,
+          ignoredRequests: answer.ignoredRequests,
+        });
       } else {
-        declared.push({ step, intent: answer.intent });
+        declared.push({ step, intent: answer.intent, ignoredRequests: answer.ignoredRequests });
       }
     }
 
@@ -152,40 +171,55 @@ export class Coordination {
     decisions.set(entry.step.id, { kind: 'go', intent: entry.intent, contract });
   }
 
-  /** The intent call and its board entry (AC-09, AC-11). */
+  /** The intent call and its board entry (AC-09, AC-11, path-ownership AC-05). */
   private async declare(
     step: StepDefinition,
-  ): Promise<{ readonly intent: Intent } | { readonly outcome: StepOutcome }> {
+  ): Promise<
+    { readonly intent: Intent; readonly ignoredRequests: number } | { readonly outcome: StepOutcome }
+  > {
     const { executor, tracer, board, root, workflow, signal } = this.options;
     const span = await tracer.startSpan('indaba.step.intent', root, { 'indaba.step.id': step.id });
     // Earlier declarations of the step are replaced, not added to: only the latest accepted intent is compared (AC-11).
     board.supersede([step.id]);
     const attempt = this.options.attemptOf(step.id);
+    const ownershipContext = this.options.ownershipContextOf?.(step.id);
     try {
       const answer = await executor.intent(step, workflow, await this.options.workdir(), span, {
         board,
         attempt,
         signal,
+        ...(ownershipContext === undefined ? {} : { ownershipContext }),
       });
       if (!answer.ok) {
         await tracer.endSpan(span, SpanStatus.Error, answer.outcome.feedback);
         return { outcome: answer.outcome };
       }
+      // AC-05: strip paths owned by another role before posting or comparing intents, so owned paths never cause
+      // two steps to meet, wait on each other, or negotiate over them.
+      const owners = workflow.owners;
+      const filteredPaths =
+        owners === undefined
+          ? answer.intent.paths
+          : answer.intent.paths.filter((path) => mayRoleChangePath(step.role, path, owners));
+      const intent: Intent =
+        filteredPaths.length === answer.intent.paths.length
+          ? answer.intent
+          : { ...answer.intent, paths: filteredPaths };
       board.post({
         stepId: step.id,
         attempt,
         source: 'engine',
         sender: step.id,
         kind: BoardKind.Intent,
-        text: describe(answer.intent),
+        text: describe(intent),
       });
       board.settle({ stepId: step.id, attempt, outcome: 'accepted' });
-      span.setAttribute('indaba.intent.paths', answer.intent.paths.length);
-      span.setAttribute('indaba.intent.provides', answer.intent.provides.length);
-      span.setAttribute('indaba.intent.needs', answer.intent.needs.length);
+      span.setAttribute('indaba.intent.paths', intent.paths.length);
+      span.setAttribute('indaba.intent.provides', intent.provides.length);
+      span.setAttribute('indaba.intent.needs', intent.needs.length);
       span.setAttribute('indaba.intent.ignored', answer.ignored);
       await tracer.endSpan(span, SpanStatus.Ok);
-      return { intent: answer.intent };
+      return { intent, ignoredRequests: answer.ignoredRequests };
     } catch (error) {
       await tracer.endSpan(span, SpanStatus.Error, 'The intent call failed.');
       throw error;
@@ -351,10 +385,18 @@ export class Coordination {
       return { contract: undefined, transcript };
     }
     const decidedBy = observer.result?.reached() === true ? 'consensus' : 'arbiter';
+    const owners = workflow.owners;
+    const roleByStep = new Map(group.map((entry) => [entry.step.id, entry.step.role]));
+    const mayChange =
+      owners === undefined
+        ? undefined
+        : (stepId: string, path: string): boolean => mayRoleChangePath(roleByStep.get(stepId), path, owners);
     // An accept ruling may name the contract itself; otherwise the proposal the debate ended on.
     const named =
-      observer.ruling === undefined ? undefined : parseContract(observer.ruling.note, ids).contract;
-    const proposed = lastValidProposal(transcript, ids);
+      observer.ruling === undefined
+        ? undefined
+        : parseContract(observer.ruling.note, ids, mayChange).contract;
+    const proposed = lastValidProposal(transcript, ids, mayChange);
     const contract = decidedBy === 'arbiter' ? (named ?? proposed) : proposed;
     return { contract: contract === undefined ? undefined : { ...contract, decidedBy }, transcript };
   }
@@ -381,16 +423,17 @@ export class Coordination {
   }
 }
 
-/** The last proposal of the debate that `parseContract` accepts (AC-14). */
+/** The last proposal of the debate that `parseContract` accepts (AC-14, path-ownership AC-05). */
 function lastValidProposal(
   transcript: readonly AgentMessage[],
   ids: readonly string[],
+  mayChange?: (stepId: string, path: string) => boolean,
 ): Omit<Contract, 'decidedBy'> | undefined {
   for (const message of [...transcript].reverse()) {
     if (message.type !== MessageType.Proposal) {
       continue;
     }
-    const { contract } = parseContract(message.content, ids);
+    const { contract } = parseContract(message.content, ids, mayChange);
     if (contract !== null) {
       return contract;
     }

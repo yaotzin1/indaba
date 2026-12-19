@@ -311,4 +311,43 @@ describe('steps that run at the same time (specs/parallel-steps, AC-30)', () => 
     expect(text(second.detail)).toContain('compiling');
     expect(text(second.detail)).not.toContain('line one');
   });
+
+  it('shows open and settled path-ownership requests in the step detail pane (AC-16)', () => {
+    const ownerStart: RunRecord = {
+      type: 'span_started',
+      at: T(3),
+      traceId: TRACE,
+      spanId: 'own-1',
+      parentSpanId: 'r'.repeat(16),
+      name: 'indaba.ownership.call',
+      attributes: {
+        'indaba.ownership.owner': 'core',
+        'indaba.ownership.request': '#4',
+        'indaba.ownership.requester': 'plan',
+      },
+    };
+    const ownerEnd: RunRecord = {
+      type: 'span_ended',
+      at: T(4),
+      traceId: TRACE,
+      spanId: 'own-1',
+      status: 'ok',
+      statusMessage: undefined,
+      attributes: {
+        'indaba.ownership.owner': 'core',
+        'indaba.ownership.request': '#4',
+        'indaba.ownership.requester': 'plan',
+        'indaba.ownership.outcome': 'accepted',
+      },
+      events: [],
+    };
+    const openState = run(...sampleRecords(), ownerStart);
+    expect(text(buildScreen(openState, ui({ selected: 0 }), computeLayout(100, 24), opts).detail)).toContain(
+      'change request #4 -> owner core: open',
+    );
+    const doneState = run(...sampleRecords(), ownerStart, ownerEnd);
+    expect(text(buildScreen(doneState, ui({ selected: 0 }), computeLayout(100, 24), opts).detail)).toContain(
+      'change request #4 -> owner core: accepted',
+    );
+  });
 });

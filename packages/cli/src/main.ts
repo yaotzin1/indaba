@@ -1288,6 +1288,11 @@ async function plan(parsed: Parsed, io: Io, logger: CommandLogger): Promise<numb
   for (const line of inputLines(declarations ?? {}, checked.supplied)) {
     text(`${line}\n`);
   }
+  if (workflow.owners !== undefined) {
+    for (const [ownerRole, ownedPaths] of Object.entries(workflow.owners)) {
+      text(`owner ${ownerRole}: ${ownedPaths.join(', ')}\n`);
+    }
+  }
   for (const name of workflow.unusedInputs ?? []) {
     text(`warning: the input "${name}" is declared but no step uses it.\n`);
   }
@@ -1560,6 +1565,7 @@ async function run(parsed: Parsed, projectDir: string, io: Io, logger: CommandLo
     maxParallelSteps: limit.limit,
     maxParallelSource: limit.source,
     maxWaits: configured.parallel.maxWaits,
+    contestTimeoutSeconds: configured.ownership.contestTimeoutSeconds,
     projectDir,
     logger,
     logSinks: logger,

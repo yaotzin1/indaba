@@ -1,7 +1,7 @@
 import type { RunRecord } from './records.js';
 import { sanitize } from './sanitize.js';
 import type { RunStatus } from './trace-reader.js';
-import type { RunnerView, RunState, StepView } from './view.js';
+import type { OwnershipRequestView, RunnerView, RunState, StepView } from './view.js';
 import { activeSteps } from './view.js';
 
 export interface PlainOptions {
@@ -184,7 +184,12 @@ export function toolsText(step: StepView): string | undefined {
   return parts.length === 0 ? undefined : parts.join(' | ');
 }
 
-function stepLines(step: StepView, options: PlainOptions, idWidth: number): string[] {
+function stepLines(
+  step: StepView,
+  options: PlainOptions,
+  idWidth: number,
+  requests: readonly OwnershipRequestView[] = [],
+): string[] {
   const { glyph, word } = mark(LOOK[step.status] ?? UNKNOWN_STEP, options);
   const attempts = step.attempts > 1 ? `  attempt ${step.attempts}` : '';
   // A step put back to wait for another says which one (specs/parallel-steps, AC-30).
@@ -208,6 +213,11 @@ function stepLines(step: StepView, options: PlainOptions, idWidth: number): stri
   }
   if (step.consensus !== undefined) {
     lines.push(`${pad}consensus: ${oneLine(step.consensus.outcome)} after ${step.consensus.rounds} round(s)`);
+  }
+  for (const req of requests) {
+    lines.push(
+      `${pad}change request ${oneLine(req.id)} -> owner ${oneLine(req.owner)}: ${oneLine(req.status)}`,
+    );
   }
   if (step.reason !== undefined && step.reason !== '') {
     for (const line of sanitize(step.reason).split('\n').slice(0, 3)) {
@@ -256,9 +266,34 @@ export function formatHeader(state: RunState, options: PlainOptions = {}): strin
 /** The whole run as plain lines, for a terminal that is not a screen, for a pipe and for a screen reader. */
 export function formatPlain(state: RunState, options: PlainOptions = {}): string {
   const header = formatHeader(state, options);
+  const requests = state.ownershipRequests ?? [];
 
   const idWidth = state.steps.reduce((width, step) => Math.max(width, oneLine(step.id).length), 0);
-  const lines = [header, ...state.steps.flatMap((step) => stepLines(step, options, idWidth))];
+  const lines = [
+    header,
+    ...state.steps.flatMap((step) =>
+      stepLines(
+        step,
+        options,
+        idWidth,
+        requests.filter((req) => req.stepId === step.id),
+      ),
+    ),
+  ];
+  if (requests.length > 0) {
+    const byOwner = new Map<string, OwnershipRequestView[]>();
+    for (const req of requests) {
+      const list = byOwner.get(req.owner) ?? [];
+      list.push(req);
+      byOwner.set(req.owner, list);
+    }
+    for (const [owner, items] of byOwner) {
+      const summary = items
+        .map((r) => `${oneLine(r.id)} (${oneLine(r.stepId)}: ${oneLine(r.status)})`)
+        .join(', ');
+      lines.push(`  owner ${oneLine(owner)}: ${summary}`);
+    }
+  }
   for (const text of state.notes) {
     lines.push(`  note: ${oneLine(text)}`);
   }

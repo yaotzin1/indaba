@@ -373,6 +373,16 @@ export function workflowJsonSchema(): Readonly<Record<string, unknown>> {
         additionalProperties: ROLE,
         description: 'Map of role name to a role. Needed by any step that uses role.',
       }),
+      owners: orNull({
+        type: 'object',
+        additionalProperties: {
+          type: 'array',
+          minItems: 1,
+          items: NON_EMPTY,
+        },
+        description:
+          'Map of role name to project-relative paths or globs that only that role may change directly; other steps send change requests to the owner.',
+      }),
       steps: orNull({ type: 'array', items: STEP, description: 'A list with at least one step.' }),
       mcp_servers: orNull({
         type: 'object',

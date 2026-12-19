@@ -17,6 +17,25 @@ port". The PHP prototype that preceded them was never published.
 
 ### Added
 
+- **Path ownership (`owners`) routes shared-path changes through an owning role** (minor; track `feature`;
+  `specs/path-ownership`, `SR-3` of `specs/spec-ratchet-epic`). A workflow can declare top-level `owners` mapping role
+  names to project-relative paths or globs that only the owning role may change directly. Other steps ask owners before
+  working via `REQUEST <owner>: <what and why>` lines in parallel intent calls (at most 5 per call; owned paths are
+  stripped from `INTENT` and refused in `SPLIT` contracts) or automatically at landing (including single-step runs with
+  a limit of 1) where `splitDiffByPaths` splits the owned diff into a `change_request` and pauses the step until
+  settled. Owner calls run one at a time per owner in board order, apply owner guards, retry once on out-of-scope
+  edits, and answer either with a landed change or `REJECT:` / `INSTEAD:` (contestable once via debate and arbiter
+  bounded by `ownership.contest_timeout_seconds` in `indaba.config`, default `900`, measured by an injected `Timer`).
+  `@indaba/core` exports `ownerOf`, `roleOwnsPath`, `mayRoleChangePath`, `MAX_REQUESTS_PER_CALL`, `RequestOutcome`,
+  `OwnerAnswer`, `parseOwnerAnswer`, `ContestDecision`, `parseContestDecision`, `ownershipIntentInstruction`, `Timer`,
+  `ENGINE_ONLY_KINDS`, `OwnershipRequestView`, and the two new `BoardKind` members `ChangeRequest` (`'change_request'`)
+  and `RequestAnswer` (`'request_answer'`, engine-written only, exempt from agent board caps and excluded from digests);
+  `@indaba/engine` exports `splitDiffByPaths`, `diffPaths`, `SystemTimer`, `DEFAULT_CONTEST_TIMEOUT_SECONDS`,
+  `ResolvedOwnership`, `resolveOwnership`, adds `'ownership'` to `PROJECT_CONFIG_SECTIONS`, checks owner-only roles in
+  preflight permissions/MCP, emits `indaba.ownership.call` spans (`indaba.ownership.owner`, `indaba.ownership.request`,
+  `indaba.ownership.outcome`) and `engine.ownership` structured logs with zero agent text; `indaba plan`, `watch
+  --plain`, `@indaba/tui` and `@indaba/web` display owners and open/settled requests. No runtime dependency was added.
+
 - **A `frozen` guard keeps existing tests, fixtures and configs from being weakened while allowing new files** (minor;
   track `feature`; `specs/frozen-guard`, `SR-2` of `specs/spec-ratchet-epic`). A step can declare `type: "frozen"` with
   confined `paths` globs and an optional `waive_from_input` naming a `text` workflow input (`<exact-relative-path>:
