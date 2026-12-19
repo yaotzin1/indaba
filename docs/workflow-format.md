@@ -508,18 +508,23 @@ every entry as it is made: see [Extending](extending.md#events-you-can-listen-to
 guards:
   - type: "git_diff_empty"
     paths: ["packages/"]
+  - type: "frozen"
+    paths: ["tests/specs/**", "tests/fixtures/**", "vitest.config.ts"]
+    waive_from_input: "frozen_waivers"
 ```
 
 A guard runs after a step succeeds and its outputs exist. Each entry needs a `type`; `paths` is a list
-(interpolated). A guard that fails fails the step with `Guard <type> failed: ...`.
+(interpolated), and `waive_from_input` is an optional input name on `frozen`. A guard that fails fails the step with
+`Guard <type> failed: ...`.
 
 | Type | Passes when |
 | :--- | :--- |
 | `git_diff_empty` | nothing under the listed `paths` (default: the whole directory) was modified, added or deleted, tracked or not. It fails if git state cannot be read |
 | `diff_within_scope` | every path changed in the working directory, tracked or not, matches one of the listed `paths` (globs; an empty list means nothing may change). `.indaba/` is ignored. It fails if git state cannot be read. It is added automatically to a step with `permissions`, except at `level: full`. With a written `read` or `edit` level it is added even when the step declares its own `diff_within_scope`; with no level, a declared one replaces it. The one that `level: read` adds judges only what changed during the step, and is not run outside a git repository (see [The level](#the-level-read-edit-full)) |
+| `frozen` | every file matching one of the required `paths` globs that already existed before Attempt 1 of this step keeps its original kind and SHA-256 content hash, whereas brand-new files added under those globs are permitted. Because `frozen` walks confined paths and hashes bytes directly without calling `git`, it works in non-git folders too, and the engine persists the Attempt-1 baseline under `.indaba/baselines/` so retries and resumed runs never re-hash a tree weakened during Attempt 1. When a legitimate refactoring must edit or delete an existing frozen file, `waive_from_input` names a declared `text` workflow input (single or `list: true`) whose entries follow `<exact-relative-path>: <reason>` without glob wildcards; nothing an agent writes inside the run can grant a waiver. Note that `frozen` protects only the step that declares it (`[this step only]` in `indaba plan --explain`), so add it to any later editing step that must respect the same ratchet; see [feature-ratchet.workflow.ai.yml](../examples/feature-ratchet.workflow.ai.yml) |
 
 An unknown type is `$.steps[0].guards[0].type "x" is not a known guard`. A plugin can register more
-types; see [extending.md](extending.md).
+types, including pre-attempt baseline guards through `BaselineCapableGuard`; see [extending.md](extending.md).
 
 ### Retries: `on_failure`
 

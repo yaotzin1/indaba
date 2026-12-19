@@ -8,6 +8,24 @@ export {
   WorkflowValidationError,
   WorkspaceError,
 } from './errors/index.js';
+export type {
+  BaselineCapableGuard,
+  BaselineEntry,
+  BaselineEntryKind,
+  FrozenChangeKind,
+  FrozenViolation,
+  FrozenWaiver,
+  GuardBaseline,
+  GuardCheckContext,
+} from './extension/guard-baseline.js';
+export {
+  diffFrozenBaseline,
+  formatFrozenFailure,
+  isBaselineCapableGuard,
+  MAX_FROZEN_LISTED_VIOLATIONS,
+  MAX_WAIVER_REASON_LENGTH,
+  parseFrozenWaivers,
+} from './extension/guard-baseline.js';
 export type { Guard, Plugin, PluginHost } from './extension/index.js';
 export { GuardResult } from './extension/index.js';
 export type { McpCapable } from './extension/mcp.js';

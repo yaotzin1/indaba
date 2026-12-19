@@ -5,6 +5,8 @@ import type {
   Clock,
   ConsensusResult,
   EventDispatcher,
+  FrozenWaiver,
+  GuardBaseline,
   Intent,
   ParticipantCall,
   ResolvedInputs,
@@ -43,6 +45,7 @@ import {
   MessageType,
   PermissionLevel,
   parseBoardLines,
+  parseFrozenWaivers,
   parseIntent,
   permissionCapabilitiesOf,
   Ruling,
@@ -69,6 +72,7 @@ import {
   unfinishedTranscriptMarkdown,
   writeDebateArtifact,
 } from '../arbiter/records.js';
+import { frozenReportOf } from '../guard/frozen-guard.js';
 import type { GuardRegistry } from '../guard/registry.js';
 import { buildInputsSection } from '../inputs/section.js';
 import { SystemClock } from '../observability/system.js';
@@ -216,6 +220,67 @@ export class StepExecutor {
     }
   }
 
+  /**
+   * Validates any operator-supplied `waive_from_input` entries for `step` before running an agent,
+   * and captures pre-Attempt-1 `GuardBaseline` snapshots for baseline-capable guards (specs/frozen-guard, AC-04, AC-11).
+   */
+  async prepareGuards(step: StepDefinition, workdir: string): Promise<ReadonlyMap<number, GuardBaseline>> {
+    for (const guard of effectiveGuards(step)) {
+      this.waiversFor(guard);
+    }
+    const map = new Map<number, GuardBaseline>();
+    const guards = effectiveGuards(step);
+    for (let i = 0; i < guards.length; i += 1) {
+      const guard = guards[i];
+      if (guard === undefined) {
+        continue;
+      }
+      try {
+        const prepared = await this.guards.prepare(guard, workdir);
+        if (prepared !== undefined) {
+          map.set(i, prepared);
+        }
+      } catch (error) {
+        if (error instanceof WorkspaceError) {
+          throw new WorkspaceError(this.redact(error.message));
+        }
+        throw error;
+      }
+    }
+    return map;
+  }
+
+  /** Checks all `waive_from_input` entries on `step`; throws `WorkspaceError` on invalid entries. */
+  validateStepWaivers(step: StepDefinition): void {
+    for (const guard of effectiveGuards(step)) {
+      this.waiversFor(guard);
+    }
+  }
+
+  private waiversFor(guard: GuardDefinition): readonly FrozenWaiver[] | undefined {
+    const inputName = guard.waiveFromInput;
+    if (inputName === undefined || this.inputs === undefined) {
+      return undefined;
+    }
+    const raw = Object.hasOwn(this.inputs.values, inputName) ? this.inputs.values[inputName] : undefined;
+    if (raw === undefined) {
+      return undefined;
+    }
+    const list =
+      typeof raw === 'string'
+        ? [raw]
+        : Array.isArray(raw) && raw.every((item): item is string => typeof item === 'string')
+          ? raw
+          : [];
+    const parsed = parseFrozenWaivers(list);
+    if ('errors' in parsed) {
+      throw new WorkspaceError(
+        this.redact(`Invalid frozen waiver in input "${inputName}": ${parsed.errors.join('; ')}`),
+      );
+    }
+    return parsed.waivers;
+  }
+
   async run(
     step: StepDefinition,
     workflow: WorkflowDefinition,
@@ -278,7 +343,13 @@ export class StepExecutor {
    * With a baseline, the implied scope guard of a `read` step judges only what changed since. Without one it judges the
    * whole tree, and outside a git repository it is not run.
    */
-  async validate(step: StepDefinition, workdir: string, baseline?: ReadBaseline): Promise<StepOutcome> {
+  async validate(
+    step: StepDefinition,
+    workdir: string,
+    baseline?: ReadBaseline,
+    guardBaselines?: ReadonlyMap<number, GuardBaseline>,
+    span?: Span,
+  ): Promise<StepOutcome> {
     // Compared first, whatever fails below, so that a retry is held to what this attempt changed.
     let changed: readonly string[] | undefined;
     try {
@@ -297,17 +368,82 @@ export class StepExecutor {
       }
     }
 
-    for (const guard of effectiveGuards(step)) {
+    const guards = effectiveGuards(step);
+    let frozenBaselineTotal = 0;
+    let frozenViolationsTotal = 0;
+    const frozenWaivedPaths: string[] = [];
+    let sawFrozenReport = false;
+
+    for (let i = 0; i < guards.length; i += 1) {
+      const guard = guards[i];
+      if (guard === undefined) {
+        continue;
+      }
       // The scope guard a `read` level implies. One the author declared is checked as written.
       const impliedByRead =
         step.permissions?.level === PermissionLevel.Read &&
         guard.type === GuardType.DiffWithinScope &&
         !step.guards.includes(guard);
+      let waivers: readonly FrozenWaiver[] | undefined;
+      try {
+        waivers = this.waiversFor(guard);
+      } catch (error) {
+        if (error instanceof WorkspaceError) {
+          return StepOutcome.failed(error.message);
+        }
+        throw error;
+      }
+      const guardBaseline = guardBaselines?.get(i);
+      const checkOptions =
+        guardBaseline !== undefined || waivers !== undefined
+          ? {
+              ...(guardBaseline !== undefined ? { baseline: guardBaseline } : {}),
+              ...(waivers !== undefined ? { context: { waivers } } : {}),
+            }
+          : undefined;
       const result = impliedByRead
         ? await this.checkRead(guard, workdir, changed)
-        : await this.guards.check(guard, workdir);
+        : checkOptions === undefined
+          ? await this.guards.check(guard, workdir)
+          : await this.guards.check(guard, workdir, checkOptions);
+
+      if (guardBaseline !== undefined) {
+        const report = frozenReportOf(guardBaseline);
+        if (report !== undefined) {
+          sawFrozenReport = true;
+          frozenBaselineTotal += report.baselineCount;
+          frozenViolationsTotal += report.violations;
+          for (const waivedPath of report.waived) {
+            if (!frozenWaivedPaths.includes(waivedPath)) {
+              frozenWaivedPaths.push(waivedPath);
+            }
+          }
+        }
+      }
+
       if (!result.passed) {
+        if (sawFrozenReport && span !== undefined) {
+          span.setAttribute('indaba.guard.frozen.baseline_count', frozenBaselineTotal);
+          span.setAttribute('indaba.guard.frozen.violations', frozenViolationsTotal);
+          if (frozenWaivedPaths.length > 0) {
+            span.setAttribute(
+              'indaba.guard.frozen.waived',
+              JSON.stringify(frozenWaivedPaths.map((p) => this.redact(p))),
+            );
+          }
+        }
         return StepOutcome.failed(this.redact(`Guard ${guard.type} failed: ${result.message ?? ''}`));
+      }
+    }
+
+    if (sawFrozenReport && span !== undefined) {
+      span.setAttribute('indaba.guard.frozen.baseline_count', frozenBaselineTotal);
+      span.setAttribute('indaba.guard.frozen.violations', frozenViolationsTotal);
+      if (frozenWaivedPaths.length > 0) {
+        span.setAttribute(
+          'indaba.guard.frozen.waived',
+          JSON.stringify(frozenWaivedPaths.map((p) => this.redact(p))),
+        );
       }
     }
     return StepOutcome.ok();

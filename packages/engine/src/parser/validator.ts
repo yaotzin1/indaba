@@ -2,12 +2,14 @@ import type { StepDefinition, WorkflowDefinition } from '@indaba/core';
 import {
   DagBuilder,
   FailureAction,
+  GuardType,
   Isolation,
   isConsensusStep,
   isShellStep,
   SHELL_RUNNER,
   WorkflowValidationError,
 } from '@indaba/core';
+import { isValidFrozenGlob } from '../guard/frozen-guard.js';
 
 const NAME = /^[A-Za-z0-9_-]+$/;
 const HTTP_URL = /^https?:\/\/\S+$/i;
@@ -202,6 +204,37 @@ export class WorkflowValidator {
 
       this.checkBoard(workflow, step, errors);
       this.checkShellRunner(workflow, step, errors);
+
+      step.guards.forEach((guard, gIndex) => {
+        const gAt = `${at} guards[${gIndex}]`;
+        if (guard.type === GuardType.Frozen) {
+          if (guard.paths.length === 0) {
+            errors.push(`${gAt} (frozen) requires at least one path glob in paths`);
+          }
+          for (const glob of guard.paths) {
+            if (!isValidFrozenGlob(glob)) {
+              errors.push(`${gAt}.paths "${glob}" must stay inside the working directory`);
+            }
+          }
+        }
+        if (guard.waiveFromInput !== undefined) {
+          if (guard.type !== GuardType.Frozen) {
+            errors.push(`${gAt}.waive_from_input is only supported on a "frozen" guard`);
+          } else {
+            const declared =
+              workflow.inputs !== undefined && Object.hasOwn(workflow.inputs, guard.waiveFromInput)
+                ? workflow.inputs[guard.waiveFromInput]
+                : undefined;
+            if (declared === undefined) {
+              errors.push(
+                `${gAt}.waive_from_input refers to "${guard.waiveFromInput}", which is not declared under inputs`,
+              );
+            } else if (declared.type !== 'text') {
+              errors.push(`${gAt}.waive_from_input "${guard.waiveFromInput}" must be a text input`);
+            }
+          }
+        }
+      });
 
       const onFailure = step.onFailure;
       if (onFailure?.action === FailureAction.RetryStep) {

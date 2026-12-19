@@ -601,7 +601,7 @@
                         "type": {
                           "type": "string",
                           "pattern": "\\S",
-                          "description": "The guard type: git_diff_empty, diff_within_scope, or one a plugin registers."
+                          "description": "The guard type: git_diff_empty, diff_within_scope, frozen, or one a plugin registers."
                         },
                         "paths": {
                           "anyOf": [
@@ -611,6 +611,18 @@
                                 "type": "string"
                               },
                               "description": "Paths the guard looks at (interpolated)."
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "waive_from_input": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "\\S",
+                              "description": "For frozen: the name of a text workflow input supplying \"<relative-path>: <reason>\" waivers."
                             },
                             {
                               "type": "null"

@@ -1,8 +1,8 @@
 # Specification: Frozen files guard and tamper-proof waivers (`frozen-guard`)
 
 > **Level**: feature `SR-2` of [`spec-ratchet-epic`](../spec-ratchet-epic/spec.md) (MVP code slice).
-> **Status**: Draft, specification only: nothing here is implemented and this change adds no code.
-> **Stage entry**: 1 (the decisions in section 8 come from debate `quick_e0f23ce3` on 2026-12-18 and are recommendations for the maintainer to confirm)
+> **Status**: Implemented on `feat/frozen-guard` (2026-12-19).
+> **Stage entry**: 8 (stages 1 to 7 completed on 2026-12-19; C-01 to C-04 confirmed)
 > **Semver impact**: minor (a new built-in guard type `frozen`, one optional field on `GuardDefinition`, an optional `BaselineCapableGuard` capability interface in `@indaba/core`, and new span attributes; workflows and plugins that do not use them behave as today; below 1.0). Confirmed in [`api-surface.md`](api-surface.md).
 > **Builds on**: [`workflow-engine`](../workflow-engine/spec.md), [`agent-permissions`](../agent-permissions/spec.md), [`workflow-inputs`](../workflow-inputs/spec.md) and [`plan-explain`](../plan-explain/spec.md) (all implemented).
 > **Meets**: [`workspace-without-git`](../workspace-without-git/spec.md) (requires no git repository), [`step-budgets`](../step-budgets/spec.md) (persists baseline across a stop and resume), [`ruling-channel`](../ruling-channel/spec.md) (optional interactive waiver rulings later), [`step-fanout`](../step-fanout/spec.md) (`item.id`-templated globs).
@@ -30,37 +30,37 @@ What is needed is a language-agnostic, git-independent **ratchet guard** (`type:
 
 ### Schema and validation
 
-- [ ] AC-01. `GuardType` gains `Frozen: 'frozen'`, and `GuardRegistry.withDefaults()` registers `FrozenGuard` through the same `registerGuard` contract a plugin uses. A guard entry with `type: "frozen"` requires a non-empty `paths` list of globs; an empty `paths` list fails `indaba validate` naming the step and guard index.
-- [ ] AC-02. Every glob in `paths` is interpolated with `${{ artifacts.<name> }}` (and, on a `for_each` template, exclusively `${{ item.id }}`) and validated so it cannot escape the step's working directory (`..` segments leaving root or absolute paths fail closed).
+- [x] AC-01. `GuardType` gains `Frozen: 'frozen'`, and `GuardRegistry.withDefaults()` registers `FrozenGuard` through the same `registerGuard` contract a plugin uses. A guard entry with `type: "frozen"` requires a non-empty `paths` list of globs; an empty `paths` list fails `indaba validate` naming the step and guard index.
+- [x] AC-02. Every glob in `paths` is interpolated with `${{ artifacts.<name> }}` (and, on a `for_each` template, exclusively `${{ item.id }}`) and validated so it cannot escape the step's working directory (`..` segments leaving root or absolute paths fail closed).
 
 ### Pre-attempt baseline and persistence
 
-- [ ] AC-03. `@indaba/core` defines an optional capability interface `BaselineCapableGuard extends Guard` with `prepare(guard: GuardDefinition, workdir: string): Promise<GuardBaseline>` and `checkWithBaseline(guard: GuardDefinition, workdir: string, baseline: GuardBaseline, context?: GuardCheckContext): Promise<GuardResult>`, plus `isBaselineCapableGuard(guard)`. Existing `Guard` implementations that implement only `check(guard, workdir)` continue to work unchanged.
-- [ ] AC-04. For every `BaselineCapableGuard` on a step, the engine calls `prepare` **once before Attempt 1** of that step begins (in the step's working directory or worktree fork). Retries of the step—whether from `on_failure: retry_step`, a stall retry, or a landing conflict resolution—reuse that Attempt-1 `GuardBaseline` and never re-run `prepare`, so a file weakened during Attempt 1 still fails on Attempt 2 unless reverted or waived.
-- [ ] AC-05. `GuardBaseline` is a pure, JSON-serializable value (`{ readonly version: 1; readonly entries: Readonly<Record<string, BaselineEntry>> }`), where keys are normalized `/`-separated workspace-relative paths and each `BaselineEntry` records `kind` (`'file'` or `'symlink'`) and `sha256` (lowercase hex SHA-256 of the file bytes, or of the UTF-8 link target string for a confined symlink). A symlink whose resolved target leaves `workdir` fails `prepare` immediately.
-- [ ] AC-06. The engine writes the captured `GuardBaseline` into its own run state under `.indaba/` (never inside a path the agent is permitted to edit in the project tree) before Attempt 1 starts, so a run that stops and later resumes (`step-budgets`, `web-app`) loads the persisted Attempt-1 baseline rather than hashing an already-modified tree.
-- [ ] AC-07. Calling `FrozenGuard.check(guard, workdir)` directly without a baseline fails closed with `Guard "frozen" requires a pre-step baseline.`
+- [x] AC-03. `@indaba/core` defines an optional capability interface `BaselineCapableGuard extends Guard` with `prepare(guard: GuardDefinition, workdir: string): Promise<GuardBaseline>` and `checkWithBaseline(guard: GuardDefinition, workdir: string, baseline: GuardBaseline, context?: GuardCheckContext): Promise<GuardResult>`, plus `isBaselineCapableGuard(guard)`. Existing `Guard` implementations that implement only `check(guard, workdir)` continue to work unchanged.
+- [x] AC-04. For every `BaselineCapableGuard` on a step, the engine calls `prepare` **once before Attempt 1** of that step begins (in the step's working directory or worktree fork). Retries of the step—whether from `on_failure: retry_step`, a stall retry, or a landing conflict resolution—reuse that Attempt-1 `GuardBaseline` and never re-run `prepare`, so a file weakened during Attempt 1 still fails on Attempt 2 unless reverted or waived.
+- [x] AC-05. `GuardBaseline` is a pure, JSON-serializable value (`{ readonly version: 1; readonly entries: Readonly<Record<string, BaselineEntry>> }`), where keys are normalized `/`-separated workspace-relative paths and each `BaselineEntry` records `kind` (`'file'` or `'symlink'`) and `sha256` (lowercase hex SHA-256 of the file bytes, or of the UTF-8 link target string for a confined symlink). A symlink whose resolved target leaves `workdir` fails `prepare` immediately.
+- [x] AC-06. The engine writes the captured `GuardBaseline` into its own run state under `.indaba/` (never inside a path the agent is permitted to edit in the project tree) before Attempt 1 starts, so a run that stops and later resumes (`step-budgets`, `web-app`) loads the persisted Attempt-1 baseline rather than hashing an already-modified tree.
+- [x] AC-07. Calling `FrozenGuard.check(guard, workdir)` directly without a baseline fails closed with `Guard "frozen" requires a pre-step baseline.`
 
 ### Verdict and failure reporting
 
-- [ ] AC-08. After an attempt succeeds, `checkWithBaseline` walks `workdir` for the same `paths` globs (without invoking `git`):
+- [x] AC-08. After an attempt succeeds, `checkWithBaseline` walks `workdir` for the same `paths` globs (without invoking `git`):
   - Any matched path that was **not** in `baseline.entries` is ignored and allowed (new files pass).
   - Any path in `baseline.entries` that no longer exists (`deleted`, including a file moved or renamed away), whose `kind` changed (`replaced`, such as a file turned into a directory or symlink), or whose `sha256` differs (`modified`) is a violation unless covered by an active waiver in `context.waivers`.
-- [ ] AC-09. When one or more unwaived violations exist, `checkWithBaseline` returns `GuardResult.fail(message)` listing the violated paths in deterministic lexicographical order (`<path> (modified | deleted | replaced)`), showing up to 20 paths and `(+ N more)` beyond 20, followed by one actionable sentence instructing the agent to restore those files or ask the operator to supply a waiver. Because `PromptBuilder` injects only the latest failure on retry, frozen paths consume zero prompt tokens when untouched and enter retry context only on violation.
+- [x] AC-09. When one or more unwaived violations exist, `checkWithBaseline` returns `GuardResult.fail(message)` listing the violated paths in deterministic lexicographical order (`<path> (modified | deleted | replaced)`), showing up to 20 paths and `(+ N more)` beyond 20, followed by one actionable sentence instructing the agent to restore those files or ask the operator to supply a waiver. Because `PromptBuilder` injects only the latest failure on retry, frozen paths consume zero prompt tokens when untouched and enter retry context only on violation.
 
 ### Tamper-proof waivers
 
-- [ ] AC-10. `GuardDefinition` gains an optional `waiveFromInput?: string` (`waive_from_input` in YAML). When set, `indaba validate` checks that `waive_from_input` names a declared workflow input (`specs/workflow-inputs`) of type `list` or `text`; naming an unknown input or an input of another type fails validation naming the step, guard and input.
-- [ ] AC-11. Each waiver entry supplied through `waive_from_input` (each element of a `list` input, or each non-empty line of a `text` input) has the grammar `<relative-path>: <non-empty reason>`, parsed by a pure function `parseFrozenWaivers` in `@indaba/core`:
+- [x] AC-10. `GuardDefinition` gains an optional `waiveFromInput?: string` (`waive_from_input` in YAML). When set, `indaba validate` checks that `waive_from_input` names a declared workflow input (`specs/workflow-inputs`) of type `list` or `text`; naming an unknown input or an input of another type fails validation naming the step, guard and input.
+- [x] AC-11. Each waiver entry supplied through `waive_from_input` (each element of a `list` input, or each non-empty line of a `text` input) has the grammar `<relative-path>: <non-empty reason>`, parsed by a pure function `parseFrozenWaivers` in `@indaba/core`:
   - The path is normalized to `/`, must not be empty, must not contain glob wildcards (`*`, `?`, `[`) so waivers name exact files rather than `"**"`, and must stay confined inside `workdir`;
   - The reason after `: ` is trimmed, non-empty and at most 300 characters;
   - Malformed entries fail before the step runs with a message naming the input and line. An empty input (`[]` or `""`) grants zero waivers.
-- [ ] AC-12. Nothing produced by an agent inside a run—neither `supersedes:` lines in code or specs, nor board posts, nor files written under `.indaba-decisions/` inside the step's worktree—is ever read as a waiver. Only `GuardCheckContext.waivers` constructed by the engine from `ResolvedInputs` (or, once `ruling-channel` ships, from a ruling the engine recorded directly from the human or chosen decider) can waive a baseline entry.
+- [x] AC-12. Nothing produced by an agent inside a run—neither `supersedes:` lines in code or specs, nor board posts, nor files written under `.indaba-decisions/` inside the step's worktree—is ever read as a waiver. Only `GuardCheckContext.waivers` constructed by the engine from `ResolvedInputs` (or, once `ruling-channel` ships, from a ruling the engine recorded directly from the human or chosen decider) can waive a baseline entry.
 
 ### Plan explanation and telemetry
 
-- [ ] AC-13. `indaba plan --explain` and `--json` include `frozen` guards in the step's effective guards, report `waive_from_input` when configured, and emit an informational note reminding the author that `frozen` protects only the steps that declare it (so any later editing step in the workflow that must also leave those files untouched should declare the guard too, or share it via workflow conventions).
-- [ ] AC-14. When a `frozen` guard runs on a step, the step's span records `indaba.guard.frozen.baseline_count` (number of files hashed before Attempt 1), `indaba.guard.frozen.waived` (list of baseline paths that actually changed and were permitted by a waiver, empty omitted or `[]`), and `indaba.guard.frozen.violations` (count of unwaived violations, `0` on pass). File contents and secrets never enter spans or logs, and waiver reasons are redacted before logging.
+- [x] AC-13. `indaba plan --explain` and `--json` include `frozen` guards in the step's `ExplainedGuard` settings (carrying `waiveFromInput` when configured), and the text rendering notes on a `frozen` guard that it protects this step only (without adding a member to the closed `GapCode` union, keeping the change a minor).
+- [x] AC-14. When a `frozen` guard runs on a step, the step's span records `indaba.guard.frozen.baseline_count` (number of files hashed before Attempt 1), `indaba.guard.frozen.waived` (JSON-encoded string array of baseline paths that actually changed and were permitted by a waiver, omitted when empty so `SpanAttributeValue` stays `string | number | boolean`), and `indaba.guard.frozen.violations` (count of unwaived violations, `0` on pass). File contents and secrets never enter spans or logs, and waiver reasons are redacted before logging.
 
 ## 4. Non-goals
 
@@ -106,8 +106,6 @@ Recommended defaults from debate `quick_e0f23ce3` (2026-12-18), for maintainer c
 
 ## Artifacts not written
 
-- `plan.md`: written at stage 3 once C-01 to C-04 are confirmed.
-- `tasks.md`: written at stage 4 after `plan.md`.
 - `research.md`: Node's built-in `node:crypto` SHA-256 and `node:fs/promises` cover all I/O; no new runtime dependency is considered.
 - `data-model.md`: `GuardBaseline`, `FrozenWaiver` and the `waive_from_input` workflow field are specified in full in section 3 and [`api-surface.md`](api-surface.md).
 - `events.md`: no new `Event` class is added; the three `indaba.guard.frozen.*` span attributes are specified in [`api-surface.md`](api-surface.md).

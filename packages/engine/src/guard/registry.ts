@@ -1,7 +1,13 @@
-import type { Described, Guard, GuardDefinition } from '@indaba/core';
-import { GuardResult } from '@indaba/core';
+import type { Described, Guard, GuardBaseline, GuardCheckContext, GuardDefinition } from '@indaba/core';
+import { GuardResult, isBaselineCapableGuard } from '@indaba/core';
 import { DiffWithinScopeGuard } from './diff-within-scope-guard.js';
+import { FrozenGuard } from './frozen-guard.js';
 import { GitDiffEmptyGuard } from './git-diff-empty-guard.js';
+
+export interface GuardCheckOptions {
+  readonly baseline?: GuardBaseline;
+  readonly context?: GuardCheckContext;
+}
 
 export class GuardRegistry {
   private readonly guards = new Map<string, Guard>();
@@ -13,7 +19,7 @@ export class GuardRegistry {
   }
 
   static withDefaults(): GuardRegistry {
-    return new GuardRegistry([new GitDiffEmptyGuard(), new DiffWithinScopeGuard()]);
+    return new GuardRegistry([new GitDiffEmptyGuard(), new DiffWithinScopeGuard(), new FrozenGuard()]);
   }
 
   /** A later registration of the same type replaces the earlier one. */
@@ -38,10 +44,27 @@ export class GuardRegistry {
     }));
   }
 
-  async check(definition: GuardDefinition, workdir: string): Promise<GuardResult> {
+  /** Captures a pre-Attempt-1 baseline when the registered guard implements `BaselineCapableGuard`. */
+  async prepare(definition: GuardDefinition, workdir: string): Promise<GuardBaseline | undefined> {
     const guard = this.guards.get(definition.type);
-    return guard === undefined
-      ? GuardResult.fail(`No implementation registered for guard "${definition.type}".`)
-      : await guard.check(definition, workdir);
+    if (guard === undefined || !isBaselineCapableGuard(guard)) {
+      return undefined;
+    }
+    return await guard.prepare(definition, workdir);
+  }
+
+  async check(
+    definition: GuardDefinition,
+    workdir: string,
+    options?: GuardCheckOptions,
+  ): Promise<GuardResult> {
+    const guard = this.guards.get(definition.type);
+    if (guard === undefined) {
+      return GuardResult.fail(`No implementation registered for guard "${definition.type}".`);
+    }
+    if (isBaselineCapableGuard(guard) && options?.baseline !== undefined) {
+      return await guard.checkWithBaseline(definition, workdir, options.baseline, options.context);
+    }
+    return await guard.check(definition, workdir);
   }
 }

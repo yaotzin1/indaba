@@ -126,9 +126,14 @@ const GUARD: Schema = {
   properties: {
     type: {
       ...NON_EMPTY,
-      description: 'The guard type: git_diff_empty, diff_within_scope, or one a plugin registers.',
+      description: 'The guard type: git_diff_empty, diff_within_scope, frozen, or one a plugin registers.',
     },
     paths: orNull({ ...STRING_LIST, description: 'Paths the guard looks at (interpolated).' }),
+    waive_from_input: orNull({
+      ...NON_EMPTY,
+      description:
+        'For frozen: the name of a text workflow input supplying "<relative-path>: <reason>" waivers.',
+    }),
   },
 };
 

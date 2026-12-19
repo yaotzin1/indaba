@@ -4,6 +4,7 @@ import {
   type Contract,
   DecisionType,
   defineStep,
+  type GuardBaseline,
   type Intent,
   isConsensusStep,
   isShellStep,
@@ -131,6 +132,8 @@ export interface ResolveInput {
   readonly landed: () => Promise<void>;
   /** Removes a worktree, whatever happens. */
   readonly remove: (target: Workspace) => Promise<void>;
+  /** Pre-Attempt-1 guard baselines of the step, so resolution cannot bypass frozen files. */
+  readonly guardBaselines?: ReadonlyMap<number, GuardBaseline>;
 }
 
 /**
@@ -244,7 +247,7 @@ export class Resolver {
     }
 
     // 3. The step's own guards, on the combined change.
-    const checked = await executor.validate(step, landing);
+    const checked = await executor.validate(step, landing, undefined, input.guardBaselines, span);
     if (!checked.ok) {
       return {
         how: 'guard_failed',

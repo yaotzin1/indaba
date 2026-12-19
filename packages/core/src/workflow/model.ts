@@ -22,6 +22,8 @@ export const GuardType = {
   GitDiffEmpty: 'git_diff_empty',
   /** The worktree diff may only touch the allowed globs (`paths`). */
   DiffWithinScope: 'diff_within_scope',
+  /** Pre-existing matched files may not be modified, deleted or replaced; new files are allowed. */
+  Frozen: 'frozen',
 } as const;
 export type GuardType = string;
 
@@ -91,6 +93,8 @@ export interface McpServerDefinition {
 export interface GuardDefinition {
   readonly type: GuardType;
   readonly paths: readonly string[];
+  /** Optional workflow input name supplying `<relative-path>: <reason>` waivers (specs/frozen-guard, AC-10). */
+  readonly waiveFromInput?: string;
 }
 
 export interface OnFailure {

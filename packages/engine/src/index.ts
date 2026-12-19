@@ -128,7 +128,9 @@ export { StepExecutor } from './engine/step-executor.js';
 export type { ParallelSource, RunOptions, WorkflowEngineOptions } from './engine/workflow-engine.js';
 export { WorkflowEngine } from './engine/workflow-engine.js';
 export { DiffWithinScopeGuard } from './guard/diff-within-scope-guard.js';
+export { FrozenGuard } from './guard/frozen-guard.js';
 export { GitDiffEmptyGuard } from './guard/git-diff-empty-guard.js';
+export type { GuardCheckOptions } from './guard/registry.js';
 export { GuardRegistry } from './guard/registry.js';
 export type {
   InputFileSystem,

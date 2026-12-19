@@ -223,6 +223,13 @@ export class WorkflowParser {
     const waitsMessage = 'max_waits must be a whole number of at least 1';
     const maxWaits = root.boundedInt('max_waits', 1, Number.MAX_SAFE_INTEGER, waitsMessage);
     const requires = this.parseRequires(root, errors);
+    for (const step of steps) {
+      for (const guard of step.guards) {
+        if (guard.waiveFromInput !== undefined) {
+          interpolator.referenced.add(guard.waiveFromInput);
+        }
+      }
+    }
     const unusedInputs = Object.keys(declarations).filter((name) => !interpolator.referenced.has(name));
     const roles = record(roleEntries);
     for (const step of steps) {
@@ -321,8 +328,14 @@ export class WorkflowParser {
       if (typeName !== undefined && type === undefined) {
         errors.add(`${guardNode.path}.type "${typeName}" is not a known guard`);
       }
+      const paths = guardNode.stringList('paths', true);
+      const waiveFromInput = guardNode.string('waive_from_input', false);
       if (type !== undefined) {
-        guards.push({ type, paths: guardNode.stringList('paths', true) });
+        guards.push({
+          type,
+          paths,
+          ...(waiveFromInput !== undefined ? { waiveFromInput } : {}),
+        });
       }
     }
 

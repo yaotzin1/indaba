@@ -3,6 +3,7 @@ import { dirname } from 'node:path';
 import type {
   BoardLimits,
   EventDispatcher,
+  GuardBaseline,
   IdGenerator,
   Intent,
   NegotiationDecider,
@@ -29,6 +30,7 @@ import {
   StepStatusChanged,
   WorkspaceError,
 } from '@indaba/core';
+import { loadStepGuardBaselines, saveStepGuardBaselines } from '../guard/baseline-store.js';
 import { inputsAttributes, inputsEvent } from '../inputs/section.js';
 import { readinessAttributes } from '../readiness/attributes.js';
 import { describeStructure, WORKFLOW_STRUCTURE_ATTRIBUTE } from '../trace/structure.js';
@@ -231,6 +233,8 @@ export class WorkflowEngine {
     const retries = new Map<string, number>();
     /** What each step at `read` was last compared with; a retry is held to what an earlier attempt changed. */
     const baselines = new Map<string, ReadBaseline>();
+    /** Pre-Attempt-1 snapshots for `BaselineCapableGuard`s (specs/frozen-guard, AC-04, AC-06). */
+    const guardBaselines = new Map<string, ReadonlyMap<number, GuardBaseline>>();
     const feedback = new Map<string, string>();
     let status: WorkflowStatus = WorkflowStatus.Completed;
     let reason: string | undefined;
@@ -405,6 +409,7 @@ export class WorkflowEngine {
             workspace: current,
             contract,
             baselines,
+            guardBaselines,
             land:
               forked !== undefined && forkedFrom !== undefined
                 ? () =>
@@ -417,6 +422,7 @@ export class WorkflowEngine {
                       remove,
                       resolver,
                       () => this.exportPatch(workflow, forkedFrom, projectDir),
+                      guardBaselines.get(step.id),
                     )
                 : undefined,
           });
@@ -689,6 +695,8 @@ export class WorkflowEngine {
       readonly contract: string | undefined;
       /** The run's baselines of the steps at `read`, by step id. */
       readonly baselines: Map<string, ReadBaseline>;
+      /** Pre-Attempt-1 baselines for baseline-capable guards, by step id. */
+      readonly guardBaselines: Map<string, ReadonlyMap<number, GuardBaseline>>;
       /** Lands the step's change while it is VALIDATING; an outcome it returns ends the step. Only forked steps have one. */
       readonly land: (() => Promise<StepOutcome | undefined>) | undefined;
     },
@@ -727,20 +735,46 @@ export class WorkflowEngine {
     let feedback = options.feedback;
     let outcome: StepOutcome;
     let baseline: ReadBaseline | undefined;
+    let stepGuardBaselines: ReadonlyMap<number, GuardBaseline> | undefined = options.guardBaselines.get(
+      step.id,
+    );
     for (;;) {
       await this.move(state, taskId, StepStatus.Running);
       try {
+        this.executor.validateStepWaivers(step);
         baseline = await this.executor.baseline(step, workdir, options.baselines.get(step.id));
       } catch (error) {
         if (!(error instanceof WorkspaceError)) {
           throw error;
         }
         // Said before any agent is called: a result that cannot be checked is not worth paying for.
-        outcome = StepOutcome.failed(`Cannot inspect git state: ${error.message}`);
+        outcome = StepOutcome.failed(
+          error.message.startsWith('Invalid frozen waiver')
+            ? error.message
+            : `Cannot inspect git state: ${error.message}`,
+        );
         break;
       }
       if (baseline !== undefined) {
         options.baselines.set(step.id, baseline);
+      }
+      if (stepGuardBaselines === undefined) {
+        try {
+          const persisted = await loadStepGuardBaselines(this.projectDir, taskId, step.id);
+          if (persisted !== undefined) {
+            stepGuardBaselines = persisted;
+          } else {
+            stepGuardBaselines = await this.executor.prepareGuards(step, workdir);
+            await saveStepGuardBaselines(this.projectDir, taskId, step.id, stepGuardBaselines);
+          }
+          options.guardBaselines.set(step.id, stepGuardBaselines);
+        } catch (error) {
+          if (!(error instanceof WorkspaceError)) {
+            throw error;
+          }
+          outcome = StepOutcome.failed(error.message);
+          break;
+        }
       }
       outcome = await this.executor.run(step, workflow, workdir, span, { ...options, feedback, baseline });
       // An isolated step shares the repository's branches and tags with the person's checkout: any it moved are put back
@@ -787,7 +821,7 @@ export class WorkflowEngine {
 
     if (outcome.ok) {
       await this.move(state, taskId, StepStatus.Validating);
-      outcome = await this.executor.validate(step, workdir, baseline);
+      outcome = await this.executor.validate(step, workdir, baseline, stepGuardBaselines, span);
     }
 
     if (outcome.ok && options.land !== undefined) {
@@ -858,6 +892,7 @@ export class WorkflowEngine {
     remove: (target: Workspace) => Promise<void>,
     resolver: Resolver,
     landed: () => Promise<void>,
+    guardBaselines?: ReadonlyMap<number, GuardBaseline>,
   ): Promise<StepOutcome | undefined> {
     return await underLock(async () => {
       if (signal.aborted) {
@@ -877,7 +912,15 @@ export class WorkflowEngine {
         return undefined;
       }
       try {
-        return await resolver.resolve({ step, parent, conflict: result, signal, landed, remove });
+        return await resolver.resolve({
+          step,
+          parent,
+          conflict: result,
+          signal,
+          landed,
+          remove,
+          ...(guardBaselines !== undefined ? { guardBaselines } : {}),
+        });
       } finally {
         await remove(result.workspace);
       }

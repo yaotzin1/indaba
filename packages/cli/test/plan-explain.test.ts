@@ -406,7 +406,15 @@ describe('the renderings', () => {
         { key: 'on_failure', value: { action: 'fail', maxRetries: 0 }, origin: { kind: 'file' } },
         {
           key: 'guards',
-          value: [{ type: 'git_diff_empty', paths: [], source: 'declared' }],
+          value: [
+            { type: 'git_diff_empty', paths: [], source: 'declared' },
+            {
+              type: 'frozen',
+              paths: ['tests/specs/**'],
+              source: 'declared',
+              waiveFromInput: 'frozen_waivers',
+            },
+          ],
           origin: { kind: 'file' },
         },
         {
@@ -424,11 +432,61 @@ describe('the renderings', () => {
       '   permissions.fs.write: src/**, docs/**  <- file',
       '   stall: after 90s of silence, run again up to 2 times  <- file',
       '   on_failure: fail  <- file',
-      '   guards: git_diff_empty (declared)  <- file',
+      '   guards: git_diff_empty (declared); frozen tests/specs/** [waive_from_input=frozen_waivers] [this step only] (declared)  <- file',
       '   rounds: unknown (no bound declared)  <- fallback, engine',
       '   rounds: 4  <- fallback, engine',
       '   ! full_access: FULL',
     ]);
+  });
+
+  it('explains a frozen guard with waive_from_input in --explain and --json (specs/frozen-guard, AC-13)', async () => {
+    const dir = await makeTempDir();
+    const file = await writeWorkflow(
+      dir,
+      'ratchet.yml',
+      `version: "1.0"
+name: ratchet
+inputs:
+  frozen_waivers:
+    type: text
+    list: true
+    default: []
+    description: "Exact '<path>: <reason>' waivers for pre-existing frozen files"
+roles:
+  implementer:
+    runner: ["acp", "claude-code"]
+    agent: claude
+steps:
+  - id: implement
+    role: implementer
+    goal: "Add the new feature and its requirement test."
+    isolation: git_worktree
+    permissions:
+      level: edit
+      fs:
+        write: ["src/**", "tests/specs/**"]
+    guards:
+      - type: frozen
+        paths: ["tests/specs/**", "vitest.config.ts"]
+        waive_from_input: frozen_waivers
+`,
+    );
+    const explained = await run(['plan', file, '--explain'], dir);
+    expect(explained.code).toBe(0);
+    expect(explained.out).toContain(
+      'frozen tests/specs/**, vitest.config.ts [waive_from_input=frozen_waivers] [this step only] (declared)',
+    );
+    const json = await run(['plan', file, '--json'], dir);
+    expect(json.code).toBe(0);
+    const guardsSetting = JSON.parse(json.out).steps[0].settings.find(
+      (s: { key: string }) => s.key === 'guards',
+    );
+    expect(guardsSetting.value).toContainEqual({
+      type: 'frozen',
+      paths: ['tests/specs/**', 'vitest.config.ts'],
+      source: 'declared',
+      waiveFromInput: 'frozen_waivers',
+    });
   });
 
   it('renders every step with its id and kind', () => {

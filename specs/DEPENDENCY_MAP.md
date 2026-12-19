@@ -117,6 +117,7 @@ gantt
     quick-run (slices 1 to 4) :done, 2026-11-29, 2026-12-12
     model-mismatch-notice  :done, 2026-12-08, 1d
     prompt-on-stdin        :done, 2026-12-08, 1d
+    frozen-guard           :done, 2026-12-18, 2026-12-19
     section Implemented in part
     web-app                :active, 2026-10-04, 2026-10-16
     parallel-steps (slices 1 to 4 on main) :active, 2026-10-27, 2026-11-12
@@ -127,6 +128,7 @@ gantt
     message-rendering (slices 1 and 2) :active, 2026-12-05, 2026-12-17
     harness-epic (H-1 to H-4 built) :active, 2026-12-10, 2026-12-11
     work-graph-epic (WG-1, WG-2, WG-5 slices 1 to 3b built) :active, 2026-12-17, 2026-12-18
+    spec-ratchet-epic (SR-2 frozen-guard built) :active, 2026-12-18, 2026-12-19
     section Specified, not started
     scope-guard-keeps-work :active, 2026-12-18, 1d
     acp-agent-install      :active, 2026-10-05, 2026-10-16
@@ -159,8 +161,6 @@ gantt
     run-preview              :active, 2026-11-19, 1d
     run-integration          :active, 2026-11-19, 1d
     telemetry-epic           :active, 2026-12-09, 1d
-    spec-ratchet-epic        :active, 2026-12-18, 1d
-    frozen-guard             :active, 2026-12-18, 1d
     context-selection        :active, 2026-12-18, 1d
 ```
 
@@ -381,7 +381,7 @@ graph LR
 | Epic | Feature | Stories | Ships without an unimplemented spec |
 | :--- | :--- | :--- | :--- |
 | `SR-EPIC` | `SR-1` cookbook and baseline | epic US-05 | yes (uses today's `permissions.fs.write` and `shell` gates) |
-| | `SR-2` `frozen-guard` | 1 to 5 | yes (`workflow-inputs` slices 1 and 2 are built; interactive waiver rulings wait for `ruling-channel`) |
+| | `SR-2` `frozen-guard` | 1 to 5 | yes, implemented (`workflow-inputs` slices 1 and 2 are built; interactive waiver rulings wait for `ruling-channel`) |
 | | `SR-3` `path-ownership` | 1 to 6 | yes (`parallel-steps` and `run-blackboard` are built) |
 | | `SR-4` `step-fanout` | 1 to 5 | yes (`parallel-steps` and `run-blackboard` are built) |
 | | `SR-5` `context-selection` | 1 to 5 | yes (`text/markdown.ts`, `plan-explain` and `workflow-editor` are built) |
@@ -519,8 +519,8 @@ Open for the maintainer: whether to specify this epic, and what to do with `host
 | `work-graph-runs` | Feature `WG-4`. Specified (stage 1; no code; needs `work-graph-index`) | `@indaba/core`, `@indaba/engine`, `indaba` |
 | `work-graph-feature-rules` | Feature `WG-5`. Slice 1 implemented (`Auto` folder-layout detection, the `layout` rule, excluded merge and scope names, the `Auto grouping:` sentence in `indaba graph` and the Graph screen, and the git workflow guide in `docs/work-graph.md`). Slices 2 and 3 (grouping modes, rules of your own, `--group`, `--shared`, `PUT /api/v1/graph/settings`, web contract 1.9.0) and slice 3b (side pane, visible selection, effect of a rule, period, web contract 1.10.0) are implemented, released in `0.8.0-alpha.0`; slice 4 is a draft | `@indaba/core` (`WorkGrouping`, `WorkSettings`, `parseWorkSettings`), `@indaba/engine` (tags, settings file), `@indaba/server`, `@indaba/web`, `indaba`. No dependency added |
 | `harness-epic` | Epic. `H-1` to `H-4` merged 2026-12-11 (#217, #218, #220, #221, #222); `H-5` and the epic's close are open (specified 2026-12-10, section 8 decided). One source for every rule, `AGENTS.md` as a generated index, topic rules with triggers, a size report per agent, a digest per spec; five chore pull requests `H-1` to `H-5`. Context selection per step is specified in `context-selection` | `workflow.ai.yml`, `AGENTS.md`, `.agents/rules`, `scripts/`; no package changes |
-| `spec-ratchet-epic` | Epic. Specified (stage 1, 2026-12-18; from debate `quick_e0f23ce3`; no code). Orders `SR-1` (cookbook and baseline), `SR-2` (`frozen-guard`), `SR-3` (`path-ownership`), `SR-4` (`step-fanout` hardened templating) and `SR-5` (`context-selection`) | orders `SR-1` to `SR-5`; `@indaba/core`, `@indaba/engine`, `indaba`, `docs/`, `examples/` |
-| `frozen-guard` | Feature `SR-2`. Not started (specified; draft; MVP code slice of `spec-ratchet-epic`; builds on `workflow-engine`, `agent-permissions`, `workflow-inputs` and `plan-explain`): git-independent SHA-256 baseline guard captured once before Attempt 1 and persisted across retries and resumes, allowing new files while refusing edits or deletions on existing matched files without an input or engine-recorded waiver | `@indaba/core` (`GuardType.Frozen`, `BaselineCapableGuard`, `GuardBaseline`, `FrozenWaiver`, `parseFrozenWaivers`, `diffFrozenBaseline`), `@indaba/engine` (`FrozenGuard`, baseline store, span attributes), `indaba`. No dependency added |
+| `spec-ratchet-epic` | Epic. In progress (`SR-2` `frozen-guard` implemented 2026-12-19; specified 2026-12-18 from debate `quick_e0f23ce3`). Orders `SR-1` (cookbook and baseline), `SR-2` (`frozen-guard`), `SR-3` (`path-ownership`), `SR-4` (`step-fanout` hardened templating) and `SR-5` (`context-selection`) | orders `SR-1` to `SR-5`; `@indaba/core`, `@indaba/engine`, `indaba`, `docs/`, `examples/` |
+| `frozen-guard` | Feature `SR-2`. Implemented on `feat/frozen-guard` (2026-12-19; C-01 to C-04 confirmed; MVP code slice of `spec-ratchet-epic`; builds on `workflow-engine`, `agent-permissions`, `workflow-inputs` and `plan-explain`): git-independent SHA-256 baseline guard captured once before Attempt 1 and persisted under `.indaba/baselines/` across retries, conflict resolutions and resumes, allowing new files while refusing edits or deletions on existing matched files without an input waiver (`waive_from_input`) | `@indaba/core` (`GuardType.Frozen`, `BaselineCapableGuard`, `GuardBaseline`, `FrozenWaiver`, `parseFrozenWaivers`, `diffFrozenBaseline`, `formatFrozenFailure`), `@indaba/engine` (`FrozenGuard`, baseline store, span attributes), `indaba` (`plan --explain`, `examples/feature-ratchet.workflow.ai.yml`). No dependency added |
 | `context-selection` | Feature `SR-5` and follow-up C-07 of `harness-epic`. Not started (specified; draft; builds on `workflow-engine`, `plan-explain`, `workflow-editor` and `message-rendering`'s Markdown reader): `context` on roles and steps for confined file and `#heading` section inlining up to `max_bytes`, static-first debate prompt ordering, and `indaba.prompt.*_bytes` call-span telemetry | `@indaba/core` (`ContextSpec`, `resolveStepContext`, `extractMarkdownSection`, `formatContextSection`, `PromptByteBreakdown`, `RunnerParticipant`), `@indaba/engine`, `indaba`. No dependency added |
 | `desktop-app` | Dropped | kept for history |
 
@@ -559,5 +559,5 @@ Open for the maintainer: whether to specify this epic, and what to do with `host
 
 ## Runtime state, not code
 
-`.indaba/worktrees/`, `.indaba/traces/` and `.indaba/artifacts/` are produced by Indaba when it runs,
+`.indaba/worktrees/`, `.indaba/baselines/`, `.indaba/traces/` and `.indaba/artifacts/` are produced by Indaba when it runs,
 and are gitignored. `.indaba-decisions/` (the arbiter ledger) is also written by Indaba but is committed on purpose. They are unrelated to the development workflow file at the repository root.
