@@ -15,6 +15,12 @@ port". The PHP prototype that preceded them was never published.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`indaba ui` without `@indaba/server` now says how to install both packages together** (patch; track `fix`). The
+  old advice, `npm install -g @indaba/server`, did not help when `indaba` was run by `npx`, which does not see global
+  packages.
+
 ### Added
 
 - **A `frozen` guard keeps existing tests, fixtures and configs from being weakened while allowing new files** (minor;
