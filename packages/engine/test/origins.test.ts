@@ -229,3 +229,38 @@ steps:
     expect([...readOrigins(other, workflow).keys()].filter((k) => k.startsWith('$.steps'))).toEqual([]);
   });
 });
+
+describe('origins of context settings (specs/context-selection, AC-08)', () => {
+  const source = [
+    'version: "1.0"',
+    'name: ctx',
+    'roles:',
+    '  reviewer:',
+    '    runner: openrouter',
+    '    model: some/model',
+    '    context:',
+    '      max_bytes: 4096',
+    'steps:',
+    '  - id: review',
+    '    role: reviewer',
+    '    goal: look',
+    '    context:',
+    '      files: [a.md]',
+    '',
+  ].join('\n');
+
+  it('gives each context key the line it was written on, in the step or in the role', () => {
+    const { steps } = explain(source);
+    const step = steps.find((s) => s.id === 'review');
+    expect(originOf(step, 'context.files')).toMatchObject({ kind: 'file', line: 14 });
+    expect(originOf(step, 'context.max_bytes')).toMatchObject({ kind: 'role', ref: 'reviewer', line: 8 });
+  });
+
+  it('leaves a step without context free of context settings', () => {
+    const bare = source
+      .replace(/ {4}context:\n {6}files: \[a\.md\]\n/, '')
+      .replace(/ {4}context:\n {6}max_bytes: 4096\n/, '');
+    const step = explain(bare).steps.find((s) => s.id === 'review');
+    expect(step?.settings.some((s) => s.key.startsWith('context.'))).toBe(false);
+  });
+});

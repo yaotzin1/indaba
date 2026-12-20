@@ -254,7 +254,8 @@ describe('the editor schema (AC-09)', () => {
   it.each([
     [
       'a role',
-      (): Schema | undefined => (rolesObject?.additionalProperties as Schema).properties?.['context'],
+      (): Schema | undefined =>
+        (rolesObject?.additionalProperties as Schema | undefined)?.properties?.['context'],
     ],
     ['a step', (): Schema | undefined => stepsArray?.items?.properties?.['context']],
   ])('describes context on %s, with its three keys and no other', (_name, find) => {

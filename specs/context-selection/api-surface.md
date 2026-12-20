@@ -1,6 +1,6 @@
 # API surface contract: Per-step context selection, bounded inlining and prompt-byte telemetry (`context-selection`)
 
-> **Provisional (stage 1).** Written alongside [`spec.md`](spec.md) so the public surface and semver impact can be reviewed upfront. Becomes immutable during stage 6 once stage 3 approves it.
+> **Final (stage 6).** Reflects what shipped. It was written with [`spec.md`](spec.md) and completed with the symbols the implementation added.
 
 ## Semver classification
 
@@ -21,6 +21,13 @@ Reasoning: `RoleDefinition.context`, `StepDefinition.context`, the `context` YAM
 | `@indaba/core` (`text/context-block.ts`) | interface | `ContextEntry { readonly label: string; readonly content: string; readonly bytes: number }` |
 | `@indaba/core` (`text/context-block.ts`) | function | `formatContextSection(entries: readonly ContextEntry[]): string` |
 | `@indaba/core` (`observability/prompt-bytes.ts`) | interface | `PromptByteBreakdown { readonly totalBytes: number; readonly goalBytes: number; readonly inputsBytes: number; readonly contextBytes: number; readonly boardBytes: number; readonly transcriptBytes: number; readonly feedbackBytes: number }` |
+| `@indaba/core` (`observability/prompt-bytes.ts`) | function | `utf8Bytes(text: string): number`, `promptByteAttributes(bytes: PromptByteBreakdown): Record<string, number>` |
+| `@indaba/core` (`text/context-block.ts`) | const | `CONTEXT_SECTION_HEADING` |
+| `@indaba/core` (`workflow/resolve.ts`) | type, function | `ContextOrigin`, `ContextOrigins`, `contextOrigins(step, workflow)` |
+| `@indaba/core` (`mesh/runner-participant.ts`) | interface | `TopicBytes`; `RunnerParticipantOptions.topicBytes?`; `ParticipantCall.bytes: PromptByteBreakdown` |
+| `@indaba/core` (`workflow/explain.ts`) | member | `GapCode` gains `'context_injects_only'`; `ExplainFacts.agentReadsFiles?: (runner: string) => boolean`; `SettingValue` gains `boolean` |
+| `@indaba/engine` (`context/reader.ts`) | function, class | `readContext(input: ContextReadInput): Promise<ContextRead \| undefined>`, `ContextError extends IndabaError`, types `ContextRead`, `ContextReadInput` |
+| `@indaba/engine` (`engine/prompt-builder.ts`) | interface | `PromptParts` |
 
 ## Public symbols changed
 
@@ -56,7 +63,7 @@ None.
 
 ## Checks
 
-- [ ] Every type appearing in a new public signature (`ContextSpec`, `ResolvedContextSpec`, `ContextEntry`, `PromptByteBreakdown`) is exported from `@indaba/core`
-- [ ] `@indaba/core` performs zero file I/O (`extractMarkdownSection` and `formatContextSection` are pure string functions)
-- [ ] Inlined lines are always prefixed with `"| "` after secret redaction
-- [ ] `pnpm qa` (Biome, `tsc` strict, Vitest) passes with no suppression comment
+- [x] Every type appearing in a new public signature (`ContextSpec`, `ResolvedContextSpec`, `ContextEntry`, `PromptByteBreakdown`) is exported from `@indaba/core`
+- [x] `@indaba/core` performs zero file I/O (`extractMarkdownSection` and `formatContextSection` are pure string functions)
+- [x] Inlined lines are always prefixed with `"| "` after secret redaction
+- [x] `pnpm qa` (Biome, `tsc` strict, Vitest) passes with no suppression comment

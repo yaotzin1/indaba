@@ -24,6 +24,7 @@ import {
   type RunRequest,
   RunResult,
   resolveStepContext,
+  type StepDefinition,
   slugifyHeading,
   templateErrors,
   utf8Bytes,
@@ -63,15 +64,23 @@ describe('the limits of context (AC-01)', () => {
   });
 });
 
+function firstStep(w: WorkflowDefinition): StepDefinition {
+  const step = w.steps[0];
+  if (step === undefined) {
+    throw new Error('the workflow has no step');
+  }
+  return step;
+}
+
 describe('resolveStepContext (AC-02)', () => {
   it('is undefined when neither the step nor its role writes a context', () => {
     const w = workflowOf(undefined, { id: 's', role: 'writer' });
-    expect(resolveStepContext(w.steps[0]!, w)).toBeUndefined();
+    expect(resolveStepContext(firstStep(w), w)).toBeUndefined();
   });
 
   it("takes the role's context for a step that writes none, with the default max_bytes", () => {
     const w = workflowOf({ files: ['a.md'] }, { id: 's', role: 'writer' });
-    expect(resolveStepContext(w.steps[0]!, w)).toEqual({
+    expect(resolveStepContext(firstStep(w), w)).toEqual({
       files: ['a.md'],
       inlineArtifacts: false,
       maxBytes: DEFAULT_CONTEXT_MAX_BYTES,
@@ -84,7 +93,7 @@ describe('resolveStepContext (AC-02)', () => {
       role: 'writer',
       context: { inlineArtifacts: true, maxBytes: 512 },
     });
-    expect(resolveStepContext(w.steps[0]!, w)).toEqual({ files: [], inlineArtifacts: true, maxBytes: 512 });
+    expect(resolveStepContext(firstStep(w), w)).toEqual({ files: [], inlineArtifacts: true, maxBytes: 512 });
   });
 
   it("lets each key of the step override the role's key and inherits the rest", () => {
@@ -92,7 +101,7 @@ describe('resolveStepContext (AC-02)', () => {
       { files: ['role.md'], inlineArtifacts: true, maxBytes: 4096 },
       { id: 's', role: 'writer', context: { files: ['step.md'] } },
     );
-    expect(resolveStepContext(w.steps[0]!, w)).toEqual({
+    expect(resolveStepContext(firstStep(w), w)).toEqual({
       files: ['step.md'],
       inlineArtifacts: true,
       maxBytes: 4096,
@@ -104,7 +113,7 @@ describe('resolveStepContext (AC-02)', () => {
       { files: ['role.md'], inlineArtifacts: true },
       { id: 's', role: 'writer', context: { files: [], inlineArtifacts: false } },
     );
-    expect(resolveStepContext(w.steps[0]!, w)).toEqual({
+    expect(resolveStepContext(firstStep(w), w)).toEqual({
       files: [],
       inlineArtifacts: false,
       maxBytes: DEFAULT_CONTEXT_MAX_BYTES,
@@ -116,7 +125,7 @@ describe('resolveStepContext (AC-02)', () => {
       { files: ['r.md'] },
       { id: 's', runner: 'openrouter', context: { files: ['s.md'] } },
     );
-    expect(resolveStepContext(w.steps[0]!, w)?.files).toEqual(['s.md']);
+    expect(resolveStepContext(firstStep(w), w)?.files).toEqual(['s.md']);
   });
 });
 
@@ -126,7 +135,7 @@ describe('contextOrigins (AC-08)', () => {
       { inlineArtifacts: true },
       { id: 's', role: 'writer', context: { files: ['a.md'] } },
     );
-    expect(contextOrigins(w.steps[0]!, w)).toEqual({
+    expect(contextOrigins(firstStep(w), w)).toEqual({
       files: 'file',
       inlineArtifacts: 'role',
       maxBytes: 'fallback',
