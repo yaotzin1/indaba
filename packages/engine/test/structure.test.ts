@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   describeStructure,
   MAX_STRUCTURE_STEPS,
+  mergeExpansion,
   parseWorkflow,
   readStructure,
   reduceAll,
@@ -168,5 +169,74 @@ describe('the run view and the structure', () => {
     const run = reduceAll([root({ [WORKFLOW_STRUCTURE_ATTRIBUTE]: 'not json' })]);
     expect(run.structure).toBeUndefined();
     expect(run.workflow).toBe('retry');
+  });
+});
+
+describe('the steps an expansion added (specs/step-fanout, AC-07)', () => {
+  const plain: readonly StepStructure[] = [
+    { id: 'plan', dependsOn: [], onFailure: undefined },
+    { id: 'build', dependsOn: ['plan'], onFailure: undefined },
+    { id: 'ship', dependsOn: ['build'], onFailure: undefined },
+  ];
+
+  it('writes expandedFrom for the added steps and reads it back', () => {
+    const text = describeStructure(
+      [
+        defineStep({ id: 'build-a', dependsOn: ['plan'] }),
+        defineStep({ id: 'build-b', dependsOn: ['plan'] }),
+      ],
+      'build',
+    );
+    expect(readStructure(text, new Set(['plan']))).toEqual([
+      { id: 'build-a', dependsOn: ['plan'], onFailure: undefined, expandedFrom: 'build' },
+      { id: 'build-b', dependsOn: ['plan'], onFailure: undefined, expandedFrom: 'build' },
+    ]);
+  });
+
+  it('refuses an edge to a step outside the list unless it was named as outside', () => {
+    const text = describeStructure([defineStep({ id: 'build-a', dependsOn: ['plan'] })], 'build');
+    expect(readStructure(text)).toBeUndefined();
+    expect(readStructure(text, new Set(['plan']))).toHaveLength(1);
+  });
+
+  it('refuses an expandedFrom that is not text', () => {
+    const text = JSON.stringify([{ id: 'a', dependsOn: [], expandedFrom: 3 }]);
+    expect(readStructure(text)).toBeUndefined();
+  });
+
+  it('mergeExpansion adds the steps under the template and makes the dependants wait for each', () => {
+    const added: readonly StepStructure[] = [
+      { id: 'build-a', dependsOn: ['plan'], onFailure: undefined },
+      { id: 'build-b', dependsOn: ['plan'], onFailure: undefined },
+    ];
+    const merged = mergeExpansion(plain, 'build', added);
+    expect(merged.map((step) => [step.id, step.expandedFrom])).toEqual([
+      ['plan', undefined],
+      ['build', undefined],
+      ['ship', undefined],
+      ['build-a', 'build'],
+      ['build-b', 'build'],
+    ]);
+    expect(merged.find((step) => step.id === 'ship')?.dependsOn).toEqual(['build', 'build-a', 'build-b']);
+  });
+
+  it('mergeExpansion replaces an earlier expansion of the same step and drops edges to the steps that are gone', () => {
+    const first = mergeExpansion(plain, 'build', [
+      { id: 'build-a', dependsOn: ['plan'], onFailure: undefined },
+      { id: 'build-b', dependsOn: ['plan'], onFailure: undefined },
+    ]);
+    const second = mergeExpansion(first, 'build', [
+      { id: 'build-c', dependsOn: ['plan'], onFailure: undefined },
+    ]);
+    expect(second.filter((step) => step.expandedFrom === 'build').map((step) => step.id)).toEqual([
+      'build-c',
+    ]);
+    expect(second.find((step) => step.id === 'ship')?.dependsOn).toEqual(['build', 'build-c']);
+  });
+
+  it('mergeExpansion with no added steps leaves the dependants waiting for the template only', () => {
+    expect(mergeExpansion(plain, 'build', []).find((step) => step.id === 'ship')?.dependsOn).toEqual([
+      'build',
+    ]);
   });
 });

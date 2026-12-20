@@ -189,12 +189,15 @@ function stepLines(
   options: PlainOptions,
   idWidth: number,
   requests: readonly OwnershipRequestView[] = [],
+  expandedFrom?: string,
 ): string[] {
   const { glyph, word } = mark(LOOK[step.status] ?? UNKNOWN_STEP, options);
   const attempts = step.attempts > 1 ? `  attempt ${step.attempts}` : '';
   // A step put back to wait for another says which one (specs/parallel-steps, AC-30).
   const waiting = step.waitingFor === undefined ? '' : `  waiting for ${oneLine(step.waitingFor)}`;
-  const lines = [`  ${glyph} ${oneLine(step.id).padEnd(idWidth)}  ${word}${attempts}${waiting}`];
+  // A step an expansion added names the step it came from (specs/step-fanout, AC-07).
+  const from = expandedFrom === undefined ? '' : `  from ${oneLine(expandedFrom)}`;
+  const lines = [`  ${glyph} ${oneLine(step.id).padEnd(idWidth)}  ${word}${attempts}${waiting}${from}`];
   const pad = '      ';
 
   for (const line of attemptLines(step)) {
@@ -277,6 +280,7 @@ export function formatPlain(state: RunState, options: PlainOptions = {}): string
         options,
         idWidth,
         requests.filter((req) => req.stepId === step.id),
+        state.structure?.find((planned) => planned.id === step.id)?.expandedFrom,
       ),
     ),
   ];

@@ -46,7 +46,11 @@ import { loadStepGuardBaselines, saveStepGuardBaselines } from '../guard/baselin
 import { inputsAttributes, inputsEvent } from '../inputs/section.js';
 import { SystemTimer } from '../observability/system.js';
 import { readinessAttributes } from '../readiness/attributes.js';
-import { describeStructure, WORKFLOW_STRUCTURE_ATTRIBUTE } from '../trace/structure.js';
+import {
+  describeStructure,
+  EXPANSION_STRUCTURE_ATTRIBUTE,
+  WORKFLOW_STRUCTURE_ATTRIBUTE,
+} from '../trace/structure.js';
 import { diffPaths, splitDiffByPaths } from '../workspace/diff-split.js';
 import type { ReadBaseline } from '../workspace/read-baseline.js';
 import {
@@ -735,6 +739,7 @@ export class WorkflowEngine {
           'indaba.expander': found.by,
           'indaba.expansion.count': found.steps.length,
           'indaba.expansion.digest': digestOf(found.steps),
+          [EXPANSION_STRUCTURE_ATTRIBUTE]: describeStructure(found.steps, step.id),
         });
         const previous = graph.addedBy(step.id);
         const keep = new Set(previous.filter((id) => states.get(id)?.status() === StepStatus.Completed));
@@ -1066,6 +1071,15 @@ export class WorkflowEngine {
       pool.abortAll();
       while (pool.size > 0) {
         await pool.next();
+      }
+    }
+
+    // An expanded step still waiting for what it added when the run ended did not complete: it follows its instances
+    // (specs/step-fanout, AC-08a).
+    for (const id of expanded) {
+      const state = states.get(id);
+      if (state !== undefined && state.status() === StepStatus.Running) {
+        await this.move(state, taskId, StepStatus.Failed, reason ?? 'An added step did not complete.');
       }
     }
 

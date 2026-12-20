@@ -26,6 +26,8 @@ changelog. The engine option, the configuration key and the CLI option are addit
 | `@indaba/core` (`extension/index.ts`) | method | `PluginHost.registerGraphExpander(expander: GraphExpander): void` |
 | `@indaba/engine` (`engine/workflow-engine.ts`) | field | `WorkflowEngineOptions.maxFanOut?: number` (default 8, a design choice) |
 | `@indaba/engine` (`engine/workflow-engine.ts`) | field | `WorkflowEngineOptions.expanderTimeoutSeconds?: number` (default 30, a design choice) |
+| `@indaba/core` (`web-contract/run.ts`) | field | `StepStructure.expandedFrom?: string`, the id of the template an added step came from |
+| `@indaba/engine` (`trace/view.ts`, `trace/structure.ts`) | function and constant | `mergeExpansion(structure, template, added)` and `EXPANSION_STRUCTURE_ATTRIBUTE` (`'indaba.expansion.structure'`) |
 
 ## Public symbols changed
 
@@ -45,7 +47,7 @@ None.
 | workflow file | step field `for_each` | added |
 | interpolation | `${{ item.<field> }}` in a template's `goal`, `input_artifacts`, `outputs` and `touches`; `${{ item.id }}` only in `permissions.fs.write` and guard `paths` (spec AC-03, C-04) | added |
 | JSON schema and catalog | `for_each` | added, with its description |
-| span attributes | `indaba.fanout.items`, `indaba.fanout.digest` on the template's span; `indaba.expansion.digest` on any expanded step's span | added |
+| span attributes | `expansion <step>` span with `indaba.expander`, `indaba.expansion.count`, `indaba.expansion.digest`, `indaba.expansion.kept` and `indaba.expansion.structure`; root attribute `indaba.workflow.structure` gains the optional `expandedFrom` per step; root event `indaba.expansion.empty` | added |
 | `indaba.config` | `parallel.max_fan_out` | added |
 | environment | `INDABA_MAX_FAN_OUT` | added |
 | CLI | `indaba run --max-fan-out <n>`, `indaba ui --max-fan-out <n>` | added |

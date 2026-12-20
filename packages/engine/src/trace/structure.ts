@@ -13,12 +13,19 @@ export const WORKFLOW_STRUCTURE_ATTRIBUTE = 'indaba.workflow.structure';
 /** The most steps a recorded structure may describe; a record with more is not read. */
 export const MAX_STRUCTURE_STEPS = 500;
 
-/** The attribute's value for these steps, in the order the engine runs them. */
-export function describeStructure(steps: readonly StepDefinition[]): string {
+/** The attribute of an expansion's span that holds the steps it added, in the same form (specs/step-fanout, AC-07). */
+export const EXPANSION_STRUCTURE_ATTRIBUTE = 'indaba.expansion.structure';
+
+/**
+ * The attribute's value for these steps, in the order the engine runs them. `expandedFrom` names the step that was expanded
+ * into them, when they are the steps an expansion added.
+ */
+export function describeStructure(steps: readonly StepDefinition[], expandedFrom?: string): string {
   return JSON.stringify(
     steps.map((step) => ({
       id: step.id,
       dependsOn: [...step.dependsOn],
+      ...(expandedFrom === undefined ? {} : { expandedFrom }),
       ...(step.onFailure === undefined
         ? {}
         : {
@@ -70,15 +77,27 @@ function stepOf(value: unknown): StepStructure | null {
   if (onFailure === null) {
     return null;
   }
-  return { id: value.id, dependsOn: dependsOn.filter(isText), onFailure };
+  if (value.expandedFrom !== undefined && !isText(value.expandedFrom)) {
+    return null;
+  }
+  return {
+    id: value.id,
+    dependsOn: dependsOn.filter(isText),
+    onFailure,
+    ...(value.expandedFrom === undefined ? {} : { expandedFrom: value.expandedFrom }),
+  };
 }
 
 /**
  * The structure an attribute value describes, or undefined when it is missing or cannot be trusted. All or nothing:
  * one malformed step, a duplicate id, or an edge to a step the list does not name, and the whole value is ignored,
- * because a graph with a wrong edge is worse than a list with none. Never throws.
+ * because a graph with a wrong edge is worse than a list with none. `outside` names steps the list may point to without
+ * describing them, as the steps an expansion added point to the steps of the file. Never throws.
  */
-export function readStructure(value: unknown): readonly StepStructure[] | undefined {
+export function readStructure(
+  value: unknown,
+  outside: ReadonlySet<string> = new Set(),
+): readonly StepStructure[] | undefined {
   if (typeof value !== 'string') {
     return undefined;
   }
@@ -104,7 +123,7 @@ export function readStructure(value: unknown): readonly StepStructure[] | undefi
   if (ids.size !== steps.length) {
     return undefined;
   }
-  const known = (id: string | undefined): boolean => id === undefined || ids.has(id);
+  const known = (id: string | undefined): boolean => id === undefined || ids.has(id) || outside.has(id);
   if (!steps.every((step) => step.dependsOn.every(known) && known(step.onFailure?.target))) {
     return undefined;
   }

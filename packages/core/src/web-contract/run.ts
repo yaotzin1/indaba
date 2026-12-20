@@ -145,6 +145,8 @@ export interface StepStructure {
   readonly dependsOn: readonly string[];
   /** Undefined when the step sets no `on_failure` (a failure then ends the run as failed). */
   readonly onFailure: StepFailureRoute | undefined;
+  /** The id of the step that was expanded into this one (specs/step-fanout, AC-07); absent for a step of the workflow file. */
+  readonly expandedFrom?: string;
 }
 
 /** One change request to a path owner as shown in run views (specs/path-ownership, AC-16). */

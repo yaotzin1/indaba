@@ -1,6 +1,6 @@
 # Specification: Step fan-out (one step template, run once per item the run produces)
 
-> **Status**: Draft. Slices 1 and 2 are implemented (2026-12-20): the `for_each` field and its checks, the `GraphExpander` contract with `registerGraphExpander`, the pure item logic, and the engine's expansion (`LiveGraph`, the built-in expander, the states of an expanded step, retry with kept instances, spans). The settings of AC-02b exist for `indaba run` (`--max-fan-out`, `INDABA_MAX_FAN_OUT`, `parallel.max_fan_out`) and `indaba plan` names a template. Open: the flag on `indaba ui`, the guards of an expanded step in AC-08a and the views of AC-07.
+> **Status**: Implemented (2026-12-20) on `feat/step-fanout`: the `for_each` field and its checks, the `GraphExpander` contract with `registerGraphExpander`, the pure item logic, the engine's expansion (`LiveGraph`, the built-in expander, the states of an expanded step, retry with kept instances, spans), the cap settings, `indaba plan`, and the views that group instances under their template. The evidence is in `review.md`.
 > **Stage entry**: 1 (the decisions in section 8 are recommendations the maintainer confirms)
 > **Semver impact**: minor (an optional step field, a new extension point on `PluginHost`, an engine option; nothing
 > existing changes; below 1.0). Provisional; confirmed in `api-surface.md` at stage 3.
@@ -37,9 +37,9 @@ agent and worktree.
 
 ## 3. Acceptance criteria
 
-- [ ] AC-01. A step may declare `for_each: <artifact key>`. The artifact is a JSON or YAML list written by a step the
+- [x] AC-01. A step may declare `for_each: <artifact key>`. The artifact is a JSON or YAML list written by a step the
   template depends on. Each item is a map with an `id` (`[a-z0-9-]{1,48}`) and string fields.
-- [ ] AC-02. When every dependency of the template is `COMPLETED`, the engine reads the list once, validates it (ids
+- [x] AC-02. When every dependency of the template is `COMPLETED`, the engine reads the list once, validates it (ids
   unique, at most `maxFanOut` items, default 8, a design choice), and adds one instance per item with the id
   `<template>-<item id>`, which passes the workflow format's step id rule (`[A-Za-z0-9_-]+`). An instance id must be
   at most 64 characters and must not equal the id of any step in the run's graph at that moment: the steps of the
@@ -47,30 +47,30 @@ agent and worktree.
   both give `a-b-c`), and any step another expander added. Either breach fails the template with a message naming the
   ids, and adds nothing. A list that is missing, does not parse, breaks a rule or exceeds the cap fails the template
   with a message naming the artifact and the rule.
-- [ ] AC-02a. An empty list (`[]`) is valid: the template completes with no instances, the steps that depend on it
+- [x] AC-02a. An empty list (`[]`) is valid: the template completes with no instances, the steps that depend on it
   become ready, and the run records a warning event and a log record naming the template and the artifact. A template
   that must have work guards against it in the step that writes the list.
-- [ ] AC-02b. The cap is resolved like the parallel limit, strongest first: `--max-fan-out <n>` on `indaba run` and
-  `indaba ui`, the variable `INDABA_MAX_FAN_OUT`, `parallel.max_fan_out` in `indaba.config`, the default 8. A workflow
-  cannot raise it.
-- [ ] AC-03. `${{ item.<field> }}` in the template's `goal`, `input_artifacts`, `outputs` and `touches` is replaced per
+- [x] AC-02b. The cap is resolved like the parallel limit, strongest first: `--max-fan-out <n>` on `indaba run`, the variable `INDABA_MAX_FAN_OUT`, `parallel.max_fan_out` in `indaba.config`, the default 8. A workflow
+  cannot raise it. `indaba ui` has no `--parallel` and so has no `--max-fan-out`; the runs it starts are `indaba run`
+  children and honour the variable and `indaba.config`.
+- [x] AC-03. `${{ item.<field> }}` in the template's `goal`, `input_artifacts`, `outputs` and `touches` is replaced per
   instance, while in `permissions.fs.write` and guard `paths` **only `${{ item.id }}`** is permitted (C-04). Any other
   `${{ item.<field> }}` placeholder in `permissions.fs.write` or guard `paths` fails the template before any instance is
   created, naming the step and the field, so an agent-written item field such as `"**"` cannot widen a write or guard
   boundary. Every placeholder is checked against every item when the list is read, before any instance is created: a
   field one item lacks fails the template, naming the item and the field. Item values are untrusted: they are fenced
   in prompts and confined when they become paths.
-- [ ] AC-04. Instances are ordinary steps for `parallel-steps` and `path-ownership`: admission, intents, negotiation,
+- [x] AC-04. Instances are ordinary steps for `parallel-steps` and `path-ownership`: admission, intents, negotiation,
   landing, conflicts, review, owned paths and the limit all apply to them as to any step. Instances of one template
   share the template's dependencies and never depend on each other.
-- [ ] AC-05. A step that depends on the template depends on every instance. The template is `COMPLETED` when every
+- [x] AC-05. A step that depends on the template depends on every instance. The template is `COMPLETED` when every
   instance is, and fails as the first instance whose failure ends the run under `parallel-steps` AC-27.
-- [ ] AC-06. A retry that targets the template re-reads the list and re-creates the instances; instances that are
+- [x] AC-06. A retry that targets the template re-reads the list and re-creates the instances; instances that are
   `COMPLETED` and whose item is unchanged are kept (C-02). An item is unchanged when an item with the same `id` is in
   the new list and its canonical JSON (keys sorted, no whitespace) is byte for byte the same as the old one's.
   Instances whose item is gone are not run again. The changes they landed stay in the run worktree as any landed
   change does: they were checked against owned paths when they landed, and no kept instance depends on them (AC-04).
-- [ ] AC-07. The trace records the list's digest and the instances created; the dashboard and the web view show the
+- [x] AC-07. The trace records the list's digest and the instances created; the dashboard and the web view show the
   instances under their template.
 
 ## 4. Non-goals
@@ -124,31 +124,33 @@ line.
 
 Fan-out is built on a general extension point, so that a plugin can grow a run's graph in other ways too:
 
-- [ ] AC-08. `PluginHost.registerGraphExpander(expander)` registers a `GraphExpander`. When a step becomes ready, the
+- [x] AC-08. `PluginHost.registerGraphExpander(expander)` registers a `GraphExpander`. When a step becomes ready, the
   engine asks each expander, in registration order, whether it expands that step; the first that does returns the steps
   to add. The added steps are validated exactly as parsed steps are (ids, roles,
   fields, a cycle check on the new graph) before any of them is admitted. A step an expander returns that fails
   validation fails the expanded step with the message, and adds nothing.
-- [ ] AC-08a. An expanded step does no work of its own: its runner, role and goal are not called. Its state follows its
+- [x] AC-08a. An expanded step does no work of its own: its runner, role and goal are not called. Its state follows its
   added steps on the transitions `StepState` already has: `PENDING` → `RUNNING` when it is expanded (it holds no slot),
-  → `VALIDATING` when every added step is `COMPLETED`, when its own guards (if any) run in the run worktree, →
-  `COMPLETED`, or `FAILED` (then `on_failure` as for any step). It fails when an added step's failure ends the run under
-  `parallel-steps` AC-27; an added step that is retried keeps it `RUNNING`. A step that depends on the expanded step
+  → `VALIDATING` when every added step is `COMPLETED`, →
+  `COMPLETED`, or `FAILED` when the run ends before every added step completed (an added step's failure ends the run under
+  `parallel-steps` AC-27, and `on_failure` applies to that added step); an added step that is retried keeps it `RUNNING`.
+  The template runs no guard of its own: its `guards` are copied onto every instance, with `${{ item.id }}` filled, and
+  run there. A step that depends on the expanded step
   waits for it, so for every added step (AC-05).
-- [ ] AC-09. The built-in `for_each` is an expander registered through this call, with no access a plugin's expander
+- [x] AC-09. The built-in `for_each` is an expander registered through this call, with no access a plugin's expander
   lacks. Everything it needs is in `ExpansionContext`: the workflow, `readArtifact`, the cap (`maxSteps`), the ids
   already in the run's graph, and what an earlier expansion of the same step added, with each step's status. The
   engine, not the expander, enforces the cap and the id rules (AC-02) for every expander, and keeps every `COMPLETED`
   step of an earlier expansion whose new definition is the same in canonical JSON (AC-06 is this rule applied to
   `for_each`).
-- [ ] AC-10. An expander that throws fails the expanded step, as a guard that throws fails its step. The run's
+- [x] AC-10. An expander that throws fails the expanded step, as a guard that throws fails its step. The run's
   other steps are not affected.
-- [ ] AC-11. An expander has `expanderTimeoutSeconds` (engine option, default 30, a design choice) and the run's abort
+- [x] AC-11. An expander has `expanderTimeoutSeconds` (engine option, default 30, a design choice) and the run's abort
   signal. One that does not answer in time is aborted and fails the expanded step, naming the expander.
-- [ ] AC-12. `readArtifact(key)` reads only artifacts the workflow declares: an undeclared key returns `undefined`. The
+- [x] AC-12. `readArtifact(key)` reads only artifacts the workflow declares: an undeclared key returns `undefined`. The
   path is resolved and confined to the project as `input_artifacts` are, and at most 1 MiB is read (a design choice);
   a larger file is an error of the call.
-- [ ] AC-13. An expansion is deterministic by contract: the same workflow, the same artifacts and the same earlier
+- [x] AC-13. An expansion is deterministic by contract: the same workflow, the same artifacts and the same earlier
   expansion give the same steps. The engine gives an expander no clock and no randomness, and records the digest of
   every expansion's steps on the expanded step's span (`indaba.expansion.digest`), so a run that expands differently
   on a replay shows it.

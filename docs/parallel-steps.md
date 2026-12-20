@@ -69,7 +69,7 @@ Indaba says it plainly where the limit is above 1 and at the start of such a run
 - **No review before a step lands.** It waits for `step-verdicts` (AC-21 of `specs/parallel-steps`).
 - **The guards do not yet run on the combined result** when another step landed in the meantime (AC-22a, specified
   2026-11-24). Run a check step that depends on all the parallel steps, as the example does.
-- **One step template run once per item of a plan** (`step-fanout`) is specified, not built: a third module is a third step.
+- **One step template run once per item of a plan** is `for_each` (see [How many instances a `for_each` step may add](#how-many-instances-a-for_each-step-may-add)); the instances run as parallel steps under the rules of this page.
 
 Patterns for arranging agents, with which work today, are in [agent-patterns.md](agent-patterns.md).
 

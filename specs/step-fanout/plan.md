@@ -38,7 +38,7 @@ leaves the graph as it was (AC-08).
 | `Coordination` | `usedIds` copied from `workflow.steps` in the constructor | `register(step)` called by `LiveGraph.add` |
 | `permissions.ts`, `mcp.ts`, `stall.ts` | scan `workflow.steps` when called | check each is called per step, not once at the start; add a test with an instance |
 | `Resolver`, `OwnershipCoordinator` | hold `workflow` | work through the live `workflow` value |
-| `describeStructure(order)` on the root span | the graph at the start | keep it, and add an `indaba.graph.expanded` event per expansion |
+| `describeStructure(order)` on the root span | the graph at the start | keep it; each expansion span `expansion <step>` carries `indaba.expansion.structure` with the steps it added |
 | `DagBuilder.build` | topological order of a static list | reuse it on the combined list in `LiveGraph.add` |
 
 ## 4. Slices

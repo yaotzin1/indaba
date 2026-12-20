@@ -37,6 +37,7 @@ export type { Sanitizer } from './sanitize.js';
 export { createSanitizer, sanitize } from './sanitize.js';
 export {
   describeStructure,
+  EXPANSION_STRUCTURE_ATTRIBUTE,
   MAX_STRUCTURE_STEPS,
   readStructure,
   WORKFLOW_STRUCTURE_ATTRIBUTE,
@@ -59,6 +60,7 @@ export {
   MAX_NOTES,
   MAX_OUTPUT_BLOCKS,
   MAX_OUTPUT_LINES,
+  mergeExpansion,
   reduceAll,
   reduceRun,
 } from './view.js';

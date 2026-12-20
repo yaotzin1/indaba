@@ -6,11 +6,12 @@ import {
   type RunState,
   type RunStatus,
   type SkippedRunnerView,
+  type StepStructure,
   type StepView,
   Tracer,
 } from '@indaba/core';
 import type { RunRecord, SpanEndedRecord, SpanStartedRecord } from './records.js';
-import { readStructure, WORKFLOW_STRUCTURE_ATTRIBUTE } from './structure.js';
+import { EXPANSION_STRUCTURE_ATTRIBUTE, readStructure, WORKFLOW_STRUCTURE_ATTRIBUTE } from './structure.js';
 
 export type {
   AttemptView,
@@ -44,6 +45,29 @@ export const MAX_ATTEMPTS_KEPT = 20;
  * `MAX_OUTPUT_LINES`.
  */
 export const MAX_OUTPUT_BLOCKS = 100;
+
+/**
+ * The structure after an expansion (specs/step-fanout, AC-07): what an earlier expansion of the same step added is replaced by
+ * what this one added, and each step that waited for the expanded step also waits for every step added. Pure.
+ */
+export function mergeExpansion(
+  structure: readonly StepStructure[],
+  template: string,
+  added: readonly StepStructure[],
+): readonly StepStructure[] {
+  const kept = structure.filter((step) => step.expandedFrom !== template);
+  const addedIds = added.map((step) => step.id);
+  const live = new Set([...kept.map((step) => step.id), ...addedIds]);
+  const widened = kept.map((step) =>
+    step.dependsOn.includes(template)
+      ? {
+          ...step,
+          dependsOn: [...new Set([...step.dependsOn.filter((id) => live.has(id)), ...addedIds])],
+        }
+      : { ...step, dependsOn: step.dependsOn.filter((id) => live.has(id)) },
+  );
+  return [...widened, ...added.map((step) => ({ ...step, expandedFrom: template }))];
+}
 
 export function emptyRun(): RunState {
   return {
@@ -132,6 +156,18 @@ function startedSpan(state: RunState, record: SpanStartedRecord): RunState {
       status: 'running',
       owners: { ...base.owners, [record.spanId]: { kind: 'root', stepId: undefined } },
     };
+  }
+
+  // A step expanded into more steps (specs/step-fanout, AC-07): the graph gains them, under the step that was expanded.
+  if (record.name.startsWith('expansion ')) {
+    const template = record.name.slice('expansion '.length);
+    const added = readStructure(
+      record.attributes[EXPANSION_STRUCTURE_ATTRIBUTE],
+      new Set(base.structure?.map((step) => step.id) ?? []),
+    );
+    return base.structure === undefined || added === undefined
+      ? base
+      : { ...base, structure: mergeExpansion(base.structure, template, added) };
   }
 
   if (record.name.startsWith('step ')) {

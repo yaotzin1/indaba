@@ -1,4 +1,4 @@
-import { writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   type GraphExpander,
@@ -290,5 +290,43 @@ describe('a retry of the template (AC-06)', () => {
     expect(goals.filter((goal) => goal === 'BUILD Beta')).toHaveLength(1);
     expect(statusOf(moves, 'build-c')).toBe(StepStatus.Completed);
     expect(result.steps['build-b']).toBeUndefined();
+  });
+});
+
+describe('the guards of a template (specs/step-fanout, AC-08a)', () => {
+  const GUARDED = `version: "1.0"
+name: t
+roles:
+  w: {runner: work}
+artifacts:
+  items: plan.json
+steps:
+  - {id: plan, role: w, goal: PLAN}
+  - id: build
+    role: w
+    goal: "BUILD \${{ item.name }}"
+    for_each: items
+    depends_on: [plan]
+    guards:
+      - {type: git_diff_empty, paths: ["src/\${{ item.id }}/"]}
+  - {id: ship, role: w, goal: SHIP, depends_on: [build]}
+`;
+
+  it('runs the template guards on every instance and none on the template itself', async () => {
+    const { result, moves } = await run(GUARDED, {
+      list: '[{"id":"a","name":"Alpha"},{"id":"b","name":"Beta"}]',
+      handler: async (goal, _attempt, repo) => {
+        if (goal === 'BUILD Beta') {
+          await mkdir(join(repo, 'src', 'b'), { recursive: true });
+          await writeFile(join(repo, 'src', 'b', 'x.txt'), 'changed');
+        }
+        return new RunResult({ exitCode: 0, output: 'done' });
+      },
+    });
+    expect(result.status).toBe(WorkflowStatus.Failed);
+    expect(statusOf(moves, 'build-a')).toBe(StepStatus.Completed);
+    expect(statusOf(moves, 'build-b')).toBe(StepStatus.Failed);
+    expect(statusOf(moves, 'build')).toBe(StepStatus.Failed);
+    expect(moves.some((move) => move.id === 'ship' && move.to === StepStatus.Running)).toBe(false);
   });
 });
