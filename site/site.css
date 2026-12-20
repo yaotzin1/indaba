@@ -489,7 +489,9 @@ a:hover {
   border-top: 1px solid var(--line);
 }
 .split h2,
-.map h2 {
+.map h2,
+.uses > h2,
+.try h2 {
   font-size: clamp(1.6rem, 3vw, 2.2rem);
   letter-spacing: -0.025em;
   line-height: 1.1;
@@ -814,4 +816,155 @@ pre code {
 .support p {
   color: var(--muted);
   max-width: 60ch;
+}
+
+/* the hero command with its copy button, the version line, the sample output */
+.installrow {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 1.6rem;
+  max-width: 40rem;
+}
+.installrow .install {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+}
+.installrow .install code {
+  font: inherit;
+  background: none;
+  color: inherit;
+  padding: 0;
+}
+.copy {
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  border: 1px solid var(--line-strong);
+  background: var(--sheet);
+  color: var(--ink);
+  border-radius: 8px;
+  padding: 0.35rem 0.75rem;
+  cursor: pointer;
+}
+.copy:hover {
+  border-color: var(--ochre);
+}
+.copy:focus-visible {
+  outline: 2px solid var(--ochre);
+  outline-offset: 2px;
+}
+.copy[hidden] {
+  display: none;
+}
+.codebox {
+  position: relative;
+  min-width: 0;
+}
+.codebox .copy {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  background: var(--code-bg);
+  color: var(--code-ink);
+  border-color: rgb(255 255 255 / 0.28);
+}
+.codebox pre {
+  margin: 0;
+}
+.badge {
+  margin: 0.9rem 0 0;
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+.badge b {
+  color: var(--ochre);
+}
+.split pre.out {
+  margin-top: 1rem;
+  opacity: 0.94;
+}
+.caption {
+  font-size: 0.88rem;
+  margin: 0.5rem 0 0;
+}
+
+/* "when it makes sense", "runs on your machine", the closing call to action */
+.uses {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 3rem clamp(1rem, 3vw, 2rem) 0;
+  border-top: 1px solid var(--line);
+}
+.uses-lede {
+  color: var(--muted);
+  margin: 0 0 0.5rem;
+}
+.uses .ideas {
+  padding: 1.5rem 0 0.5rem;
+  border-top: 0;
+}
+.ideas--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.idea h3 {
+  font-size: 1.15rem;
+  margin: 0 0 0.5rem;
+  letter-spacing: -0.01em;
+}
+.map-all {
+  margin: 2rem 0 0;
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  flex-wrap: wrap;
+  color: var(--muted);
+}
+.try {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 3rem clamp(1rem, 3vw, 2rem);
+  border-top: 1px solid var(--line);
+}
+.try p {
+  color: var(--muted);
+}
+.try .installrow {
+  margin-top: 1.2rem;
+}
+.prose .map-inline {
+  max-width: none;
+  padding: 1.5rem 0 1rem;
+  margin-bottom: 1rem;
+}
+[data-hero-seek] {
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 4px;
+}
+[data-hero-seek]:focus-visible {
+  outline: 2px solid var(--ochre);
+  outline-offset: 3px;
+}
+@media (max-width: 900px) {
+  .ideas--three {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 1.5rem;
+  }
+  .ideas--three .idea,
+  .ideas--three .idea + .idea {
+    padding: 0 0 1.2rem;
+    border-left: 0;
+    border-bottom: 1px solid var(--line);
+  }
+}
+
+.installrow .install {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.try .installrow .install {
+  color: var(--code-ink);
 }

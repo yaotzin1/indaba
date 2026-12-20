@@ -3,14 +3,17 @@
   <div>
     <p class="definition"><b>indaba</b> (Zulu, Xhosa) · <i>n.</i> a gathering where a matter is talked through until it is settled.</p>
     <h1>Let your agents argue. <em>Ship what they agree on.</em></h1>
-    <p class="lede">Indaba is a deterministic engine for multi-agent AI workflows. It runs a graph of steps behind quality
-      gates, seats agents in a council that cross-examines until it reaches consensus, and records every token and
-      dollar as an OpenTelemetry trace.</p>
+    <p class="lede">Run Claude, Codex, Gemini or local models together on the same task. They review each other's work until
+      they agree, no step passes until your tests or checks go green, and every token and dollar is logged.</p>
     <div class="actions">
       <a class="btn primary" href="getting-started.html">Get started</a>
-      <a class="btn" href="workflow-format.html">Read the workflow format</a>
+      <a class="btn" href="cookbook-review.html">See a real workflow</a>
     </div>
-    <p class="install"><span>$ </span>npx indaba@next validate workflow.ai.yml</p>
+    <div class="installrow">
+      <p class="install"><span>$ </span><code data-copy-text>npx indaba@next quick "Review src/ for bugs" --agent claude-code --agent codex</code></p>
+      <button class="copy" type="button" data-copy hidden>Copy</button>
+    </div>
+    <p class="badge"><b>v@@VERSION@@</b> · MIT · Node 22 or newer · macOS, Linux, Windows</p>
   </div>
   <figure class="art">
     @@HERO@@
@@ -22,8 +25,8 @@
   <div class="idea">
     <span class="num">01</span>
     <h2>A graph with gates</h2>
-    <p>Steps run in a declared order. A guard (a command, a git diff, a file check) decides whether a step passed,
-      and a failure retries the target step with only the last failure, never the whole history.</p>
+    <p>Steps run in a declared order. A guard (a command, a git diff, a file check) decides whether a step passed. When
+      one fails, only that step retries, and it sees the last failure rather than the whole history.</p>
   </div>
   <div class="idea">
     <span class="num">02</span>
@@ -34,34 +37,87 @@
   <div class="idea">
     <span class="num">03</span>
     <h2>Any runner</h2>
-    <p>Agent CLIs, ACP agents, an OpenRouter model or a plain shell command behind one contract, in a git worktree when a
-      step asks for one, with a fallback when the first transport is not there.</p>
+    <p>Agent CLIs such as Claude Code, Codex and Cursor, agents that speak ACP (the Agent Client Protocol, an open
+      standard for driving coding agents), OpenRouter models or a plain shell command all sit behind one contract. A step
+      can run in its own git worktree and fall back to another transport.</p>
   </div>
   <div class="idea">
     <span class="num">04</span>
     <h2>Every token counted</h2>
-    <p>A run is a trace, a step a span. Tokens and cost come from the provider or are marked unknown, never invented.
-      Follow it in the terminal or in the browser.</p>
+    <p>You see the token use and the dollar cost of each step, in your terminal or in the browser. The numbers come
+      from the provider or are marked unknown, never invented, and every run is exported as a standard OpenTelemetry
+      trace.</p>
+  </div>
+</section>
+
+<section class="uses" aria-labelledby="uses-h">
+  <h2 id="uses-h">When it makes sense</h2>
+  <p class="uses-lede">Indaba does not replace Claude Code or Cursor. It runs them together, with checks around them.</p>
+  <div class="ideas ideas--three">
+    <div class="idea">
+      <h3>A second opinion before the merge</h3>
+      <p>Two different models review the same pull request and argue about their findings before you read any of them.</p>
+    </div>
+    <div class="idea">
+      <h3>Fixes without a flooded context</h3>
+      <p>When a test fails, the agent gets only the last error, so a long session does not drown in its own history.</p>
+    </div>
+    <div class="idea">
+      <h3>A repeatable process in the repo</h3>
+      <p>Instead of pasting the same prompts into a chat, the whole team runs the same <code>workflow.ai.yml</code>.</p>
+    </div>
+  </div>
+</section>
+
+<section class="uses" aria-labelledby="local-h">
+  <h2 id="local-h">Runs on your machine</h2>
+  <div class="ideas ideas--three">
+    <div class="idea">
+      <h3>Local first</h3>
+      <p>Indaba calls the agent CLIs and the API keys you already have. It has no cloud, no account and no middleman
+        between you and your provider.</p>
+    </div>
+    <div class="idea">
+      <h3>Few requirements</h3>
+      <p>You need Node 22 or newer, git and one agent CLI or an OpenRouter key. It runs natively on macOS, Linux and
+        Windows, without a container runtime.</p>
+    </div>
+    <div class="idea">
+      <h3>Readable afterwards</h3>
+      <p>Every step, retry and cost is written to <code>.indaba/</code> in your project, so you can check what ran and
+        what it cost.</p>
+    </div>
   </div>
 </section>
 
 <section class="split">
   <div>
     <h2>Start with one sentence, no file.</h2>
-    <p>Name the agents and say what you want. One agent answers; name two and they debate it, and you rule when they do not
-      agree. <code>--plan</code> shows the folder, the files they will read, the level they are held to and the exact text
-      first, and starts nothing. <code>--save</code> keeps what ran as a workflow file.</p>
+    <p>Name the agents and say what you want. One agent answers. Name two and they debate it, and you rule when they
+      cannot agree. <code>--plan</code> does a dry run: it shows the exact prompt and the files the agents will read, and it
+      starts nothing. <code>--save</code> keeps what ran as a workflow file.</p>
     <p><a href="getting-started.html#fastest-start-one-goal-no-file">Fastest start</a> ·
       <a href="cli.html#quick">Every option of quick</a></p>
   </div>
-  <pre><code><span># one agent, preview only</span>
-indaba quick "Is plan.md ready to build?" \
+  <div>
+<pre><code><span># one agent, preview only</span>
+npx indaba@next quick "Is plan.md ready to build?" \
   --agent claude-code --plan
 
 <span># two agents debate it</span>
-indaba quick "Is plan.md ready to build?" \
+npx indaba@next quick "Is plan.md ready to build?" \
   --agent claude-code \
-  --agent antigravity:&lt;model&gt;</code></pre>
+  --agent codex</code></pre>
+<pre class="out" aria-label="Example output of the debate"><code>review_debate   round 1
+  claude-code   CRITIQUE: no step covers two failed logins.
+  codex         AGREEMENT: that is the only gap.
+review_debate   round 2
+  claude-code   AGREEMENT: accepted, nothing else.
+consensus reached · 2 rounds
+2.4k tokens · $0.03 · 41 s</code></pre>
+    <p class="caption">The second block illustrates the kind of output you get. Its wording, token count and cost are
+      examples, not a recording.</p>
+  </div>
 </section>
 
 <section class="split">
@@ -73,20 +129,20 @@ indaba quick "Is plan.md ready to build?" \
     <p><a href="workflow-format.html">Every field of the format</a> ·
       <a href="@@REPO@@/tree/main/examples">The examples</a></p>
   </div>
-<pre><code><span># examples/review-debate.workflow.ai.yml</span>
+<pre><code><span># a shortened examples/review-debate.workflow.ai.yml</span>
 version: "1.0"
 name: "review-debate"
 
 roles:
   claude:
     runner: "claude-code"
-  antigravity:
-    runner: "antigravity"
+  codex:
+    runner: "codex"
 
 steps:
   - id: "review_debate"
     role: "claude"
-    consensus_with: ["antigravity"]
+    consensus_with: ["codex"]
     decision_type: "consensus"
     arbiter: "human"
     goal: &gt;-
@@ -94,8 +150,18 @@ steps:
 </section>
 
 <section class="map" aria-labelledby="map-h">
-  <h2 id="map-h">The documentation</h2>
+  <h2 id="map-h">Where to read next</h2>
   @@DOCMAP@@
+</section>
+
+<section class="try" aria-labelledby="try-h">
+  <h2 id="try-h">Try it on your repo in 60 seconds</h2>
+  <p>Open a terminal in a git repository, run one command, and watch two agents review your code.</p>
+  <div class="installrow">
+    <p class="install"><span>$ </span><code data-copy-text>npx indaba@next quick "Review src/ for bugs" --agent claude-code --agent codex</code></p>
+    <button class="copy" type="button" data-copy hidden>Copy</button>
+  </div>
+  <p><a class="btn primary" href="getting-started.html">Get started</a></p>
 </section>
 
 <section class="support" aria-labelledby="support-h">

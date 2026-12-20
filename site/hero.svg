@@ -1,4 +1,4 @@
-<svg class="hero-art" viewBox="0 0 640 440" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="hero-t hero-d">
+<svg class="hero-art" viewBox="0 0 640 440" xmlns="http://www.w3.org/2000/svg" role="group" aria-labelledby="hero-t hero-d">
 <title id="hero-t">How Indaba works</title>
 <desc id="hero-d">Six agents sit in a circle around a fire, the engine. Messages pass between them while they debate; when they agree, lines run from each agent to the fire and the decision drops into a run below. The run moves through spec, plan and code to a gate. The first time the gate fails, the run retries code with only the last failure, then passes the gate, review, and finishes.</desc>
 <defs>
@@ -12,8 +12,8 @@
     <stop offset="1" stop-color="#ffd977"/>
   </linearGradient>
 </defs>
-<text class="h-act" x="24" y="28">01 · the council debates</text>
-<text class="h-act" x="24" y="318">02 · the run</text>
+<text class="h-act" x="24" y="16" data-hero-seek="0.2" tabindex="0" role="button" aria-label="Jump to 01, the council debates">01 · the council debates</text>
+<text class="h-act" x="24" y="318" data-hero-seek="4.8" tabindex="0" role="button" aria-label="Jump to 02, the run">02 · the run</text>
 <circle class="h-ring" cx="320" cy="168" r="116"/>
 <circle class="h-ring-inner" cx="320" cy="168" r="58"/>
 <text class="h-status" x="320" y="34" text-anchor="middle" opacity="1">debating

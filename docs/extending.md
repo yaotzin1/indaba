@@ -275,7 +275,7 @@ console.log(result.status);
 - Any new name a workflow can use (a runner, a guard type) is public surface of your plugin: version it.
 - A runner takes part in a priority list (`runner: [yours, "claude-code"]`) the same way a built-in does. `RunRequest.permissions` and `agent` are hints you may ignore (the `diff_within_scope` guard still applies). Report what is worth recording through `request.onEvent(name, attributes)`: names and counts only, never prompts, paths, file content or secrets.
 - A step that writes `permissions.level` is refused by `validate`, `plan` and the start of a run if a runner of its chain does not implement `PermissionCapable` and declare that level (see below).
-- To add an OpenAI-compatible API you do not need a plugin: set `INDABA_OPENAI_COMPAT_<NAME>_BASE_URL` (see [getting-started.md](getting-started.md#api-runners)). In code, `new OpenAiCompatibleRunner({ name, baseUrl, apiKey, ... })` from `@indaba/runners`, registered with `host.registerRunner`.
+- To add an OpenAI-compatible API you do not need a plugin: set `INDABA_OPENAI_COMPAT_<NAME>_BASE_URL` (see [runners.md](runners.md#api-runners)). In code, `new OpenAiCompatibleRunner({ name, baseUrl, apiKey, ... })` from `@indaba/runners`, registered with `host.registerRunner`.
 
 ## Saying what a runner supports
 

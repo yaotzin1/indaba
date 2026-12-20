@@ -13,7 +13,7 @@ prices and no expected savings on purpose.
 | :--- | :--- |
 | A model per role, so one runner can serve a strong role and a cheap role | [`roles`](workflow-format.md#roles) |
 | A list of runners per role or step | [Transports and fallback](workflow-format.md#transports-and-fallback) |
-| Your own OpenAI-compatible server, such as Ollama, LM Studio or vLLM, as a runner | [API runners](getting-started.md#api-runners) |
+| Your own OpenAI-compatible server, such as Ollama, LM Studio or vLLM, as a runner | [API runners](runners.md#api-runners) |
 | Shell steps, which call no model | [Shell steps](workflow-format.md#shell-steps) |
 | Bounded retries, a bounded debate, and a time limit for each step | [Retries](workflow-format.md#retries-on_failure), [Consensus steps](workflow-format.md#consensus-steps), `timeout_seconds` |
 | What each call used and, where known, cost | `indaba run -v`, the trace, the [web view](web-view.md) |
@@ -151,6 +151,6 @@ If a step's cost is unknown, do not compare it with one that is known as if it w
 ## See also
 
 - [workflow-format.md](workflow-format.md): every field named above.
-- [getting-started.md](getting-started.md#environment-variables): the variables for a local endpoint, and which runners report usage.
+- [runners.md](runners.md#environment-variables): the variables for a local endpoint. [Which runners report usage](cli.md#what-a-run-leaves-behind) is in the command line page.
 - [using-the-alpha.md](using-the-alpha.md): which transport to choose when.
 - [web-view.md](web-view.md): the Cost screen of a run.

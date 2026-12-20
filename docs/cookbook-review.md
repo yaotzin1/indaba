@@ -128,6 +128,6 @@ the test, so start with a repository you can afford to spam, and read the job's 
 
 ## Where to go next
 
-- [Getting started](getting-started.md#one-goal-without-a-file-indaba-quick): every `indaba quick` option.
+- [Getting started](cli.md#quick): every `indaba quick` option.
 - [Workflow format](workflow-format.md): when the review should be a file with steps, guards and a loop.
 - `examples/review-debate.workflow.ai.yml`: two agents debate a review of a folder.
