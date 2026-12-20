@@ -170,9 +170,11 @@ describe('RunnerParticipant tells its hook the round and role of each call (AC-0
     });
     await participant.respond('topic', new Blackboard(), 1);
     await participant.respond('topic', new Blackboard(), 2);
-    expect(calls).toEqual([
+    expect(calls.map(({ round, role }) => ({ round, role }))).toEqual([
       { round: 1, role: 'reviewer' },
       { round: 2, role: 'reviewer' },
     ]);
+    // and, with them, where the bytes of the prompt went (specs/context-selection, AC-10)
+    expect(calls.every((call) => call.bytes.totalBytes > 0)).toBe(true);
   });
 });

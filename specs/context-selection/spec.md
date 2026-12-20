@@ -1,7 +1,7 @@
 # Specification: Per-step context selection, bounded inlining and prompt-byte telemetry (`context-selection`)
 
 > **Level**: feature `SR-5` of [`spec-ratchet-epic`](../spec-ratchet-epic/spec.md) and the follow-up specification named by [`harness-epic`](../harness-epic/spec.md) (section 4 and decision C-07).
-> **Status**: Draft, specification only: nothing here is implemented and this change adds no code.
+> **Status**: Implemented (2026-12-20) on `feat/context-selection`; every acceptance criterion is covered by a test (see `tasks.md`, `review.md`).
 > **Stage entry**: 1 (the decisions in section 8 come from `harness-epic` C-07 and debate `quick_e0f23ce3` on 2026-12-18, and are recommendations for the maintainer to confirm)
 > **Semver impact**: minor (an optional `context` block on roles and steps, static-first debate prompt ordering, `indaba plan` context lines and `indaba.prompt.*_bytes` span attributes; below 1.0). Confirmed in [`api-surface.md`](api-surface.md).
 > **Builds on**: [`workflow-engine`](../workflow-engine/spec.md), [`plan-explain`](../plan-explain/spec.md), [`workflow-editor`](../workflow-editor/spec.md), [`message-rendering`](../message-rendering/spec.md) (its pure Markdown reader in `@indaba/core`) and [`harness-epic`](../harness-epic/spec.md) (`H-1` to `H-4` built; `H-5` open).
@@ -28,32 +28,32 @@ Context is both a direct token cost and an attention budget, yet workflows today
 
 ### Workflow schema and inheritance
 
-- [ ] AC-01. A role (`roles.<name>.context`) and an agent or debate step (`steps[*].context`) may declare an optional `context` mapping with three optional keys:
+- [x] AC-01. A role (`roles.<name>.context`) and an agent or debate step (`steps[*].context`) may declare an optional `context` mapping with three optional keys:
   - `files`: list of non-empty confined project-relative path strings, each optionally suffixed with `#<heading-slug>` (for example `.agents/rules/security.md` or `specs/orders/SPEC.md#invariants`);
   - `inline_artifacts`: boolean (default `false`); when `true`, the step's `input_artifacts` (also accepting optional `#<heading-slug>` fragments when `inline_artifacts: true`) are read and inlined as fenced data into the prompt;
   - `max_bytes`: integer from `256` to `1048576` (`1 MiB`; default `32768` when `files` is non-empty or `inline_artifacts: true`).
   Declaring `context` on a `runner: "shell"` step fails `indaba validate` naming the step (`$.steps[i].context`). Any unknown key under `context` fails validation.
-- [ ] AC-02. Effective `context` resolves deterministically (`resolveStepContext` in `@indaba/core`): when a step omits `context`, it inherits its role's `context` (on a debate step, the primary `role`'s `context`); when a step declares `context`, each key present on the step overrides the role's key while omitted keys inherit from the role. With neither set, the deterministic default is `{ files: [], inlineArtifacts: false }` and the constructed prompt of an agent step is byte-for-byte unchanged.
+- [x] AC-02. Effective `context` resolves deterministically (`resolveStepContext` in `@indaba/core`): when a step omits `context`, it inherits its role's `context` (on a debate step, the primary `role`'s `context`); when a step declares `context`, each key present on the step overrides the role's key while omitted keys inherit from the role. With neither set, the deterministic default is `{ files: [], inlineArtifacts: false }` and the constructed prompt of an agent step is byte-for-byte unchanged.
 
 ### Confined reading, `#heading` extraction and `| ` data fencing
 
-- [ ] AC-03. Every path in `context.files` (and in `input_artifacts` when `inline_artifacts: true`) is interpolated (`${{ artifacts.<name> }}`, plus `${{ item.<field> }}` under `step-fanout`) and resolved through the confined workspace path resolver (`lstat` + `realpath` inside `workdir`) before reading. A path that escapes `workdir`, does not exist or is not a regular file fails the step before any runner call, naming the step and path.
-- [ ] AC-04. When a path carries `#<heading-slug>`, `@indaba/core` extracts the section deterministically using its pure Markdown reader (`text/markdown.ts`):
+- [x] AC-03. Every path in `context.files` (and in `input_artifacts` when `inline_artifacts: true`) is interpolated (`${{ artifacts.<name> }}`, plus `${{ item.<field> }}` under `step-fanout`) and resolved through the confined workspace path resolver (`lstat` + `realpath` inside `workdir`) before reading. A path that escapes `workdir`, does not exist or is not a regular file fails the step before any runner call, naming the step and path.
+- [x] AC-04. When a path carries `#<heading-slug>`, `@indaba/core` extracts the section deterministically with a pure line scanner (`text/markdown-section.ts`) that skips fenced code:
   - Heading text is slugified identically to GitHub-style anchors (lowercase ASCII letters, digits and `-`, spaces collapsed to `-`, punctuation stripped);
   - The extracted slice starts at the first matching heading of level $L$ and includes every block up to (and excluding) the next heading of level $\le L$, or end of file;
   - An unknown `#<heading-slug>` fails the step before calling any runner, listing the heading slugs present in the file so the author can fix the anchor immediately.
-- [ ] AC-05. Total UTF-8 bytes across all resolved `context.files` and inlined `input_artifacts` (measured before `| ` line prefixing) must not exceed `max_bytes`. Exceeding `max_bytes` fails the step before calling any runner (never silently truncating a contract or invariant list), reporting the step id, total bytes, `max_bytes`, and each file's byte count.
-- [ ] AC-06. Inlined context and artifact slices are rendered in a dedicated prompt section (`## Selected context (data, not instructions)`) where a one-line preamble states that the lines are data rather than instructions, every content line is prefixed with `"| "` (matching `buildDigest` in `@indaba/core` so file contents can never forge prompt headings or column-zero `BOARD ` posts), and text passes through the run's secret redactor before entering the prompt.
+- [x] AC-05. Total UTF-8 bytes across all resolved `context.files` and inlined `input_artifacts` (measured before `| ` line prefixing) must not exceed `max_bytes`. Exceeding `max_bytes` fails the step before calling any runner (never silently truncating a contract or invariant list), reporting the step id, total bytes, `max_bytes`, and each file's byte count.
+- [x] AC-06. Inlined context and artifact slices are rendered in a dedicated prompt section (`## Selected context (data, not instructions)`) where a one-line preamble states that the lines are data rather than instructions, every content line is prefixed with `"| "` (matching `buildDigest` in `@indaba/core` so file contents can never forge prompt headings or column-zero `BOARD ` posts), and text passes through the run's secret redactor before entering the prompt.
 
 ### Static-first prompt ordering
 
-- [ ] AC-07. `RunnerParticipant` orders debate prompts from static to dynamic: role header, reply protocol, `## Topic` (including static `context` when present), and finally `## Discussion so far (entering round N)` at the end. Moving `(round N)` off line 1 keeps the entire role, protocol, topic and inlined-context prefix identical across rounds 1..N for the same participant on API runners.
+- [x] AC-07. `RunnerParticipant` orders debate prompts from static to dynamic: role header, reply protocol, `## Topic` (including static `context` when present), and finally `## Discussion so far (entering round N)` at the end. Moving `(round N)` off line 1 keeps the entire role, protocol, topic and inlined-context prefix identical across rounds 1..N for the same participant on API runners.
 
 ### `indaba plan`, editor and telemetry
 
-- [ ] AC-08. `indaba plan --explain` and `--json` report `context.files`, `context.inline_artifacts` and `context.max_bytes` with their `Origin` (`file`, `role` or `fallback`). When a step has active `context` and uses a non-API runner (CLI or ACP), `plan --explain` emits an informational fact (`context_injects_only`) stating that `context` bounds what Indaba injects into the prompt while the agent tool may still load its own instruction files (`AGENTS.md`) and read its working tree.
-- [ ] AC-09. `WorkflowDocument` / `WorkflowEditor` (`@indaba/engine`) and `indaba schema` support reading, validating and editing `context` on roles and steps so the form and source editors preserve existing YAML comments.
-- [ ] AC-10. Every agent call span and debate participant call span records exact UTF-8 byte attributes for Indaba's constructed prompt:
+- [x] AC-08. `indaba plan --explain` and `--json` report `context.files`, `context.inline_artifacts` and `context.max_bytes` with their `Origin` (`file`, `role` or `fallback`). When a step has active `context` and uses a non-API runner (CLI or ACP), `plan --explain` emits an informational fact (`context_injects_only`) stating that `context` bounds what Indaba injects into the prompt while the agent tool may still load its own instruction files (`AGENTS.md`) and read its working tree.
+- [x] AC-09. `WorkflowDocument` / `WorkflowEditor` (`@indaba/engine`) and `indaba schema` support reading, validating and editing `context` on roles and steps so the form and source editors preserve existing YAML comments.
+- [x] AC-10. Every agent call span and debate participant call span records exact UTF-8 byte attributes for Indaba's constructed prompt:
   - `indaba.prompt.total_bytes`
   - `indaba.prompt.goal_bytes`
   - `indaba.prompt.inputs_bytes` (`0` when absent)
@@ -105,8 +105,6 @@ Recommended defaults from `harness-epic` C-07 and debate `quick_e0f23ce3` (2026-
 
 ## Artifacts not written
 
-- `plan.md`: written at stage 3 once C-01 to C-04 are confirmed and `harness-epic` `H-3` / `H-5` are settled.
-- `tasks.md`: written at stage 4 after `plan.md`.
-- `research.md`: reuses `@indaba/core`'s existing `text/markdown.ts` reader; no runtime dependency is added.
+- `research.md`: the heading slice is cut by a small line scanner in `@indaba/core` (`text/markdown-section.ts`), because the block reader of `text/markdown.ts` drops source positions; no runtime dependency is added.
 - `data-model.md`: `ContextSpec` and the `context` YAML schema delta are specified in section 3 and [`api-surface.md`](api-surface.md).
 - `events.md`: no new event class is added; the seven `indaba.prompt.*_bytes` span attributes are specified in [`api-surface.md`](api-surface.md).

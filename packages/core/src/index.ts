@@ -168,7 +168,7 @@ export {
   parseContestDecision,
   parseOwnerAnswer,
 } from './mesh/ownership.js';
-export type { ParticipantCall, RunnerParticipantOptions } from './mesh/runner-participant.js';
+export type { ParticipantCall, RunnerParticipantOptions, TopicBytes } from './mesh/runner-participant.js';
 export { RunnerParticipant } from './mesh/runner-participant.js';
 export type { ModelRate, SpanAttributes, SpanAttributeValue, SpanEvent } from './observability/index.js';
 export {
@@ -184,6 +184,8 @@ export {
   Tracer,
 } from './observability/index.js';
 export { modelsDiffer } from './observability/models.js';
+export type { PromptByteBreakdown } from './observability/prompt-bytes.js';
+export { promptByteAttributes, utf8Bytes } from './observability/prompt-bytes.js';
 export type {
   ContractViolation,
   QuestionContract,
@@ -218,8 +220,11 @@ export { DEFAULT_TIMEOUT_SECONDS, RunResult, runnerChain } from './runner/index.
 export { matchesAny, matchesGlob } from './support/glob.js';
 export type { Clock, EventDispatcher, IdGenerator, Timer } from './support/index.js';
 export { SimpleEventDispatcher } from './support/index.js';
+export type { ContextEntry } from './text/context-block.js';
+export { CONTEXT_SECTION_HEADING, formatContextSection } from './text/context-block.js';
 export type { MarkdownBlock, MarkdownDocument, MarkdownRun } from './text/markdown.js';
 export { markdownRunsText, readMarkdown } from './text/markdown.js';
+export { extractMarkdownSection, slugifyHeading } from './text/markdown-section.js';
 export type { ModelNotice } from './text/model-notice.js';
 export { formatModelNotice, modelNotices } from './text/model-notice.js';
 export type { OutputBlockHeader } from './text/output-blocks.js';
@@ -378,7 +383,13 @@ export type {
   SettingKey,
   SettingValue,
 } from './workflow/explain.js';
-export { defaultLevelSentence, explainPlan, fullAccessSentence, SETTING_ORDER } from './workflow/explain.js';
+export {
+  CONTEXT_INJECTS_ONLY,
+  defaultLevelSentence,
+  explainPlan,
+  fullAccessSentence,
+  SETTING_ORDER,
+} from './workflow/explain.js';
 export type { FanOutItem, ItemPlace } from './workflow/fanout.js';
 export {
   DEFAULT_MAX_FAN_OUT,
@@ -422,6 +433,7 @@ export {
 } from './workflow/inputs.js';
 export type {
   AgentSpec,
+  ContextSpec,
   GuardDefinition,
   McpServerDefinition,
   OnFailure,
@@ -434,6 +446,7 @@ export type {
   WorkflowDefinition,
 } from './workflow/model.js';
 export {
+  DEFAULT_CONTEXT_MAX_BYTES,
   DecisionType,
   defineStep,
   FailureAction,
@@ -441,12 +454,14 @@ export {
   Isolation,
   isConsensusStep,
   isShellStep,
+  MAX_CONTEXT_MAX_BYTES,
   MAX_REQUIREMENT_DESCRIPTION,
   MAX_REQUIREMENT_HOW,
   MAX_STALL_RETRIES,
   MAX_STALL_SECONDS,
   MAX_TIMEOUT_SECONDS,
   McpPolicy,
+  MIN_CONTEXT_MAX_BYTES,
   MIN_STALL_SECONDS,
   PermissionLevel,
   PermissionMode,
@@ -470,8 +485,20 @@ export {
 } from './workflow/quick.js';
 export type { ReadinessProbe, ReadinessReport } from './workflow/readiness.js';
 export { analyzeReadiness, attentionId } from './workflow/readiness.js';
-export type { RunnerPlan } from './workflow/resolve.js';
-export { effectiveGuards, planForRole, planForStep, stepTimeoutSeconds } from './workflow/resolve.js';
+export type {
+  ContextOrigin,
+  ContextOrigins,
+  ResolvedContextSpec,
+  RunnerPlan,
+} from './workflow/resolve.js';
+export {
+  contextOrigins,
+  effectiveGuards,
+  planForRole,
+  planForStep,
+  resolveStepContext,
+  stepTimeoutSeconds,
+} from './workflow/resolve.js';
 export type { Admission, AdmitInput } from './workflow/schedule.js';
 export { admit, meets, mustWait, parallelGroups, runsInProject } from './workflow/schedule.js';
 export {

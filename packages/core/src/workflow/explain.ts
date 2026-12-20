@@ -12,7 +12,15 @@ import {
   PermissionMode,
   SHELL_RUNNER,
 } from './model.js';
-import { effectiveGuards, planForRole, planForStep, stepTimeoutSeconds } from './resolve.js';
+import {
+  type ContextOrigin,
+  contextOrigins,
+  effectiveGuards,
+  planForRole,
+  planForStep,
+  resolveStepContext,
+  stepTimeoutSeconds,
+} from './resolve.js';
 import { runsInProject } from './schedule.js';
 
 /**
@@ -57,6 +65,9 @@ export type SettingKey =
   | 'stall'
   | 'on_failure'
   | 'guards'
+  | 'context.files'
+  | 'context.inline_artifacts'
+  | 'context.max_bytes'
   | 'mcp_policy'
   | 'decision_type'
   | 'arbiter'
@@ -73,6 +84,9 @@ export const SETTING_ORDER: readonly SettingKey[] = [
   'stall',
   'on_failure',
   'guards',
+  'context.files',
+  'context.inline_artifacts',
+  'context.max_bytes',
   'mcp_policy',
   'decision_type',
   'arbiter',
@@ -91,6 +105,7 @@ export type SettingValue =
   | string
   | number
   | readonly string[]
+  | boolean
   | { readonly unknown: string }
   | { readonly afterSeconds: number; readonly retries: number }
   | { readonly action: string; readonly target?: string; readonly maxRetries: number }
@@ -107,7 +122,8 @@ export type GapCode =
   | 'no_write_scope'
   | 'no_check_on_result'
   | 'failure_stops_run'
-  | 'full_access';
+  | 'full_access'
+  | 'context_injects_only';
 
 export interface ExplainedGap {
   readonly code: GapCode;
@@ -143,6 +159,11 @@ export interface ExplainFacts {
   readonly debateRounds?: ExplainFact<number>;
   /** What a runner's built-in default allows, in words; `undefined` when the runner cannot say (AC-06). */
   readonly runnerDefault: (runner: string) => string | undefined;
+  /**
+   * Whether a runner has tools that can read the working tree by itself. A text-only API runner does not. Absent, every
+   * runner is taken to (specs/context-selection, AC-08).
+   */
+  readonly agentReadsFiles?: (runner: string) => boolean;
 }
 
 /** The sentence for an agent step with no level (specs/agent-permissions, AC-08). One source for the CLI and the explanation. */
@@ -268,6 +289,10 @@ function runnerSettings(
   return [{ key: 'runner', value, origin: originOf('file', `$.steps[${index}].runner`, origins) }];
 }
 
+/** The sentence for a step whose context bounds what Indaba injects but not what its agent can read (AC-08). */
+export const CONTEXT_INJECTS_ONLY =
+  'The context of this step bounds what Indaba puts in its prompt. The agent tool of a command-line or protocol runner can still load its own instruction files (such as AGENTS.md) and read the working tree.';
+
 function explainStep(
   step: StepDefinition,
   index: number,
@@ -369,6 +394,32 @@ function explainStep(
             ? originOf('file', at('guards'), origins)
             : originOf(layer.kind, layer.path(index), origins, layer.ref),
       });
+    }
+  }
+
+  const context = kind === 'shell' ? undefined : resolveStepContext(step, workflow);
+  if (context !== undefined) {
+    const where = contextOrigins(step, workflow);
+    const originFor = (key: 'files' | 'inline_artifacts' | 'max_bytes', layer: ContextOrigin): Origin =>
+      layer === 'file'
+        ? originOf('file', at(`context.${key}`), origins)
+        : layer === 'role'
+          ? originOf('role', `$.roles.${step.role ?? ''}.context.${key}`, origins, step.role)
+          : fallback('engine');
+    settings.push(
+      { key: 'context.files', value: context.files, origin: originFor('files', where.files) },
+      {
+        key: 'context.inline_artifacts',
+        value: context.inlineArtifacts,
+        origin: originFor('inline_artifacts', where.inlineArtifacts),
+      },
+      { key: 'context.max_bytes', value: context.maxBytes, origin: originFor('max_bytes', where.maxBytes) },
+    );
+    const reads = facts.agentReadsFiles ?? (() => true);
+    const names = speakingRoles(step, kind).flatMap((name) => planForRole(workflow, name).names);
+    const chain = kind === 'agent' ? planForStep(step, workflow).names : names;
+    if (chain.some((name) => reads(name))) {
+      gaps.push({ code: 'context_injects_only', text: CONTEXT_INJECTS_ONLY, mitigatedBy: [] });
     }
   }
 

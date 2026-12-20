@@ -2,6 +2,8 @@ import { IndabaError } from '../errors/index.js';
 import { runnerChain } from '../runner/index.js';
 import {
   type AgentSpec,
+  type ContextSpec,
+  DEFAULT_CONTEXT_MAX_BYTES,
   type GuardDefinition,
   GuardType,
   PermissionLevel,
@@ -75,4 +77,53 @@ export function effectiveGuards(step: StepDefinition): readonly GuardDefinition[
  */
 export function stepTimeoutSeconds(step: StepDefinition, runTimeoutSeconds: number): number {
   return step.timeoutSeconds ?? runTimeoutSeconds;
+}
+
+/** A step's `context` once the role's is folded in (specs/context-selection, AC-02). */
+export interface ResolvedContextSpec {
+  readonly files: readonly string[];
+  readonly inlineArtifacts: boolean;
+  readonly maxBytes: number;
+}
+
+/** Which layer wrote a key of a step's context: the step's own text, its role's, or Indaba's built-in default. */
+export type ContextOrigin = 'file' | 'role' | 'fallback';
+
+export interface ContextOrigins {
+  readonly files: ContextOrigin;
+  readonly inlineArtifacts: ContextOrigin;
+  readonly maxBytes: ContextOrigin;
+}
+
+function roleContext(step: StepDefinition, workflow: WorkflowDefinition): ContextSpec | undefined {
+  return step.role === undefined ? undefined : workflow.roles[step.role]?.context;
+}
+
+/**
+ * The context a step's prompt gets. Each key the step writes overrides the role's; a key it omits comes from the role
+ * (on a debate step, the primary `role`). Neither writes one: `undefined`, and the prompt is built as it always was
+ * (specs/context-selection, AC-02).
+ */
+export function resolveStepContext(
+  step: StepDefinition,
+  workflow: WorkflowDefinition,
+): ResolvedContextSpec | undefined {
+  const own = step.context;
+  const inherited = roleContext(step, workflow);
+  if (own === undefined && inherited === undefined) {
+    return undefined;
+  }
+  return {
+    files: own?.files ?? inherited?.files ?? [],
+    inlineArtifacts: own?.inlineArtifacts ?? inherited?.inlineArtifacts ?? false,
+    maxBytes: own?.maxBytes ?? inherited?.maxBytes ?? DEFAULT_CONTEXT_MAX_BYTES,
+  };
+}
+
+/** Where each key of `resolveStepContext` came from, for `plan --explain` (specs/context-selection, AC-08). */
+export function contextOrigins(step: StepDefinition, workflow: WorkflowDefinition): ContextOrigins {
+  const inherited = roleContext(step, workflow);
+  const of = (key: keyof ContextSpec): ContextOrigin =>
+    step.context?.[key] !== undefined ? 'file' : inherited?.[key] !== undefined ? 'role' : 'fallback';
+  return { files: of('files'), inlineArtifacts: of('inlineArtifacts'), maxBytes: of('maxBytes') };
 }

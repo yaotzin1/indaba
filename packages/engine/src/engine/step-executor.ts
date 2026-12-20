@@ -9,6 +9,7 @@ import type {
   GuardBaseline,
   Intent,
   ParticipantCall,
+  PromptByteBreakdown,
   ResolvedInputs,
   RulingRequest,
   RunBoard,
@@ -49,6 +50,7 @@ import {
   parseFrozenWaivers,
   parseIntent,
   permissionCapabilitiesOf,
+  promptByteAttributes,
   Ruling,
   RulingSource,
   RunnerChainExhaustedError,
@@ -56,12 +58,14 @@ import {
   RunnerParticipant,
   RunnerUnavailableError,
   RunResult,
+  resolveStepContext,
   SHELL_RUNNER,
   SpanStatus,
   StepOutput,
   StepThought,
   stepTimeoutSeconds,
   Tracer,
+  utf8Bytes,
   WorkspaceError,
 } from '@indaba/core';
 import { type DiscussionStore, discussionOf, unfinishedDiscussionOf } from '../arbiter/discussions.js';
@@ -73,6 +77,7 @@ import {
   unfinishedTranscriptMarkdown,
   writeDebateArtifact,
 } from '../arbiter/records.js';
+import { type ContextRead, readContext } from '../context/reader.js';
 import { frozenReportOf } from '../guard/frozen-guard.js';
 import type { GuardRegistry } from '../guard/registry.js';
 import { buildInputsSection } from '../inputs/section.js';
@@ -725,6 +730,16 @@ ${this.prompts.tail(result.failureText())}`),
   ): Promise<StepOutcome> {
     const plan = planForStep(step, workflow);
     let ran: Runner | undefined;
+    // The selected context is read before any runner is called, so a file that cannot be used fails the step with nothing sent.
+    const context = await this.contextFor(step, workflow, workdir);
+    const built = this.prompts.buildWithBreakdown(step, {
+      feedback: options.feedback,
+      digest: this.digestFor(step, workflow, span, options),
+      contract: options.contract,
+      inputs: this.inputsSection(step, workflow),
+      ownership: options.ownershipContext,
+      contextSection: context?.section,
+    });
     const chain = this.chainRunner(
       plan,
       workflow,
@@ -736,16 +751,11 @@ ${this.prompts.tail(result.failureText())}`),
       (runner) => {
         ran = runner;
       },
+      undefined,
+      built.bytes,
     );
     const request: RunRequest = {
-      prompt: this.prompts.build(
-        step,
-        options.feedback,
-        this.digestFor(step, workflow, span, options),
-        options.contract,
-        this.inputsSection(step, workflow),
-        options.ownershipContext,
-      ),
+      prompt: built.prompt,
       workdir,
       ...(plan.model !== undefined ? { model: plan.model } : {}),
       timeoutSeconds: stepTimeoutSeconds(step, this.timeoutSeconds),
@@ -795,6 +805,27 @@ ${this.prompts.tail(result.failureText())}`,
    * with `board.post` is scanned, and only the runner's own output; the entries stay pending until the step settles.
    * The span gets counts, never text.
    */
+  /**
+   * What the step's `context` selects, read and fenced, or `undefined` when it has none or selects nothing
+   * (specs/context-selection, AC-02 to AC-06). A file that cannot be used throws a `ContextError`, which fails the step.
+   */
+  private async contextFor(
+    step: StepDefinition,
+    workflow: WorkflowDefinition,
+    workdir: string,
+  ): Promise<ContextRead | undefined> {
+    const context = resolveStepContext(step, workflow);
+    return context === undefined
+      ? undefined
+      : readContext({
+          step,
+          context,
+          workdir,
+          resolvePath: (base, path) => this.resolvePath(base, path),
+          redact: this.redact,
+        });
+  }
+
   /** The Inputs section of a step's prompt, when its goal names a text or path input and the run has values. */
   private inputsSection(step: StepDefinition, workflow: WorkflowDefinition): string | undefined {
     if (this.inputs === undefined || step.goalInputs === undefined || workflow.inputs === undefined) {
@@ -845,6 +876,7 @@ ${this.prompts.tail(result.failureText())}`,
     signal: AbortSignal | undefined,
     onRan?: (runner: Runner) => void,
     callOf?: () => ParticipantCall | undefined,
+    bytes?: PromptByteBreakdown,
   ): Runner {
     // Every call with a prompt goes through here; a shell step's commands do not. The parser refuses such a workflow,
     // but a program can build one, so it is refused here too, before any runner of the chain is called.
@@ -896,7 +928,15 @@ ${this.prompts.tail(result.failureText())}`,
               label,
               signal,
               level === undefined ? undefined : (call) => this.recordPermissions(call, runner, level),
-              meshAttributes(callOf?.()),
+              {
+                ...meshAttributes(callOf?.()),
+                // Every call records the bytes of its prompt; a call with no parts known records the total alone, never a guess.
+                ...(callOf?.() === undefined
+                  ? bytes !== undefined
+                    ? promptByteAttributes(bytes)
+                    : { 'indaba.prompt.total_bytes': utf8Bytes(request.prompt) }
+                  : {}),
+              },
             );
             return isConsensusStep(step) ? answerOfParticipant(step, runner, result) : result;
           } catch (error) {
@@ -1076,6 +1116,30 @@ ${this.prompts.tail(result.failureText())}`,
   ): Promise<StepOutcome> {
     const roles = [...new Set([...(step.role === undefined ? [] : [step.role]), ...step.consensusWith])];
 
+    // The topic is built first: the selected context is read before any participant is asked, and the parts of the topic
+    // are known to every call's byte counts (specs/context-selection, AC-07, AC-10).
+    const context = await this.contextFor(step, workflow, workdir);
+    let topic =
+      step.goal !== ''
+        ? step.goal
+        : 'Review the work produced so far and decide whether it should be accepted.';
+    if (step.inputArtifacts.length > 0) {
+      topic += `\n\nRelevant artifacts:\n- ${step.inputArtifacts.join('\n- ')}`;
+    }
+    const goalBytes = utf8Bytes(topic);
+    const debateInputs = this.inputsSection(step, workflow);
+    if (debateInputs !== undefined) {
+      topic += `\n\n${debateInputs}`;
+    }
+    if (context !== undefined) {
+      topic += `\n\n${context.section}`;
+    }
+    const topicBytes = {
+      goalBytes,
+      inputsBytes: utf8Bytes(debateInputs),
+      contextBytes: context?.sectionBytes ?? 0,
+    };
+
     const participants = roles.map((roleName) => {
       const plan = planForRole(workflow, roleName);
       if (plan.names.length === 1) {
@@ -1102,6 +1166,7 @@ ${this.prompts.tail(result.failureText())}`,
           () => current,
         ),
         workdir,
+        topicBytes,
         ...(plan.model !== undefined ? { model: plan.model } : {}),
         ...(plan.agent !== undefined ? { agent: plan.agent } : {}),
         // Only the step's own limit: a debate has never been bound by `--timeout` (specs/step-stalls, section 11).
@@ -1114,18 +1179,6 @@ ${this.prompts.tail(result.failureText())}`,
         },
       });
     });
-
-    let topic =
-      step.goal !== ''
-        ? step.goal
-        : 'Review the work produced so far and decide whether it should be accepted.';
-    if (step.inputArtifacts.length > 0) {
-      topic += `\n\nRelevant artifacts:\n- ${step.inputArtifacts.join('\n- ')}`;
-    }
-    const debateInputs = this.inputsSection(step, workflow);
-    if (debateInputs !== undefined) {
-      topic += `\n\n${debateInputs}`;
-    }
 
     const arbiterName = step.arbiter;
     let memo: MemoKey | undefined;
@@ -1602,5 +1655,9 @@ async function isFile(path: string): Promise<boolean> {
 function meshAttributes(call: ParticipantCall | undefined): SpanAttributes {
   return call === undefined
     ? {}
-    : { [Tracer.ATTR_MESH_ROUND]: call.round, [Tracer.ATTR_MESH_PARTICIPANT]: call.role };
+    : {
+        [Tracer.ATTR_MESH_ROUND]: call.round,
+        [Tracer.ATTR_MESH_PARTICIPANT]: call.role,
+        ...promptByteAttributes(call.bytes),
+      };
 }

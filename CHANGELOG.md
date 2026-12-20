@@ -27,6 +27,26 @@ port". The PHP prototype that preceded them was never published.
 
 ### Added
 
+- **Per-step context selection: `context` on roles and steps, bounded inlining and prompt-byte telemetry** (minor; track
+  `feature`; `specs/context-selection`, `SR-5` of `specs/spec-ratchet-epic`). A role or an agent or debate step may declare
+  `context: {files, inline_artifacts, max_bytes}`. The named files, each optionally cut to one Markdown section with
+  `#<heading-slug>`, and with `inline_artifacts` the step's `input_artifacts`, are read from the working directory before any
+  runner is called, redacted, and put into the prompt as `| `-fenced data under `## Selected context (data, not instructions)`,
+  so a chat API runner receives text it cannot open itself. A missing or escaping file, a binary file, an unknown heading or a
+  total over `max_bytes` (256 to 1048576, default 32768) fails the step with nothing sent and nothing cut short. A step's keys
+  override its role's key by key. `@indaba/core` exports `ContextSpec`, `ResolvedContextSpec`, `resolveStepContext`,
+  `contextOrigins`, `slugifyHeading`, `extractMarkdownSection`, `formatContextSection`, `PromptByteBreakdown`, `utf8Bytes`,
+  `promptByteAttributes` and the three limits; `@indaba/engine` exports `readContext`, `ContextError` and
+  `PromptBuilder.buildWithBreakdown`. Every agent call span records `indaba.prompt.total_bytes`, `goal_bytes`, `inputs_bytes`,
+  `context_bytes`, `board_bytes`, `transcript_bytes` and `feedback_bytes` as exact UTF-8 counts; the golden trace of the
+  no-board regression test gains these attributes and is otherwise unchanged. `indaba plan --explain` and `--json` report
+  `context.files`, `context.inline_artifacts` and `context.max_bytes` with their origin, and the information fact
+  `context_injects_only` for a step whose runner can read files itself; the explain `SettingKey`, `GapCode` and
+  `SettingValue` unions and `ExplainFacts` (`agentReadsFiles`) grow. `context.files` of a `for_each` template may use any
+  `${{ item.<field> }}`. **A debate prompt now runs from static to dynamic:** the round number is no longer on line 1 but in
+  `## Discussion so far (entering round N)` at the end, round 1 has no discussion section, and `ParticipantCall` gains
+  `bytes`. No reply keyword changes.
+
 - **Step fan-out: `for_each` is parsed, checked and expanded by the engine, and the graph extension point exists** (minor;
   track `feature`; `specs/step-fanout`, `SR-4` of `specs/spec-ratchet-epic`). A step may declare `for_each: <artifact
   key>` and use `${{ item.<field> }}` in `goal`, `input_artifacts`, `outputs` and `touches`, but only `${{ item.id }}`

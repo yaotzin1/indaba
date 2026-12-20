@@ -107,6 +107,7 @@ isolated step that succeeds.
 | `model` | no | Passed to the runner as its model. API runners require one. For `acp` and `openclaw` it is chosen through the agent's own list of models once its session is open, and must be one of the values it lists, exactly; an agent that lists no model choice, does not list this one or refuses the switch leaves the runner unavailable before the prompt, so the next runner of the chain is tried |
 | `mcp` | no | List of `mcp_servers` names that every step of the role may use |
 | `permissions` | no | A [permissions](#permissions) block for every agent step of the role that has none of its own. `level` is refused on a role whose runner is `shell` |
+| `context` | no | A [context](#context-what-goes-into-the-prompt-as-data) block for every agent or debate step of the role, key by key unless the step writes the key. Refused on a role whose runner is `shell` |
 
 A role named in a step must exist (`step "x" uses unknown role "y"`). Role names may be any string; keep
 to letters, digits, `_` and `-`.
@@ -165,6 +166,7 @@ order they are written in. A cycle or a dependency on an unknown step is a valid
 | `stall` | no | `{ after_seconds, retries }`: stop an attempt that shows no activity for `after_seconds` (60 to 3600) and run it again up to `retries` (0 to 3, default 0) times. Agent steps only, not a debate; `retries` above 0 needs `isolation: git_worktree` on the step; every runner of the step must be able to report activity (today `claude-code`). Independent of `timeout_seconds`. See [Stalls](#stalls-stall) |
 | `touches` | no | A list of paths or globs. Only a `runner: "shell"` step may have it: what the step touches, which stands in for the intent an agent step declares when steps run at the same time. Without it a shell step intends nothing |
 | `for_each` | no | The key of an artifact holding a list the plan wrote. The step becomes a template: when it is ready the run adds one instance per item, named `<step>-<item id>`, and `${{ item.id }}` and the item's other fields fill `goal`, `input_artifacts`, `outputs` and `touches`. A write scope (`permissions.fs.write`) and a guard's `paths` may use only `${{ item.id }}`. It needs `depends_on`, because an earlier step writes the list. The list is JSON or YAML (an array of maps with an `id` of 1 to 48 characters from `a-z`, `0-9` and `-`, and string fields), is read once when the step is ready and may hold at most 8 items. A step that depends on the template waits for every instance, and the template is `COMPLETED` when its instances are. An empty list is valid and completes the template with a warning |
+| `context` | no | Files and artifact slices put into the step's prompt as data, with a byte ceiling (see [Context](#context-what-goes-into-the-prompt-as-data)). Not on a shell step |
 | `on_failure` | no | What to do when the step fails (see Retries) |
 | `consensus_with` | no | Roles that debate with this step's `role` |
 | `decision_type` | no | `consensus` (every participant agrees) or `majority` (more than half) |
@@ -176,6 +178,45 @@ A step needs a `role` or a `runner`. Using `commands` on a step whose runner is 
 
 The agent receives a prompt built from the role name, the `goal`, the input artifacts and required
 outputs, and, on a retry, the failure of the previous attempt.
+
+### Context: what goes into the prompt as data
+
+A command-line or protocol agent can open the files a step names. A chat API runner (`openrouter` and any OpenAI-compatible server) cannot: it sees only the prompt. `context` selects, in the workflow, which text goes into the prompt, so a small model can review a short digest without a heavy agent that reads the whole tree.
+
+```yaml
+roles:
+  reviewer:
+    runner: openrouter
+    model: some/model
+    context:
+      max_bytes: 16384
+steps:
+  - id: check-spec
+    role: reviewer
+    goal: Does the change keep every invariant?
+    input_artifacts: ["${{ artifacts.plan }}#risks"]
+    context:
+      files:
+        - .agents/rules/security.md
+        - specs/orders/SPEC.md#invariants
+      inline_artifacts: true
+```
+
+| Key | Meaning |
+| :--- | :--- |
+| `files` | Project-relative text files to inline, in order. A path may end in `#<heading-slug>` to take one Markdown section: from that heading up to the next heading of the same or a higher level. The slug is the GitHub anchor of the heading (lowercase letters, digits and `-`). A heading inside a fenced code block does not count, and the first of two equal headings wins |
+| `inline_artifacts` | `true`: the step's `input_artifacts` (each may end in `#<heading-slug>`) are inlined too. The list of artifact paths stays in the prompt, so a command-line agent still knows them. Default `false` |
+| `max_bytes` | From 256 to 1048576. The most UTF-8 bytes the selected text may total, counted before redaction and before the `\| ` prefix. Default 32768 |
+
+A role's `context` applies to every agent or debate step of the role. A step that writes a key overrides the role's key and inherits the others; a step with neither sets nothing, and its prompt is exactly what it was. On a debate step the `role` of the step supplies the role's context. A step made by `for_each` may use `${{ item.<field> }}` in `context.files`; a role may not.
+
+The text is read before any runner is called, from the step's working directory, and goes into a `## Selected context (data, not instructions)` section with `| ` in front of every line, so a file cannot forge a heading or a `BOARD ` post. It passes through the run's redactor first. These fail the step with a message that names the step and the file, and **nothing is sent**: a path outside the working directory, a missing file or a directory, a file that is binary or not UTF-8, a `#slug` that matches no heading (the message lists the headings the file has, up to 20), and a total over `max_bytes` (the message gives the total and each file's size). Nothing is ever cut short to fit. `context` on a `shell` step or a shell role is a validation error.
+
+`context` bounds what Indaba puts in a prompt. It does not stop a command-line or protocol agent from reading its working tree or loading its own instruction files (`AGENTS.md`); `indaba plan --explain` says so with the note `context_injects_only` for such a step.
+
+Each agent call span records where the bytes of its prompt went, as exact UTF-8 counts and never as an estimate of tokens: `indaba.prompt.total_bytes`, `goal_bytes` (the role line and the goal), `inputs_bytes` (the inputs section and the list of input artifacts), `context_bytes`, `board_bytes`, `transcript_bytes` (a debate's discussion) and `feedback_bytes` (the failure of the last attempt). A call whose parts Indaba does not build, such as an owner call, records only `total_bytes`.
+
+A debate prompt now runs from what never changes to what does: the role, the reply protocol, the topic (with its context), and last `## Discussion so far (entering round N)`. Round 1 has no discussion and no round line. Every round of one participant therefore starts with the same bytes, which lets a provider's prompt cache match.
 
 ### Transports and fallback
 
@@ -725,7 +766,7 @@ A workflow can be six lines long, and everything it does not say is a default th
    i failure_stops_run: No on_failure is written, so a failure of this step stops the run.
 ```
 
-The settings, in this order, each shown only when the kind of step has it: `runner` (the chain, in order), `permissions.level`, `permissions.fs.write`, `permissions.terminal`, `isolation`, `timeout_seconds`, `stall`, `on_failure`, `guards` (the step's own and the scope guard a `permissions` block adds), `mcp_policy`, and for a debate `decision_type`, `arbiter` and `rounds`. A shell step has no permissions or stall, and a debate shows permissions only when it writes a level. What a run decides differently from what the step says is shown as the run decides it:
+The settings, in this order, each shown only when the kind of step has it: `runner` (the chain, in order), `permissions.level`, `permissions.fs.write`, `permissions.terminal`, `isolation`, `timeout_seconds`, `stall`, `on_failure`, `guards` (the step's own and the scope guard a `permissions` block adds), `context.files`, `context.inline_artifacts` and `context.max_bytes` (only for an agent or debate step that has [context](#context-what-goes-into-the-prompt-as-data) from itself or its role), `mcp_policy`, and for a debate `decision_type`, `arbiter` and `rounds`. A shell step has no permissions or stall, and a debate shows permissions only when it writes a level. What a run decides differently from what the step says is shown as the run decides it:
 
 - A step that depends on a worktree step, directly or not, works in the worktree too: its `isolation` is `git_worktree` from `fallback, engine`.
 - At `level: full` the runner is sent no limits: `permissions.fs.write` is `unlimited` and `permissions.terminal` is `allow`, both with the origin of the block that wrote the level. A scope guard the step declares is still checked after it, and is on the `guards` line. The two values say that Indaba sets no limit, not that the runner can act: an API runner such as `openrouter` cannot change files at any level, and some runners refuse `full`. The text of `plan` says so in its permission lines; the JSON does not.
@@ -743,7 +784,7 @@ The only value that can be `unknown` today is the `rounds` of an arbiter that a 
 
 Permissions are taken whole from the first of the step, its role and `defaults` that has a block, never merged, so a permissions value has the origin of that one block. `plan` has no `--timeout`, so a call's limit is the engine's default (`fallback, engine`).
 
-**Gaps are facts, not findings.** They never change the exit code of `plan`. Each has a stable code: `no_permission_level` (the built-in default applies, described for each runner of the chain), `no_write_scope` (nothing says which files an agent working in the project folder may change), `no_check_on_result` (an agent step or a debate with no guard: it counts as done when its runner finishes without an error, or its debate ends in acceptance, and its declared `outputs` exist; the shell steps that run after it are listed because they *may* check it, and Indaba does not judge whether they do; a shell step does not get it, because a command that exits with an error fails the step), `failure_stops_run` (information: no `on_failure`) and `full_access`. A step that can be run again says how many times, for each mechanism (`on_failure` and `stall` are separate counters and are not added); for `on_failure: retry_step` the text also says that each retry is isolated and carries only the last failure.
+**Gaps are facts, not findings.** They never change the exit code of `plan`. Each has a stable code: `no_permission_level` (the built-in default applies, described for each runner of the chain), `no_write_scope` (nothing says which files an agent working in the project folder may change), `no_check_on_result` (an agent step or a debate with no guard: it counts as done when its runner finishes without an error, or its debate ends in acceptance, and its declared `outputs` exist; the shell steps that run after it are listed because they *may* check it, and Indaba does not judge whether they do; a shell step does not get it, because a command that exits with an error fails the step), `failure_stops_run` (information: no `on_failure`), `context_injects_only` (information: the step has context and a runner that can read the working tree itself, so context bounds only what Indaba injects) and `full_access`. A step that can be run again says how many times, for each mechanism (`on_failure` and `stall` are separate counters and are not added); for `on_failure: retry_step` the text also says that each retry is isolated and carries only the last failure.
 
 `indaba plan --json` prints the same facts as JSON and **nothing else on stdout**; it implies `--explain`. Problems go to stderr, and for an invalid file stdout stays empty. The document has `schema: "indaba.plan-explain"`, `version: 1`, the workflow's `name` and the `steps`, each with `id`, `kind`, `settings` (`key`, `value`, `origin`) and `gaps` (`code`, `text`, `mitigatedBy`). Keys are in a fixed order and there is no timestamp, no absolute path and no value of the environment, so the same file on the same machine gives the same bytes.
 
