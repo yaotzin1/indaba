@@ -38,7 +38,7 @@ Context is both a direct token cost and an attention budget, yet workflows today
 ### Confined reading, `#heading` extraction and `| ` data fencing
 
 - [ ] AC-03. Every path in `context.files` (and in `input_artifacts` when `inline_artifacts: true`) is interpolated (`${{ artifacts.<name> }}`, plus `${{ item.<field> }}` under `step-fanout`) and resolved through the confined workspace path resolver (`lstat` + `realpath` inside `workdir`) before reading. A path that escapes `workdir`, does not exist or is not a regular file fails the step before any runner call, naming the step and path.
-- [ ] AC-04. When a path carries `#<heading-slug>`, `@indaba/core` extracts the section deterministically using its pure Markdown reader (`text/markdown.ts`):
+- [ ] AC-04. When a path carries `#<heading-slug>`, `@indaba/core` extracts the section deterministically with a pure line scanner (`text/markdown-section.ts`) that skips fenced code:
   - Heading text is slugified identically to GitHub-style anchors (lowercase ASCII letters, digits and `-`, spaces collapsed to `-`, punctuation stripped);
   - The extracted slice starts at the first matching heading of level $L$ and includes every block up to (and excluding) the next heading of level $\le L$, or end of file;
   - An unknown `#<heading-slug>` fails the step before calling any runner, listing the heading slugs present in the file so the author can fix the anchor immediately.
@@ -105,8 +105,6 @@ Recommended defaults from `harness-epic` C-07 and debate `quick_e0f23ce3` (2026-
 
 ## Artifacts not written
 
-- `plan.md`: written at stage 3 once C-01 to C-04 are confirmed and `harness-epic` `H-3` / `H-5` are settled.
-- `tasks.md`: written at stage 4 after `plan.md`.
-- `research.md`: reuses `@indaba/core`'s existing `text/markdown.ts` reader; no runtime dependency is added.
+- `research.md`: the heading slice is cut by a small line scanner in `@indaba/core` (`text/markdown-section.ts`), because the block reader of `text/markdown.ts` drops source positions; no runtime dependency is added.
 - `data-model.md`: `ContextSpec` and the `context` YAML schema delta are specified in section 3 and [`api-surface.md`](api-surface.md).
 - `events.md`: no new event class is added; the seven `indaba.prompt.*_bytes` span attributes are specified in [`api-surface.md`](api-surface.md).

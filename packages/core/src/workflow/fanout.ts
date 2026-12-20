@@ -32,6 +32,7 @@ export function itemReferences(
     ['input_artifacts', template.inputArtifacts],
     ['outputs', template.outputs],
     ['touches', template.touches ?? []],
+    ['context.files', template.context?.files ?? []],
     ['permissions.fs.write', template.permissions?.fsWrite ?? []],
     ['guards.paths', template.guards.flatMap((guard) => guard.paths)],
   ];
@@ -45,6 +46,7 @@ export type ItemPlace =
   | 'input_artifacts'
   | 'outputs'
   | 'touches'
+  | 'context.files'
   | 'permissions.fs.write'
   | 'guards.paths';
 
@@ -152,6 +154,9 @@ export function instantiate(template: StepDefinition, item: FanOutItem, id: stri
     outputs: template.outputs.map((value) => fill(value, item)),
     ...(template.touches !== undefined
       ? { touches: template.touches.map((value) => fill(value, item)) }
+      : {}),
+    ...(template.context?.files !== undefined
+      ? { context: { ...template.context, files: template.context.files.map((value) => fill(value, item)) } }
       : {}),
     ...(permissions !== undefined
       ? { permissions: { ...permissions, fsWrite: permissions.fsWrite.map((value) => fillId(value, item)) } }

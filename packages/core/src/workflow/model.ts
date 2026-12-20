@@ -114,6 +114,23 @@ export interface RoleDefinition {
   readonly mcp: readonly string[];
   /** The block of this role, used by an agent step that has none of its own (AC-01). */
   readonly permissions?: StepPermissions;
+  /** The files this role's steps get inlined into their prompt, key by key unless a step overrides one (specs/context-selection, AC-02). */
+  readonly context?: ContextSpec;
+}
+
+/** The least, the most and the usual bytes a step's selected context may total (specs/context-selection, AC-01). */
+export const MIN_CONTEXT_MAX_BYTES = 256;
+export const MAX_CONTEXT_MAX_BYTES = 1_048_576;
+export const DEFAULT_CONTEXT_MAX_BYTES = 32_768;
+
+/**
+ * What `context:` on a role or a step says, as written: every key is optional, and a key that is absent is inherited
+ * (specs/context-selection, AC-01, AC-02). A path may end in `#<heading-slug>`.
+ */
+export interface ContextSpec {
+  readonly files?: readonly string[];
+  readonly inlineArtifacts?: boolean;
+  readonly maxBytes?: number;
 }
 
 export const SHELL_RUNNER = 'shell';
@@ -175,6 +192,8 @@ export interface StepDefinition {
    * item (specs/step-fanout, AC-01). Absent on an ordinary step and on every instance.
    */
   readonly forEach?: string;
+  /** The files and artifacts inlined into this step's prompt (specs/context-selection, AC-01); absent: the role's, if any. */
+  readonly context?: ContextSpec;
 }
 
 /** The largest `timeout_seconds` a step may set: one day (specs/step-stalls, AC-01). */

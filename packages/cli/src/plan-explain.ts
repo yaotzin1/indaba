@@ -44,7 +44,13 @@ function valueText(setting: ExplainedSetting): string {
   if (typeof value === 'string') {
     return oneLine(value);
   }
+  if (typeof value === 'boolean') {
+    return String(value);
+  }
   if (typeof value === 'number') {
+    if (setting.key === 'context.max_bytes') {
+      return `${value} bytes`;
+    }
     return setting.key === 'timeout_seconds' ? `${value}s` : String(value);
   }
   if (Array.isArray(value)) {
@@ -93,7 +99,7 @@ export function originText(origin: Origin): string {
 
 /** A gap that is only information (a failure stops the run) is marked `i`, the others `!`; the word, not a colour, says which. */
 function gapMark(gap: ExplainedGap): string {
-  return gap.code === 'failure_stops_run' ? 'i' : '!';
+  return gap.code === 'failure_stops_run' || gap.code === 'context_injects_only' ? 'i' : '!';
 }
 
 function gapLines(gap: ExplainedGap): readonly string[] {
