@@ -15,8 +15,23 @@ export const BoardKind = {
   Intent: 'intent',
   /** What the steps of a negotiation agreed; written by the engine only (specs/parallel-steps, AC-15). */
   Contract: 'contract',
+  /** A request from a step to a path owner; written by the engine only (specs/path-ownership, AC-06, AC-07). */
+  ChangeRequest: 'change_request',
+  /** The settled outcome of a change request; written by the engine only (specs/path-ownership, AC-04, AC-16). */
+  RequestAnswer: 'request_answer',
 } as const;
 export type BoardKind = (typeof BoardKind)[keyof typeof BoardKind];
+
+/**
+ * Kinds written and read by the engine only (specs/parallel-steps AC-11a, specs/path-ownership AC-16): never in a
+ * step's digest, never postable by an agent, and always recorded regardless of the agent entry/char cap.
+ */
+export const ENGINE_ONLY_KINDS: readonly BoardKind[] = [
+  BoardKind.Intent,
+  BoardKind.Contract,
+  BoardKind.ChangeRequest,
+  BoardKind.RequestAnswer,
+];
 
 /** The kinds an agent may post in its reply. The others are posted by the engine only. */
 export const AGENT_POSTABLE_KINDS: readonly BoardKind[] = [
@@ -147,7 +162,7 @@ export interface BoardView {
 /** The syntax of a fact key (spec C-04). */
 export const BOARD_KEY_PATTERN = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
 const STEP_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
-const SCOPE_PATTERN = /^(?:step|variant:[0-9]{1,6})$/;
+const SCOPE_PATTERN = /^(?:step|ownership|variant:[0-9]{1,6})$/;
 const MAX_SENDER_CHARS = 100;
 const MAX_REASON_CHARS = 300;
 const SUPERSEDE_REASON = 'a retry reset this step';
@@ -211,6 +226,7 @@ export class RunBoard {
   private readonly states = new Map<number, EntryState>();
   private readonly groups = new Map<string, BoardEntry[]>();
   private seq = 0;
+  private cappedPosts = 0;
   private chars = 0;
   private full = false;
 
@@ -234,11 +250,15 @@ export class RunBoard {
     if (!this.acceptsIdentity(input, scope) || !isBoardKind(input.kind)) {
       return undefined;
     }
+    const engineOnly = ENGINE_ONLY_KINDS.includes(input.kind);
+    if (engineOnly && input.source !== 'engine') {
+      return undefined;
+    }
     const key = input.kind === BoardKind.Fact ? input.key : undefined;
     if (input.kind === BoardKind.Fact && (key === undefined || !BOARD_KEY_PATTERN.test(key))) {
       return undefined;
     }
-    if (this.full) {
+    if (!engineOnly && this.full) {
       return undefined;
     }
     const redacted = this.redacted(cleanBoardText(input.text));
@@ -249,13 +269,15 @@ export class RunBoard {
     const sender = cutText(redactedSender, MAX_SENDER_CHARS);
     const cut = redacted.length > this.limits.maxEntryChars;
     const text = cutText(redacted, this.limits.maxEntryChars);
-    if (this.posts.length >= this.limits.maxEntries) {
-      this.truncate('entries');
-      return undefined;
-    }
-    if (this.chars + text.length > this.limits.maxChars) {
-      this.truncate('chars');
-      return undefined;
+    if (!engineOnly) {
+      if (this.cappedPosts >= this.limits.maxEntries) {
+        this.truncate('entries');
+        return undefined;
+      }
+      if (this.chars + text.length > this.limits.maxChars) {
+        this.truncate('chars');
+        return undefined;
+      }
     }
     const entry: BoardEntry = {
       seq: this.nextSeq(),
@@ -290,7 +312,7 @@ export class RunBoard {
     for (const stepId of stepIds) {
       const seen = new Set<string>();
       for (const entry of this.posts) {
-        if (entry.stepId !== stepId || this.stateOf(entry) !== 'accepted') {
+        if (entry.stepId !== stepId || entry.scope === 'ownership' || this.stateOf(entry) !== 'accepted') {
           continue;
         }
         const id = groupKey(entry.stepId, entry.attempt, entry.scope);
@@ -449,7 +471,10 @@ export class RunBoard {
         };
         this.posts.push(entry);
         this.states.set(entry.seq, 'pending');
-        this.chars += entry.text.length;
+        if (!(entry.source === 'engine' && ENGINE_ONLY_KINDS.includes(entry.kind))) {
+          this.cappedPosts += 1;
+          this.chars += entry.text.length;
+        }
         const id = groupKey(entry.stepId, entry.attempt, entry.scope);
         const group = this.groups.get(id);
         if (group === undefined) {

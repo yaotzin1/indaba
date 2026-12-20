@@ -134,6 +134,7 @@ export {
   BoardKind,
   DEFAULT_BOARD_LIMITS,
   DEFAULT_READ_KINDS,
+  ENGINE_ONLY_KINDS,
   RunBoard,
 } from './mesh/board.js';
 export type { Digest, DigestSelection, ParsedPost, ParsedPosts } from './mesh/board-digest.js';
@@ -146,7 +147,7 @@ export {
   DEFAULT_MAX_ROUNDS,
   PingPongDetector,
 } from './mesh/consensus.js';
-export type { Contract, Intent, NegotiationDecider } from './mesh/intent.js';
+export type { Contract, Intent, NegotiationDecider, ParseIntentOptions } from './mesh/intent.js';
 export {
   contractSection,
   INTENT_INSTRUCTION,
@@ -155,9 +156,17 @@ export {
   NEGOTIATION_INSTRUCTION,
   parseContract,
   parseIntent,
+  pathsMeet,
 } from './mesh/intent.js';
 export type { ReplyTag } from './mesh/message.js';
 export { AgentMessage, MessageType, readReplyTag } from './mesh/message.js';
+export type { ContestDecision, OwnerAnswer, RequestOutcome } from './mesh/ownership.js';
+export {
+  MAX_REQUESTS_PER_CALL,
+  ownershipIntentInstruction,
+  parseContestDecision,
+  parseOwnerAnswer,
+} from './mesh/ownership.js';
 export type { ParticipantCall, RunnerParticipantOptions } from './mesh/runner-participant.js';
 export { RunnerParticipant } from './mesh/runner-participant.js';
 export type { ModelRate, SpanAttributes, SpanAttributeValue, SpanEvent } from './observability/index.js';
@@ -206,7 +215,7 @@ export type {
 } from './runner/index.js';
 export { DEFAULT_TIMEOUT_SECONDS, RunResult, runnerChain } from './runner/index.js';
 export { matchesAny, matchesGlob } from './support/glob.js';
-export type { Clock, EventDispatcher, IdGenerator } from './support/index.js';
+export type { Clock, EventDispatcher, IdGenerator, Timer } from './support/index.js';
 export { SimpleEventDispatcher } from './support/index.js';
 export type { MarkdownBlock, MarkdownDocument, MarkdownRun } from './text/markdown.js';
 export { markdownRunsText, readMarkdown } from './text/markdown.js';
@@ -235,6 +244,7 @@ export type {
   JsonObject,
   JsonValue,
   OutputBlockView,
+  OwnershipRequestView,
   ReadinessItemView,
   ReadinessRequest,
   ReadinessResponse,
@@ -431,6 +441,7 @@ export {
   SHELL_RUNNER,
   stepOf,
 } from './workflow/model.js';
+export { mayRoleChangePath, ownerOf, roleOwnsPath } from './workflow/ownership.js';
 export type {
   QuickAgent,
   QuickAgentResult,

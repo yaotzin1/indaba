@@ -50,11 +50,11 @@ All previews are on npm under the `next` tag. The CHANGELOG has the detail and t
 levels for agents (`specs/agent-permissions`); a debate arbiter and the decision ledger (`specs/debate-arbiter`); the
 OpenCode runner (`specs/opencode`). Built later, also outside the phases: parallel steps, the terminal application
 (`specs/tui-epic`: Home, run control, a pane for each running step), step stalls, host process containment, program
-lookup, run readiness, `plan --explain`, `indaba quick`, the model notice, the OpenClaw runner, and the `frozen` guard (`specs/frozen-guard`); the release table above
+lookup, run readiness, `plan --explain`, `indaba quick`, the model notice, the OpenClaw runner, the `frozen` guard (`specs/frozen-guard`), and path ownership (`specs/path-ownership`); the release table above
 says when each shipped.
 
-**Specified, not built**: `spec-ratchet-epic` (`context-selection`, plus hardened `item.id` templating on `step-fanout`; `frozen-guard` is built), `step-fanout`, `review-gate`, `question-contract`, `debate-findings`,
-`path-ownership`, `workflow-assistant`, `workflow-supervisor` (an advisory
+**Specified, not built**: `spec-ratchet-epic` (`context-selection`, plus hardened `item.id` templating on `step-fanout`; `frozen-guard` and `path-ownership` are built), `step-fanout`, `review-gate`, `question-contract`, `debate-findings`,
+`workflow-assistant`, `workflow-supervisor` (an advisory
 model for a workflow), `run-handover`, `landing-recheck`, `landing-bisection`, `resource-scopes`, `arbiter-send-back`, `limit-handoff`, `diff-comments`,
 `tracker-triggers`, `run-preview`, `run-integration`, `agent-cli-runners`, `runner-env-passthrough`,
 the spec digests (`H-5`) of `harness-epic`, `telemetry-epic` (`telemetry-model`, `telemetry-tui`, `telemetry-web`, `telemetry-history`; stages 1 to 5 done, first

@@ -18,12 +18,14 @@ import { Document, isMap, isScalar, parseAllDocuments, parseDocument } from 'yam
 export const PROJECT_CONFIG_FILE = 'indaba.config';
 
 /** The top-level sections the file may hold. */
-export const PROJECT_CONFIG_SECTIONS: readonly string[] = ['logging', 'parallel'];
+export const PROJECT_CONFIG_SECTIONS: readonly string[] = ['logging', 'parallel', 'ownership'];
 
 /** How many steps may run at once when nothing says otherwise (specs/parallel-steps, C-01). */
 export const DEFAULT_MAX_PARALLEL_STEPS = 1;
 /** How many times a step is put back to wait for another before it is admitted alone (specs/parallel-steps, C-08). */
 export const DEFAULT_MAX_WAITS = 3;
+/** Seconds a contested ownership rejection waits for a ruling before standing (specs/path-ownership, AC-09). */
+export const DEFAULT_CONTEST_TIMEOUT_SECONDS = 900;
 
 /** The `parallel:` section with every default filled (specs/parallel-steps, AC-01, AC-13). */
 export interface ResolvedParallel {
@@ -31,7 +33,13 @@ export interface ResolvedParallel {
   readonly maxWaits: number;
 }
 
+/** The `ownership:` section with every default filled (specs/path-ownership, AC-09). */
+export interface ResolvedOwnership {
+  readonly contestTimeoutSeconds: number;
+}
+
 const PARALLEL_KEYS = ['max_steps', 'max_waits'] as const;
+const OWNERSHIP_KEYS = ['contest_timeout_seconds'] as const;
 
 function wholeAtLeastOne(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1;
@@ -74,6 +82,35 @@ export function resolveParallel(section: unknown): {
   return { parallel: { maxSteps, maxWaits }, problems };
 }
 
+/** Reads the `ownership:` section. A value that is not a whole number of at least 1 is a problem naming its key, and takes its default. */
+export function resolveOwnership(section: unknown): {
+  readonly ownership: ResolvedOwnership;
+  readonly problems: readonly string[];
+} {
+  const problems: string[] = [];
+  let contestTimeoutSeconds = DEFAULT_CONTEST_TIMEOUT_SECONDS;
+  if (section !== undefined && section !== null) {
+    if (typeof section !== 'object' || Array.isArray(section)) {
+      problems.push('ownership must be a mapping (contest_timeout_seconds)');
+    } else {
+      const entries = section as Record<string, unknown>;
+      for (const key of Object.keys(entries)) {
+        if (!(OWNERSHIP_KEYS as readonly string[]).includes(key)) {
+          problems.push(`ownership.${key} is not a key of ownership (allowed: ${OWNERSHIP_KEYS.join(', ')})`);
+        }
+      }
+      if (entries.contest_timeout_seconds !== undefined && entries.contest_timeout_seconds !== null) {
+        if (wholeAtLeastOne(entries.contest_timeout_seconds)) {
+          contestTimeoutSeconds = entries.contest_timeout_seconds;
+        } else {
+          problems.push('ownership.contest_timeout_seconds must be a whole number of at least 1');
+        }
+      }
+    }
+  }
+  return { ownership: { contestTimeoutSeconds }, problems };
+}
+
 export interface ProjectConfig {
   /** The file read, or would be written. */
   readonly path: string;
@@ -82,6 +119,8 @@ export interface ProjectConfig {
   readonly logging: ResolvedLogging;
   /** The `parallel:` section, always present with its defaults filled. */
   readonly parallel: ResolvedParallel;
+  /** The `ownership:` section, always present with its defaults filled. */
+  readonly ownership: ResolvedOwnership;
   /** Every problem of the file, each naming the key (`logging.sinks[1].address`). Empty when it is valid. */
   readonly problems: readonly string[];
 }
@@ -171,11 +210,13 @@ export function parseProjectConfig(source: string, path = PROJECT_CONFIG_FILE): 
       present: true,
       logging: resolveLoggingSettings(undefined),
       parallel: resolveParallel(undefined).parallel,
+      ownership: resolveOwnership(undefined).ownership,
       problems: [problem],
     };
   }
   let section: unknown;
   let parallelSection: unknown;
+  let ownershipSection: unknown;
   if (value !== undefined && value !== null) {
     if (typeof value !== 'object' || Array.isArray(value)) {
       problems.push(
@@ -191,13 +232,23 @@ export function parseProjectConfig(source: string, path = PROJECT_CONFIG_FILE): 
       }
       section = (value as Record<string, unknown>).logging;
       parallelSection = (value as Record<string, unknown>).parallel;
+      ownershipSection = (value as Record<string, unknown>).ownership;
     }
   }
   const logging = resolveLoggingSettings(section);
   problems.push(...logging.problems.map((p) => `logging.${p}`));
   const resolved = resolveParallel(parallelSection);
   problems.push(...resolved.problems);
-  return { path, present: true, logging, parallel: resolved.parallel, problems };
+  const resolvedOwnership = resolveOwnership(ownershipSection);
+  problems.push(...resolvedOwnership.problems);
+  return {
+    path,
+    present: true,
+    logging,
+    parallel: resolved.parallel,
+    ownership: resolvedOwnership.ownership,
+    problems,
+  };
 }
 
 /** Reads `indaba.config` of `root`. A missing file is not a problem: everything takes its default. */
@@ -213,6 +264,7 @@ export async function readProjectConfig(root: string): Promise<ProjectConfig> {
         present: false,
         logging: resolveLoggingSettings(undefined),
         parallel: resolveParallel(undefined).parallel,
+        ownership: resolveOwnership(undefined).ownership,
         problems: [],
       };
     }

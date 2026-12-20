@@ -68,7 +68,7 @@ describe('the parallel section of indaba.config', () => {
 
   it('still names an unknown section, with parallel among the allowed ones', () => {
     expect(parseProjectConfig('paralel:\n  max_steps: 2\n').problems).toEqual([
-      'paralel is not a section of indaba.config (allowed: logging, parallel)',
+      'paralel is not a section of indaba.config (allowed: logging, parallel, ownership)',
     ]);
   });
 

@@ -43,6 +43,7 @@ import {
   isShellStep,
   McpUnavailableError,
   MessageType,
+  ownershipIntentInstruction,
   PermissionLevel,
   parseBoardLines,
   parseFrozenWaivers,
@@ -133,6 +134,8 @@ export interface StepRunOptions {
   readonly debate?: DebateObserver | undefined;
   /** The step's baseline, so that the engine's own writes during the step are not held against it. */
   readonly baseline?: ReadBaseline | undefined;
+  /** Settled ownership outcomes and earlier own-path diff for an AC-07 continuation or intent repeat (specs/path-ownership). */
+  readonly ownershipContext?: string | undefined;
 }
 
 const BOARD_KIND_OF: Record<MessageType, BoardKind> = {
@@ -561,17 +564,23 @@ export class StepExecutor {
     span: Span,
     options: StepRunOptions = {},
   ): Promise<
-    | { readonly ok: true; readonly intent: Intent; readonly ignored: number }
+    | {
+        readonly ok: true;
+        readonly intent: Intent;
+        readonly ignored: number;
+        readonly ignoredRequests: number;
+      }
     | { readonly ok: false; readonly outcome: StepOutcome }
   > {
     if (isShellStep(step)) {
       return {
         ok: true,
         ...parseIntent(step.id, (step.touches ?? []).map((path) => `INTENT ${path}`).join('\n')),
+        ignoredRequests: 0,
       };
     }
     if (isConsensusStep(step)) {
-      return { ok: true, ...parseIntent(step.id, '') };
+      return { ok: true, ...parseIntent(step.id, ''), ignoredRequests: 0 };
     }
     try {
       const plan = planForStep(step, workflow);
@@ -586,12 +595,17 @@ export class StepExecutor {
       );
       const digest = this.digestFor(step, workflow, span, options);
       const inputsSection = this.inputsSection(step, workflow);
+      const ownersSection =
+        workflow.owners === undefined ? '' : ownershipIntentInstruction(workflow.owners, step.role);
       const prompt = [
         `# Role: ${step.role ?? 'agent'}`,
         `## Goal\n${step.goal}`,
         ...(inputsSection === undefined ? [] : [inputsSection]),
         ...(digest === undefined ? [] : [`## The board: notes from earlier steps\n${digest}`]),
-        `## Before you start\n${INTENT_INSTRUCTION}`,
+        ...(options.ownershipContext === undefined
+          ? []
+          : [`## Ownership request outcomes\n${options.ownershipContext}`]),
+        `## Before you start\n${INTENT_INSTRUCTION}${ownersSection === '' ? '' : `\n\n${ownersSection}`}`,
       ].join('\n\n');
       const request: RunRequest = {
         prompt,
@@ -617,7 +631,80 @@ ${this.prompts.tail(result.failureText())}`),
           ),
         };
       }
-      return { ok: true, ...parseIntent(step.id, result.output) };
+      const ownerRoles = workflow.owners === undefined ? undefined : Object.keys(workflow.owners);
+      const parsed = parseIntent(
+        step.id,
+        result.output,
+        ownerRoles === undefined
+          ? undefined
+          : { owners: ownerRoles, ...(step.role === undefined ? {} : { stepRole: step.role }) },
+      );
+      return {
+        ok: true,
+        intent: parsed.intent,
+        ignored: parsed.ignored,
+        ignoredRequests: parsed.ignoredRequests ?? 0,
+      };
+    } catch (error) {
+      if (options.signal?.aborted === true) {
+        return { ok: false, outcome: StepOutcome.cancelled() };
+      }
+      if (error instanceof IndabaError) {
+        return { ok: false, outcome: StepOutcome.failed(this.redact(error.message)) };
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Executes a single agent call for an engine-synthesised role step (such as a path-ownership owner call or contest
+   * decision, specs/path-ownership AC-10..AC-14) and returns the raw output text on success.
+   */
+  async callRole(
+    step: StepDefinition,
+    workflow: WorkflowDefinition,
+    workdir: string,
+    span: Span,
+    options: StepRunOptions = {},
+  ): Promise<
+    { readonly ok: true; readonly output: string } | { readonly ok: false; readonly outcome: StepOutcome }
+  > {
+    try {
+      const plan = planForStep(step, workflow);
+      const chain = this.chainRunner(
+        plan,
+        workflow,
+        step,
+        step.role,
+        span,
+        plan.names[0] ?? '',
+        options.signal,
+      );
+      const request: RunRequest = {
+        prompt: this.prompts.build(step, options.feedback),
+        workdir,
+        ...(plan.model !== undefined ? { model: plan.model } : {}),
+        timeoutSeconds: stepTimeoutSeconds(step, this.timeoutSeconds),
+        ...(step.permissions !== undefined && step.permissions.level !== PermissionLevel.Full
+          ? { permissions: step.permissions }
+          : {}),
+        ...(step.permissions?.level !== undefined ? { permissionLevel: step.permissions.level } : {}),
+        ...(plan.agent !== undefined ? { agent: plan.agent } : {}),
+      };
+      const result = await chain.run(request, options.signal);
+      if (options.signal?.aborted === true) {
+        return { ok: false, outcome: StepOutcome.cancelled() };
+      }
+      if (!result.succeeded()) {
+        return {
+          ok: false,
+          outcome: this.redacted(
+            StepOutcome.failed(`Runner ${chain.name} exited with code ${result.exitCode}.
+${this.prompts.tail(result.failureText())}`),
+          ),
+        };
+      }
+      return { ok: true, output: result.output };
     } catch (error) {
       if (options.signal?.aborted === true) {
         return { ok: false, outcome: StepOutcome.cancelled() };
@@ -657,6 +744,7 @@ ${this.prompts.tail(result.failureText())}`),
         this.digestFor(step, workflow, span, options),
         options.contract,
         this.inputsSection(step, workflow),
+        options.ownershipContext,
       ),
       workdir,
       ...(plan.model !== undefined ? { model: plan.model } : {}),

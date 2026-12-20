@@ -4,6 +4,7 @@ import {
   formatModelNotice,
   formatOutputBlockHeader,
   modelNotices,
+  type OwnershipRequestView,
   outputBlockHeaders,
   type RunState,
   readMarkdown,
@@ -152,7 +153,12 @@ function listRows(run: RunState, ui: UiState, layout: Layout, options: ScreenOpt
   });
 }
 
-function infoRows(step: StepView, width: number, ascii: boolean): Row[] {
+function infoRows(
+  step: StepView,
+  width: number,
+  ascii: boolean,
+  requests: readonly OwnershipRequestView[] = [],
+): Row[] {
   const rows: Row[] = [];
   const add = (text: string, tone: Tone = 'normal'): void => {
     rows.push(row(clip(text, width, ascii), tone));
@@ -178,6 +184,10 @@ function infoRows(step: StepView, width: number, ascii: boolean): Row[] {
   }
   if (step.consensus !== undefined) {
     add(`consensus: ${safe(step.consensus.outcome)} after ${step.consensus.rounds} round(s)`, 'accent');
+  }
+  for (const req of requests) {
+    const tone: Tone = req.status === 'accepted' ? 'good' : req.status === 'open' ? 'info' : 'warn';
+    add(`change request ${safe(req.id)} -> owner ${safe(req.owner)}: ${safe(req.status)}`, tone);
   }
   for (const line of reasonLines(step)) {
     add(`reason: ${line}`, 'bad');
@@ -322,7 +332,8 @@ function detailRows(
 
   // keep at least two rows for the output, so a long list of facts never hides it
   const room = Math.max(0, layout.detailRows - 3);
-  const info = infoRows(step, width, options.ascii).slice(0, room);
+  const stepRequests = (run.ownershipRequests ?? []).filter((req) => req.stepId === step.id);
+  const info = infoRows(step, width, options.ascii, stepRequests).slice(0, room);
 
   // a long line is wrapped over several rows, so scrolling counts rows as they are drawn
   const lines = outputWrapped(step, width, options.ascii, ui.source);

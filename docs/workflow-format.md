@@ -80,6 +80,7 @@ This is `examples/task-pipeline.workflow.ai.yml`; `examples/mcp.workflow.ai.yml`
 | `name` | yes | Non-empty string; names the trace (`indaba.task <name>`) |
 | `artifacts` | no | Map of name to a path string. Names a path once so steps can refer to it |
 | `roles` | no | Map of role name to a role (see below). Needed by any step that uses `role` |
+| `owners` | no | Map of role name to a non-empty list of project-relative paths or globs that only that role may change directly (see [Path ownership](#path-ownership-owners)) |
 | `steps` | yes | A list with at least one step |
 | `mcp_servers` | no | Map of server name to a Model Context Protocol server |
 | `max_parallel` | no | A whole number of at least 1. The most steps this workflow lets run at once; it lowers the limit of the run and never raises it. See [Steps at the same time](#steps-at-the-same-time-max_parallel). **Steps that work in a worktree then run in forks of the run's worktree** |
@@ -109,6 +110,37 @@ isolated step that succeeds.
 
 A role named in a step must exist (`step "x" uses unknown role "y"`). Role names may be any string; keep
 to letters, digits, `_` and `-`.
+
+### Path ownership (`owners`)
+
+Top-level `owners` maps a role name (declared under `roles`, never using the `shell` runner) to a non-empty list
+of project-relative paths or globs that only that role may change directly:
+
+```yaml
+owners:
+  core:
+    - "src/core/**"
+  contracts:
+    - "api/*.proto"
+```
+
+- Every other role may read owned paths and may not edit, delete, or rename them directly.
+- Two roles owning the exact same literal path fail validation; overlapping globs emit a validation warning.
+- In a parallel run (`max_parallel` / `--parallel` > 1), the intent instruction lists owned paths and lets agents
+  ask the owner via `REQUEST <owner role>: <what and why>` (at most 5 per call); paths owned by another role are
+  stripped from `INTENT` lines and refused in `SPLIT` proposals.
+- When a non-owner step edits owned paths in its worktree anyway (whether running in parallel or with a limit of
+  1), nothing lands yet: the engine splits the diff (`splitDiffByPaths`), queues a `change_request` to each
+  touched owner in board order, frees the step's slot, runs owner calls one at a time per owner (retrying once on
+  out-of-scope edits), and then continues the step in a fresh fork holding every accepted change. Touching an
+  owned path again in that continuation or in a conflict resolution fails the step with
+  `change request to <owner> not granted: <outcome and reason>`.
+- An owner answers by editing only its owned paths or by replying `REJECT: <reason>` with `INSTEAD: <alternative>`.
+  A requester may contest a rejection once (`CONTEST: <reason>`), starting a debate between the two roles and,
+  without consensus, the arbiter bounded by `ownership.contest_timeout_seconds` in `indaba.config` (default `900`).
+- Every request, answer, and contest is recorded on the board (`change_request`, `request_answer`), traced under
+  an `indaba.ownership.call` span, and logged without agent text; see
+  [path-ownership.workflow.ai.yml](../examples/path-ownership.workflow.ai.yml).
 
 ### `steps`
 

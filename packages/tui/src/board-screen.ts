@@ -40,6 +40,8 @@ export const KIND_MARKS: Readonly<Record<BoardEntryKind, Mark>> = {
   tool_intent: { glyph: '⚙', ascii: '$', word: 'Tool request' },
   intent: { glyph: '➤', ascii: '~', word: 'Intent' },
   contract: { glyph: '§', ascii: '@', word: 'Contract' },
+  change_request: { glyph: '⇄', ascii: '&', word: 'Change request' },
+  request_answer: { glyph: '✓', ascii: '*', word: 'Request answer' },
 };
 
 const STATE_WORD: Readonly<Record<BoardEntryState, string>> = {

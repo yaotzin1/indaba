@@ -3,6 +3,7 @@ import {
   formatOutputBlockHeader,
   type ModelNotice,
   modelNotices,
+  type OwnershipRequestView,
   outputBlockHeaders,
   type StepFailureRoute,
   type StepView,
@@ -349,13 +350,15 @@ export interface StepPanelProps {
   readonly structureKnown: boolean;
   readonly retriedBy: readonly string[];
   readonly now: number;
+  /** Ownership change requests sent by this step (specs/path-ownership, AC-16). */
+  readonly ownershipRequests?: readonly OwnershipRequestView[];
   /** Fetches the kept messages of this step's debate; absent where the panel is shown without a server. */
   readonly loadDiscussion?: () => Promise<DiscussionView | undefined>;
 }
 
 /** A selected step: what happened in it, what happens if it fails, its tries and its output. */
 export function StepPanel(props: StepPanelProps): ReactElement {
-  const { node, structureKnown, retriedBy, now, loadDiscussion } = props;
+  const { node, structureKnown, retriedBy, now, ownershipRequests, loadDiscussion } = props;
   const step = node.step;
   const status = step?.status ?? 'PENDING';
   const look = stepLook(status);
@@ -382,6 +385,19 @@ export function StepPanel(props: StepPanelProps): ReactElement {
         : null,
     ),
     h(Section, { title: heading }, ...happened(node)),
+    ownershipRequests !== undefined && ownershipRequests.length > 0
+      ? h(
+          Section,
+          { title: messages.step.ownershipTitle },
+          h(
+            'ul',
+            null,
+            ...ownershipRequests.map((req) =>
+              h('li', { key: req.id }, messages.step.ownershipLine(req.id, req.owner, req.status)),
+            ),
+          ),
+        )
+      : null,
     step?.consensus !== undefined && loadDiscussion !== undefined
       ? h(Discussion, { key: node.id, load: loadDiscussion })
       : null,

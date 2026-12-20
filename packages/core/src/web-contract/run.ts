@@ -147,9 +147,19 @@ export interface StepStructure {
   readonly onFailure: StepFailureRoute | undefined;
 }
 
+/** One change request to a path owner as shown in run views (specs/path-ownership, AC-16). */
+export interface OwnershipRequestView {
+  readonly id: string;
+  readonly stepId: string;
+  readonly owner: string;
+  readonly status: 'open' | 'accepted' | 'rejected' | 'failed' | 'withdrawn';
+  readonly startedAt: string;
+  readonly endedAt?: string | undefined;
+}
+
 /** What a span id belongs to; internal to the reducer that builds {@link RunState}. */
 export interface SpanOwner {
-  readonly kind: 'root' | 'step' | 'runner' | 'wait' | 'other';
+  readonly kind: 'root' | 'step' | 'runner' | 'wait' | 'ownership' | 'other';
   readonly stepId: string | undefined;
 }
 
@@ -175,6 +185,8 @@ export interface RunState {
   readonly reasoningTokens: number | null;
   /** Lines the view could not make sense of, newest last. */
   readonly notes: readonly string[];
+  /** Open and settled ownership requests of the run (specs/path-ownership, AC-16); absent when none occurred. */
+  readonly ownershipRequests?: readonly OwnershipRequestView[];
   /** span id to what it belongs to; internal to the reducer. */
   readonly owners: Readonly<Record<string, SpanOwner>>;
 }

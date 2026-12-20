@@ -24,6 +24,7 @@ export type {
   MarkdownRun,
   ModelNotice,
   OutputBlockHeader,
+  OwnershipRequestView,
   ReadinessItemView,
   ReadinessProbe,
   ReadinessReport,
@@ -79,14 +80,16 @@ export {
 export { DISCUSSION_DIRECTORY, DiscussionStore, discussionOf } from './arbiter/discussions.js';
 export type { DecisionLedgerOptions, LedgerEntry, MemoKey } from './arbiter/ledger.js';
 export { DecisionLedger, LEDGER_DIRECTORY } from './arbiter/ledger.js';
-export type { ProjectConfig, ResolvedParallel } from './config/project-config.js';
+export type { ProjectConfig, ResolvedOwnership, ResolvedParallel } from './config/project-config.js';
 export {
+  DEFAULT_CONTEST_TIMEOUT_SECONDS,
   DEFAULT_MAX_PARALLEL_STEPS,
   DEFAULT_MAX_WAITS,
   PROJECT_CONFIG_FILE,
   PROJECT_CONFIG_SECTIONS,
   parseProjectConfig,
   readProjectConfig,
+  resolveOwnership,
   resolveParallel,
   writeLoggingConfig,
 } from './config/project-config.js';
@@ -157,7 +160,7 @@ export type {
 export { DEFAULT_RETRY_DELAY_MS, RemoteLogSink } from './observability/remote-log-sink.js';
 export type { CollectorAddress } from './observability/remote-transport.js';
 export { authorizationOf, parseCollectorAddress } from './observability/remote-transport.js';
-export { RandomIdGenerator, SystemClock } from './observability/system.js';
+export { RandomIdGenerator, SystemClock, SystemTimer } from './observability/system.js';
 export type { Path, Problem } from './parser/diagnose.js';
 export { pathText } from './parser/diagnose.js';
 export { ErrorBag } from './parser/error-bag.js';
@@ -199,6 +202,7 @@ export {
   workPath,
 } from './work-graph/history.js';
 export { readWorkSettings, writeWorkSettings } from './work-graph/settings.js';
+export { diffPaths, splitDiffByPaths } from './workspace/diff-split.js';
 export type { GitOptions, GitRunOptions } from './workspace/git.js';
 export { Git } from './workspace/git.js';
 export { GitWorktree } from './workspace/git-worktree.js';

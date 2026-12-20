@@ -6,6 +6,7 @@ import {
   Isolation,
   isConsensusStep,
   isShellStep,
+  pathsMeet,
   SHELL_RUNNER,
   WorkflowValidationError,
 } from '@indaba/core';
@@ -13,6 +14,15 @@ import { isValidFrozenGlob } from '../guard/frozen-guard.js';
 
 const NAME = /^[A-Za-z0-9_-]+$/;
 const HTTP_URL = /^https?:\/\/\S+$/i;
+const WILDCARD = /[*?[{]/;
+
+function normalizeLiteral(path: string): string {
+  let clean = path.trim().replaceAll('\\', '/');
+  while (clean.startsWith('./')) {
+    clean = clean.slice(2);
+  }
+  return clean.endsWith('/') ? clean.slice(0, -1) : clean;
+}
 
 /** Whether a declared role names the shell runner, first or as a fallback. */
 export function roleNamesShellRunner(workflow: WorkflowDefinition, name: string): boolean {
@@ -59,6 +69,26 @@ export class WorkflowValidator {
           warnings.push(
             `${at} declares permissions but no acp runner is in its chain: only the scope guard enforces them, after the step has run.`,
           );
+        }
+      }
+    }
+    if (workflow.owners !== undefined) {
+      const entries = Object.entries(workflow.owners);
+      for (let i = 0; i < entries.length; i += 1) {
+        const left = entries[i];
+        if (left === undefined) {
+          continue;
+        }
+        for (let j = i + 1; j < entries.length; j += 1) {
+          const right = entries[j];
+          if (right === undefined) {
+            continue;
+          }
+          if (pathsMeet(left[1], right[1])) {
+            warnings.push(
+              `owners "${left[0]}" and "${right[0]}" have overlapping path patterns; declare distinct paths so requests go to one owner.`,
+            );
+          }
         }
       }
     }
@@ -157,6 +187,34 @@ export class WorkflowValidator {
       for (const name of role.mcp) {
         if (!hasServer(name)) {
           errors.push(`role "${role.name}" uses unknown MCP server "${name}"`);
+        }
+      }
+    }
+
+    if (workflow.owners !== undefined) {
+      const literalOwners = new Map<string, string>();
+      for (const [role, paths] of Object.entries(workflow.owners)) {
+        if (!hasRole(role)) {
+          errors.push(`owners.${role}: role "${role}" is not declared under roles`);
+        } else if (roleNamesShellRunner(workflow, role)) {
+          errors.push(
+            `owners.${role}: role "${role}" uses the shell runner and cannot answer ownership change requests`,
+          );
+        }
+        if (paths.length === 0) {
+          errors.push(`owners.${role}: owner "${role}" must declare a non-empty list of paths`);
+        }
+        for (const path of paths) {
+          if (WILDCARD.test(path)) {
+            continue;
+          }
+          const normalized = normalizeLiteral(path);
+          const existing = literalOwners.get(normalized);
+          if (existing !== undefined && existing !== role) {
+            errors.push(`owners.${role}: path "${path}" is already owned by role "${existing}"`);
+          } else {
+            literalOwners.set(normalized, role);
+          }
         }
       }
     }

@@ -6,11 +6,13 @@ import type {
   GuardBaseline,
   IdGenerator,
   Intent,
+  Logger,
   NegotiationDecider,
   ReadinessReport,
   ResolvedInputs,
   Span,
   StepDefinition,
+  Timer,
   Tracer,
   WorkflowDefinition,
 } from '@indaba/core';
@@ -21,8 +23,13 @@ import {
   DagBuilder,
   FailureAction,
   IndabaError,
+  MAX_REQUESTS_PER_CALL,
   McpUnavailableError,
+  mayRoleChangePath,
+  noopLogger,
+  ownerOf,
   RunBoard,
+  roleOwnsPath,
   runsInProject,
   SpanStatus,
   StepState,
@@ -30,10 +37,13 @@ import {
   StepStatusChanged,
   WorkspaceError,
 } from '@indaba/core';
+import { DEFAULT_CONTEST_TIMEOUT_SECONDS } from '../config/project-config.js';
 import { loadStepGuardBaselines, saveStepGuardBaselines } from '../guard/baseline-store.js';
 import { inputsAttributes, inputsEvent } from '../inputs/section.js';
+import { SystemTimer } from '../observability/system.js';
 import { readinessAttributes } from '../readiness/attributes.js';
 import { describeStructure, WORKFLOW_STRUCTURE_ATTRIBUTE } from '../trace/structure.js';
+import { diffPaths, splitDiffByPaths } from '../workspace/diff-split.js';
 import type { ReadBaseline } from '../workspace/read-baseline.js';
 import {
   type ForkableWorkspace,
@@ -44,8 +54,9 @@ import {
   type WorkspaceCheckpoint,
   type WorkspaceManager,
 } from '../workspace/workspace.js';
-import { Coordination, type Decision } from './coordination.js';
+import { Coordination, type Decision, describe } from './coordination.js';
 import { StepOutcome, WorkflowResult, WorkflowStatus } from './outcome.js';
+import { continuationPromptSection, formatOwnershipOutcomes, OwnershipCoordinator } from './ownership.js';
 import { Resolver } from './resolution.js';
 import { describeStallFinding } from './stall.js';
 import type { StepExecutor } from './step-executor.js';
@@ -86,6 +97,12 @@ export interface WorkflowEngineOptions {
     readonly limits?: Partial<BoardLimits>;
     readonly redact?: (text: string) => string;
   };
+  /** Injected deadline timer for ownership contests (specs/path-ownership, AC-09); defaults to `SystemTimer`. */
+  readonly timer?: Timer;
+  /** Seconds an ownership contest waits for a ruling before standing (specs/path-ownership, AC-09). Default 900. */
+  readonly contestTimeoutSeconds?: number;
+  /** Structured logger for engine ownership records (specs/path-ownership, AC-18); defaults to `noopLogger`. */
+  readonly logger?: Logger;
 }
 
 export interface RunOptions {
@@ -122,6 +139,9 @@ export class WorkflowEngine {
   private readonly maxParallelSource: ParallelSource;
   private readonly maxWaits: number;
   private readonly negotiationDecider: NegotiationDecider | undefined;
+  private readonly timer: Timer;
+  private readonly contestTimeoutSeconds: number;
+  private readonly logger: Logger;
 
   constructor(options: WorkflowEngineOptions) {
     this.executor = options.executor;
@@ -137,6 +157,9 @@ export class WorkflowEngine {
     this.maxParallelSource = options.maxParallelSource ?? 'default';
     this.maxWaits = options.maxWaits ?? 3;
     this.negotiationDecider = options.negotiationDecider;
+    this.timer = options.timer ?? new SystemTimer();
+    this.contestTimeoutSeconds = options.contestTimeoutSeconds ?? DEFAULT_CONTEST_TIMEOUT_SECONDS;
+    this.logger = options.logger ?? noopLogger;
   }
 
   async run(workflow: WorkflowDefinition, options: RunOptions = {}): Promise<WorkflowResult> {
@@ -240,6 +263,12 @@ export class WorkflowEngine {
     let reason: string | undefined;
     let failure: { readonly error: unknown } | undefined;
 
+    interface DeferredOwnership {
+      readonly ownDiff: string;
+      readonly requests: readonly { readonly owner: string; readonly ownedDiff: string }[];
+      readonly ignoredRequests: number;
+      readonly spanId: string;
+    }
     interface Finished {
       readonly outcome: StepOutcome;
       readonly attempt: number;
@@ -247,6 +276,12 @@ export class WorkflowEngine {
       readonly workspace: Workspace | undefined;
       /** Set when the step was put back to wait for this step instead of running (AC-13, AC-16); `outcome` is then not read. */
       readonly putBack?: string;
+      /** Set when an intent call sent ownership requests and the step freed its slot to wait (specs/path-ownership, AC-06). */
+      readonly waitingOnOwner?: boolean;
+      /** Set when a first landing touched owned paths and deferred to change requests (specs/path-ownership, AC-07). */
+      readonly deferredOwnership?: DeferredOwnership;
+      /** True when this pool entry was an owner call rather than a workflow step. */
+      readonly ownerCall?: boolean;
     }
     const pool = new StepPool<Finished>(signal);
     const byId = new Map(order.map((step) => [step.id, step]));
@@ -345,6 +380,35 @@ export class WorkflowEngine {
     };
     /** The intents of the steps that passed the check and are not COMPLETED yet. */
     const working = new Map<string, Intent>();
+    /** Settles a landing that conflicts (specs/parallel-steps, AC-24) and remembers what each step said and what landed. */
+    const resolver = new Resolver({ executor: this.executor, tracer: this.tracer, board, root, workflow });
+    /** Path-ownership coordinator when `workflow.owners` is declared (specs/path-ownership). */
+    const hasOwners = workflow.owners !== undefined && Object.keys(workflow.owners).length > 0;
+    const ownership = hasOwners
+      ? new OwnershipCoordinator({
+          executor: this.executor,
+          tracer: this.tracer,
+          board,
+          root,
+          workflow,
+          taskId,
+          runWorkspace,
+          underWorkspaceLock,
+          remove,
+          resolver,
+          exportPatch: (ws) => this.exportPatch(workflow, ws, projectDir),
+          timer: this.timer,
+          contestTimeoutSeconds: this.contestTimeoutSeconds,
+          logger: this.logger,
+          redact: this.boardOptions.redact,
+        })
+      : undefined;
+    const waitingForOwnership = new Set<string>();
+    const pendingContinuations = new Map<
+      string,
+      { readonly ownDiff: string; readonly ignoredRequests: number }
+    >();
+    const declaredSummaries = new Map<string, { readonly intent: string; readonly contract?: string }>();
     /** With the limit above 1 the steps that work in a worktree say what they will change before they start (AC-09). */
     const coordination =
       limit > 1
@@ -359,20 +423,29 @@ export class WorkflowEngine {
             workdir: async () => (await runWorkspace()).path(),
             working,
             attemptOf: (id) => (states.get(id)?.attempts() ?? 0) + 1,
+            ...(ownership === undefined
+              ? {}
+              : {
+                  ownershipContextOf: (id) => {
+                    const { outcomes, ignoredRequests } = ownership.consumeStepOutcomes(id);
+                    return outcomes.length === 0 && ignoredRequests === 0
+                      ? undefined
+                      : formatOwnershipOutcomes(outcomes, ignoredRequests);
+                  },
+                }),
           })
         : undefined;
-    /** Settles a landing that conflicts (specs/parallel-steps, AC-24) and remembers what each step said and what landed. */
-    const resolver = new Resolver({ executor: this.executor, tracer: this.tracer, board, root, workflow });
 
     /** Starts one step in the pool: its workspace, its staged artifacts, then the attempt. */
     const startStep = (
       step: StepDefinition,
       state: StepState,
       decision?: Promise<Decision | undefined>,
+      continuation?: { readonly ownDiff: string; readonly ignoredRequests: number },
     ): void => {
       const work = async (stepSignal: AbortSignal, contract: string | undefined): Promise<Finished> => {
         let current: Workspace | undefined;
-        /** The run worktree and the step's fork of it: set only when the step runs in a worktree of its own (limit above 1). */
+        /** The run worktree and the step's fork of it: set when parallel (`limit > 1`) or when `owners` is declared (AC-07, AC-08). */
         let parent: ForkableWorkspace | undefined;
         let own: Workspace | undefined;
         const attempt = state.attempts() + 1;
@@ -380,7 +453,7 @@ export class WorkflowEngine {
           const run = await runWorkspace();
           isolated.add(step.id);
           current = run;
-          if (limit > 1 && isForkable(run)) {
+          if ((limit > 1 || hasOwners) && isForkable(run)) {
             try {
               own = await underWorkspaceLock(() => run.fork(step.id));
               parent = run;
@@ -395,11 +468,21 @@ export class WorkflowEngine {
         }
         const forked = own;
         const forkedFrom = parent;
+        let ownershipContext: string | undefined;
+        if (continuation !== undefined && ownership !== undefined) {
+          const { outcomes, ignoredRequests } = ownership.consumeStepOutcomes(step.id);
+          ownershipContext = continuationPromptSection({
+            ownDiff: continuation.ownDiff,
+            outcomes,
+            ignoredRequests: continuation.ignoredRequests + ignoredRequests,
+          });
+        }
         try {
           const workdir = current === undefined ? projectDir : current.path();
           if (workdir !== projectDir) {
             await this.stageArtifacts(step, projectDir, workdir);
           }
+          let deferredOwnership: DeferredOwnership | undefined;
           const outcome = await this.execute(step, workflow, state, taskId, root, workdir, {
             feedback: feedback.get(step.id),
             onOutput: output(step.id),
@@ -408,13 +491,15 @@ export class WorkflowEngine {
             attempt,
             workspace: current,
             contract,
+            ownershipContext,
             baselines,
             guardBaselines,
             land:
               forked !== undefined && forkedFrom !== undefined
-                ? () =>
-                    this.land(
+                ? async (stepSpanId) => {
+                    const landed = await this.land(
                       step,
+                      workflow,
                       forkedFrom,
                       forked,
                       stepSignal,
@@ -423,11 +508,24 @@ export class WorkflowEngine {
                       resolver,
                       () => this.exportPatch(workflow, forkedFrom, projectDir),
                       guardBaselines.get(step.id),
-                    )
+                      ownership,
+                      continuation !== undefined,
+                    );
+                    if (landed !== undefined && 'deferred' in landed) {
+                      deferredOwnership = { ...landed.deferred, spanId: stepSpanId };
+                      return { deferred: true };
+                    }
+                    return landed;
+                  }
                 : undefined,
           });
           // A fork's change is in the run worktree and its patch is written by the landing: nothing is left to export.
-          return { outcome, attempt, workspace: forked === undefined ? current : undefined };
+          return {
+            outcome,
+            attempt,
+            workspace: forked === undefined ? current : undefined,
+            ...(deferredOwnership !== undefined ? { deferredOwnership } : {}),
+          };
         } finally {
           if (forked !== undefined) {
             await remove(forked);
@@ -442,8 +540,16 @@ export class WorkflowEngine {
             working.delete(step.id);
             return { outcome: StepOutcome.cancelled(), attempt: state.attempts() + 1, workspace: undefined };
           }
-          if (decided?.kind !== 'wait') {
+          if (decided?.kind !== 'wait' && decided?.kind !== 'requests') {
             await closeWait(step.id);
+          }
+          if (decided?.kind === 'requests') {
+            return {
+              outcome: StepOutcome.ok(),
+              attempt: state.attempts() + 1,
+              workspace: undefined,
+              waitingOnOwner: true,
+            };
           }
           if (decided?.kind === 'wait') {
             return {
@@ -462,6 +568,10 @@ export class WorkflowEngine {
           contract = decided?.contract === undefined ? undefined : contractSection(decided.contract);
           if (decided?.kind === 'go') {
             resolver.declare(step.id, decided.intent, contract);
+            declaredSummaries.set(step.id, {
+              intent: describe(decided.intent),
+              ...(contract === undefined ? {} : { contract }),
+            });
           }
         }
         try {
@@ -476,45 +586,88 @@ export class WorkflowEngine {
       for (;;) {
         const unfinished = order.some((step) => states.get(step.id)?.status() !== StepStatus.Completed);
         if (!halted && signal?.aborted === true && unfinished) {
+          ownership?.withdrawAll('The run was cancelled.');
           halt(WorkflowStatus.Cancelled, 'The run was cancelled.');
         }
         if (!halted) {
           const admitted = admit({
-            // A step put back to wait is not offered until the step it waits for is COMPLETED (AC-13); it keeps its place.
-            order: order.filter((step) => !isBlocked(step.id)),
+            // A step put back to wait (for another step or for an owner) is not offered until unblocked; it keeps its place.
+            order: order.filter((step) => !isBlocked(step.id) && !waitingForOwnership.has(step.id)),
             states: new Map([...states].map(([id, state]) => [id, state.status()])),
             running: new Set(pool.ids()),
             waiting: waits,
             limit,
             maxWaits,
-            ownerQueue: [],
+            ownerQueue: ownership === undefined ? [] : [...ownership.readyOwners()],
             runsInProject: (step) => runsInProject(step, isolated),
             halted,
           });
           const picked: { readonly step: StepDefinition; readonly state: StepState }[] = [];
           for (const admission of admitted) {
+            if (admission.kind === 'owner' && ownership !== undefined) {
+              const claimed = ownership.claimNextForOwner(admission.role);
+              if (claimed !== undefined) {
+                pool.start(claimed.poolId, async (ownerSignal) => {
+                  await claimed.run(ownerSignal);
+                  return {
+                    outcome: StepOutcome.ok(),
+                    attempt: 1,
+                    workspace: undefined,
+                    ownerCall: true,
+                  };
+                });
+              }
+              continue;
+            }
             const step = admission.kind === 'step' ? byId.get(admission.stepId) : undefined;
             const state = step === undefined ? undefined : states.get(step.id);
             if (step !== undefined && state !== undefined) {
               picked.push({ step, state });
             }
           }
-          // The steps admitted together that work in a worktree say what they will change, and the engine decides what each does
-          // next (AC-09 to AC-16). With the limit at 1 there is no one to meet and nothing is asked.
+          // The steps admitted together that work in a worktree (and are not resuming an AC-07 continuation) say what
+          // they will change, and the engine decides what each does next (AC-09 to AC-16).
           const coordinated = picked
-            .filter(({ step }) => !runsInProject(step, isolated))
+            .filter(({ step }) => !runsInProject(step, isolated) && !pendingContinuations.has(step.id))
             .map(({ step }) => step);
           const decisions =
             coordination !== undefined && coordinated.length > 0
-              ? coordination.coordinate(coordinated)
+              ? coordination.coordinate(coordinated).then((all) => {
+                  if (ownership !== undefined) {
+                    // AC-10: requests produced in the same turn are written in topological order of requesting steps.
+                    for (const step of coordinated) {
+                      const decided = all.get(step.id);
+                      if (decided?.kind === 'requests') {
+                        const attempt = (states.get(step.id)?.attempts() ?? 0) + 1;
+                        for (const req of decided.requests) {
+                          ownership.enqueue({
+                            requesterStep: step,
+                            attempt,
+                            owner: req.owner,
+                            text: req.text,
+                            intentSummary: describe(decided.intent),
+                          });
+                        }
+                        ownership.recordIgnoredRequests(step.id, decided.ignoredRequests);
+                        waitingForOwnership.add(step.id);
+                      }
+                    }
+                  }
+                  return all;
+                })
               : undefined;
           for (const { step, state } of picked) {
+            const continuation = pendingContinuations.get(step.id);
+            if (continuation !== undefined) {
+              pendingContinuations.delete(step.id);
+            }
             startStep(
               step,
               state,
               decisions !== undefined && coordinated.includes(step)
                 ? decisions.then((all) => all.get(step.id))
                 : undefined,
+              continuation,
             );
           }
         }
@@ -526,20 +679,82 @@ export class WorkflowEngine {
         if (!settled.result.ok) {
           throw settled.result.error;
         }
+        if (settled.result.value.ownerCall === true) {
+          if (ownership !== undefined) {
+            for (const waitingId of [...waitingForOwnership]) {
+              if (!ownership.hasOpenRequests(waitingId)) {
+                waitingForOwnership.delete(waitingId);
+                await closeWait(waitingId);
+              }
+            }
+          }
+          continue;
+        }
         const step = byId.get(settled.id);
         const state = states.get(settled.id);
         if (step === undefined || state === undefined) {
           continue;
         }
-        const { outcome, attempt, workspace: current, putBack } = settled.result.value;
+        const {
+          outcome,
+          attempt,
+          workspace: current,
+          putBack,
+          waitingOnOwner,
+          deferredOwnership,
+        } = settled.result.value;
 
         const abortedFor = retryAborted.get(step.id);
         if (abortedFor !== undefined) {
           // A retry reset it while it ran (AC-28): whatever it ended as, it goes back to PENDING and settles nothing.
           retryAborted.delete(step.id);
           feedback.delete(step.id);
+          ownership?.withdrawForStep(step.id, abortedFor);
+          waitingForOwnership.delete(step.id);
+          pendingContinuations.delete(step.id);
           if (state.status() !== StepStatus.Pending) {
             await this.move(state, taskId, StepStatus.Pending, abortedFor);
+          }
+          continue;
+        }
+        if (waitingOnOwner === true && ownership !== undefined) {
+          // AC-06: intent call sent requests to owners; slot is free until all settle.
+          const openOwners = ownership.openOwnersOf(step.id);
+          if (openOwners.length > 0) {
+            await openWait(step.id, openOwners.map((o) => `owner:${o}`).join(', '), 1);
+          } else {
+            waitingForOwnership.delete(step.id);
+            await closeWait(step.id);
+          }
+          continue;
+        }
+        if (deferredOwnership !== undefined && ownership !== undefined) {
+          // AC-07: first landing touched owned paths; nothing landed yet. Enqueue requests and free slot until settled.
+          const declared = declaredSummaries.get(step.id);
+          for (const req of deferredOwnership.requests) {
+            ownership.enqueue({
+              requesterStep: step,
+              requesterSpanId: deferredOwnership.spanId,
+              attempt,
+              owner: req.owner,
+              text: step.goal,
+              ownedDiff: req.ownedDiff,
+              ...(declared === undefined
+                ? {}
+                : {
+                    intentSummary: declared.intent,
+                    ...(declared.contract === undefined ? {} : { contractSummary: declared.contract }),
+                  }),
+            });
+          }
+          pendingContinuations.set(step.id, {
+            ownDiff: deferredOwnership.ownDiff,
+            ignoredRequests: deferredOwnership.ignoredRequests,
+          });
+          waitingForOwnership.add(step.id);
+          const openOwners = ownership.openOwnersOf(step.id);
+          if (openOwners.length > 0) {
+            await openWait(step.id, openOwners.map((o) => `owner:${o}`).join(', '), 1);
           }
           continue;
         }
@@ -560,6 +775,7 @@ export class WorkflowEngine {
         }
 
         if (outcome.cancelled) {
+          ownership?.withdrawAll('The run was cancelled.');
           halt(WorkflowStatus.Cancelled, `Step "${step.id}": ${outcome.feedback}`);
           continue;
         }
@@ -594,6 +810,10 @@ export class WorkflowEngine {
             // Its waiting is over with its reset: a new attempt starts with no waits and no one to wait for (AC-28).
             waits.delete(id);
             blockedBy.delete(id);
+            ownership?.withdrawForStep(id, `retry of ${step.id}`);
+            waitingForOwnership.delete(id);
+            pendingContinuations.delete(id);
+            declaredSummaries.delete(id);
             await closeWait(id);
             for (const [waiter, blocker] of blockedBy) {
               if (blocker === id) {
@@ -622,6 +842,7 @@ export class WorkflowEngine {
           escalate ? WorkflowStatus.Escalated : WorkflowStatus.Failed,
           `Step "${step.id}": ${outcome.feedback}`,
         );
+        ownership?.withdrawAll(`The run halted because step "${step.id}" failed.`);
       }
     } catch (error) {
       failure = { error };
@@ -693,12 +914,16 @@ export class WorkflowEngine {
       readonly workspace: Workspace | undefined;
       /** The split the step's negotiation agreed, as the prompt section its work carries (AC-15). */
       readonly contract: string | undefined;
+      /** Settled ownership outcomes and earlier own-path diff for an AC-07 continuation (specs/path-ownership). */
+      readonly ownershipContext?: string | undefined;
       /** The run's baselines of the steps at `read`, by step id. */
       readonly baselines: Map<string, ReadBaseline>;
       /** Pre-Attempt-1 baselines for baseline-capable guards, by step id. */
       readonly guardBaselines: Map<string, ReadonlyMap<number, GuardBaseline>>;
       /** Lands the step's change while it is VALIDATING; an outcome it returns ends the step. Only forked steps have one. */
-      readonly land: (() => Promise<StepOutcome | undefined>) | undefined;
+      readonly land:
+        | ((spanId: string) => Promise<StepOutcome | { readonly deferred: true } | undefined>)
+        | undefined;
     },
   ): Promise<StepOutcome> {
     const policy = step.stall;
@@ -825,7 +1050,25 @@ export class WorkflowEngine {
     }
 
     if (outcome.ok && options.land !== undefined) {
-      outcome = (await options.land()) ?? outcome;
+      const landed = await options.land(span.spanId);
+      if (landed !== undefined && 'deferred' in landed) {
+        // AC-07: touched owned paths; nothing landed yet, return to PENDING without counting against max_retries.
+        await this.move(
+          state,
+          taskId,
+          StepStatus.Failed,
+          'Touched owned paths; waiting for change requests.',
+        );
+        await this.move(
+          state,
+          taskId,
+          StepStatus.Pending,
+          'Waiting for ownership change requests to settle.',
+        );
+        await this.tracer.endSpan(span, SpanStatus.Ok);
+        return StepOutcome.ok();
+      }
+      outcome = landed ?? outcome;
     }
 
     if (outcome.ok) {
@@ -885,6 +1128,7 @@ export class WorkflowEngine {
    */
   private async land(
     step: StepDefinition,
+    workflow: WorkflowDefinition,
     parent: ForkableWorkspace,
     child: Workspace,
     signal: AbortSignal,
@@ -893,15 +1137,63 @@ export class WorkflowEngine {
     resolver: Resolver,
     landed: () => Promise<void>,
     guardBaselines?: ReadonlyMap<number, GuardBaseline>,
-  ): Promise<StepOutcome | undefined> {
+    ownership?: OwnershipCoordinator,
+    isOwnershipContinuation = false,
+  ): Promise<
+    | StepOutcome
+    | {
+        readonly deferred: {
+          readonly ownDiff: string;
+          readonly requests: readonly { readonly owner: string; readonly ownedDiff: string }[];
+          readonly ignoredRequests: number;
+        };
+      }
+    | undefined
+  > {
     return await underLock(async () => {
       if (signal.aborted) {
         return StepOutcome.cancelled();
       }
-      let result: LandResult;
       let change: string;
       try {
         change = await child.diff();
+      } catch {
+        return StepOutcome.failed(`The change of step "${step.id}" could not be landed.`);
+      }
+      const owners = workflow.owners;
+      if (ownership !== undefined && owners !== undefined && change.trim() !== '') {
+        const touched = diffPaths(change);
+        const forbidden = touched.filter((path) => !mayRoleChangePath(step.role, path, owners));
+        if (forbidden.length > 0) {
+          const firstOwner = ownerOf(forbidden[0] ?? '', owners) ?? 'owner';
+          if (isOwnershipContinuation) {
+            // AC-08: an AC-07 continuation that touches an owned path again fails with the not-granted reason.
+            return StepOutcome.failed(ownership.notGrantedMessage(step.id, firstOwner));
+          }
+          // AC-07: split owned paths per owner (up to 5 owners in declaration order) and defer without landing.
+          const touchedOwners = Object.keys(owners).filter((ownerRole) =>
+            forbidden.some(
+              (path) => ownerOf(path, owners) === ownerRole && !roleOwnsPath(step.role, path, owners),
+            ),
+          );
+          const acceptedOwners = touchedOwners.slice(0, MAX_REQUESTS_PER_CALL);
+          const ignoredRequests = Math.max(0, touchedOwners.length - acceptedOwners.length);
+          const requests = acceptedOwners.map((ownerRole) => ({
+            owner: ownerRole,
+            ownedDiff: splitDiffByPaths(
+              change,
+              (path) => ownerOf(path, owners) === ownerRole && !roleOwnsPath(step.role, path, owners),
+            ).matched,
+          }));
+          const ownDiff = splitDiffByPaths(
+            change,
+            (path) => !mayRoleChangePath(step.role, path, owners),
+          ).rest;
+          return { deferred: { ownDiff, requests, ignoredRequests } };
+        }
+      }
+      let result: LandResult;
+      try {
         result = await parent.land(child);
       } catch {
         return StepOutcome.failed(`The change of step "${step.id}" could not be landed.`);
@@ -920,6 +1212,13 @@ export class WorkflowEngine {
           landed,
           remove,
           ...(guardBaselines !== undefined ? { guardBaselines } : {}),
+          ...(ownership !== undefined && owners !== undefined
+            ? {
+                allowedPath: (path: string) => mayRoleChangePath(step.role, path, owners),
+                forbiddenPathMessage: (path: string) =>
+                  ownership.notGrantedMessage(step.id, ownerOf(path, owners) ?? 'owner'),
+              }
+            : {}),
         });
       } finally {
         await remove(result.workspace);

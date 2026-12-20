@@ -81,6 +81,7 @@ export type {
 export type {
   AttemptView,
   OutputBlockView,
+  OwnershipRequestView,
   RunCost,
   RunnerView,
   RunSnapshot,

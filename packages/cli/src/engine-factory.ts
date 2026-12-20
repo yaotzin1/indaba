@@ -34,6 +34,7 @@ import {
   RunEventWriter,
   StepExecutor,
   SystemClock,
+  SystemTimer,
   WorkflowEngine,
   WorkflowParser,
 } from '@indaba/engine';
@@ -87,6 +88,8 @@ export interface CreateEngineOptions {
   readonly maxParallelSteps?: number;
   readonly maxParallelSource?: 'flag' | 'env' | 'config' | 'default';
   readonly maxWaits?: number;
+  /** Seconds an ownership contest waits for a ruling before standing (specs/path-ownership, AC-09). */
+  readonly contestTimeoutSeconds?: number;
   /** Receives what a failing event listener threw; by default it is dropped. */
   readonly onListenerError?: (error: unknown) => void;
   /**
@@ -239,12 +242,17 @@ export async function createEngine(options: CreateEngineOptions): Promise<Engine
     workspaces: new GitWorktreeManager(options.projectDir),
     projectDir: options.projectDir,
     ids,
+    timer: new SystemTimer(),
+    logger,
     board: { redact: (text) => redact(text, secrets) },
     ...(options.inputs === undefined ? {} : { inputs: options.inputs }),
     ...(negotiationDecider === undefined ? {} : { negotiationDecider }),
     ...(options.maxParallelSteps === undefined ? {} : { maxParallelSteps: options.maxParallelSteps }),
     ...(options.maxParallelSource === undefined ? {} : { maxParallelSource: options.maxParallelSource }),
     ...(options.maxWaits === undefined ? {} : { maxWaits: options.maxWaits }),
+    ...(options.contestTimeoutSeconds === undefined
+      ? {}
+      : { contestTimeoutSeconds: options.contestTimeoutSeconds }),
   });
 
   return {

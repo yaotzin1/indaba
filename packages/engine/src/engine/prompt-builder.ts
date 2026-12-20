@@ -14,6 +14,7 @@ export class PromptBuilder {
     digest?: string,
     contract?: string,
     inputs?: string,
+    ownership?: string,
   ): string {
     const parts = [`# Role: ${step.role ?? 'agent'}`, `## Goal\n${step.goal}`];
     // The text and path inputs the goal names, as data (specs/workflow-inputs, AC-10 and AC-11); absent, the prompt is as it was.
@@ -31,6 +32,9 @@ ${digest}`);
     if (contract !== undefined) {
       parts.push(`## The split agreed with the steps that run beside yours
 ${contract}`);
+    }
+    if (ownership !== undefined && ownership.trim() !== '') {
+      parts.push(`## Ownership request outcomes\n${ownership}`);
     }
     if (step.outputs.length > 0) {
       parts.push(`## Required outputs (create these files)\n${this.bullets(step.outputs)}`);

@@ -15,6 +15,7 @@ import {
   type Tracer,
   type WorkflowDefinition,
 } from '@indaba/core';
+import { diffPaths } from '../workspace/diff-split.js';
 import type { ConflictHunk, ForkableWorkspace, LandResult, Workspace } from '../workspace/workspace.js';
 import { describe } from './coordination.js';
 import { StepOutcome } from './outcome.js';
@@ -134,6 +135,10 @@ export interface ResolveInput {
   readonly remove: (target: Workspace) => Promise<void>;
   /** Pre-Attempt-1 guard baselines of the step, so resolution cannot bypass frozen files. */
   readonly guardBaselines?: ReadonlyMap<number, GuardBaseline>;
+  /** Optional path ownership gate: if any path in the resolved diff returns false, resolution fails (AC-07a, AC-08, AC-12). */
+  readonly allowedPath?: (path: string) => boolean;
+  /** Failure message when `allowedPath` rejects a path. */
+  readonly forbiddenPathMessage?: (path: string) => string;
 }
 
 /**
@@ -299,8 +304,20 @@ export class Resolver {
       }
     }
 
-    // 5. It lands. Nothing else changed the run worktree meanwhile (the landing lock), so this applies cleanly; if it does not, the step fails.
+    // 5. Ownership boundary check (specs/path-ownership, AC-07a, AC-08, AC-12), then land.
     const diff = await conflict.workspace.diff();
+    if (input.allowedPath !== undefined) {
+      const forbidden = diffPaths(diff).find((path) => !input.allowedPath?.(path));
+      if (forbidden !== undefined) {
+        return {
+          how: 'ownership_violation',
+          outcome: StepOutcome.failed(
+            input.forbiddenPathMessage?.(forbidden) ??
+              `The resolution of step "${step.id}" touched path "${forbidden}" that it may not change.`,
+          ),
+        };
+      }
+    }
     let landed: LandResult;
     try {
       landed = await parent.land(conflict.workspace);

@@ -378,8 +378,31 @@ export function RunScreen(props: RunScreenProps): ReactElement {
               structureKnown: graph.structureKnown,
               retriedBy: retriedBy(graph, node.id),
               now,
+              ownershipRequests: (run.ownershipRequests ?? []).filter((req) => req.stepId === node.id),
               loadDiscussion: () => client.discussion(runId, node.id),
             }),
+        (run.ownershipRequests ?? []).length === 0
+          ? null
+          : h(
+              'section',
+              { className: 'panel' },
+              h('h3', null, messages.run.ownershipTitle),
+              h(
+                'ul',
+                null,
+                ...[
+                  ...new Map<string, string[]>(
+                    (run.ownershipRequests ?? []).map((req) => [req.owner, []]),
+                  ).keys(),
+                ].map((owner) => {
+                  const summary = (run.ownershipRequests ?? [])
+                    .filter((req) => req.owner === owner)
+                    .map((req) => `${req.id} (${req.stepId}: ${req.status})`)
+                    .join(', ');
+                  return h('li', { key: owner }, messages.run.ownershipOwnerLine(owner, summary));
+                }),
+              ),
+            ),
         run.notes.length === 0
           ? null
           : h(

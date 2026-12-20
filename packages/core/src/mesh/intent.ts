@@ -42,6 +42,17 @@ export const MAX_INTENT_LINES = 200;
 const MAX_PATH_CHARS = 500;
 const MAX_NAME_CHARS = 100;
 const MAX_SUMMARY_CHARS = 300;
+const MAX_REQUEST_CHARS = 1000;
+const DEFAULT_MAX_REQUESTS = 5;
+
+export interface ParseIntentOptions {
+  /** Known owner role names from `workflow.owners`; enables parsing `REQUEST <owner>: <text>` lines (AC-05). */
+  readonly owners?: readonly string[];
+  /** The requesting step's own role; requests to one's own role are ignored. */
+  readonly stepRole?: string;
+  /** Maximum `REQUEST` lines accepted per call (AC-09, default 5). */
+  readonly maxRequests?: number;
+}
 
 /** The fixed instruction of the intent call (AC-09). Part of the contract once released. */
 export const INTENT_INSTRUCTION = [
@@ -117,22 +128,32 @@ function pair(rest: string): { readonly name: string; readonly text: string } | 
 }
 
 /**
- * Reads the reply of an intent call (AC-09): `INTENT`, `PROVIDES` and `NEEDS` lines. Anything else, a path that leaves the
- * project and a form beyond the 200th of its kind is ignored and counted. Blank lines are not counted.
+ * Reads the reply of an intent call (AC-09): `INTENT`, `PROVIDES`, `NEEDS`, and (when `options.owners` is set)
+ * `REQUEST <owner>: <what and why>` lines. Anything else, a path that leaves the project, an unknown owner, or a
+ * form beyond its limit is ignored and counted. Blank lines are not counted.
  */
 export function parseIntent(
   stepId: string,
   text: string,
-): { readonly intent: Intent; readonly ignored: number } {
+  options?: ParseIntentOptions,
+): { readonly intent: Intent; readonly ignored: number; readonly ignoredRequests?: number } {
   const paths: string[] = [];
   const provides: { name: string; summary: string }[] = [];
   const needs: string[] = [];
+  const requests: { owner: string; text: string }[] = [];
+  const allowedOwners =
+    options?.owners === undefined
+      ? undefined
+      : new Set(options.owners.filter((role) => role !== options.stepRole));
+  const maxRequests = options?.maxRequests ?? DEFAULT_MAX_REQUESTS;
   const seen = { paths: 0, provides: 0, needs: 0 };
   let ignored = 0;
+  let ignoredRequests = 0;
   for (const line of replyLines(text)) {
     const path = after(line, 'INTENT');
     const provided = after(line, 'PROVIDES');
     const needed = after(line, 'NEEDS');
+    const requested = allowedOwners === undefined ? undefined : after(line, 'REQUEST');
     if (path !== undefined) {
       seen.paths += 1;
       const clean = seen.paths > MAX_INTENT_LINES ? undefined : cleanPath(path);
@@ -158,11 +179,38 @@ export function parseIntent(
       } else if (!needs.includes(name)) {
         needs.push(name);
       }
+    } else if (requested !== undefined && allowedOwners !== undefined) {
+      const parts = pair(requested);
+      const owner = parts?.name.trim();
+      const body = parts === undefined ? '' : cut(parts.text, MAX_REQUEST_CHARS);
+      if (
+        parts === undefined ||
+        owner === undefined ||
+        !allowedOwners.has(owner) ||
+        body === '' ||
+        requests.length >= maxRequests
+      ) {
+        ignored += 1;
+        ignoredRequests += 1;
+      } else {
+        requests.push({ owner, text: body });
+      }
     } else {
       ignored += 1;
     }
   }
-  return { intent: { stepId, paths, provides, needs }, ignored };
+  const intent: Intent = {
+    stepId,
+    paths,
+    provides,
+    needs,
+    ...(requests.length > 0 ? { requests } : {}),
+  };
+  return {
+    intent,
+    ignored,
+    ...(ignoredRequests > 0 ? { ignoredRequests } : {}),
+  };
 }
 
 /**

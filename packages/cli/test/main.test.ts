@@ -197,4 +197,30 @@ describe('run', () => {
     const r = await run(['run', file], dir);
     expect(r.code).toBe(1);
   });
+
+  it('lists declared path owners in indaba plan', async () => {
+    const dir = await makeTempDir();
+    const file = await writeWorkflow(
+      dir,
+      'owners.yml',
+      `version: "1.0"
+name: "owned"
+roles:
+  core:
+    runner: "claude-code"
+  plugin:
+    runner: "claude-code"
+owners:
+  core:
+    - "src/core/**"
+steps:
+  - id: "build"
+    role: "plugin"
+    goal: "Build a plugin."
+`,
+    );
+    const r = await run(['plan', file], dir);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('owner core: src/core/**');
+  });
 });

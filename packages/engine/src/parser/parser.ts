@@ -223,6 +223,7 @@ export class WorkflowParser {
     const waitsMessage = 'max_waits must be a whole number of at least 1';
     const maxWaits = root.boundedInt('max_waits', 1, Number.MAX_SAFE_INTEGER, waitsMessage);
     const requires = this.parseRequires(root, errors);
+    const owners = this.parseOwners(root, errors);
     for (const step of steps) {
       for (const guard of step.guards) {
         if (guard.waiveFromInput !== undefined) {
@@ -264,6 +265,7 @@ export class WorkflowParser {
       ...(requires.length > 0 ? { requires } : {}),
       ...(Object.keys(declarations).length > 0 ? { inputs: declarations } : {}),
       ...(unusedInputs.length > 0 ? { unusedInputs } : {}),
+      ...(owners !== undefined ? { owners } : {}),
     };
 
     const problems = errors.isEmpty() ? this.validator.validate(workflow) : errors.all();
@@ -313,6 +315,46 @@ export class WorkflowParser {
     return doc === undefined
       ? []
       : this.validator.warnings(workflow).map((m) => place(doc, lines, m, 'warning'));
+  }
+
+  private parseOwners(root: Node, errors: ErrorBag): Readonly<Record<string, readonly string[]>> | undefined {
+    const raw = root.rawValue('owners');
+    if (raw === undefined) {
+      return undefined;
+    }
+    const section = root.map('owners');
+    if (section === undefined) {
+      return undefined;
+    }
+    const entries: [string, readonly string[]][] = [];
+    for (const role of section.unknownKeys([])) {
+      const value = section.rawValue(role);
+      if (value === undefined) {
+        errors.add(`$.owners.${role}: owner "${role}" must declare a non-empty list of paths`);
+        continue;
+      }
+      const beforeErrors = errors.all().length;
+      const paths = section.stringList(role);
+      if (paths.length === 0) {
+        if (errors.all().length === beforeErrors) {
+          errors.add(`$.owners.${role}: owner "${role}" must declare a non-empty list of paths`);
+        }
+        continue;
+      }
+      const cleaned: string[] = [];
+      paths.forEach((rawPath, i) => {
+        const trimmed = rawPath.trim();
+        if (trimmed === '' || !isProjectRelative(trimmed)) {
+          errors.add(
+            `$.owners.${role}[${i}]: owner "${role}" path "${rawPath}" must stay inside the project`,
+          );
+          return;
+        }
+        cleaned.push(trimmed.replaceAll('\\', '/'));
+      });
+      entries.push([role, cleaned]);
+    }
+    return entries.length > 0 ? record(entries) : undefined;
   }
 
   private parseStep(node: Node, errors: ErrorBag): StepDefinition | undefined {
