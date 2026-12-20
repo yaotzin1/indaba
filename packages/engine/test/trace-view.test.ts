@@ -865,3 +865,61 @@ describe('reduceRun: reasoning', () => {
     expect(two.reasoningTokens).toBe(12);
   });
 });
+
+describe('an expansion in the run view (specs/step-fanout, AC-07)', () => {
+  const structure = JSON.stringify([
+    { id: 'plan', dependsOn: [] },
+    { id: 'build', dependsOn: ['plan'] },
+    { id: 'ship', dependsOn: ['build'] },
+  ]);
+  const expansion = (attributes: Attributes): RunRecord => ({
+    type: 'span_started',
+    at: T(2),
+    traceId: TRACE,
+    spanId: 'x-build',
+    parentSpanId: ROOT,
+    name: 'expansion build',
+    attributes,
+  });
+  const added = JSON.stringify([
+    { id: 'build-a', dependsOn: ['plan'], expandedFrom: 'build' },
+    { id: 'build-b', dependsOn: ['plan'], expandedFrom: 'build' },
+  ]);
+
+  it('adds the steps to the structure under the expanded step', () => {
+    const state = reduceAll([
+      root(T(0), {
+        'indaba.task.id': 't',
+        'indaba.workflow.name': 'd',
+        'indaba.workflow.structure': structure,
+      }),
+      expansion({ 'indaba.expansion.structure': added }),
+    ]);
+    expect(state.structure?.map((step) => [step.id, step.expandedFrom])).toEqual([
+      ['plan', undefined],
+      ['build', undefined],
+      ['ship', undefined],
+      ['build-a', 'build'],
+      ['build-b', 'build'],
+    ]);
+    expect(state.structure?.find((step) => step.id === 'ship')?.dependsOn).toEqual([
+      'build',
+      'build-a',
+      'build-b',
+    ]);
+  });
+
+  it('leaves the state as it was when the run has no structure or the attribute cannot be read', () => {
+    const none = reduceAll([root(), expansion({ 'indaba.expansion.structure': added })]);
+    expect(none.structure).toBeUndefined();
+    const bad = reduceAll([
+      root(T(0), {
+        'indaba.task.id': 't',
+        'indaba.workflow.name': 'd',
+        'indaba.workflow.structure': structure,
+      }),
+      expansion({ 'indaba.expansion.structure': 'not json' }),
+    ]);
+    expect(bad.structure).toHaveLength(3);
+  });
+});

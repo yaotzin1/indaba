@@ -241,6 +241,11 @@ const STEP: Schema = {
       description:
         'Shell step only: the paths or globs this step touches. When steps run in parallel this is its intent; without it the step intends nothing.',
     }),
+    for_each: orNull({
+      type: 'string',
+      description:
+        'The key of an artifact holding a list the plan produced: the run adds one instance of this step per item, each with ${{ item.id }} and the item fields in goal, input_artifacts, outputs and touches. Write scopes and guard paths take only ${{ item.id }}.',
+    }),
     timeout_seconds: orNull({
       type: 'integer',
       minimum: 1,

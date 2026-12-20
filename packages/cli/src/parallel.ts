@@ -1,4 +1,4 @@
-import { parallelGroups, runsInProject, type StepDefinition } from '@indaba/core';
+import { DEFAULT_MAX_FAN_OUT, parallelGroups, runsInProject, type StepDefinition } from '@indaba/core';
 import { DEFAULT_MAX_PARALLEL_STEPS, type ParallelSource } from '@indaba/engine';
 
 /**
@@ -69,6 +69,45 @@ export function parseParallelFlag(text: string | undefined): number | undefined 
   const value = wholeAtLeastOne(text);
   if (value === undefined) {
     throw new RangeError(`--parallel must be a whole number of at least 1, got "${text}"`);
+  }
+  return value;
+}
+
+/**
+ * The most instances one `for_each` step may add, strongest first: `--max-fan-out`, the variable `INDABA_MAX_FAN_OUT`,
+ * `parallel.max_fan_out` of `indaba.config`, then the default of 8 (specs/step-fanout, AC-02b). It is resolved as the limit
+ * above is: a variable that is not a whole number of at least 1 is ignored with a warning and the next source decides.
+ */
+export function resolveFanOut(input: {
+  readonly flag: number | undefined;
+  readonly variable: string | undefined;
+  readonly configured: number;
+}): ResolvedLimit {
+  if (input.flag !== undefined) {
+    return { limit: input.flag, source: 'flag', warnings: [] };
+  }
+  const warnings: string[] = [];
+  if (input.variable !== undefined && input.variable !== '') {
+    const value = wholeAtLeastOne(input.variable);
+    if (value !== undefined) {
+      return { limit: value, source: 'env', warnings };
+    }
+    warnings.push('INDABA_MAX_FAN_OUT must be a whole number of at least 1; it is ignored.');
+  }
+  if (input.configured !== DEFAULT_MAX_FAN_OUT) {
+    return { limit: input.configured, source: 'config', warnings };
+  }
+  return { limit: DEFAULT_MAX_FAN_OUT, source: 'default', warnings };
+}
+
+/** The value of `--max-fan-out`, or undefined when it was not given. Anything but a whole number of at least 1 is refused. */
+export function parseFanOutFlag(text: string | undefined): number | undefined {
+  if (text === undefined) {
+    return undefined;
+  }
+  const value = wholeAtLeastOne(text);
+  if (value === undefined) {
+    throw new RangeError(`--max-fan-out must be a whole number of at least 1, got "${text}"`);
   }
   return value;
 }

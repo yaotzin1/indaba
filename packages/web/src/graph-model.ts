@@ -60,6 +60,8 @@ export interface GraphNode {
   readonly step: StepView | undefined;
   readonly onFailure: StepFailureRoute | undefined;
   readonly dependsOn: readonly string[];
+  /** The step that was expanded into this one (specs/step-fanout, AC-07); a view shows it under that step. */
+  readonly expandedFrom?: string;
   readonly draft?: StepDraftMeta;
 }
 
@@ -163,6 +165,7 @@ export function buildGraph(run: RunSnapshot, direction: Direction = 'LR'): RunGr
       step: byId.get(plan.id),
       onFailure: plan.onFailure,
       dependsOn: plan.dependsOn,
+      ...(plan.expandedFrom === undefined ? {} : { expandedFrom: plan.expandedFrom }),
     };
   });
 

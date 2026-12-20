@@ -254,3 +254,78 @@ describe('MCP declarations', () => {
     expect(problemsOf(yaml)).toContain(fragment);
   });
 });
+
+describe('for_each (specs/step-fanout, AC-01, AC-03)', () => {
+  const header = `version: "1.0"
+name: fanout
+artifacts:
+  plan_items: plan.json
+steps:
+  - id: plan
+    runner: shell
+    commands: ["true"]
+`;
+
+  it('keeps for_each and the item placeholders of a template', () => {
+    const workflow = parseWorkflow(`${header}  - id: build
+    runner: shell
+    for_each: plan_items
+    depends_on: [plan]
+    goal: Build \${{ item.name }}
+    outputs: ["out/\${{ item.id }}.txt"]
+    permissions:
+      fs: { write: ["src/\${{ item.id }}/**"] }
+    commands: ["true"]
+`);
+    const build = stepOf(workflow, 'build');
+    expect(build.forEach).toBe('plan_items');
+    expect(build.goal).toBe('Build ${{ item.name }}');
+    expect(build.outputs).toEqual(['out/${{ item.id }}.txt']);
+    expect(build.permissions?.fsWrite).toEqual(['src/${{ item.id }}/**']);
+  });
+
+  it('refuses an artifact that is not declared', () => {
+    expect(
+      problemsOf(`${header}  - id: build
+    runner: shell
+    for_each: missing
+    depends_on: [plan]
+    commands: ["true"]
+`),
+    ).toContain('for_each "missing" is not a declared artifact');
+  });
+
+  it('refuses a template with no dependency', () => {
+    expect(
+      problemsOf(`${header}  - id: build
+    runner: shell
+    for_each: plan_items
+    commands: ["true"]
+`),
+    ).toContain('for_each needs depends_on');
+  });
+
+  it('refuses a field other than id in a write scope', () => {
+    expect(
+      problemsOf(`${header}  - id: build
+    runner: shell
+    for_each: plan_items
+    depends_on: [plan]
+    permissions:
+      fs: { write: ["\${{ item.scope }}"] }
+    commands: ["true"]
+`),
+    ).toContain('only ${{ item.id }} may set a write scope');
+  });
+
+  it('refuses an item placeholder in a step with no for_each', () => {
+    expect(
+      problemsOf(`${header}  - id: build
+    runner: shell
+    depends_on: [plan]
+    goal: Build \${{ item.name }}
+    commands: ["true"]
+`),
+    ).toContain('needs for_each on the step');
+  });
+});

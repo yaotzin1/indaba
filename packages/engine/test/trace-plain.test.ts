@@ -795,3 +795,37 @@ describe('steps that run at the same time (specs/parallel-steps, AC-30)', () => 
     expect(lines.map((l) => l.replace(/^\S+ /, ''))).toEqual(['b: X -> COMPLETED', 'a: X -> COMPLETED']);
   });
 });
+
+describe('formatPlain and an added step (specs/step-fanout, AC-07)', () => {
+  it('names the step an added step came from, and only for an added step', () => {
+    const structure = JSON.stringify([
+      { id: 'plan', dependsOn: [] },
+      { id: 'build', dependsOn: ['plan'] },
+    ]);
+    const added = JSON.stringify([{ id: 'build-a', dependsOn: ['plan'] }]);
+    const state = reduceAll([
+      {
+        ...(root() as Extract<RunRecord, { type: 'span_started' }>),
+        attributes: {
+          'indaba.workflow.name': 'demo',
+          'indaba.task.id': 't',
+          'indaba.workflow.structure': structure,
+        },
+      },
+      stepStart('plan'),
+      {
+        type: 'span_started',
+        at: T(2),
+        traceId: TRACE,
+        spanId: 'x-build',
+        parentSpanId: ROOT,
+        name: 'expansion build',
+        attributes: { 'indaba.expansion.structure': added },
+      },
+      stepStart('build-a'),
+    ]);
+    const lines = formatPlain(state).split('\n');
+    expect(lines.find((line) => line.includes('build-a'))?.endsWith('from build')).toBe(true);
+    expect(lines.find((line) => line.includes(' plan '))).not.toContain('from');
+  });
+});

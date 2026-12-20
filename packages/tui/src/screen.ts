@@ -116,8 +116,17 @@ function runTone(status: RunState['status']): Tone {
   }
 }
 
-export function stepLine(step: StepView, ascii: boolean): string {
+/**
+ * One row of the step list. A step that an expansion added (`expandedFrom`, specs/step-fanout AC-07) is marked as a branch of
+ * the step that was expanded and names it.
+ */
+export function stepLine(step: StepView, ascii: boolean, expandedFrom?: string): string {
   const { glyph, word } = stepMark(step.status, ascii);
+  if (expandedFrom !== undefined) {
+    const attempt = step.attempts > 1 ? ` x${step.attempts}` : '';
+    const waiting = step.waitingFor === undefined ? '' : `  waiting for ${safe(step.waitingFor)}`;
+    return `${glyph} ${ascii ? '`-' : '└'} ${safe(step.id)}  ${word}${attempt}${waiting}  from ${safe(expandedFrom)}`;
+  }
   const attempt = step.attempts > 1 ? ` x${step.attempts}` : '';
   const waiting = step.waitingFor === undefined ? '' : `  waiting for ${safe(step.waitingFor)}`;
   return `${glyph} ${safe(step.id)}  ${word}${attempt}${waiting}`;
@@ -146,7 +155,11 @@ function listRows(run: RunState, ui: UiState, layout: Layout, options: ScreenOpt
     const index = start + i;
     const marker = index === ui.selected ? (options.ascii ? '>' : '▸') : ' ';
     return row(
-      fit(`${marker} ${stepLine(step, options.ascii)}`, layout.listWidth, options.ascii),
+      fit(
+        `${marker} ${stepLine(step, options.ascii, run.structure?.find((s) => s.id === step.id)?.expandedFrom)}`,
+        layout.listWidth,
+        options.ascii,
+      ),
       stepTone(step.status),
       index === ui.selected,
     );

@@ -55,7 +55,7 @@ agent; who makes each decision is still the person's choice.
 - **Not a hosted service.** It runs on your machine, with your keys and your logins.
 - **Not a scheduler or a trigger platform** (run every morning, run when a file arrives). This is not in the current
   plan and will be reconsidered if asked for. Inside a run, a step can be repeated once per item a plan produces
-  (one agent per module), specified in `step-fanout`; a run started for each item of a list is not.
+  (one agent per module) with `for_each`; a run started for each item of a list is not.
 - **Not an automatic merger.** Changes leave a run as a patch for a person or a named decider to apply. Inside a run,
   Indaba combines the changes of parallel steps in its own worktree; it never applies them to your checkout.
 

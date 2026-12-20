@@ -20,6 +20,7 @@ import {
   FailureAction,
   Isolation,
   isConsensusStep,
+  itemReferences,
   MAX_REQUIREMENT_DESCRIPTION,
   MAX_REQUIREMENT_HOW,
   MAX_STALL_RETRIES,
@@ -33,6 +34,7 @@ import {
   type ResolvedInputs,
   resolvePermissions,
   SHELL_RUNNER,
+  templateErrors,
   WorkflowValidationError,
 } from '@indaba/core';
 import { parseAllDocuments } from 'yaml';
@@ -244,6 +246,7 @@ export class WorkflowParser {
           `step "${step.id}".permissions.level is not allowed: its role "${role.name}" runs shell commands the author wrote`,
         );
       }
+      this.checkFanOut(step, artifacts, errors);
       if (step.touches !== undefined && (step.runner ?? role?.runner) !== SHELL_RUNNER) {
         errors.add(
           `step "${step.id}": touches is only for a shell step; an agent step declares its intent when it runs`,
@@ -420,6 +423,7 @@ export class WorkflowParser {
     const timeoutMessage = `step "${id}": timeout_seconds must be a whole number from 1 to ${MAX_TIMEOUT_SECONDS}`;
     const timeoutSeconds = node.boundedInt('timeout_seconds', 1, MAX_TIMEOUT_SECONDS, timeoutMessage);
     const touches = node.has('touches') ? node.stringList('touches') : undefined;
+    const forEach = node.string('for_each', false);
     const stall = this.parseStall(node, id, errors, {
       shell: chain?.runner === SHELL_RUNNER,
       agent: role !== undefined || (chain !== undefined && chain.runner !== SHELL_RUNNER),
@@ -455,7 +459,38 @@ export class WorkflowParser {
       ...(timeoutSeconds !== undefined ? { timeoutSeconds } : {}),
       ...(stall !== undefined ? { stall } : {}),
       ...(touches !== undefined ? { touches } : {}),
+      ...(forEach !== undefined ? { forEach } : {}),
     };
+  }
+
+  /**
+   * A template's rules that need no run (specs/step-fanout, AC-01, AC-03): `for_each` names a declared artifact and the
+   * step waits for something that can write it, and a write scope or guard path takes no field but `item.id`.
+   */
+  private checkFanOut(
+    step: StepDefinition,
+    artifacts: Readonly<Record<string, string>>,
+    errors: ErrorBag,
+  ): void {
+    if (step.forEach === undefined) {
+      for (const reference of itemReferences(step)) {
+        errors.add(
+          `step "${step.id}": \${{ item.${reference.field} }} in ${reference.where} needs for_each on the step`,
+        );
+      }
+      return;
+    }
+    if (!Object.hasOwn(artifacts, step.forEach)) {
+      errors.add(`step "${step.id}": for_each "${step.forEach}" is not a declared artifact`);
+    }
+    if (step.dependsOn.length === 0) {
+      errors.add(
+        `step "${step.id}": for_each needs depends_on, because the list is written by an earlier step`,
+      );
+    }
+    for (const message of templateErrors(step)) {
+      errors.add(message);
+    }
   }
 
   /**

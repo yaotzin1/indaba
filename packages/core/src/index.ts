@@ -13,6 +13,7 @@ export {
   WorkflowValidationError,
   WorkspaceError,
 } from './errors/index.js';
+export type { Expansion, ExpansionContext, GraphExpander } from './extension/graph.js';
 export type {
   BaselineCapableGuard,
   BaselineEntry,
@@ -378,6 +379,18 @@ export type {
   SettingValue,
 } from './workflow/explain.js';
 export { defaultLevelSentence, explainPlan, fullAccessSentence, SETTING_ORDER } from './workflow/explain.js';
+export type { FanOutItem, ItemPlace } from './workflow/fanout.js';
+export {
+  DEFAULT_MAX_FAN_OUT,
+  FANOUT_ITEM_ID,
+  instanceId,
+  instantiate,
+  itemFieldsIn,
+  itemReferences,
+  MAX_INSTANCE_ID_LENGTH,
+  templateErrors,
+  validateItems,
+} from './workflow/fanout.js';
 export type {
   BooleanInput,
   ChoiceInput,

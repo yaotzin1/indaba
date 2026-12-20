@@ -5,8 +5,10 @@ import { describe, expect, it } from 'vitest';
 import {
   PARALLEL_CONSEQUENCES,
   parallelNotice,
+  parseFanOutFlag,
   parseParallelFlag,
   planGroupLines,
+  resolveFanOut,
   resolveLimit,
 } from '../src/parallel.js';
 
@@ -123,5 +125,47 @@ describe('planGroupLines (AC-32)', () => {
     const after = defineStep({ id: 'after', dependsOn: ['a'] });
     const lines = planGroupLines([a, after], 3);
     expect(lines.filter((line) => line.includes('alone'))).toEqual([]);
+  });
+});
+
+describe('resolveFanOut and parseFanOutFlag (specs/step-fanout, AC-02b)', () => {
+  it('prefers the flag, then the variable, then the file, then the default of 8', () => {
+    expect(resolveFanOut({ flag: 4, variable: '3', configured: 2 })).toEqual({
+      limit: 4,
+      source: 'flag',
+      warnings: [],
+    });
+    expect(resolveFanOut({ flag: undefined, variable: '3', configured: 2 })).toEqual({
+      limit: 3,
+      source: 'env',
+      warnings: [],
+    });
+    expect(resolveFanOut({ flag: undefined, variable: undefined, configured: 2 })).toEqual({
+      limit: 2,
+      source: 'config',
+      warnings: [],
+    });
+    expect(resolveFanOut({ flag: undefined, variable: '', configured: 8 })).toEqual({
+      limit: 8,
+      source: 'default',
+      warnings: [],
+    });
+  });
+
+  it('ignores a variable that is not a whole number of at least 1, with a warning, and lets the next source decide', () => {
+    const resolved = resolveFanOut({ flag: undefined, variable: 'many', configured: 5 });
+    expect(resolved.limit).toBe(5);
+    expect(resolved.source).toBe('config');
+    expect(resolved.warnings).toEqual([
+      'INDABA_MAX_FAN_OUT must be a whole number of at least 1; it is ignored.',
+    ]);
+  });
+
+  it('parses the flag and refuses anything but a whole number of at least 1', () => {
+    expect(parseFanOutFlag(undefined)).toBeUndefined();
+    expect(parseFanOutFlag('6')).toBe(6);
+    for (const bad of ['0', '-1', '1.5', 'x', '']) {
+      expect(() => parseFanOutFlag(bad)).toThrow('--max-fan-out must be a whole number of at least 1');
+    }
   });
 });

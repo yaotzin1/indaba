@@ -307,6 +307,33 @@ describe('the graph of a run', () => {
     expect(defaultStep([])).toBeUndefined();
   });
 
+  it('lists the steps an expansion added as children of the step that was expanded (specs/step-fanout, AC-07)', () => {
+    const run = liveRun({
+      structure: [
+        { id: 'plan', dependsOn: [], onFailure: undefined },
+        { id: 'build', dependsOn: ['plan'], onFailure: undefined },
+        { id: 'build-a', dependsOn: ['plan'], onFailure: undefined, expandedFrom: 'build' },
+        { id: 'build-b', dependsOn: ['plan'], onFailure: undefined, expandedFrom: 'build' },
+        { id: 'ship', dependsOn: ['build', 'build-a', 'build-b'], onFailure: undefined },
+      ],
+      steps: [],
+    });
+    const rows = stepRows(buildGraph(run).nodes, Date.parse(T(30)));
+    expect(rows.map((r) => r.label)).toEqual(['plan', 'build', 'ship']);
+    expect(rows[1]?.children?.map((r) => [r.id, r.stepId])).toEqual([
+      ['build-a', 'build-a'],
+      ['build-b', 'build-b'],
+    ]);
+  });
+
+  it('keeps an added step at the top when the step it came from is not in the graph', () => {
+    const run = liveRun({
+      structure: [{ id: 'build-a', dependsOn: [], onFailure: undefined, expandedFrom: 'gone' }],
+      steps: [],
+    });
+    expect(stepRows(buildGraph(run).nodes, 0).map((r) => r.label)).toEqual(['build-a']);
+  });
+
   it('lists the steps with their tries as children', () => {
     const rows = stepRows(buildGraph(liveRun()).nodes, Date.parse(T(30)));
     expect(rows.map((r) => [r.label, r.look.word, r.time])).toEqual([

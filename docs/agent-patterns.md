@@ -23,8 +23,8 @@ other way round.
 | Self-healing | A check fails, the agent is told what failed and tries again with a corrected approach | a `shell` step and `on_failure` with `retry_step`; the next prompt carries the last failure | Works (alpha) |
 | Recover from a stall or a runner that cannot start | A silent step is run again, or another runner takes over | `stall`, and a list of runners in `runner` | Works (alpha) |
 | Human in the loop | A person decides at a chosen point | the `human` arbiter, and the decision ledger | In part: answering from the page and an "ask" level are specified |
-| Orchestrator and workers | One step splits the goal and others do the parts | a planning step, and worker steps you write by hand | In part: steps made from the plan are specified (`step-fanout`) |
-| Map and reduce | The same job on many items, then one summary | the map half needs `step-fanout`; the reduce half is a step that depends on the others and reads the board | Specified |
+| Orchestrator and workers | One step splits the goal and others do the parts | a planning step, and worker steps you write by hand | Works (alpha): a step with `for_each` becomes one step per item of the plan's list |
+| Map and reduce | The same job on many items, then one summary | the map half is a `for_each` step; the reduce half is a step that depends on it and reads the board | Works (alpha) |
 | Evaluator and optimizer | One agent writes, another scores, repeat until good enough | a command can be the evaluator today; an agent that returns a verdict is specified (`step-verdicts`, `review-gate`) | In part |
 | Supervisor and hierarchy | A step routes work, judges the results, may itself be supervised | guards and gate steps cover the checking; a role that owns part of the project is specified (`path-ownership`) | Specified |
 | Reflection, tool use, ReAct | One agent reviews its own output, or picks a tool, or reasons between actions | inside the agent, not in the engine; Indaba limits the tools with `permissions` and `mcp` | Not Indaba's layer |
@@ -78,9 +78,9 @@ Three things to know before you rely on it:
   agent inside this repository. Treat it as an alpha.
 
 [`examples/parallel-modules.workflow.ai.yml`](../examples/parallel-modules.workflow.ai.yml) is a planner, two builders
-that own separate directories, and a check. The two builder steps are written out by hand. Running one step once per item of a plan, so that a third
-module needs no third step, is `step-fanout`, which is specified and not built. Until then a "map and reduce" is the
-same file with as many map steps as there are items, and one step that depends on all of them.
+that own separate directories, and a check. The two builder steps are written out by hand. A step with `for_each` runs once per item of a plan, so that a third
+module needs no third step (see [`for_each`](workflow-format.md)). A "map and reduce" is such a step plus one step that
+depends on it, which then waits for every instance.
 
 ## Disagree on purpose
 

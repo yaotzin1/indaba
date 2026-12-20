@@ -1,6 +1,7 @@
 import { lstat, readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative } from 'node:path';
 import {
+  DEFAULT_MAX_FAN_OUT,
   IndabaError,
   type LoggingSettings,
   loggingSettingsToConfig,
@@ -31,6 +32,8 @@ export const DEFAULT_CONTEST_TIMEOUT_SECONDS = 900;
 export interface ResolvedParallel {
   readonly maxSteps: number;
   readonly maxWaits: number;
+  /** The most instances one `for_each` step may add (specs/step-fanout, AC-02b). */
+  readonly maxFanOut: number;
 }
 
 /** The `ownership:` section with every default filled (specs/path-ownership, AC-09). */
@@ -38,7 +41,7 @@ export interface ResolvedOwnership {
   readonly contestTimeoutSeconds: number;
 }
 
-const PARALLEL_KEYS = ['max_steps', 'max_waits'] as const;
+const PARALLEL_KEYS = ['max_steps', 'max_waits', 'max_fan_out'] as const;
 const OWNERSHIP_KEYS = ['contest_timeout_seconds'] as const;
 
 function wholeAtLeastOne(value: unknown): value is number {
@@ -53,6 +56,7 @@ export function resolveParallel(section: unknown): {
   const problems: string[] = [];
   let maxSteps = DEFAULT_MAX_PARALLEL_STEPS;
   let maxWaits = DEFAULT_MAX_WAITS;
+  let maxFanOut = DEFAULT_MAX_FAN_OUT;
   if (section !== undefined && section !== null) {
     if (typeof section !== 'object' || Array.isArray(section)) {
       problems.push('parallel must be a mapping (max_steps, max_waits)');
@@ -77,9 +81,16 @@ export function resolveParallel(section: unknown): {
           problems.push('parallel.max_waits must be a whole number of at least 1');
         }
       }
+      if (entries.max_fan_out !== undefined && entries.max_fan_out !== null) {
+        if (wholeAtLeastOne(entries.max_fan_out)) {
+          maxFanOut = entries.max_fan_out;
+        } else {
+          problems.push('parallel.max_fan_out must be a whole number of at least 1');
+        }
+      }
     }
   }
-  return { parallel: { maxSteps, maxWaits }, problems };
+  return { parallel: { maxSteps, maxWaits, maxFanOut }, problems };
 }
 
 /** Reads the `ownership:` section. A value that is not a whole number of at least 1 is a problem naming its key, and takes its default. */

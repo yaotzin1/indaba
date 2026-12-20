@@ -1,8 +1,10 @@
-import { copyFile, mkdir, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type {
   BoardLimits,
   EventDispatcher,
+  ExpansionContext,
+  GraphExpander,
   GuardBaseline,
   IdGenerator,
   Intent,
@@ -21,6 +23,7 @@ import {
   BoardRecorded,
   contractSection,
   DagBuilder,
+  DEFAULT_MAX_FAN_OUT,
   FailureAction,
   IndabaError,
   MAX_REQUESTS_PER_CALL,
@@ -35,6 +38,7 @@ import {
   StepState,
   StepStatus,
   StepStatusChanged,
+  WorkflowValidationError,
   WorkspaceError,
 } from '@indaba/core';
 import { DEFAULT_CONTEST_TIMEOUT_SECONDS } from '../config/project-config.js';
@@ -42,7 +46,11 @@ import { loadStepGuardBaselines, saveStepGuardBaselines } from '../guard/baselin
 import { inputsAttributes, inputsEvent } from '../inputs/section.js';
 import { SystemTimer } from '../observability/system.js';
 import { readinessAttributes } from '../readiness/attributes.js';
-import { describeStructure, WORKFLOW_STRUCTURE_ATTRIBUTE } from '../trace/structure.js';
+import {
+  describeStructure,
+  EXPANSION_STRUCTURE_ATTRIBUTE,
+  WORKFLOW_STRUCTURE_ATTRIBUTE,
+} from '../trace/structure.js';
 import { diffPaths, splitDiffByPaths } from '../workspace/diff-split.js';
 import type { ReadBaseline } from '../workspace/read-baseline.js';
 import {
@@ -55,6 +63,8 @@ import {
   type WorkspaceManager,
 } from '../workspace/workspace.js';
 import { Coordination, type Decision, describe } from './coordination.js';
+import { ForEachExpander } from './for-each-expander.js';
+import { digestOf, LiveGraph } from './live-graph.js';
 import { StepOutcome, WorkflowResult, WorkflowStatus } from './outcome.js';
 import { continuationPromptSection, formatOwnershipOutcomes, OwnershipCoordinator } from './ownership.js';
 import { Resolver } from './resolution.js';
@@ -97,6 +107,15 @@ export interface WorkflowEngineOptions {
     readonly limits?: Partial<BoardLimits>;
     readonly redact?: (text: string) => string;
   };
+  /**
+   * Plugins' graph expanders, asked in this order after the built-in `for_each` when a step becomes ready (specs/step-fanout,
+   * AC-08). The composition root passes what `PluginHost.registerGraphExpander` collected.
+   */
+  readonly graphExpanders?: readonly GraphExpander[];
+  /** The most steps one expansion may add (specs/step-fanout, AC-02b). Default 8; a workflow cannot raise it. */
+  readonly maxFanOut?: number;
+  /** Seconds an expander may take before it is aborted and the expanded step fails (AC-11). Default 30. */
+  readonly expanderTimeoutSeconds?: number;
   /** Injected deadline timer for ownership contests (specs/path-ownership, AC-09); defaults to `SystemTimer`. */
   readonly timer?: Timer;
   /** Seconds an ownership contest waits for a ruling before standing (specs/path-ownership, AC-09). Default 900. */
@@ -140,6 +159,9 @@ export class WorkflowEngine {
   private readonly maxWaits: number;
   private readonly negotiationDecider: NegotiationDecider | undefined;
   private readonly timer: Timer;
+  private readonly expanders: readonly GraphExpander[];
+  private readonly maxFanOut: number;
+  private readonly expanderTimeoutSeconds: number;
   private readonly contestTimeoutSeconds: number;
   private readonly logger: Logger;
 
@@ -158,11 +180,17 @@ export class WorkflowEngine {
     this.maxWaits = options.maxWaits ?? 3;
     this.negotiationDecider = options.negotiationDecider;
     this.timer = options.timer ?? new SystemTimer();
+    this.expanders = [new ForEachExpander(), ...(options.graphExpanders ?? [])];
+    this.maxFanOut = options.maxFanOut ?? DEFAULT_MAX_FAN_OUT;
+    this.expanderTimeoutSeconds = options.expanderTimeoutSeconds ?? 30;
     this.contestTimeoutSeconds = options.contestTimeoutSeconds ?? DEFAULT_CONTEST_TIMEOUT_SECONDS;
     this.logger = options.logger ?? noopLogger;
   }
 
-  async run(workflow: WorkflowDefinition, options: RunOptions = {}): Promise<WorkflowResult> {
+  async run(declared: WorkflowDefinition, options: RunOptions = {}): Promise<WorkflowResult> {
+    // The graph grows when a step is expanded; every component reads the steps through this one value (specs/step-fanout).
+    const graph = new LiveGraph(declared, this.dag);
+    const workflow = graph.workflow;
     const { signal, onOutput, onStepOutput } = options;
     const taskId = options.taskId ?? `task-${this.ids.next(8)}`;
     const projectDir = this.projectDir;
@@ -204,7 +232,7 @@ export class WorkflowEngine {
       );
     }
 
-    const order = this.dag.build(workflow);
+    let order = graph.order();
     const states = new Map<string, StepState>();
     order.forEach((step) => {
       states.set(step.id, new StepState(step.id));
@@ -284,7 +312,7 @@ export class WorkflowEngine {
       readonly ownerCall?: boolean;
     }
     const pool = new StepPool<Finished>(signal);
-    const byId = new Map(order.map((step) => [step.id, step]));
+    let byId = new Map(order.map((step) => [step.id, step]));
     /** No new step is admitted once a run is cancelled or a step failed for good; the steps running finish (AC-27). */
     let halted = false;
     const halt = (next: WorkflowStatus, why: string): void => {
@@ -582,8 +610,185 @@ export class WorkflowEngine {
       });
     };
 
+    /** Templates that were expanded and wait for their added steps; steps already asked whether an expander applies. */
+    const expanded = new Set<string>();
+    const considered = new Set<string>();
+    const refreshGraph = (): void => {
+      order = graph.order();
+      byId = new Map(order.map((step) => [step.id, step]));
+      const live = new Set(order.map((step) => step.id));
+      for (const step of order) {
+        if (!states.has(step.id)) {
+          states.set(step.id, new StepState(step.id));
+        }
+      }
+      for (const id of [...states.keys()]) {
+        if (!live.has(id)) {
+          states.delete(id);
+        }
+      }
+    };
+    /** Reads a declared artifact for an expander: the run worktree first, then the project; at most 1 MiB (AC-12). */
+    const readArtifact = async (key: string): Promise<string | undefined> => {
+      const declaredPath = workflow.artifacts[key];
+      if (declaredPath === undefined) {
+        return undefined;
+      }
+      const roots = [...(workspace === undefined ? [] : [workspace.path()]), projectDir];
+      for (const base of roots) {
+        const path = await this.executor.resolvePath(base, declaredPath);
+        if (path === undefined || !(await isFile(path))) {
+          continue;
+        }
+        if ((await stat(path)).size > MAX_ARTIFACT_BYTES) {
+          throw new Error(`The artifact "${key}" is larger than ${MAX_ARTIFACT_BYTES} bytes.`);
+        }
+        return readFile(path, 'utf8');
+      }
+      return undefined;
+    };
+    /** Asks the expanders, in order, with the deadline and the run's abort signal (AC-08, AC-11). */
+    const askExpanders = async (
+      step: StepDefinition,
+    ): Promise<{ readonly by: string; readonly steps: readonly StepDefinition[] } | undefined> => {
+      const cancel = new AbortController();
+      const stopTimer = new AbortController();
+      const onRunAbort = (): void => cancel.abort();
+      signal?.addEventListener('abort', onRunAbort, { once: true });
+      const context: ExpansionContext = {
+        workflow,
+        readArtifact,
+        maxSteps: this.maxFanOut,
+        existingIds: graph.ids(),
+        previous: graph.addedBy(step.id).flatMap((id) => {
+          const added = byId.get(id);
+          const status = states.get(id)?.status();
+          return added === undefined || status === undefined ? [] : [{ step: added, status }];
+        }),
+        signal: cancel.signal,
+      };
+      try {
+        for (const expander of this.expanders) {
+          const timeout = new Promise<never>((_, reject) => {
+            void this.timer.after(this.expanderTimeoutSeconds * 1000, stopTimer.signal).then(() => {
+              if (!stopTimer.signal.aborted) {
+                cancel.abort();
+                reject(
+                  new Error(
+                    `The expander "${expander.name}" did not answer within ${this.expanderTimeoutSeconds} seconds.`,
+                  ),
+                );
+              }
+            });
+          });
+          let result: Awaited<ReturnType<GraphExpander['expand']>>;
+          try {
+            result = await Promise.race([expander.expand(step, context), timeout]);
+          } catch (error) {
+            const why = error instanceof Error ? error.message : 'It failed.';
+            throw new Error(`The expander "${expander.name}" failed for step "${step.id}": ${why}`);
+          }
+          if (result !== null) {
+            return { by: expander.name, steps: result.steps };
+          }
+        }
+        return undefined;
+      } finally {
+        stopTimer.abort();
+        signal?.removeEventListener('abort', onRunAbort);
+      }
+    };
+    /**
+     * A step that is ready is offered to the expanders once. One that expands does no work of its own: it goes RUNNING, holds
+     * no slot and completes when every added step has (AC-08a). A failure ends it as any step's failure does (AC-10).
+     */
+    const expandReady = async (): Promise<void> => {
+      for (const step of [...order]) {
+        const state = states.get(step.id);
+        if (
+          halted ||
+          state === undefined ||
+          state.status() !== StepStatus.Pending ||
+          considered.has(step.id) ||
+          pool.has(step.id) ||
+          !step.dependsOn.every((id) => states.get(id)?.status() === StepStatus.Completed) ||
+          graph.addedBy(step.id).some((id) => pool.has(id))
+        ) {
+          continue;
+        }
+        considered.add(step.id);
+        const failExpansion = (why: string): void => {
+          pool.start(step.id, async () => {
+            await this.move(state, taskId, StepStatus.Running);
+            await this.move(state, taskId, StepStatus.Failed, why);
+            return { outcome: StepOutcome.failed(why), attempt: state.attempts(), workspace: undefined };
+          });
+        };
+        let found: Awaited<ReturnType<typeof askExpanders>>;
+        try {
+          found = await askExpanders(step);
+        } catch (error) {
+          failExpansion(error instanceof Error ? error.message : 'The step could not be expanded.');
+          continue;
+        }
+        if (found === undefined) {
+          continue;
+        }
+        const span = await this.tracer.startSpan(`expansion ${step.id}`, root, {
+          'indaba.step.id': step.id,
+          'indaba.expander': found.by,
+          'indaba.expansion.count': found.steps.length,
+          'indaba.expansion.digest': digestOf(found.steps),
+          [EXPANSION_STRUCTURE_ATTRIBUTE]: describeStructure(found.steps, step.id),
+        });
+        const previous = graph.addedBy(step.id);
+        const keep = new Set(previous.filter((id) => states.get(id)?.status() === StepStatus.Completed));
+        try {
+          const added = graph.expand(step.id, found.steps, this.maxFanOut, keep);
+          span.setAttribute('indaba.expansion.kept', added.kept.length);
+          refreshGraph();
+        } catch (error) {
+          const why =
+            error instanceof WorkflowValidationError
+              ? error.problems.join('; ')
+              : 'The expansion is not valid.';
+          await this.tracer.endSpan(span, SpanStatus.Error);
+          failExpansion(`The expansion of step "${step.id}" is not valid: ${why}`);
+          continue;
+        }
+        await this.tracer.endSpan(span, SpanStatus.Ok);
+        expanded.add(step.id);
+        await this.move(state, taskId, StepStatus.Running, `expanded into ${found.steps.length} steps`);
+        if (found.steps.length === 0) {
+          root.addEvent('indaba.expansion.empty', { 'indaba.step.id': step.id });
+          this.logger
+            .child({ taskId, stepId: step.id })
+            .warn('engine.expansion', 'The expansion added no steps.', {
+              expander: found.by,
+            });
+        }
+      }
+    };
+    /** An expanded step is VALIDATING, then COMPLETED, once every step it added is COMPLETED (AC-08a, AC-05). */
+    const finishExpanded = async (): Promise<void> => {
+      for (const id of [...expanded]) {
+        const state = states.get(id);
+        if (state === undefined || state.status() !== StepStatus.Running) {
+          continue;
+        }
+        if (graph.addedBy(id).every((added) => states.get(added)?.status() === StepStatus.Completed)) {
+          expanded.delete(id);
+          await this.move(state, taskId, StepStatus.Validating);
+          await this.move(state, taskId, StepStatus.Completed);
+        }
+      }
+    };
+
     try {
       for (;;) {
+        await finishExpanded();
+        await expandReady();
+        await finishExpanded();
         const unfinished = order.some((step) => states.get(step.id)?.status() !== StepStatus.Completed);
         if (!halted && signal?.aborted === true && unfinished) {
           ownership?.withdrawAll('The run was cancelled.');
@@ -804,7 +1009,17 @@ export class WorkflowEngine {
           // The target and its descendants go back to PENDING and are admitted again in order. Steps that do not depend on
           // the target are not touched. A descendant that is still running is aborted and goes back to PENDING when it
           // settles (specs/parallel-steps, AC-28); it is not admitted again before, because the pool still holds it.
-          const reset = [target, ...this.dag.descendantsOf(workflow, target)];
+          const dependants = [target, ...this.dag.descendantsOf(workflow, target)];
+          // An expanded step that is reset takes the steps it added that are not COMPLETED with it; a COMPLETED one whose
+          // item is unchanged is kept when the step expands again (specs/step-fanout, AC-06).
+          const reset = [
+            ...new Set([
+              ...dependants,
+              ...dependants.flatMap((id) =>
+                graph.addedBy(id).filter((added) => states.get(added)?.status() !== StepStatus.Completed),
+              ),
+            ]),
+          ];
           board.supersede(reset);
           for (const id of reset) {
             // Its waiting is over with its reset: a new attempt starts with no waits and no one to wait for (AC-28).
@@ -825,8 +1040,14 @@ export class WorkflowEngine {
               retryAborted.set(id, `retry of ${step.id}`);
               pool.abort(id);
             } else if (other !== undefined && other.status() !== StepStatus.Pending) {
+              if (other.status() === StepStatus.Running) {
+                // An expanded step waiting for what it added: RUNNING cannot go straight back to PENDING.
+                await this.move(other, taskId, StepStatus.Failed, `retry of ${step.id}`);
+              }
               await this.move(other, taskId, StepStatus.Pending, `retry of ${step.id}`);
             }
+            expanded.delete(id);
+            considered.delete(id);
           }
           continue;
         }
@@ -850,6 +1071,15 @@ export class WorkflowEngine {
       pool.abortAll();
       while (pool.size > 0) {
         await pool.next();
+      }
+    }
+
+    // An expanded step still waiting for what it added when the run ended did not complete: it follows its instances
+    // (specs/step-fanout, AC-08a).
+    for (const id of expanded) {
+      const state = states.get(id);
+      if (state !== undefined && state.status() === StepStatus.Running) {
+        await this.move(state, taskId, StepStatus.Failed, reason ?? 'An added step did not complete.');
       }
     }
 
@@ -1283,6 +1513,9 @@ function stallEvent(
     'indaba.stall.retry': retry,
   };
 }
+
+/** The most an expander may read of one artifact (specs/step-fanout, AC-12). */
+const MAX_ARTIFACT_BYTES = 1024 * 1024;
 
 async function isFile(path: string): Promise<boolean> {
   try {

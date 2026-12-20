@@ -27,6 +27,25 @@ port". The PHP prototype that preceded them was never published.
 
 ### Added
 
+- **Step fan-out: `for_each` is parsed, checked and expanded by the engine, and the graph extension point exists** (minor;
+  track `feature`; `specs/step-fanout`, `SR-4` of `specs/spec-ratchet-epic`). A step may declare `for_each: <artifact
+  key>` and use `${{ item.<field> }}` in `goal`, `input_artifacts`, `outputs` and `touches`, but only `${{ item.id }}`
+  in `permissions.fs.write` and guard `paths`; the parser refuses an undeclared artifact, a template with no
+  `depends_on`, another field in a scope, and an `item` placeholder in a step without `for_each`. `@indaba/core`
+  exports `GraphExpander`, `ExpansionContext`, `Expansion`, `validateItems`, `instantiate`, `instanceId`,
+  `itemReferences`, `itemFieldsIn`, `templateErrors` and the constants `FANOUT_ITEM_ID`, `MAX_INSTANCE_ID_LENGTH` and
+  `DEFAULT_MAX_FAN_OUT`, and `PluginHost` gains `registerGraphExpander` (another implementation of `PluginHost` must add
+  it). The engine expands a ready template into one instance per item (second slice, `LiveGraph` in `@indaba/engine`): the
+  instances are ordinary steps, a step that depends on the template waits for each of them, a retry of the template reads
+  the list again and keeps the instances that are `COMPLETED` with an unchanged item, and `WorkflowEngineOptions` gains
+  `graphExpanders`, `maxFanOut` (default 8) and `expanderTimeoutSeconds` (default 30). `indaba run` takes `--max-fan-out <n>`,
+  the variable `INDABA_MAX_FAN_OUT` and `parallel.max_fan_out` in `indaba.config` (strongest first, default 8), the resolved
+  `parallel` section gains `maxFanOut`, and `indaba plan` names every template. An expansion span `expansion <step>` carries the digest of the list, the count
+  and the structure it added (`indaba.expansion.structure`); the run view (`StepStructure.expandedFrom`, `mergeExpansion`),
+  the web grid, the terminal dashboard and `indaba watch --plain` show each instance under, or marked `from`, its template.
+  The template runs no guard of its own: its guards are copied onto every instance. A template whose instances did not
+  all complete when the run ended is `FAILED`.
+
 - **The pure core of the workflow assistant** (minor; track `feature`; `specs/workflow-assistant`, T-01 to T-03).
   `@indaba/core` reads a model's reply as a closed structure (`parseAssistantReply`), decides which proposed edits a
   person must accept one by one (`classifyEdit`), and checks a structured question (`checkQuestion`, from

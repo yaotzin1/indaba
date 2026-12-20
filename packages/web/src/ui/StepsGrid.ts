@@ -24,33 +24,47 @@ export interface StepRow {
   readonly children: readonly StepRow[] | undefined;
 }
 
-/** The rows for these steps, in graph order: a retried step opens to show its tries. */
+/**
+ * The rows for these steps, in graph order: a retried step opens to show its tries, and the steps an expansion added are the
+ * children of the step that was expanded (specs/step-fanout, AC-07).
+ */
 export function stepRows(nodes: readonly GraphNode[], now: number): readonly StepRow[] {
-  return nodes.map((node): StepRow => {
-    const step = node.step;
-    const tries =
-      step !== undefined && step.history.length > 1
-        ? step.history.map((attempt): StepRow => {
-            const ms = between(attempt.startedAt, attempt.endedAt ?? new Date(now).toISOString());
-            return {
-              id: `${node.id}#${attempt.attempt}`,
-              stepId: node.id,
-              label: messages.run.tryLabel(attempt.attempt),
-              look: stepLook(attempt.outcome),
-              time: ms === undefined ? '–' : formatDuration(ms),
-              children: undefined,
-            };
-          })
-        : undefined;
-    return {
-      id: node.id,
-      stepId: node.id,
-      label: node.id,
-      look: stepLook(step?.status ?? 'PENDING'),
-      time: (step === undefined ? undefined : stepTime(step, now)) ?? '–',
-      children: tries,
-    };
-  });
+  const own = nodes.map((node) => ({ node, row: rowOf(node, now) }));
+  const ids = new Set(nodes.map((node) => node.id));
+  const grouped = (id: string): readonly StepRow[] =>
+    own.filter(({ node }) => node.expandedFrom === id).map(({ row }) => row);
+  return own
+    .filter(({ node }) => node.expandedFrom === undefined || !ids.has(node.expandedFrom))
+    .map(({ node, row }) => {
+      const instances = grouped(node.id);
+      return instances.length === 0 ? row : { ...row, children: [...(row.children ?? []), ...instances] };
+    });
+}
+
+function rowOf(node: GraphNode, now: number): StepRow {
+  const step = node.step;
+  const tries =
+    step !== undefined && step.history.length > 1
+      ? step.history.map((attempt): StepRow => {
+          const ms = between(attempt.startedAt, attempt.endedAt ?? new Date(now).toISOString());
+          return {
+            id: `${node.id}#${attempt.attempt}`,
+            stepId: node.id,
+            label: messages.run.tryLabel(attempt.attempt),
+            look: stepLook(attempt.outcome),
+            time: ms === undefined ? '–' : formatDuration(ms),
+            children: undefined,
+          };
+        })
+      : undefined;
+  return {
+    id: node.id,
+    stepId: node.id,
+    label: node.id,
+    look: stepLook(step?.status ?? 'PENDING'),
+    time: (step === undefined ? undefined : stepTime(step, now)) ?? '–',
+    children: tries,
+  };
 }
 
 export interface StepsGridProps {

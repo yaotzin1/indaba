@@ -78,6 +78,7 @@ Press Ctrl+C once to cancel a run: the running step is stopped and worktrees are
 | `-w`, `--workdir <dir>` | Project directory the workflow runs against (default `.`) |
 | `--task-id <id>` | Task id; names the worktree and the trace |
 | `--timeout <secs>` | Per-step timeout in seconds (default 900) |
+| `--max-fan-out <n>` | The most instances one `for_each` step may add (default 8; `INDABA_MAX_FAN_OUT` or `parallel.max_fan_out` in `indaba.config` set it too). A workflow cannot raise it |
 | `--parallel <n>` | How many steps may run at once (default 1; `INDABA_PARALLEL` or `parallel.max_steps` in `indaba.config` set it too) |
 | `--discussion-dir <dir>` | Where the messages of each debate are kept for the web view (default `.indaba/discussions`) |
 | `--plugin <spec>` | Load a plugin. Repeatable |
