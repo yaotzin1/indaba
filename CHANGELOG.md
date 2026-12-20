@@ -27,6 +27,16 @@ port". The PHP prototype that preceded them was never published.
 
 ### Added
 
+- **The first slice of step fan-out: `for_each` is parsed and checked, and the graph extension point exists** (minor;
+  track `feature`; `specs/step-fanout`, `SR-4` of `specs/spec-ratchet-epic`). A step may declare `for_each: <artifact
+  key>` and use `${{ item.<field> }}` in `goal`, `input_artifacts`, `outputs` and `touches`, but only `${{ item.id }}`
+  in `permissions.fs.write` and guard `paths`; the parser refuses an undeclared artifact, a template with no
+  `depends_on`, another field in a scope, and an `item` placeholder in a step without `for_each`. `@indaba/core`
+  exports `GraphExpander`, `ExpansionContext`, `Expansion`, `validateItems`, `instantiate`, `instanceId`,
+  `itemReferences`, `itemFieldsIn`, `templateErrors` and the constants `FANOUT_ITEM_ID`, `MAX_INSTANCE_ID_LENGTH` and
+  `DEFAULT_MAX_FAN_OUT`, and `PluginHost` gains `registerGraphExpander` (another implementation of `PluginHost` must add
+  it). The engine does not add instances yet, so a template runs as an ordinary step until the next slice.
+
 - **The pure core of the workflow assistant** (minor; track `feature`; `specs/workflow-assistant`, T-01 to T-03).
   `@indaba/core` reads a model's reply as a closed structure (`parseAssistantReply`), decides which proposed edits a
   person must accept one by one (`classifyEdit`), and checks a structured question (`checkQuestion`, from

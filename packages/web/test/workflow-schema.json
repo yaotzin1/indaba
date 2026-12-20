@@ -682,6 +682,17 @@
                   }
                 ]
               },
+              "for_each": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "description": "The key of an artifact holding a list the plan produced: the run adds one instance of this step per item, each with ${{ item.id }} and the item fields in goal, input_artifacts, outputs and touches. Write scopes and guard paths take only ${{ item.id }}."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "timeout_seconds": {
                 "anyOf": [
                   {

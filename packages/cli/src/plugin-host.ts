@@ -1,6 +1,7 @@
 import type {
   Adjudicator,
   AdjudicatorRegistry,
+  GraphExpander,
   Guard,
   Logger,
   LogSink,
@@ -23,6 +24,7 @@ export class RegistryPluginHost implements PluginHost {
   private workflowRegistry: WorkflowRegistry | undefined;
   /** The decider a plugin registered, the last one (specs/parallel-steps, AC-16). */
   private negotiationDecider: NegotiationDecider | undefined;
+  private readonly graphExpanders: GraphExpander[] = [];
 
   constructor(
     private readonly runners: RunnerRegistry,
@@ -49,6 +51,15 @@ export class RegistryPluginHost implements PluginHost {
   /** The registry a plugin registered, or undefined for the built-in one. */
   registeredRegistry(): WorkflowRegistry | undefined {
     return this.workflowRegistry;
+  }
+
+  registerGraphExpander(expander: GraphExpander): void {
+    this.graphExpanders.push(expander);
+  }
+
+  /** The expanders plugins registered, in registration order (specs/step-fanout, AC-08). */
+  registeredGraphExpanders(): readonly GraphExpander[] {
+    return this.graphExpanders;
   }
 
   registerNegotiationDecider(decider: NegotiationDecider): void {

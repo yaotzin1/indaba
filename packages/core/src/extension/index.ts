@@ -4,6 +4,7 @@ import type { NegotiationDecider } from '../mesh/intent.js';
 import type { WorkflowRegistry } from '../registry/index.js';
 import type { Runner } from '../runner/index.js';
 import type { GuardDefinition } from '../workflow/model.js';
+import type { GraphExpander } from './graph.js';
 
 /** The verdict of a guard. Built with `pass()` or `fail(message)`. */
 export class GuardResult {
@@ -45,6 +46,11 @@ export interface PluginHost {
    * nobody answers and the steps run one after another.
    */
   registerNegotiationDecider(decider: NegotiationDecider): void;
+  /**
+   * Adds a way for a run's graph to grow when a step becomes ready (specs/step-fanout, AC-08). The built-in `for_each` joins
+   * through this same call. Expanders are asked in registration order and the first that expands the step wins.
+   */
+  registerGraphExpander(expander: GraphExpander): void;
   /** Listen to an engine event class (`StepStatusChanged`, `SpanStarted`, `SpanEnded`, ...). */
   addListener<E extends object>(
     type: abstract new (...args: never[]) => E,

@@ -170,6 +170,11 @@ export interface StepDefinition {
    * Only a shell step may set it.
    */
   readonly touches?: readonly string[];
+  /**
+   * The key of an artifact holding a list the plan produced: the step is a template and the run adds one instance per
+   * item (specs/step-fanout, AC-01). Absent on an ordinary step and on every instance.
+   */
+  readonly forEach?: string;
 }
 
 /** The largest `timeout_seconds` a step may set: one day (specs/step-stalls, AC-01). */

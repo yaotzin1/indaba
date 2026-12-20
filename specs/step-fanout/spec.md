@@ -1,6 +1,6 @@
 # Specification: Step fan-out (one step template, run once per item the run produces)
 
-> **Status**: Draft, specification only: nothing here is implemented and this change adds no code.
+> **Status**: Draft. Slice 1 is implemented (2026-12-20): the `for_each` field and its parse-time checks (AC-01 in part, AC-03 in part), the `GraphExpander` contract and `registerGraphExpander` (AC-08 in part), and the pure item logic (`validateItems`, `instantiate`, `instanceId`). The engine does not expand a template yet; AC-02, AC-02a, AC-02b, AC-04 to AC-07 and AC-08a to AC-13 are open.
 > **Stage entry**: 1 (the decisions in section 8 are recommendations the maintainer confirms)
 > **Semver impact**: minor (an optional step field, a new extension point on `PluginHost`, an engine option; nothing
 > existing changes; below 1.0). Provisional; confirmed in `api-surface.md` at stage 3.
