@@ -6,7 +6,7 @@ import {
   type WorkLayout,
   type WorkLayoutNode,
 } from '@indaba/core';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createElement as h } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiFailure, type Client, createClient } from '../src/client.js';
@@ -290,6 +290,60 @@ describe('the Graph screen', () => {
     expect(dashed()).toBe(0);
     fireEvent.click(screen.getByRole('checkbox', { name: 'Show all dashed lines' }));
     expect(dashed()).toBe(1);
+  });
+
+  it('turns the wheel with the keys, Shift and the scroll wheel and the buttons, and puts it back', async () => {
+    const { container } = show(async () => OK);
+    const picture = await screen.findByRole('group', { name: 'Graph of demo' });
+    const node = nodeOf(container, 'feature:login') as SVGElement;
+    const place = (): string => node.style.transform;
+    const start = place();
+    fireEvent.keyDown(node, { key: ']' });
+    expect(place()).not.toBe(start);
+    fireEvent.keyDown(node, { key: '[' });
+    expect(place()).toBe(start);
+    // The test DOM's wheel event has no `shiftKey`, which every browser's has.
+    const shiftWheel = (deltaY: number, deltaX = 0): void => {
+      const event = createEvent.wheel(picture, { deltaY, deltaX });
+      Object.defineProperty(event, 'shiftKey', { value: true });
+      fireEvent(picture, event);
+    };
+    shiftWheel(100);
+    await waitFor(() => expect(place()).not.toBe(start));
+    shiftWheel(0, -100);
+    await waitFor(() => expect(place()).toBe(start));
+    shiftWheel(0, 0);
+    expect(place()).toBe(start);
+    fireEvent.click(screen.getByRole('button', { name: 'Turn right' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Turn right' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Turn left' }));
+    expect(place()).not.toBe(start);
+    fireEvent.click(screen.getByRole('button', { name: 'Show the whole graph' }));
+    expect(place()).toBe(start);
+    fireEvent.keyDown(node, { key: ']' });
+    fireEvent.keyDown(node, { key: '0' });
+    expect(place()).toBe(start);
+  });
+
+  it('takes the keyboard on a click on the background, so that the keys turn the wheel', async () => {
+    const { container } = show(async () => OK);
+    const picture = await screen.findByRole('group', { name: 'Graph of demo' });
+    fireEvent.pointerDown(picture, { button: 0, buttons: 1 });
+    expect(document.activeElement).toBe(picture);
+    const node = nodeOf(container, 'feature:login') as SVGElement;
+    const start = node.style.transform;
+    fireEvent.keyDown(picture, { key: ']' });
+    expect(node.style.transform).not.toBe(start);
+  });
+
+  it('turns a feature a search found to the right of the centre', async () => {
+    const { container } = show(async () => OK);
+    await screen.findByRole('group', { name: 'Graph of demo' });
+    fireEvent.change(screen.getByPlaceholderText('Find a feature or a file'), { target: { value: 'login' } });
+    const node = nodeOf(container, 'feature:login') as SVGElement;
+    const [x = 0, y = 1] = (node.style.transform.match(/-?[\d.]+/g) ?? []).map(Number);
+    expect(x).toBeGreaterThan(0);
+    expect(Math.abs(y)).toBeLessThan(0.1);
   });
 
   it('highlights the neighbours of a hovered or focused node', async () => {

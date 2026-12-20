@@ -1,3 +1,8 @@
+export type { ImpactReason } from './assistant/impact.js';
+export { classifyEdit } from './assistant/impact.js';
+export { MAX_CONTEXT_CHARS, MAX_PACK_CHARS, MAX_QUESTIONS_PER_REQUEST } from './assistant/limits.js';
+export type { AssistantQuestion, AssistantReply, ProposedEdit } from './assistant/reply.js';
+export { parseAssistantReply } from './assistant/reply.js';
 export {
   IndabaError,
   InvalidTransitionError,
@@ -178,6 +183,18 @@ export {
   Tracer,
 } from './observability/index.js';
 export { modelsDiffer } from './observability/models.js';
+export type {
+  ContractViolation,
+  QuestionContract,
+  QuestionOption,
+  StructuredQuestion,
+} from './question/contract.js';
+export {
+  ContractViolationCode,
+  checkQuestion,
+  DEFAULT_QUESTION_CONTRACT,
+  MAX_QUESTION_PART_LENGTH,
+} from './question/contract.js';
 export type {
   RegistryAnnotation,
   RegistryCopy,

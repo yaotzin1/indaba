@@ -35,7 +35,9 @@ this** shows one node with its neighbours.
 
 ![One feature opened, with its files spread around it and its details in a side panel](assets/work-graph-feature.png)
 
-Scroll or use `+` and `-` to zoom, drag the picture to move it, and press `0` to reset it. The arrow keys move between
+Scroll or use `+` and `-` to zoom, drag the picture to move it, and press `0` to reset it. To bring another part of the wheel
+into view without moving the picture, turn it with `[` and `]`, with Shift and the scroll wheel, or with the two turn
+buttons. A search also turns the wheel towards what it found. The arrow keys move between
 nodes and Enter selects one. The search box finds a feature or a file by name, and **Show as list** gives the same
 content as tables.
 

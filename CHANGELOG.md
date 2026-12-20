@@ -15,8 +15,25 @@ port". The PHP prototype that preceded them was never published.
 
 ## [Unreleased]
 
+### Fixed
+
+- **An `antigravity` call that gives no answer no longer passes its raw event stream on as the answer** (patch; track
+  `fix`). When `agy` denied an action and ended with `SUCCESS` and an empty response, the JSON lines became the agent's
+  reply, for example in a debate. The call now fails and names what was denied, and a successful empty answer with
+  nothing denied stays empty.
+- **`indaba ui` without `@indaba/server` now says how to install both packages together** (patch; track `fix`). The
+  old advice, `npm install -g @indaba/server`, did not help when `indaba` was run by `npx`, which does not see global
+  packages.
+
 ### Added
 
+- **The pure core of the workflow assistant** (minor; track `feature`; `specs/workflow-assistant`, T-01 to T-03).
+  `@indaba/core` reads a model's reply as a closed structure (`parseAssistantReply`), decides which proposed edits a
+  person must accept one by one (`classifyEdit`), and checks a structured question (`checkQuestion`, from
+  `specs/question-contract`). Nothing calls a model yet, and no command or page uses it.
+- **The work graph can be turned like a wheel** (minor; track `feature`; `specs/work-graph-turn`). `[` and `]`, Shift
+  with the scroll wheel and two buttons turn the picture around the project, and a search turns it towards what it
+  found. `0` and **Show the whole graph** also undo the turn.
 - **Path ownership (`owners`) routes shared-path changes through an owning role** (minor; track `feature`;
   `specs/path-ownership`, `SR-3` of `specs/spec-ratchet-epic`). A workflow can declare top-level `owners` mapping role
   names to project-relative paths or globs that only the owning role may change directly. Other steps ask owners before

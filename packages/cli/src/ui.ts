@@ -167,7 +167,8 @@ export async function ui(args: readonly string[], io: Io, deps: UiDeps = {}): Pr
     log.warn('cli.ui', 'the local server could not be loaded', { reason: loaded.missing });
     io.stdout.write(
       `indaba ui needs the package @indaba/server, which could not be loaded (${loaded.missing}).\n` +
-        'Install it next to indaba, then try again: npm install -g @indaba/server\n',
+        'It must be installed next to indaba. For a global install: npm install -g indaba @indaba/server\n' +
+        'With npx, name both packages: npx -p indaba@next -p @indaba/server@next indaba ui\n',
     );
     return 1;
   }

@@ -14,7 +14,30 @@ export interface AntigravityStreamResult {
   readonly recognised: boolean;
   /** The result event's status was SUCCESS. Unknown (false) when there was no result event. */
   readonly succeeded: boolean;
+  /** What the result event says `agy` denied, as short names; absent when it names nothing. */
+  readonly denied?: readonly string[];
   readonly usage?: TokenUsage;
+}
+
+/** The names come from the CLI's output and go into an error message, so they are few and short. */
+const MAX_DENIED = 5;
+const MAX_DENIED_NAME = 40;
+
+function deniedOf(value: unknown): readonly string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const names: string[] = [];
+  for (const entry of value) {
+    if (!isFields(entry)) {
+      continue;
+    }
+    const name = field(entry, 'display_name') ?? field(entry, 'action');
+    if (typeof name === 'string' && name !== '') {
+      names.push(name.slice(0, MAX_DENIED_NAME));
+    }
+  }
+  return names.slice(0, MAX_DENIED);
 }
 
 type Fields = Readonly<Record<string, unknown>>;
@@ -109,5 +132,13 @@ export function parseAntigravityStream(stdout: string): AntigravityStreamResult 
         ? response
         : (errorText ?? deltas);
   const usage = usageOf(field(final, 'usage'));
-  return { text, complete: true, recognised, succeeded, ...(usage !== undefined ? { usage } : {}) };
+  const denied = deniedOf(field(final, 'denied_actions'));
+  return {
+    text,
+    complete: true,
+    recognised,
+    succeeded,
+    ...(denied.length > 0 ? { denied } : {}),
+    ...(usage !== undefined ? { usage } : {}),
+  };
 }

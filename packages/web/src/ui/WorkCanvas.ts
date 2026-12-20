@@ -18,6 +18,9 @@ import {
   PAN_STEP,
   panBy,
   shorten,
+  TURN_STEP,
+  turnLayout,
+  turnTowards,
   type View,
   ZOOM_STEP,
   zoomAt,
@@ -78,8 +81,15 @@ const LABELLED_FILES = 40;
 const RADIAL_FROM = 10;
 
 export function WorkCanvas(props: WorkCanvasProps): ReactElement {
-  const { layout, project, selected, found, onSelect, updated } = props;
+  const { layout: drawn, project, selected, found, onSelect, updated } = props;
   const [view, setView] = useState<View>(HOME);
+  const [turn, setTurn] = useState(0);
+  const layout = turnLayout(drawn, turn);
+  const home = (): void => {
+    setView(HOME);
+    setTurn(0);
+  };
+  const turnBy = (steps: number): void => setTurn((now) => now + steps * TURN_STEP);
   const [hovered, setHovered] = useState<string | undefined>(undefined);
   const [focused, setFocused] = useState<string | undefined>(undefined);
   const [allLines, setAllLines] = useState(false);
@@ -91,13 +101,24 @@ export function WorkCanvas(props: WorkCanvasProps): ReactElement {
   const [viewed, setViewed] = useState(focus);
   if (viewed !== focus) {
     setViewed(focus);
-    setView(HOME);
+    home();
   }
   const [marked, setMarked] = useState<string | undefined>(undefined);
   if (marked !== updated) {
     setMarked(updated);
     if (updated !== undefined) {
-      setView(HOME);
+      home();
+    }
+  }
+  // A search turns the wheel so that what it found, a feature before a file, is where the person is looking.
+  const [sought, setSought] = useState(found);
+  if (sought !== found) {
+    setSought(found);
+    const hit =
+      drawn.nodes.find((node) => found.has(node.id) && node.kind !== 'file') ??
+      drawn.nodes.find((node) => found.has(node.id));
+    if (hit !== undefined && (hit.x !== 0 || hit.y !== 0)) {
+      setTurn(turnTowards(view, hit));
     }
   }
 
@@ -134,6 +155,14 @@ export function WorkCanvas(props: WorkCanvasProps): ReactElement {
     }
     const onWheel = (event: WheelEvent): void => {
       event.preventDefault();
+      // Some browsers report a wheel turned with Shift as sideways movement.
+      if (event.shiftKey) {
+        const delta = event.deltaY || event.deltaX;
+        if (delta !== 0) {
+          turnBy(delta < 0 ? -1 : 1);
+        }
+        return;
+      }
       const at = measure(event.clientX, event.clientY);
       setView((now) => zoomAt(now, event.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP, at.x, at.y));
     };
@@ -147,6 +176,10 @@ export function WorkCanvas(props: WorkCanvasProps): ReactElement {
     }
     drag.current = { x: event.clientX, y: event.clientY, moved: false };
     dragged.current = false;
+    // A click on the background takes the keyboard, so that the keys work without first choosing a node.
+    if (!(event.target as Element).closest('[data-node]')) {
+      event.currentTarget.focus({ preventScroll: true });
+    }
   };
   const onPointerMove = (event: PointerEvent<SVGSVGElement>): void => {
     const from = drag.current;
@@ -200,8 +233,12 @@ export function WorkCanvas(props: WorkCanvasProps): ReactElement {
       setView((now) => zoomAt(now, ZOOM_STEP));
     } else if (event.key === '-') {
       setView((now) => zoomAt(now, 1 / ZOOM_STEP));
+    } else if (event.key === '[') {
+      turnBy(-1);
+    } else if (event.key === ']') {
+      turnBy(1);
     } else if (event.key === '0') {
-      setView(HOME);
+      home();
     } else if (event.key === 'Escape') {
       onSelect(undefined);
     } else if ((event.key === 'Enter' || event.key === ' ') && node !== undefined) {
@@ -330,6 +367,7 @@ export function WorkCanvas(props: WorkCanvasProps): ReactElement {
         viewBox: `${-HALF} ${-HALF} ${HALF * 2} ${HALF * 2}`,
         role: 'group',
         'aria-label': messages.work.canvasLabel(project),
+        tabIndex: -1,
         onPointerDown,
         onPointerMove,
         onPointerUp,
@@ -347,7 +385,9 @@ export function WorkCanvas(props: WorkCanvasProps): ReactElement {
       { className: 'work-zoom' },
       button(messages.work.zoomIn, '+', () => setView((now) => zoomAt(now, ZOOM_STEP))),
       button(messages.work.zoomOut, '−', () => setView((now) => zoomAt(now, 1 / ZOOM_STEP))),
-      button(messages.work.zoomReset, '⤢', () => setView(HOME)),
+      button(messages.work.turnLeft, '↺', () => turnBy(-1)),
+      button(messages.work.turnRight, '↻', () => turnBy(1)),
+      button(messages.work.zoomReset, '⤢', home),
     ),
   );
 }
