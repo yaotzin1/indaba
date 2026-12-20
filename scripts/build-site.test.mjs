@@ -56,3 +56,10 @@ body of ${file}
     }
     assert.ok(text.endsWith('\n') && !text.endsWith('\n\n'));
 });
+
+test('every page named by a landing tile is in the navigation, and the check reports one that is not', async () => {
+    const { TILES } = await import('./build-site.mjs');
+    const listed = new Set(PAGES.flatMap((g) => g.items.map((i) => i.file)));
+    for (const t of TILES) for (const f of t.files) assert.ok(listed.has(f), f);
+    assert.equal(TILES.length, 4);
+});

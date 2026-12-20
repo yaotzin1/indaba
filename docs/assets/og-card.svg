@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1200 630" width="1200" height="630">
+  <defs>
+    <radialGradient id="g" cx="78%" cy="50%" r="55%">
+      <stop offset="0" stop-color="#ffb347" stop-opacity=".28"/>
+      <stop offset="1" stop-color="#ff7a1a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1200" height="630" fill="#16100c"/>
+  <rect width="1200" height="630" fill="url(#g)"/>
+  <image href="indaba-mark.svg" xlink:href="indaba-mark.svg" x="780" y="130" width="370" height="370"/>
+  <text x="72" y="104" font-family="DejaVu Sans, sans-serif" font-size="34" font-weight="700" fill="#eab36a">Indaba</text>
+  <text x="72" y="268" font-family="DejaVu Sans, sans-serif" font-size="68" font-weight="700" fill="#f0e6d6">Let your agents</text>
+  <text x="72" y="348" font-family="DejaVu Sans, sans-serif" font-size="68" font-weight="700" fill="#f0e6d6">argue.</text>
+  <text x="72" y="440" font-family="DejaVu Sans, sans-serif" font-size="44" font-weight="700" fill="#eab36a">Ship what they agree on.</text>
+  <text x="72" y="560" font-family="DejaVu Sans Mono, monospace" font-size="26" fill="#b4a38e">npx indaba@next quick "…" --agent claude-code --agent codex</text>
+</svg>
