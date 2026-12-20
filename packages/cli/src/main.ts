@@ -15,6 +15,7 @@ import {
   INPUT_LIMITS,
   IndabaError,
   isConsensusStep,
+  isPermissionCapable,
   isShellStep,
   type Logger,
   type PlanExplanation,
@@ -1258,7 +1259,7 @@ async function plan(parsed: Parsed, io: Io, logger: CommandLogger): Promise<numb
   const problem = (line: string): void => {
     (parsed.json ? io.stderr : io.stdout).write(line);
   };
-  const explanation = parsed.explain ? await explanationOf(workflow, parsed, io) : undefined;
+  const explanation = parsed.explain ? await explanationOf(workflow, parsed, io, runners) : undefined;
 
   order.forEach((step, n) => {
     const who = isShellStep(step)
@@ -1378,7 +1379,12 @@ async function plan(parsed: Parsed, io: Io, logger: CommandLogger): Promise<numb
  * of the file read again for origins, and the facts only the composition root knows. `plan` has no `--timeout`, so the
  * limit of a call is the engine's default; the rounds of a debate are those of the default arbiter.
  */
-async function explanationOf(workflow: WorkflowDefinition, parsed: Parsed, io: Io): Promise<PlanExplanation> {
+async function explanationOf(
+  workflow: WorkflowDefinition,
+  parsed: Parsed,
+  io: Io,
+  runners?: PermissionRunners,
+): Promise<PlanExplanation> {
   let source: string | undefined;
   try {
     source = parsed.text ?? (await readFile(resolve(io.cwd, parsed.file), 'utf8'));
@@ -1389,7 +1395,25 @@ async function explanationOf(workflow: WorkflowDefinition, parsed: Parsed, io: I
     timeoutSeconds: { value: DEFAULT_TIMEOUT_SECONDS, by: 'engine' },
     debateRounds: { value: DEFAULT_MAX_ROUNDS, by: 'engine' },
     runnerDefault: runnerDefaultWords,
+    ...(runners === undefined ? {} : { agentReadsFiles: (name) => agentReadsFiles(runners, name) }),
   });
+}
+
+/**
+ * Whether a runner has tools that can read the working tree by itself. A chat API runner declares at every level that it
+ * cannot act on files, so it only sees what Indaba puts in its prompt (specs/context-selection, AC-08). A runner that is
+ * unknown here is taken to read.
+ */
+function agentReadsFiles(runners: PermissionRunners, name: string): boolean {
+  try {
+    const runner = runners.get(name);
+    return !(
+      isPermissionCapable(runner) &&
+      runner.permissionCapabilities().some((capability) => capability.note === 'cannot_act')
+    );
+  } catch {
+    return true;
+  }
 }
 
 /**
@@ -1866,7 +1890,9 @@ async function quick(
     timeoutSeconds,
     sentGoal: agents.length > 1 ? `${goal}\n\n${QUICK_DEBATE_INSTRUCTION}` : goal,
   });
-  const explained = (await explanationOf(workflow, parsed, io)).steps.find((step) => step.id === stepId);
+  const explained = (await explanationOf(workflow, parsed, io, runners)).steps.find(
+    (step) => step.id === stepId,
+  );
   for (const line of [...lines, ...(explained === undefined ? [] : explanationLines(explained))]) {
     io.stdout.write(`${line}\n`);
   }

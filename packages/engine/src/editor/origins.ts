@@ -51,6 +51,9 @@ function childNode(map: YamlNode | null | undefined, key: string): YamlNode | un
  * empty map (the parser reports it). The workflow is the parsed value of the same text and is used only to skip a step or
  * role the two do not agree on.
  */
+/** The keys of a `context` block, each given a line of its own (specs/context-selection, AC-08). */
+const CONTEXT_KEYS = ['files', 'inline_artifacts', 'max_bytes'] as const;
+
 export function readOrigins(source: string, workflow: WorkflowDefinition): OriginMap {
   const origins = new Map<string, OriginPosition>();
   const lines = new LineCounter();
@@ -78,6 +81,10 @@ export function readOrigins(source: string, workflow: WorkflowDefinition): Origi
       for (const key of STEP_KEYS) {
         record(`$.steps[${index}].${key}`, pairOf(item as YamlNode, key));
       }
+      const context = childNode(item as YamlNode, 'context');
+      for (const key of CONTEXT_KEYS) {
+        record(`$.steps[${index}].context.${key}`, pairOf(context, key));
+      }
     });
   }
 
@@ -87,6 +94,10 @@ export function readOrigins(source: string, workflow: WorkflowDefinition): Origi
       const role = childNode(roles, name);
       record(`$.roles.${name}.runner`, pairOf(role, 'runner'));
       record(`$.roles.${name}.permissions`, pairOf(role, 'permissions'));
+      const context = childNode(role, 'context');
+      for (const key of CONTEXT_KEYS) {
+        record(`$.roles.${name}.context.${key}`, pairOf(context, key));
+      }
     }
   }
 
