@@ -16,7 +16,11 @@ describe('the parallel section of indaba.config', () => {
 
   it('defaults to one step at a time and three waits when the file says nothing', () => {
     const config = parseProjectConfig('');
-    expect(config.parallel).toEqual({ maxSteps: DEFAULT_MAX_PARALLEL_STEPS, maxWaits: DEFAULT_MAX_WAITS });
+    expect(config.parallel).toEqual({
+      maxSteps: DEFAULT_MAX_PARALLEL_STEPS,
+      maxWaits: DEFAULT_MAX_WAITS,
+      maxFanOut: 8,
+    });
     expect(DEFAULT_MAX_PARALLEL_STEPS).toBe(1);
     expect(DEFAULT_MAX_WAITS).toBe(3);
     expect(config.problems).toEqual([]);
@@ -24,17 +28,25 @@ describe('the parallel section of indaba.config', () => {
 
   it('reads max_steps and max_waits', () => {
     const config = parseProjectConfig('parallel:\n  max_steps: 4\n  max_waits: 2\n');
-    expect(config.parallel).toEqual({ maxSteps: 4, maxWaits: 2 });
+    expect(config.parallel).toEqual({ maxSteps: 4, maxWaits: 2, maxFanOut: 8 });
     expect(config.problems).toEqual([]);
   });
 
   it('keeps the other defaults when only one key is given', () => {
-    expect(parseProjectConfig('parallel:\n  max_steps: 2\n').parallel).toEqual({ maxSteps: 2, maxWaits: 3 });
+    expect(parseProjectConfig('parallel:\n  max_steps: 2\n').parallel).toEqual({
+      maxSteps: 2,
+      maxWaits: 3,
+      maxFanOut: 8,
+    });
   });
 
   it('treats an empty section and null values as the defaults', () => {
-    expect(parseProjectConfig('parallel:\n').parallel).toEqual({ maxSteps: 1, maxWaits: 3 });
-    expect(parseProjectConfig('parallel:\n  max_steps:\n').parallel).toEqual({ maxSteps: 1, maxWaits: 3 });
+    expect(parseProjectConfig('parallel:\n').parallel).toEqual({ maxSteps: 1, maxWaits: 3, maxFanOut: 8 });
+    expect(parseProjectConfig('parallel:\n  max_steps:\n').parallel).toEqual({
+      maxSteps: 1,
+      maxWaits: 3,
+      maxFanOut: 8,
+    });
   });
 
   it.each(['0', '-2', '1.5', '"3"', 'true', '[1]'])(
@@ -55,7 +67,7 @@ describe('the parallel section of indaba.config', () => {
   it('names a key the section does not hold', () => {
     const config = parseProjectConfig('parallel:\n  max_step: 3\n');
     expect(config.problems).toEqual([
-      'parallel.max_step is not a key of parallel (allowed: max_steps, max_waits)',
+      'parallel.max_step is not a key of parallel (allowed: max_steps, max_waits, max_fan_out)',
     ]);
   });
 
@@ -76,5 +88,19 @@ describe('the parallel section of indaba.config', () => {
     const config = parseProjectConfig('logging:\n  level: debug\nparallel:\n  max_steps: 3\n');
     expect(config.parallel.maxSteps).toBe(3);
     expect(config.problems).toEqual([]);
+  });
+});
+
+describe('parallel.max_fan_out (specs/step-fanout, AC-02b)', () => {
+  it('reads max_fan_out', () => {
+    const config = parseProjectConfig('parallel:\n  max_fan_out: 3\n');
+    expect(config.parallel.maxFanOut).toBe(3);
+    expect(config.problems).toEqual([]);
+  });
+
+  it.each(['0', '-2', '1.5', '"3"', 'true'])('refuses %s and keeps the default', (value) => {
+    const config = parseProjectConfig(`parallel:\n  max_fan_out: ${value}\n`);
+    expect(config.parallel.maxFanOut).toBe(8);
+    expect(config.problems).toContain('parallel.max_fan_out must be a whole number of at least 1');
   });
 });

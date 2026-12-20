@@ -38,8 +38,10 @@ port". The PHP prototype that preceded them was never published.
   it). The engine expands a ready template into one instance per item (second slice, `LiveGraph` in `@indaba/engine`): the
   instances are ordinary steps, a step that depends on the template waits for each of them, a retry of the template reads
   the list again and keeps the instances that are `COMPLETED` with an unchanged item, and `WorkflowEngineOptions` gains
-  `graphExpanders`, `maxFanOut` (default 8) and `expanderTimeoutSeconds` (default 30). The settings `--max-fan-out`,
-  `INDABA_MAX_FAN_OUT` and `parallel.max_fan_out`, and the views that group instances under their template, follow.
+  `graphExpanders`, `maxFanOut` (default 8) and `expanderTimeoutSeconds` (default 30). `indaba run` takes `--max-fan-out <n>`,
+  the variable `INDABA_MAX_FAN_OUT` and `parallel.max_fan_out` in `indaba.config` (strongest first, default 8), the resolved
+  `parallel` section gains `maxFanOut`, and `indaba plan` names every template. The views that group instances under their
+  template follow.
 
 - **The pure core of the workflow assistant** (minor; track `feature`; `specs/workflow-assistant`, T-01 to T-03).
   `@indaba/core` reads a model's reply as a closed structure (`parseAssistantReply`), decides which proposed edits a

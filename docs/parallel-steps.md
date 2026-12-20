@@ -72,3 +72,16 @@ Indaba says it plainly where the limit is above 1 and at the start of such a run
 - **One step template run once per item of a plan** (`step-fanout`) is specified, not built: a third module is a third step.
 
 Patterns for arranging agents, with which work today, are in [agent-patterns.md](agent-patterns.md).
+
+## How many instances a `for_each` step may add
+
+A step with `for_each` becomes one step per item of a list the plan wrote (see `docs/workflow-format.md`). The most items one
+such step may take is decided by the first of these that is set, and a workflow cannot raise it:
+
+1. `indaba run --max-fan-out <n>`
+2. the variable `INDABA_MAX_FAN_OUT`
+3. `parallel.max_fan_out` in `indaba.config`
+4. the default, `8`
+
+A list longer than the cap fails the step and nothing is added. The instances then run under the limit above like any other
+steps. `indaba plan` names every step that will expand.

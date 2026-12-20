@@ -87,6 +87,8 @@ export interface CreateEngineOptions {
   /** How many steps may run at once, where that came from, and how often a step waits (specs/parallel-steps). */
   readonly maxParallelSteps?: number;
   readonly maxParallelSource?: 'flag' | 'env' | 'config' | 'default';
+  /** The most instances one `for_each` step may add (specs/step-fanout, AC-02b). */
+  readonly maxFanOut?: number;
   readonly maxWaits?: number;
   /** Seconds an ownership contest waits for a ruling before standing (specs/path-ownership, AC-09). */
   readonly contestTimeoutSeconds?: number;
@@ -251,6 +253,7 @@ export async function createEngine(options: CreateEngineOptions): Promise<Engine
     ...(graphExpanders.length === 0 ? {} : { graphExpanders }),
     ...(options.maxParallelSteps === undefined ? {} : { maxParallelSteps: options.maxParallelSteps }),
     ...(options.maxParallelSource === undefined ? {} : { maxParallelSource: options.maxParallelSource }),
+    ...(options.maxFanOut === undefined ? {} : { maxFanOut: options.maxFanOut }),
     ...(options.maxWaits === undefined ? {} : { maxWaits: options.maxWaits }),
     ...(options.contestTimeoutSeconds === undefined
       ? {}

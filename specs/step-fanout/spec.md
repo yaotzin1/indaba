@@ -1,6 +1,6 @@
 # Specification: Step fan-out (one step template, run once per item the run produces)
 
-> **Status**: Draft. Slices 1 and 2 are implemented (2026-12-20): the `for_each` field and its checks, the `GraphExpander` contract with `registerGraphExpander`, the pure item logic, and the engine's expansion (`LiveGraph`, the built-in expander, the states of an expanded step, retry with kept instances, spans). Open: the settings of AC-02b (`--max-fan-out`, `INDABA_MAX_FAN_OUT`, `parallel.max_fan_out`; the engine option exists), the guards of an expanded step in AC-08a, the line in `indaba plan` and the views of AC-07.
+> **Status**: Draft. Slices 1 and 2 are implemented (2026-12-20): the `for_each` field and its checks, the `GraphExpander` contract with `registerGraphExpander`, the pure item logic, and the engine's expansion (`LiveGraph`, the built-in expander, the states of an expanded step, retry with kept instances, spans). The settings of AC-02b exist for `indaba run` (`--max-fan-out`, `INDABA_MAX_FAN_OUT`, `parallel.max_fan_out`) and `indaba plan` names a template. Open: the flag on `indaba ui`, the guards of an expanded step in AC-08a and the views of AC-07.
 > **Stage entry**: 1 (the decisions in section 8 are recommendations the maintainer confirms)
 > **Semver impact**: minor (an optional step field, a new extension point on `PluginHost`, an engine option; nothing
 > existing changes; below 1.0). Provisional; confirmed in `api-surface.md` at stage 3.

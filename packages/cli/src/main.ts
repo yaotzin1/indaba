@@ -90,7 +90,14 @@ import {
 } from './log.js';
 import { listenForModelNotices } from './model-notice-line.js';
 import type { BrowserOpener } from './open-browser.js';
-import { parallelNotice, parseParallelFlag, planGroupLines, resolveLimit } from './parallel.js';
+import {
+  parallelNotice,
+  parseFanOutFlag,
+  parseParallelFlag,
+  planGroupLines,
+  resolveFanOut,
+  resolveLimit,
+} from './parallel.js';
 import { describePermissionFinding, describeUncheckedRead, runnerDefaultWords } from './permission-report.js';
 import { explanationLines, oneLine, renderExplanationJson } from './plan-explain.js';
 import { loadPlugin } from './plugin-loader.js';
@@ -255,6 +262,7 @@ Options:
       --task-id <id>      Task id (names the worktree and trace)
       --timeout <secs>    Per-step timeout in seconds (default: 900)
       --parallel <n>      How many steps may run at once (default: 1; INDABA_PARALLEL or parallel.max_steps in indaba.config set it too)
+      --max-fan-out <n>   The most instances one for_each step may add (default: 8; INDABA_MAX_FAN_OUT or parallel.max_fan_out in indaba.config set it too)
       --plugin <spec>     Load a plugin; repeatable
       --discussion-dir <dir>
                           Where the messages of each debate are kept for the web view (default: .indaba/discussions)
@@ -283,6 +291,7 @@ const RUN_ONLY_OPTIONS = [
   'task-id',
   'timeout',
   'parallel',
+  'max-fan-out',
   'verbose',
   'tui',
   'discussion-dir',
@@ -394,6 +403,7 @@ interface Parsed {
   readonly taskId: string | undefined;
   readonly timeout: number | undefined;
   readonly parallel: number | undefined;
+  readonly maxFanOut: number | undefined;
   readonly verbosity: number;
   /** A one-agent `quick` prints what the agent writes without `-vv` (specs/quick-run, AC-18). */
   readonly streamOutput?: boolean;
@@ -464,6 +474,13 @@ function parseCommand(command: string, rawArgs: readonly string[]): Parsed {
     throw new UsageError(error instanceof Error ? error.message : String(error));
   }
 
+  let maxFanOut: number | undefined;
+  try {
+    maxFanOut = parseFanOutFlag(values['max-fan-out']);
+  } catch (error) {
+    throw new UsageError(error instanceof Error ? error.message : String(error));
+  }
+
   return {
     file: positionals[0] ?? DEFAULT_FILE,
     plugins: values.plugin ?? [],
@@ -471,6 +488,7 @@ function parseCommand(command: string, rawArgs: readonly string[]): Parsed {
     taskId: values['task-id'],
     timeout,
     parallel,
+    maxFanOut,
     verbosity: values.verbose?.length ?? 0,
     tui: values.tui === true,
     discussionDir: values['discussion-dir'],
@@ -497,6 +515,7 @@ function parseWith(args: readonly string[]) {
       'task-id': { type: 'string' },
       timeout: { type: 'string' },
       parallel: { type: 'string' },
+      'max-fan-out': { type: 'string' },
       verbose: { type: 'boolean', short: 'v', multiple: true },
       tui: { type: 'boolean' },
       'discussion-dir': { type: 'string' },
@@ -1303,6 +1322,17 @@ async function plan(parsed: Parsed, io: Io, logger: CommandLogger): Promise<numb
     variable: io.env.INDABA_PARALLEL,
     configured: configured.parallel.maxSteps,
   });
+  // A template is said to expand into one step per item, within the cap that would run (specs/step-fanout, AC-02b).
+  const fanOut = resolveFanOut({
+    flag: undefined,
+    variable: io.env.INDABA_MAX_FAN_OUT,
+    configured: configured.parallel.maxFanOut,
+  });
+  for (const template of order.filter((step) => step.forEach !== undefined)) {
+    text(
+      `${template.id} expands into one step per item of the list "${template.forEach}", at most ${fanOut.limit}, when it is ready\n`,
+    );
+  }
   const wanted =
     workflow.maxParallel === undefined ? asked.limit : Math.min(asked.limit, workflow.maxParallel);
   const notice = parallelNotice(wanted);
@@ -1555,6 +1585,15 @@ async function run(parsed: Parsed, projectDir: string, io: Io, logger: CommandLo
   for (const warning of limit.warnings) {
     io.stderr.write(`${warning}\n`);
   }
+  // The most instances one for_each step may add: flag, variable, file, default (specs/step-fanout, AC-02b).
+  const fanOut = resolveFanOut({
+    flag: parsed.maxFanOut,
+    variable: io.env.INDABA_MAX_FAN_OUT,
+    configured: configured.parallel.maxFanOut,
+  });
+  for (const warning of fanOut.warnings) {
+    io.stderr.write(`${warning}\n`);
+  }
   // Every input is resolved before a task, a worktree, a trace or a ledger entry exists (specs/workflow-inputs, AC-15).
   const gathered = await inputsForRun(parsed, io, projectDir);
   if (typeof gathered === 'number') {
@@ -1564,6 +1603,7 @@ async function run(parsed: Parsed, projectDir: string, io: Io, logger: CommandLo
     ...(gathered.inputs === undefined ? {} : { inputs: gathered.inputs }),
     maxParallelSteps: limit.limit,
     maxParallelSource: limit.source,
+    maxFanOut: fanOut.limit,
     maxWaits: configured.parallel.maxWaits,
     contestTimeoutSeconds: configured.ownership.contestTimeoutSeconds,
     projectDir,
@@ -1666,6 +1706,7 @@ function quickParsed(options: QuickOptions, text: string, file: string): Parsed 
     taskId: undefined,
     timeout: undefined,
     parallel: undefined,
+    maxFanOut: undefined,
     verbosity: options.verbosity,
     tui: options.tui,
     discussionDir: options.discussionDir,
