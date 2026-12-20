@@ -19,6 +19,7 @@ import {
 import { ApiFailure, type Client, type Failure } from '../client.js';
 import { lineOfPath } from '../form-model.js';
 import { messages } from '../messages.js';
+import { AssistantPanel } from './AssistantPanel.js';
 import { FormView } from './FormView.js';
 import { GraphView, type QueuedEdit } from './GraphView.js';
 import { RunPanel } from './RunPanel.js';
@@ -171,6 +172,8 @@ export function SourceScreen(props: SourceScreenProps): ReactElement {
     [navigate],
   );
   const closeRun = useCallback(() => setRunning(false), []);
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const closeAssistant = useCallback(() => setAssistantOpen(false), []);
   const changeText = useCallback((next: string) => {
     textRef.current = next;
     setText(next);
@@ -665,6 +668,21 @@ export function SourceScreen(props: SourceScreenProps): ReactElement {
         : null,
     ),
     saveRefusal === undefined ? null : h('p', { className: 'save-status fail', role: 'alert' }, saveRefusal),
+    client.assistant === undefined
+      ? null
+      : assistantOpen
+        ? h(AssistantPanel, {
+            api: client.assistant,
+            client,
+            text,
+            onApply: applyEdits,
+            onClose: closeAssistant,
+          })
+        : h(
+            'div',
+            { className: 'dialog-actions' },
+            h('button', { type: 'button', onClick: () => setAssistantOpen(true) }, messages.assistant.open),
+          ),
     running
       ? h(RunPanel, {
           client,

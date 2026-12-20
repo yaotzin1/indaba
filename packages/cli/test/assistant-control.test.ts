@@ -88,7 +88,10 @@ function control(overrides: { packSources?: () => ReturnType<typeof loadPackSour
     }),
     ids: (() => {
       let n = 0;
-      return () => `session-${(n += 1).toString().padStart(4, '0')}`;
+      return () => {
+        n += 1;
+        return `session-${n.toString().padStart(4, '0')}`;
+      };
     })(),
   });
 }

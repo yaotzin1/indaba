@@ -38,6 +38,7 @@ import type {
   WorkSettingsResponse,
 } from '@indaba/core';
 import { parseWorkSettings } from '@indaba/core';
+import { type AssistantApi, createAssistantApi } from './assistant-api.js';
 import { SseParser } from './sse.js';
 
 /** The contract major this page speaks (`specs/web-app/api-surface.md`). A server with a newer one is refused. */
@@ -137,6 +138,8 @@ export type RegistryAnswer<T> =
   | { readonly kind: 'unavailable' };
 
 export interface Client {
+  /** The workflow assistant of the edit view (specs/workflow-assistant); absent in a client that does not offer it. */
+  readonly assistant?: AssistantApi;
   contract(): Promise<ContractResponse>;
   runs(): Promise<readonly RunSummary[]>;
   /** The work graph of one of the server's folders, or undefined when this server does not offer it. */
@@ -821,7 +824,10 @@ export function createClient(options: ClientOptions): Client {
     }
   };
 
+  const assistant = createAssistantApi({ token: options.token, fetch: options.fetch });
+
   return {
+    assistant,
     async contract() {
       const body = await json('/contract');
       if (!isRecord(body) || typeof body.contractVersion !== 'string') {

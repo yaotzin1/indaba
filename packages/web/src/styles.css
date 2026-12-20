@@ -2096,3 +2096,35 @@ button.brick:hover:not(:disabled) {
 .work-list .work-rules {
   margin: 0;
 }
+
+.assistant {
+  display: grid;
+  gap: 0.5rem;
+}
+.assistant-diff,
+.assistant-pack {
+  max-height: 20rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-family: "Atkinson Hyperlegible Mono", monospace;
+}
+.assistant-diff .diff-added {
+  background: color-mix(in srgb, #1a7f37 18%, transparent);
+}
+.assistant-diff .diff-removed {
+  background: color-mix(in srgb, #b42318 18%, transparent);
+}
+.assistant-diff > span {
+  display: block;
+}
+.assistant-text {
+  white-space: pre-wrap;
+}
+.assistant-log {
+  display: grid;
+  gap: 0.75rem;
+}
+.assistant-options {
+  list-style: none;
+  padding: 0;
+}
