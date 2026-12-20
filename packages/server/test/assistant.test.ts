@@ -120,6 +120,7 @@ function send(
       {
         host: '127.0.0.1',
         port: server?.port,
+        agent: false,
         method,
         path,
         headers: {
@@ -144,6 +145,8 @@ function send(
       },
     );
     req.on('error', reject);
+    // A server that refuses a large body closes the socket while the test is still writing; that is not a failure.
+    req.on('socket', (socket) => socket.on('error', () => undefined));
     req.end(payload);
   });
 }
