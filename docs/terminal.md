@@ -12,13 +12,14 @@ list.
 
 | Key | Does |
 | :--- | :--- |
-| `↑` `↓` or `k` `j` | previous or next run |
-| `Enter` | open the run in the dashboard |
+| `Up k` | previous run |
+| `Down j` | next run |
+| `Enter` | open the run |
 | `n` | start a workflow |
 | `s` | stop a run started here |
 | `w` | manage the workflow list |
 | `r` | refresh the list |
-| `?` | show or hide the keys |
+| `?` | show or hide this help |
 | `q` | quit |
 
 Without a terminal (a pipe, CI), or with `INDABA_NO_TUI=1`, bare `indaba` prints "No command given." and the usage, exit
