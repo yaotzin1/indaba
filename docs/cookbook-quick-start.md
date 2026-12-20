@@ -31,7 +31,7 @@ tests stronger.
 - [uv](https://docs.astral.sh/uv/), to install spec-kit's files with `uvx`.
 - Indaba: `npm install -g indaba@next`.
 - An agent: Claude, over ACP or as the logged-in `claude` CLI. See
-  [Logging in to an ACP agent](getting-started.md#logging-in-to-an-acp-agent).
+  [Logging in to an ACP agent](runners.md#logging-in-to-an-acp-agent).
 - A terminal for the run. Indaba asks you something only when the agents cannot agree.
 
 ## 1. Write your idea

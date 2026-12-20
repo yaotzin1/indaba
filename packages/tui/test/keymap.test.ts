@@ -42,7 +42,7 @@ describe('the key table of Home', () => {
   });
 
   it('is the table the documentation prints', () => {
-    const docs = readFileSync(new URL('../../../docs/getting-started.md', import.meta.url), 'utf8');
+    const docs = readFileSync(new URL('../../../docs/terminal.md', import.meta.url), 'utf8');
     for (const key of KEYS) {
       expect(docs).toContain(`\`${key.keys}\``);
       expect(docs).toContain(key.label);
