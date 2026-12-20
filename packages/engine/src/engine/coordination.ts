@@ -403,7 +403,9 @@ export class Coordination {
 
   private uniqueId(base: string): string {
     let id = base;
-    for (let n = 2; this.usedIds.has(id); n += 1) {
+    // Steps an expansion added after the start are in the live workflow, not in the set copied at construction.
+    const live = new Set(this.options.workflow.steps.map((step) => step.id));
+    for (let n = 2; this.usedIds.has(id) || live.has(id); n += 1) {
       id = `${base}-${n}`;
     }
     this.usedIds.add(id);

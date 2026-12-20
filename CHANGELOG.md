@@ -27,7 +27,7 @@ port". The PHP prototype that preceded them was never published.
 
 ### Added
 
-- **The first slice of step fan-out: `for_each` is parsed and checked, and the graph extension point exists** (minor;
+- **Step fan-out: `for_each` is parsed, checked and expanded by the engine, and the graph extension point exists** (minor;
   track `feature`; `specs/step-fanout`, `SR-4` of `specs/spec-ratchet-epic`). A step may declare `for_each: <artifact
   key>` and use `${{ item.<field> }}` in `goal`, `input_artifacts`, `outputs` and `touches`, but only `${{ item.id }}`
   in `permissions.fs.write` and guard `paths`; the parser refuses an undeclared artifact, a template with no
@@ -35,7 +35,11 @@ port". The PHP prototype that preceded them was never published.
   exports `GraphExpander`, `ExpansionContext`, `Expansion`, `validateItems`, `instantiate`, `instanceId`,
   `itemReferences`, `itemFieldsIn`, `templateErrors` and the constants `FANOUT_ITEM_ID`, `MAX_INSTANCE_ID_LENGTH` and
   `DEFAULT_MAX_FAN_OUT`, and `PluginHost` gains `registerGraphExpander` (another implementation of `PluginHost` must add
-  it). The engine does not add instances yet, so a template runs as an ordinary step until the next slice.
+  it). The engine expands a ready template into one instance per item (second slice, `LiveGraph` in `@indaba/engine`): the
+  instances are ordinary steps, a step that depends on the template waits for each of them, a retry of the template reads
+  the list again and keeps the instances that are `COMPLETED` with an unchanged item, and `WorkflowEngineOptions` gains
+  `graphExpanders`, `maxFanOut` (default 8) and `expanderTimeoutSeconds` (default 30). The settings `--max-fan-out`,
+  `INDABA_MAX_FAN_OUT` and `parallel.max_fan_out`, and the views that group instances under their template, follow.
 
 - **The pure core of the workflow assistant** (minor; track `feature`; `specs/workflow-assistant`, T-01 to T-03).
   `@indaba/core` reads a model's reply as a closed structure (`parseAssistantReply`), decides which proposed edits a

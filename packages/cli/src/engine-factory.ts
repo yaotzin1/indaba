@@ -235,6 +235,7 @@ export async function createEngine(options: CreateEngineOptions): Promise<Engine
     ...(options.stepTimeoutSeconds === undefined ? {} : { timeoutSeconds: options.stepTimeoutSeconds }),
   });
   const negotiationDecider = host.registeredNegotiationDecider();
+  const graphExpanders = host.registeredGraphExpanders();
   const engine = new WorkflowEngine({
     executor,
     tracer,
@@ -247,6 +248,7 @@ export async function createEngine(options: CreateEngineOptions): Promise<Engine
     board: { redact: (text) => redact(text, secrets) },
     ...(options.inputs === undefined ? {} : { inputs: options.inputs }),
     ...(negotiationDecider === undefined ? {} : { negotiationDecider }),
+    ...(graphExpanders.length === 0 ? {} : { graphExpanders }),
     ...(options.maxParallelSteps === undefined ? {} : { maxParallelSteps: options.maxParallelSteps }),
     ...(options.maxParallelSource === undefined ? {} : { maxParallelSource: options.maxParallelSource }),
     ...(options.maxWaits === undefined ? {} : { maxWaits: options.maxWaits }),
