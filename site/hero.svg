@@ -12,7 +12,7 @@
     <stop offset="1" stop-color="#ffd977"/>
   </linearGradient>
 </defs>
-<text class="h-act" x="24" y="28" data-hero-seek="0.2" tabindex="0" role="button" aria-label="Jump to 01, the council debates">01 · the council debates</text>
+<text class="h-act" x="24" y="16" data-hero-seek="0.2" tabindex="0" role="button" aria-label="Jump to 01, the council debates">01 · the council debates</text>
 <text class="h-act" x="24" y="318" data-hero-seek="4.8" tabindex="0" role="button" aria-label="Jump to 02, the run">02 · the run</text>
 <circle class="h-ring" cx="320" cy="168" r="116"/>
 <circle class="h-ring-inner" cx="320" cy="168" r="58"/>
