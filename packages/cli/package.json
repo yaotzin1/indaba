@@ -24,6 +24,7 @@
   },
   "files": [
     "dist",
+    "assistant-docs",
     "!dist/**/*.tsbuildinfo",
     "!dist/.tsbuildinfo"
   ],
@@ -47,5 +48,9 @@
   },
   "devDependencies": {
     "@indaba/server": "workspace:*"
+  },
+  "scripts": {
+    "prepack": "node ../../scripts/stage-assistant-docs.mjs",
+    "postpack": "node ../../scripts/stage-assistant-docs.mjs --clean"
   }
 }

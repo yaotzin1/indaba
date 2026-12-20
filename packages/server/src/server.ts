@@ -32,6 +32,18 @@ import {
   type WorkSettingsState,
 } from '@indaba/core';
 import { DISCUSSION_DIRECTORY, DiscussionStore, isRunId, sanitize } from '@indaba/engine';
+import {
+  ASSISTANT_SESSION_ID,
+  type AssistantControl,
+  AssistantControlError,
+  acceptRequestOf,
+  answerRequestOf,
+  contextRequestOf,
+  MAX_ASSISTANT_BODY_BYTES,
+  messageRequestOf,
+  type Parsed,
+  startRequestOf,
+} from './assistant.js';
 import { bearerOf, hostAllowed, originAllowed, SECURITY_HEADERS, tokenMatches } from './checks.js';
 import {
   parseAddRoot,
@@ -78,6 +90,25 @@ const SOURCE_PATH = /^\/api\/v1\/workflows\/[^/]+\/source$/;
 const CHECK_PATH = `${API}/workflows/check`;
 /** The edit of a draft by the form, and what the form is built from (specs/web-app-editing-forms). */
 const EDIT_PATH = `${API}/workflows/edit`;
+const ASSISTANT_PATH = `${API}/assistant`;
+
+/** The methods of the assistant resources, by address (AC-19). */
+function assistantMethods(path: string): readonly string[] {
+  const rest = path.slice(ASSISTANT_PATH.length + 1).split('/');
+  if (rest.length === 1 && (rest[0] === 'profiles' || rest[0] === 'pack')) {
+    return ['GET'];
+  }
+  if (rest.length === 1 && rest[0] === 'sessions') {
+    return ['POST'];
+  }
+  if (rest.length === 2 && rest[0] === 'sessions') {
+    return ['DELETE'];
+  }
+  if (rest.length === 3 && rest[0] === 'sessions') {
+    return rest[2] === 'context' ? ['PUT'] : ['POST'];
+  }
+  return ['GET'];
+}
 /** A workflow id as the registry (16) or step 2's scan (32) hands it out; anything else is not looked up. */
 const WORKFLOW_ID = /^[0-9a-f]{16}(?:[0-9a-f]{16})?$/;
 /** A start id as the run control hands it out; anything else is not looked up. */
@@ -215,6 +246,11 @@ export interface ServerOptions {
    * The command line supplies it; without it the editor resources answer 404 and the page shows only the source view.
    */
   readonly workflowEditor?: WorkflowEditor;
+  /**
+   * The workflow assistant of the edit view (specs/workflow-assistant). The command line supplies it; without it the
+   * assistant resources answer 404 and the panel is off.
+   */
+  readonly assistant?: AssistantControl;
   /**
    * Listing, annotating, copying and removing the entries of the workflow registry, and adding a folder to it, from the
    * page (specs/web-app-registry). The command line supplies it, so the server writes nothing itself; without it the
@@ -386,6 +422,7 @@ function methodsOf(
   store: boolean,
   editor: boolean,
   registry: boolean,
+  assistant: boolean,
 ): readonly string[] {
   if (path === GRAPH_SETTINGS_PATH) {
     return ['PUT'];
@@ -395,6 +432,9 @@ function methodsOf(
   }
   if (registry && path.startsWith(`${REGISTRY_PATH}/`)) {
     return ['POST'];
+  }
+  if (assistant && path.startsWith(`${ASSISTANT_PATH}/`)) {
+    return assistantMethods(path);
   }
   if (editor && path === EDIT_PATH) {
     return ['POST'];
@@ -844,6 +884,10 @@ export async function startServer(options: ServerOptions): Promise<ServerHandle>
       await handleSettings(req, res, path);
       return;
     }
+    if (head === 'assistant') {
+      await handleAssistant(req, res, parts);
+      return;
+    }
     if (head === 'editor' && parts.length === 1) {
       handleEditorInfo(req, res);
       return;
@@ -992,6 +1036,136 @@ export async function startServer(options: ServerOptions): Promise<ServerHandle>
       return;
     }
     sendJson(res, 200, store.check(text));
+  };
+
+  const ASSISTANT_UNAVAILABLE: ApiError = {
+    code: 'assistant_unavailable',
+    message: 'This server has no assistant for the edit view.',
+  };
+
+  /** The words and status of a refusal of the assistant control: the codes it gives, and nothing else. */
+  const ASSISTANT_STATUS: Readonly<Record<string, number>> = {
+    unknown_profile: 404,
+    unknown_session: 404,
+    not_confirmed: 409,
+    bad_document: 422,
+    no_proposal: 409,
+    too_many_sessions: 429,
+    refused: 422,
+  };
+
+  const assistantBody = async (req: IncomingMessage, res: ServerResponse): Promise<unknown> => {
+    try {
+      return await readJson(req, MAX_ASSISTANT_BODY_BYTES);
+    } catch (error) {
+      if (error instanceof BodyProblem) {
+        refuse(req, res, error.status, error.error);
+        return undefined;
+      }
+      throw error;
+    }
+  };
+
+  const handleAssistant = async (
+    req: IncomingMessage,
+    res: ServerResponse,
+    parts: readonly string[],
+  ): Promise<void> => {
+    const control = options.assistant;
+    if (control === undefined) {
+      missing(req, res, ASSISTANT_UNAVAILABLE);
+      return;
+    }
+    const [, first, id, action] = parts;
+    const aborter = new AbortController();
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        aborter.abort();
+      }
+    });
+    const badRequest = (message: string): void => refuse(req, res, 400, { code: 'bad_request', message });
+    /** The parsed body, or undefined once the refusal has been sent. */
+    const parsed = async <T>(read: (body: unknown) => Parsed<T>): Promise<T | undefined> => {
+      const body = await assistantBody(req, res);
+      if (body === undefined) {
+        return undefined;
+      }
+      const result = read(body);
+      if (!result.ok) {
+        badRequest(result.message);
+        return undefined;
+      }
+      return result.value;
+    };
+    try {
+      if (parts.length === 2 && first === 'profiles') {
+        sendJson(res, 200, await control.profiles());
+        return;
+      }
+      if (parts.length === 2 && first === 'pack') {
+        sendJson(res, 200, await control.pack());
+        return;
+      }
+      if (parts.length === 2 && first === 'sessions') {
+        const request = await parsed(startRequestOf);
+        if (request !== undefined) {
+          sendJson(res, 201, await control.start(request));
+        }
+        return;
+      }
+      if (first !== 'sessions' || id === undefined || !ASSISTANT_SESSION_ID.test(id)) {
+        missing(req, res, NOT_FOUND);
+        return;
+      }
+      if (parts.length === 3 && req.method === 'DELETE') {
+        control.forget(id);
+        sendJson(res, 200, { forgotten: true });
+        return;
+      }
+      if (parts.length !== 4 || action === undefined) {
+        missing(req, res, NOT_FOUND);
+        return;
+      }
+      if (action === 'cancel') {
+        control.cancel(id);
+        sendJson(res, 200, { cancelled: true });
+      } else if (action === 'context') {
+        const request = await parsed(contextRequestOf);
+        if (request !== undefined) {
+          sendJson(res, 200, await control.setContext(id, request));
+        }
+      } else if (action === 'messages') {
+        const request = await parsed(messageRequestOf);
+        if (request !== undefined) {
+          sendJson(res, 200, await control.message(id, request, aborter.signal));
+        }
+      } else if (action === 'answers') {
+        const request = await parsed(answerRequestOf);
+        if (request !== undefined) {
+          sendJson(res, 200, await control.answer(id, request, aborter.signal));
+        }
+      } else if (action === 'accept') {
+        const request = await parsed(acceptRequestOf);
+        if (request !== undefined) {
+          sendJson(res, 200, await control.accept(id, request));
+        }
+      } else {
+        missing(req, res, NOT_FOUND);
+      }
+    } catch (error) {
+      const coded =
+        error instanceof AssistantControlError ||
+        (error instanceof Error &&
+          error.name === 'AssistantControlError' &&
+          typeof (error as { code?: unknown }).code === 'string');
+      if (!coded) {
+        throw error;
+      }
+      const code = (error as AssistantControlError).code;
+      const status = ASSISTANT_STATUS[code] ?? 422;
+      log.info('server.assistant', 'assistant request refused', { code });
+      sendError(res, status, { code, message: error.message });
+    }
   };
 
   const EDITOR_UNAVAILABLE: ApiError = {
@@ -1474,6 +1648,7 @@ export async function startServer(options: ServerOptions): Promise<ServerHandle>
       options.workflowStore !== undefined,
       options.workflowEditor !== undefined,
       options.registry !== undefined,
+      options.assistant !== undefined,
     );
     if (!allowed.includes(req.method ?? '')) {
       res.setHeader('Allow', allowed.join(', '));

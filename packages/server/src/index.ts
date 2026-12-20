@@ -1,3 +1,5 @@
+export type { AssistantControl } from './assistant.js';
+export { AssistantControlError } from './assistant.js';
 export { bearerOf, CONTENT_SECURITY_POLICY, hostAllowed, originAllowed, tokenMatches } from './checks.js';
 export { defaultPageDirectory } from './page.js';
 export type { RegistryControl, RegistryControlErrorCode } from './registry-control.js';

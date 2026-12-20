@@ -9,7 +9,6 @@
 import {
   type AssistantQuestion,
   type AssistantReply,
-  type Clock,
   checkQuestion,
   type ImpactReason,
   type Logger,
@@ -51,7 +50,6 @@ export interface AssistantSessionOptions {
   readonly workdir: string;
   readonly tracer: Tracer;
   readonly logger: Logger;
-  readonly clock: Clock;
   /** Whether the person confirmed where the content goes (AC-14). Without it nothing is sent. */
   readonly confirmed: boolean;
   /** Seconds one call may take (AC-16). */
@@ -215,7 +213,7 @@ export class AssistantSession {
   }
 
   private async call(prompt: string, signal: AbortSignal, sum: Sum): Promise<Call> {
-    const { profile, tracer, clock, logger } = this.options;
+    const { profile, tracer, logger } = this.options;
     const controller = new AbortController();
     this.controller = controller;
     const stop = (): void => controller.abort();
@@ -251,7 +249,7 @@ export class AssistantSession {
       } else {
         sum.cost += result.reportedCostUsd;
       }
-      span.end(clock.now(), result.succeeded() ? SpanStatus.Ok : SpanStatus.Error);
+      await tracer.endSpan(span, result.succeeded() ? SpanStatus.Ok : SpanStatus.Error);
       logger.info('assistant', 'A model call ended', { ok: result.succeeded() });
       return result.succeeded()
         ? { result, failure: undefined }
@@ -260,7 +258,7 @@ export class AssistantSession {
       sum.calls += 1;
       sum.tokensKnown = false;
       sum.costKnown = false;
-      span.end(clock.now(), SpanStatus.Error);
+      await tracer.endSpan(span, SpanStatus.Error);
       logger.warn('assistant', 'A model call failed', { cancelled: controller.signal.aborted });
       return {
         result: undefined,

@@ -53,8 +53,11 @@ test('@indaba/server must carry its page, its script and the licences of what it
     assert.deepEqual(auditFiles('@indaba/server', page), { leaks: [], missing: [] });
 });
 
-test('indaba must carry its bin', () => {
-    assert.deepEqual(auditFiles('indaba', ['package.json', 'README.md', 'LICENSE', 'dist/index.js']).missing, ['dist/bin.js']);
+test('indaba must carry its bin and the documentation of the assistant', () => {
+    assert.deepEqual(auditFiles('indaba', ['package.json', 'README.md', 'LICENSE', 'dist/index.js']).missing, ['dist/bin.js', 'assistant-docs/workflow-format.md']);
+    const complete = ['package.json', 'README.md', 'LICENSE', 'dist/index.js', 'dist/bin.js', 'assistant-docs/workflow-format.md', 'assistant-docs/task-pipeline.workflow.ai.yml'];
+    assert.deepEqual(auditFiles('indaba', complete), { leaks: [], missing: [] });
+    assert.deepEqual(auditFiles('indaba', [...complete, 'assistant-docs/notes.txt.bak/x']).leaks, ['assistant-docs/notes.txt.bak/x']);
 });
 
 /** A tarball on disk with these files under package/. */

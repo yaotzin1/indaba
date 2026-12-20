@@ -31,6 +31,7 @@ import type {
   WorkGraphSummary,
   WorkSettings,
 } from '@indaba/core';
+import type { CliAssistantControl } from './run-control/assistant.js';
 
 /** The shape of `WorkSettingsBackend` of `@indaba/server`: the saved grouping of the work graph. */
 export interface UiWorkSettingsBackend {
@@ -62,6 +63,8 @@ export interface UiServerOptions {
   readonly workflowStore?: UiWorkflowStore;
   /** Editing a draft as a form, and what the form is built from (specs/web-app-editing-forms). */
   readonly workflowEditor?: UiWorkflowEditor;
+  /** The assistant of the edit view (specs/workflow-assistant); the shape of `AssistantControl` of `@indaba/server`. */
+  readonly assistant?: UiAssistantControl;
   /** Listing, annotating, copying and removing registry entries, and adding a folder (specs/web-app-registry). */
   readonly registry?: UiRegistryControl;
 }
@@ -85,6 +88,9 @@ export interface UiWorkflowEditor {
   info(): EditorResponse;
   edit(request: EditWorkflowRequest): WorkflowEditResponse;
 }
+
+/** The shape of `AssistantControl` of `@indaba/server`. A refusal is an `Error` named `AssistantControlError` with a `code`. */
+export type UiAssistantControl = CliAssistantControl;
 
 /** The shape of `WorkflowStore` of `@indaba/server`. A refusal is an `Error` named `WorkflowStoreError` with a `code`. */
 export interface UiWorkflowStore {

@@ -11,6 +11,8 @@ node_modules/
 /packages/*/dist/
 # The page staged into @indaba/server while it is packed (scripts/stage-page.mjs)
 /packages/server/page/
+# The documentation staged into the indaba package while it is packed (scripts/stage-assistant-docs.mjs)
+/packages/cli/assistant-docs/
 *.tsbuildinfo
 .stryker/
 coverage/

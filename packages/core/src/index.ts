@@ -1,3 +1,19 @@
+export type {
+  AssistantAcceptRequest,
+  AssistantAcceptResponse,
+  AssistantAnswerRequest,
+  AssistantContextRequest,
+  AssistantContextResponse,
+  AssistantDisclosure,
+  AssistantDocumentInput,
+  AssistantMessageRequest,
+  AssistantPackResponse,
+  AssistantProfilesResponse,
+  AssistantProfileView,
+  AssistantTurnResponse,
+  StartAssistantRequest,
+  StartAssistantResponse,
+} from './assistant/contract.js';
 export type { ImpactReason } from './assistant/impact.js';
 export { classifyEdit } from './assistant/impact.js';
 export { MAX_CONTEXT_CHARS, MAX_PACK_CHARS, MAX_QUESTIONS_PER_REQUEST } from './assistant/limits.js';

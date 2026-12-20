@@ -88,7 +88,6 @@ function rig(handler: Handler, extra: Partial<AssistantSessionOptions> = {}): Ri
     workdir: '/empty',
     tracer: new Tracer(new FixedClock(), events, new SequenceIds()),
     logger,
-    clock: new FixedClock(),
     confirmed: true,
     ...extra,
   });

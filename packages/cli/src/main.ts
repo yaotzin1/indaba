@@ -120,6 +120,9 @@ import { readinessLines } from './readiness-report.js';
 import { redact } from './redact.js';
 import { report } from './report.js';
 import type { RunStarter } from './run-child.js';
+import { type CliAssistantControl, createAssistantControl } from './run-control/assistant.js';
+import { loadPackSources } from './run-control/assistant-docs.js';
+import { ASSISTANT_PROFILES_FILE, assistantTracer } from './run-control/assistant-tracer.js';
 import { CONFIRMATION_FILE } from './run-control/confirm.js';
 import { createWorkflowEditor } from './run-control/editor.js';
 import type { WorkflowFinder } from './run-control/finder.js';
@@ -540,7 +543,10 @@ async function serveUi(
   openPath?: string,
 ): Promise<number> {
   try {
-    const { runControl, workflowStore, workflowEditor, registry } = await uiBackendsFor(io, logger);
+    const { runControl, workflowStore, workflowEditor, registry, assistant } = await uiBackendsFor(
+      io,
+      logger,
+    );
     return await ui(args, io, {
       logger,
       ...(openPath === undefined ? {} : { openPath }),
@@ -549,6 +555,7 @@ async function serveUi(
       ...(runControl === undefined ? {} : { runControl }),
       workflowStore,
       workflowEditor,
+      assistant,
       registry,
       graph: workGraphOf,
       graphSettings: workSettingsBackend,
@@ -819,6 +826,8 @@ interface UiBackends {
   readonly runControl?: (roots: readonly string[]) => UiRunControl;
   readonly workflowStore: (roots: readonly string[]) => UiWorkflowStore;
   readonly workflowEditor: UiWorkflowEditor;
+  /** The assistant of the edit view (specs/workflow-assistant). */
+  readonly assistant: CliAssistantControl;
   /** The registry's screens (specs/web-app-registry); the finder of the store and the run control follows it. */
   readonly registry: (roots: readonly string[]) => UiRegistryControl;
 }
@@ -887,14 +896,34 @@ async function uiBackendsFor(io: Io, logger: Logger): Promise<UiBackends> {
     schema: workflowJsonSchema(),
     catalog: catalogOf(bundle),
   });
+  const assistant = createAssistantControl({
+    profilesFile: join(folder, ASSISTANT_PROFILES_FILE),
+    readProfiles: async (path) => {
+      try {
+        return await readFile(path, 'utf8');
+      } catch {
+        return undefined;
+      }
+    },
+    runners: bundle.runners,
+    packSources: () => loadPackSources({ schema: workflowJsonSchema(), catalog: catalogOf(bundle) }),
+    check: (text) => diagnose(text).filter((p) => p.severity === 'error'),
+    root: io.cwd,
+    // The spans of the assistant carry counts only (specs/workflow-assistant, AC-18). They are not exported as a run: the
+    // list of runs would show them. They go to the logger at debug level, with their attributes.
+    tracer: assistantTracer(logger, clock),
+    logger,
+    ids: () => randomBytes(12).toString('hex'),
+  });
   const starter = io.startRun;
   if (starter === undefined) {
-    return { workflowStore, workflowEditor, registry };
+    return { workflowStore, workflowEditor, assistant, registry };
   }
   const confirmationFile = join(folder, CONFIRMATION_FILE);
   return {
     workflowStore,
     workflowEditor,
+    assistant,
     registry,
     runControl: (roots) =>
       createRunControl({

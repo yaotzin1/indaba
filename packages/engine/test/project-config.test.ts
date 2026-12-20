@@ -161,3 +161,10 @@ describe('writeLoggingConfig', () => {
     );
   });
 });
+
+describe('an assistant section in the project configuration (specs/workflow-assistant, AC-03)', () => {
+  it('is refused: a profile is the person’s, in their own configuration folder, never a project’s', () => {
+    const config = parseProjectConfig('assistant:\n  profiles:\n    - {name: a, kind: agent, runner: acp}\n');
+    expect(config.problems.join(' ')).toContain('assistant is not a section of');
+  });
+});
