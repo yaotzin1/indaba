@@ -155,8 +155,6 @@ Fan-out is built on a general extension point, so that a plugin can grow a run's
 
 ## Artifacts not written
 
-- `plan.md`: stage 3, after the decisions in section 8 are confirmed and `parallel-steps` slice 2 is in.
-- `tasks.md`: stage 4, after the plan.
 - `data-model.md`: the list format is in AC-01.
 - `events.md`: no new event class; instances emit the events of any step.
 - `research.md`: none needed.
