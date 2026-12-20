@@ -5,7 +5,11 @@ import { join } from 'node:path';
 import {
   type Clock,
   createLogger,
+  EnforcementMode,
+  EnforcementScope,
   type LogRecord,
+  type PermissionCapable,
+  PermissionLevel,
   type Runner,
   RunResult,
   SimpleEventDispatcher,
@@ -59,15 +63,25 @@ let spans: Span[];
 let logs: LogRecord[];
 let profilesText: string | undefined;
 
-const fake: Runner = {
+const fake: Runner & PermissionCapable = {
   name: 'fake',
   run: async (request) => {
     prompts.push(request.prompt);
     return new RunResult({ exitCode: 0, output: outputs.shift() ?? '{"kind":"explanation","text":"ok"}' });
   },
+  permissionCapabilities: () => [
+    { level: PermissionLevel.Read, mode: EnforcementMode.Acp, scope: EnforcementScope.Acp, note: 'gate' },
+  ],
+  permissionDenied: () => false,
+  canRecogniseDenial: false,
 };
 
-function control(overrides: { packSources?: () => ReturnType<typeof loadPackSources> } = {}) {
+function control(
+  overrides: {
+    packSources?: () => ReturnType<typeof loadPackSources>;
+    runner?: (name: string) => Runner;
+  } = {},
+) {
   const events = new SimpleEventDispatcher();
   events.addListener(SpanEnded, (e) => {
     spans.push(e.span);
@@ -75,7 +89,7 @@ function control(overrides: { packSources?: () => ReturnType<typeof loadPackSour
   return createAssistantControl({
     profilesFile: '/profiles/assistant.yml',
     readProfiles: async () => profilesText,
-    runners: { get: () => fake },
+    runners: { get: overrides.runner ?? (() => fake) },
     packSources:
       overrides.packSources ?? (async () => ({ format: 'FORMAT', schema: {}, catalog, examples: [] })),
     check: (text) => parser.diagnose(text).filter((p) => p.severity === 'error'),
@@ -380,5 +394,45 @@ describe('the documentation of the pack (AC-08)', () => {
     expect(sources.format).toContain('Top-level fields');
     expect(sources.examples.map((e) => e.name)).toEqual(['task-pipeline', 'review-debate']);
     expect(existsSync(join(root))).toBe(true);
+  });
+
+  it('offers a runner only if it declares the level read (AC-21)', async () => {
+    profilesText = `profiles:
+  - {name: good, kind: agent, runner: fake, agent: claude}
+  - {name: plain, kind: agent, runner: plain, agent: claude}
+  - {name: weak, kind: agent, runner: weak, agent: claude}
+  - {name: gone, kind: agent, runner: gone, agent: claude}
+`;
+    const plain: Runner = { name: 'plain', run: fake.run };
+    const weak: Runner & PermissionCapable = {
+      ...fake,
+      name: 'weak',
+      permissionCapabilities: () => [
+        {
+          level: PermissionLevel.Read,
+          mode: EnforcementMode.Unsupported,
+          scope: EnforcementScope.None,
+          note: 'no',
+        },
+      ],
+    };
+    const c = control({
+      runner: (name) => {
+        if (name === 'fake') return fake;
+        if (name === 'plain') return plain;
+        if (name === 'weak') return weak;
+        throw new Error('unknown runner');
+      },
+    });
+    const listed = await c.profiles();
+    expect(listed.profiles.map((p) => p.name)).toEqual(['good']);
+    expect(listed.problems).toEqual([
+      'profile "plain" uses a runner that does not declare the level read',
+      'profile "weak" uses a runner that does not declare the level read',
+      'profile "gone" uses a runner that does not declare the level read',
+    ]);
+    await expect(
+      c.start({ profile: 'plain', includePack: false, documents: [], confirmed: true }),
+    ).rejects.toMatchObject({ code: 'unknown_profile' });
   });
 });

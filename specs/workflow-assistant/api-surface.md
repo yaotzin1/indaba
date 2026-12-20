@@ -166,3 +166,21 @@ New attributes: minor. No prompt, answer, path or key is recorded.
 - `specs/web-app-actions` C-03: the user configuration folder now also holds `assistant.yml`.
 - `specs/workflow-editor`: no change; `WorkflowDocument` already has the operations.
 - `docs/`: a page for the assistant when it is implemented.
+
+## As shipped (2026-12-21)
+
+The shapes above are the design; the code differs in these places, each decided while building and none of them changes a promise of the spec.
+
+- **`check` replaces `catalog`.** `selectAccepted(draftText, proposal, accepted, check)` and `applyAll(draftText, edits, check)` take `check: AssistantCheck = (text) => readonly Problem[]` (the error diagnostics of the workflow parser), so the engine functions do not need the catalog. `AssistantSessionOptions` has no `clock` (the tracer has it) and no `catalog`; it takes `check`.
+- **Runners.** The session takes `runners: AssistantRunners` (`{ get(name): Runner }`), because the engine already has an unrelated `RunnerLookup`. The control offers a profile only if its runner declares the level `read` through `PermissionCapable` with a mode other than `unsupported` (AC-21); a profile whose runner does not is left out of the list and named in `problems`.
+- **Options.** `AssistantSessionOptions` also has `workdir` (an empty temporary folder, removed when the session is forgotten), `confirmed` (AC-14), optional `timeoutSeconds` (default 180) and `pack?: string | undefined` instead of `includePack`.
+- **`AssistantTurn` has `guards`** (AC-22): `{ index, type, known, checks, doesNotCheck }[]` from `explainGuard(type)`; an unknown type says that Indaba does not know what it checks.
+- **`selectAccepted`** also classifies each chosen edit against the state with only the chosen edits applied, and returns `counts: { proposed, accepted, highImpactAccepted }` with the edits. Its error strings are fixed sentences.
+- **Also exported by `@indaba/engine`:** `AssistantCheck`, `applyEdit`, `applyAll`, `Proposal`, `EditImpact`, `impactOf`, `buildContextPack` (`limit` defaults to `MAX_PACK_CHARS`), `parseAssistantProfiles`, `MAX_PROFILES`, `explainGuard`, `UNKNOWN_GUARD_TEXT`, `DATA_MARKER`, `DEFAULT_ASSISTANT_TIMEOUT_SECONDS`.
+- **Contract types** are in `packages/core/src/assistant/contract.ts` and exported by `@indaba/core`: `AssistantProfilesResponse`, `AssistantPackResponse`, `AssistantDocumentInput`, `AssistantDisclosure`, `StartAssistantRequest`/`Response`, `AssistantContextRequest`/`Response`, `AssistantMessageRequest`, `AssistantAnswerRequest`, `AssistantTurnResponse`, `AssistantAcceptRequest`/`Response`.
+- **Server.** `@indaba/server` takes an optional `assistant: AssistantControl` and exports `AssistantControl` and `AssistantControlError`. Error codes map to statuses: `unknown_profile` and `unknown_session` 404, `not_confirmed` and `no_proposal` 409, `bad_document` and `refused` 422, `too_many_sessions` 429. The last proposal of a session is kept by the control in the command line package (the server holds none); at most eight sessions are open.
+- **Spans** are not exported as a run. `assistantTracer` writes each ended span to the logger at debug level, so the list of runs does not show them.
+- **A sixth question** in one request is a refusal. Usage is unknown if any of the calls of a turn lacks usage or cost.
+- **C-04, shipped documents.** `scripts/stage-assistant-docs.mjs` copies `docs/workflow-format.md` and the two example workflows into `packages/cli/assistant-docs/` at `prepack` (and removes them at `postpack`); `indaba` lists `assistant-docs` in `files`, and `scripts/smoke-pack.mjs` fails if `assistant-docs/workflow-format.md` is not in the tarball. From a checkout the control reads `docs/` and `examples/` directly.
+- **`@indaba/web`:** `createClient` now returns `assistant` (an `AssistantApi`, `packages/web/src/assistant-api.ts`) next to the other resources; the panel is `AssistantPanel` and is mounted by `SourceScreen`, which applies accepted edits through the same queue as the form. The page reads every answer as untrusted: a reply outside the closed shapes is a failure of the server, and the text of a reply is shown as text.
+

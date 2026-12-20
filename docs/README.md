@@ -33,6 +33,7 @@ documentation site, [yaotzin1.github.io/indaba](https://yaotzin1.github.io/indab
 | [workflow-format.md](workflow-format.md) | You are writing a workflow file: every field, guards, retries, MCP servers, with examples |
 | [work-graph.md](work-graph.md) | You want to see which features changed which files of a repository |
 | [web-view.md](web-view.md) | You want to use `indaba ui`: follow runs, start and stop them, list your workflows, edit a workflow as a form, a graph or text, change the logging settings, and how it keeps your work private |
+| [workflow-assistant.md](workflow-assistant.md) | You want to change a workflow by describing it: the profile file, what is sent where, proposals, questions, and why high-impact changes are accepted one by one |
 | [logging.md](logging.md) | You want to find what went wrong, change where logs go (`indaba.config`, `indaba settings`, Graylog, a collector), or report an issue with `indaba report` |
 | [extending.md](extending.md) | You want to add a runner, a guard type, an event listener or a log sink with a plugin |
 | [vision.md](vision.md) | You want the founding requirement: mission, modules, the runtime workflow contract, as built in TypeScript |

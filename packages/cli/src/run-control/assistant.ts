@@ -13,7 +13,10 @@ import {
   type AssistantProfilesResponse,
   type AssistantReply,
   type AssistantTurnResponse,
+  EnforcementMode,
+  isPermissionCapable,
   type Logger,
+  PermissionLevel,
   SpanStatus,
   type StartAssistantRequest,
   type StartAssistantResponse,
@@ -99,6 +102,21 @@ function whereOf(profile: AssistantProfile): string {
  * file only inside the served root, and holds the last proposal of a session so that accepting names positions in it.
  * No draft, no conversation and no key is kept anywhere else.
  */
+/** Whether the runner of this name is known and declares a way to hold the level `read` (AC-21). */
+function declaresRead(runners: AssistantRunners, name: string): boolean {
+  try {
+    const runner = runners.get(name);
+    return (
+      isPermissionCapable(runner) &&
+      runner
+        .permissionCapabilities()
+        .some((c) => c.level === PermissionLevel.Read && c.mode !== EnforcementMode.Unsupported)
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function createAssistantControl(options: AssistantControlOptions) {
   const sessions = new Map<string, Held>();
   let pack: ReturnType<typeof buildContextPack> | undefined;
@@ -117,9 +135,21 @@ export function createAssistantControl(options: AssistantControlOptions) {
       return { profiles: [], problems: [] };
     }
     const parsed = parseAssistantProfiles(text);
-    return 'problems' in parsed
-      ? { profiles: [], problems: parsed.problems }
-      : { profiles: parsed.profiles, problems: [] };
+    if ('problems' in parsed) {
+      return { profiles: [], problems: parsed.problems };
+    }
+    // AC-21: a runner is offered only if it declares the level `read` through `PermissionCapable`, so a plugin has no
+    // way a built-in lacks and no runner without a declared level can be used for a model that must not act.
+    const offered: AssistantProfile[] = [];
+    const problems: string[] = [];
+    for (const profile of parsed.profiles) {
+      if (declaresRead(options.runners, profile.runner)) {
+        offered.push(profile);
+      } else {
+        problems.push(`profile "${profile.name}" uses a runner that does not declare the level read`);
+      }
+    }
+    return { profiles: offered, problems };
   };
 
   const documentOf = async (

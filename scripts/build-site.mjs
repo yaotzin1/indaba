@@ -65,6 +65,7 @@ export const PAGES = [
         items: [
             { file: 'terminal.md', label: 'The terminal app', blurb: 'Home, starting runs, the dashboard, panes, reasoning and the board' },
             { file: 'web-view.md', label: 'Web view', blurb: 'indaba ui: runs, workflows and editing in a browser' },
+            { file: 'workflow-assistant.md', label: 'Workflow assistant', blurb: 'Change a workflow by describing it: profiles, what is sent, proposals and accepting changes' },
             { file: 'work-graph.md', label: 'Work graph', blurb: 'Which features changed which files, drawn from git history' },
             { file: 'logging.md', label: 'Logging', blurb: 'Logs, Graylog, collectors, indaba report' },
         ],
