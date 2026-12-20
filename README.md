@@ -14,35 +14,20 @@
   <img src="docs/assets/indaba-council.svg" alt="Six agents seated around a fire, reaching consensus" width="720">
 </p>
 
-**A council for your AI agents.** Indaba is an open-source, deterministic orchestration, debate and
-observability engine for AI agents, written in TypeScript for Node 22 and newer. It runs the same on
-Windows, macOS and Linux. The name is Zulu for a gathering convened to resolve a hard matter by
-reaching consensus.
+**Let your agents argue. Ship what they agree on.**
+
+Run Claude, Codex, Gemini or local models together on the same task. They review each other's work until they agree, no
+step passes until your tests or checks go green, and every token and dollar is logged. Indaba is open source, runs on
+your own machine on Windows, macOS and Linux, and needs Node 22 or newer. The name is Zulu for a gathering convened to
+settle a hard matter by reaching consensus.
 
 ```bash
-npx indaba@next quick "Is plan.md ready to build?" --agent claude-code --plan   # one goal, no file; --plan starts nothing
-npx indaba@next validate workflow.ai.yml
-npx indaba@next plan workflow.ai.yml
-npx indaba@next run workflow.ai.yml
+npx indaba@next quick "Review src/ for bugs" --agent claude-code --agent codex
 ```
 
-The first line needs no workflow file: name one agent to ask it, or two to have them debate. See
-[Fastest start](docs/getting-started.md#fastest-start-one-goal-no-file).
-
-> **Status.** A preview: `0.8.0-alpha.0` (2026-12-18) is the newest published version, under the `next` tag. The
-> `latest` tag is moved after a release is checked, so `npm view indaba dist-tags` says where each one points. The API
-> is not stable below 1.0. To work on Indaba, run from a checkout (see [Development](#development)).
->
-> **Upgrade from `0.3.0-alpha.0` or older.** `0.4.0-alpha.0` fixed a way in which a file in your project could run in
-> place of git or of an agent, and `0.3.0-alpha.0` fixed two ways in which the text of a prompt could run as commands
-> on your machine (`0.2.0-alpha.0` and older are deprecated on npm). `0.4.0-alpha.0` is a breaking minor: a program is no
-> longer found by name inside the project. See "Security" and "Changed" under `0.4.0-alpha.0` in the
-> [CHANGELOG](CHANGELOG.md). `0.5.0-alpha.0` is a breaking minor too (five entries marked "Breaking"): see
-> [Upgrading](docs/upgrading.md#to-050-alpha0). `0.6.0-alpha.0` breaks one thing: `indaba quick` with
-> one agent now prints its reply ([Upgrading](docs/upgrading.md#to-060-alpha0)).
-> `0.7.0-alpha.0` redacts a credential that was split across streamed chunks: if one may be in `.indaba/traces`, delete
-> them ([Upgrading](docs/upgrading.md#to-070-alpha0)). `0.8.0-alpha.0` adds the work graph, and its breaking entries
-> matter only if you used the graph from a checkout ([Upgrading](docs/upgrading.md#to-080-alpha0)).
+> **Status.** A preview: `0.8.0-alpha.0` is the newest version, under the `next` tag, and the API is not stable below
+> 1.0. Upgrading from an older alpha? See [Upgrading and security](docs/upgrading.md) and the [CHANGELOG](CHANGELOG.md).
+> To work on Indaba, run from a checkout (see [Development](#development)).
 
 **[Documentation](https://yaotzin1.github.io/indaba/)** ·
 **[Getting started](https://yaotzin1.github.io/indaba/getting-started.html)** ·
@@ -55,58 +40,44 @@ The first line needs no workflow file: name one agent to ask it, or two to have 
 
 The site is built from [`docs/`](docs/README.md).
 
-- **Deterministic pipelines.** A declarative workflow file is a DAG of steps with quality gates,
-  filesystem guards and artifact handoffs. The engine, not a model, decides what runs next.
-- **Multi-agent cross-examination.** Roles are backed by different engines (ACP agents such as
-  Claude, Codex, Gemini and OpenCode; the Claude Code, Codex, Cursor, Antigravity and OpenCode CLIs; models over
-  OpenRouter or any OpenAI-compatible API) and review each other through a blackboard
-  with a consensus arbiter, quorum rules and ping-pong detection.
-- **Isolation.** A step can run in an ephemeral `git worktree` (`isolation: git_worktree`); the result
-  leaves as a patch artifact and the worktree is always removed.
-- **Observability.** Every task is a trace; steps and LLM or tool calls are spans carrying
-  OpenTelemetry GenAI attributes, token counts and USD cost where known, written to
-  `.indaba/traces/<traceId>.jsonl`.
-- **A page to watch it in.** A local web view (`indaba ui`) shows your runs and follows one live: the steps as a graph,
-  what each did, where a failure leads, and what it cost. It also starts and stops runs, lists your workflows, and edits
-  a workflow as a form, a graph or text ([docs/web-view.md](docs/web-view.md)).
-- **Notes between steps.** A step can leave short notes (a result, a fact, a question) on a run board and a later step can
-  read them, so agents hand work on without sharing a whole conversation. A debate's messages and outcome land on the same
-  board. `indaba watch --plain` ends with it and the dashboard has a board pane
-  ([docs/playbook.md](docs/playbook.md#reading-the-board)).
-- **What changed what.** `indaba graph` reads the git history of any repository and shows which features touched which
-  files and which files change together, detecting packages or module folders automatically alongside `Indaba-Feature:`
-  trailers, `specs/` folders, merged branches, tickets and commit scopes ([docs/work-graph.md](docs/work-graph.md)). It
-  is in `0.8.0-alpha.0` and later.
-- **No file for a one-off.** `indaba quick "Is plan.md ready?" --agent claude-code --agent antigravity:<model>` runs one
-  goal with the agents and models you name: one agent runs it, two or more debate it, at `read` unless you allow more.
-  It shows the folder, the commit and the full text before it starts, `--plan` starts nothing, and `--save` keeps it as
-  a workflow file ([docs/getting-started.md](docs/getting-started.md#fastest-start-one-goal-no-file)).
-- **Ready before it runs.** `indaba plan` and `indaba run` print a readiness report: which runner programs and keys are
-  missing (names only, never values), which files a workflow declares under `requires`, and what needs your
-  confirmation (`indaba run --confirm <id>`). It informs and never blocks a run
-  ([docs/workflow-format.md](docs/workflow-format.md#what-a-run-needs-requires)).
-- **See what a short file means.** `indaba plan --explain` prints, under each step, the value in force of each setting that
-  decides what it may do and when it stops, where each came from (the file and its line, the role, `defaults`, or
-  Indaba), and what the step does not have (no level, no write scope, no check on its result); `--json` prints the same
-  as a stable structure. Offline, no model, and it never changes the exit code
-  ([docs/workflow-format.md](docs/workflow-format.md#what-a-short-file-means-indaba-plan---explain)).
-- **Ask before it runs.** A workflow can declare `inputs` (a folder, a topic, a choice, a number, a yes/no, or a list of them),
-  and `indaba run --input specs=specs/billing` or a plain-words question at the terminal supplies them. A folder that
-  does not exist or lies outside the project is refused before anything starts, and a typed value never reaches a shell
-  command ([docs/workflow-format.md](docs/workflow-format.md#what-a-run-asks-of-the-person-inputs)).
-- **Steps at the same time.** With a limit above 1 (`--parallel`, `INDABA_PARALLEL` or `max_parallel`), steps that work in
-  a worktree each run in a fork, say what they intend to change, agree a contract between them and land one at a time;
-  agents resolve a landing that collides. The default limit is 1, so a workflow that does not ask for it runs as before
-  ([docs/parallel-steps.md](docs/parallel-steps.md)).
-- **A home in the terminal.** Bare `indaba` on a terminal opens Home: your runs, start, stop and detach, a pane for each
-  running step with the agent's reasoning, a readiness check before a run starts, and `w` to manage the workflow list
-  ([docs/terminal.md](docs/terminal.md)).
-- **Contained host processes.** An agent or shell command receives a short list of environment variables, not all of
-  `process.env`, and a program named without a folder is looked up outside the project (see `0.2.0-alpha.0` and
-  `0.4.0-alpha.0` in the [CHANGELOG](CHANGELOG.md)).
-- **Not only for code.** A step is an agent, an API call or a command, so a workflow can drive any
-  tool reachable by `shell` or an MCP server: for example a media pipeline. Indaba ships no integration
-  with any particular application.
+- **Multi-agent debate.** Two or more agents review the same work and answer each other's points until they agree. A
+  consensus arbiter, quorum rules and ping-pong detection keep the debate bounded, and a human rules when the agents
+  cannot agree ([docs/agent-patterns.md](docs/agent-patterns.md)).
+- **Deterministic gates and clean retries.** A workflow is a graph of steps behind quality gates, and the engine, not a
+  model, decides what runs next. A failed step retries with only the last failure, and a step can run in an ephemeral
+  git worktree ([docs/workflow-format.md](docs/workflow-format.md)).
+- **Any runner, running locally.** Agent CLIs such as Claude Code, Codex and Cursor, ACP agents, OpenRouter or any
+  OpenAI-compatible API, and plain shell commands all sit behind one contract. Indaba has no cloud, and an agent receives
+  only a short list of environment variables ([docs/runners.md](docs/runners.md)).
+- **A terminal app and a web view.** Bare `indaba` opens a home screen for your runs, and `indaba ui` follows a run live
+  as a graph with the tokens and cost of every step. Every run is also written as OpenTelemetry GenAI traces under
+  `.indaba/traces` ([docs/terminal.md](docs/terminal.md), [docs/web-view.md](docs/web-view.md)).
+- **One line or one file.** `indaba quick` runs a goal with no file (`--plan` starts nothing, and `--save` keeps what ran
+  as a workflow), and a versioned `workflow.ai.yml` holds the whole process
+  ([docs/getting-started.md](docs/getting-started.md#fastest-start-one-goal-no-file)).
+
+More, each in its own page:
+
+| You want | Read |
+| :--- | :--- |
+| Notes that steps leave for each other on a run board | [docs/playbook.md](docs/playbook.md#reading-the-board) |
+| To see which features changed which files (`indaba graph`) | [docs/work-graph.md](docs/work-graph.md) |
+| To know what a short workflow file means (`indaba plan --explain`) | [docs/workflow-format.md](docs/workflow-format.md#what-a-short-file-means-indaba-plan---explain) |
+| A readiness report before a run | [docs/workflow-format.md](docs/workflow-format.md#what-a-run-needs-requires) |
+| A workflow that asks for inputs | [docs/workflow-format.md](docs/workflow-format.md#what-a-run-asks-of-the-person-inputs) |
+| Steps that run at the same time | [docs/parallel-steps.md](docs/parallel-steps.md) |
+| To drive tools other than code, such as a media pipeline, through `shell` or an MCP server | [docs/workflow-format.md](docs/workflow-format.md) |
+
+## When it makes sense
+
+Indaba does not replace Claude Code or Cursor. It runs them together, with checks around them.
+
+- **A second opinion before the merge.** Two different models review the same pull request and argue about their findings
+  before you read any of them.
+- **Fixes without a flooded context.** When a test fails, the agent gets only the last error, so a long session does not
+  drown in its own history.
+- **A repeatable process in the repo.** Instead of pasting the same prompts into a chat, the whole team runs the same
+  `workflow.ai.yml`.
 
 MIT licensed. [`docs/vision.md`](docs/vision.md) is the founding requirement, and
 [`docs/positioning.md`](docs/positioning.md) says what Indaba is for, what it is not, and which parts exist today.

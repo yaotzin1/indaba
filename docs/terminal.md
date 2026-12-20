@@ -104,5 +104,5 @@ failed, 2 escalated, 130 cancelled, 3 when the files end without a final state o
 
 ## See also
 
-- [Getting started](getting-started.md#the-home-screen-bare-indaba) for the options of `watch` and `run --tui`
+- [Getting started](cli.md#watch) for the options of `watch` and `run --tui`
 - [The web view](web-view.md) for the same runs in a browser, and for editing workflows
