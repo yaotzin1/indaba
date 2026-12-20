@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import type {
   AgentSpec,
   BoardKind as BoardKindValue,
+  ContextSpec,
   DecisionType as DecisionTypeValue,
   GuardDefinition,
   McpServerDefinition,
@@ -21,12 +22,14 @@ import {
   Isolation,
   isConsensusStep,
   itemReferences,
+  MAX_CONTEXT_MAX_BYTES,
   MAX_REQUIREMENT_DESCRIPTION,
   MAX_REQUIREMENT_HOW,
   MAX_STALL_RETRIES,
   MAX_STALL_SECONDS,
   MAX_TIMEOUT_SECONDS,
   McpPolicy,
+  MIN_CONTEXT_MAX_BYTES,
   MIN_STALL_SECONDS,
   PermissionLevel,
   PermissionMode,
@@ -48,6 +51,7 @@ import { isYamlMap, Node } from './node.js';
 import { WorkflowValidator } from './validator.js';
 
 const BOARD_KEYS = ['read', 'post', 'digest_chars'] as const;
+const CONTEXT_KEYS = ['files', 'inline_artifacts', 'max_bytes'] as const;
 const STALL_KEYS = ['after_seconds', 'retries'] as const;
 const BOARD_READ_KEYS = ['steps', 'kinds'] as const;
 const REQUIRES_KEYS = ['kind', 'name', 'description', 'how', 'critical'] as const;
@@ -170,6 +174,12 @@ export class WorkflowParser {
         const model = node.string('model', false);
         const agent = this.parseAgent(node, errors);
         const rolePermissions = this.parsePermissions(node, errors);
+        const roleContext = this.parseContext(node, errors, true);
+        if (roleContext !== undefined && chain.runner === SHELL_RUNNER) {
+          errors.add(
+            `${node.path}.context is not allowed on a shell role: a shell step runs the commands its author wrote`,
+          );
+        }
         if (rolePermissions?.level !== undefined && chain.runner === SHELL_RUNNER) {
           errors.add(
             `${node.path}.permissions.level is not allowed on a shell role: a shell step runs the commands its author wrote`,
@@ -185,6 +195,7 @@ export class WorkflowParser {
             ...(model !== undefined ? { model } : {}),
             mcp: node.stringList('mcp'),
             ...(rolePermissions !== undefined ? { permissions: rolePermissions } : {}),
+            ...(roleContext !== undefined ? { context: roleContext } : {}),
           },
         ]);
       }
@@ -247,6 +258,11 @@ export class WorkflowParser {
         );
       }
       this.checkFanOut(step, artifacts, errors);
+      if (step.context !== undefined && step.runner === undefined && role?.runner === SHELL_RUNNER) {
+        errors.add(
+          `step "${step.id}".context is not allowed: its role "${role.name}" runs shell commands the author wrote`,
+        );
+      }
       if (step.touches !== undefined && (step.runner ?? role?.runner) !== SHELL_RUNNER) {
         errors.add(
           `step "${step.id}": touches is only for a shell step; an agent step declares its intent when it runs`,
@@ -420,6 +436,12 @@ export class WorkflowParser {
     const onFailure = this.parseOnFailure(node.map('on_failure'), errors);
     const mcpPolicy = this.parsePolicy(node, errors);
     const board = this.parseBoard(node.map('board'), errors);
+    const context = this.parseContext(node, errors, false);
+    if (context !== undefined && chain?.runner === SHELL_RUNNER) {
+      errors.add(
+        `${node.path}.context is not allowed on a shell step: a shell step runs the commands its author wrote`,
+      );
+    }
     const timeoutMessage = `step "${id}": timeout_seconds must be a whole number from 1 to ${MAX_TIMEOUT_SECONDS}`;
     const timeoutSeconds = node.boundedInt('timeout_seconds', 1, MAX_TIMEOUT_SECONDS, timeoutMessage);
     const touches = node.has('touches') ? node.stringList('touches') : undefined;
@@ -456,6 +478,7 @@ export class WorkflowParser {
       mcp: node.stringList('mcp'),
       ...(mcpPolicy !== undefined ? { mcpPolicy } : {}),
       ...(board !== undefined ? { board } : {}),
+      ...(context !== undefined ? { context } : {}),
       ...(timeoutSeconds !== undefined ? { timeoutSeconds } : {}),
       ...(stall !== undefined ? { stall } : {}),
       ...(touches !== undefined ? { touches } : {}),
@@ -678,6 +701,48 @@ export class WorkflowParser {
       }
     }
     return found;
+  }
+
+  /**
+   * The `context` mapping of a role or a step (specs/context-selection, AC-01): the keys, their types and the byte
+   * bounds. Whether a file exists, is text or fits is a matter of the run, not of the file.
+   */
+  private parseContext(node: Node, errors: ErrorBag, role: boolean): ContextSpec | undefined {
+    const context = node.map('context');
+    if (context === undefined) {
+      if (node.has('context')) {
+        errors.add(`${node.path}.context must be a mapping; write context: {} to take the defaults`);
+      }
+      return undefined;
+    }
+    for (const key of context.unknownKeys(CONTEXT_KEYS)) {
+      errors.add(`${context.path}.${key} is not a context setting`);
+    }
+    const before = errors.all().length;
+    const listed = context.has('files') ? context.stringList('files', 'paths') : undefined;
+    const files = listed?.map((entry) => entry.trim());
+    if (files !== undefined && errors.all().length === before) {
+      files.forEach((entry, i) => {
+        const at = `${context.path}.files[${i}]`;
+        const hash = entry.indexOf('#');
+        const path = hash < 0 ? entry : entry.slice(0, hash);
+        if (path === '' || !isProjectRelative(path)) {
+          errors.add(`${at}: "${entry}" must be a project-relative file path`);
+        } else if (hash >= 0 && entry.slice(hash + 1) === '') {
+          errors.add(`${at}: "${entry}" has an empty #heading-slug`);
+        } else if (role && /\$\{\{\s*item\./.test(entry)) {
+          errors.add(`${at}: a role cannot use \${{ item.<field> }}; write it on the step that has for_each`);
+        }
+      });
+    }
+    const inlineArtifacts = context.bool('inline_artifacts');
+    const tooBig = `${context.path}.max_bytes must be a whole number from ${MIN_CONTEXT_MAX_BYTES} to ${MAX_CONTEXT_MAX_BYTES}`;
+    const maxBytes = context.boundedInt('max_bytes', MIN_CONTEXT_MAX_BYTES, MAX_CONTEXT_MAX_BYTES, tooBig);
+    return {
+      ...(files !== undefined ? { files } : {}),
+      ...(inlineArtifacts !== undefined ? { inlineArtifacts } : {}),
+      ...(maxBytes !== undefined ? { maxBytes } : {}),
+    };
   }
 
   /** The `board` field (specs/run-blackboard): shape and kinds here, what needs other steps in the validator. */

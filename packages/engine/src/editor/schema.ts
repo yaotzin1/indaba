@@ -97,6 +97,33 @@ const PERMISSIONS: Schema = {
   },
 };
 
+/** Unlike most of the file, `context` refuses a key it does not know (specs/context-selection, AC-01). */
+const CONTEXT: Schema = {
+  type: 'object',
+  description:
+    'Files and artifacts put into the prompt of an agent or debate step as data, with a byte ceiling. Not on a shell step. A key a step omits is inherited from its role.',
+  additionalProperties: false,
+  properties: {
+    files: orNull({
+      ...STRING_LIST,
+      description:
+        'Project-relative text files to inline, each optionally ending in #<heading-slug> to take one Markdown section.',
+    }),
+    inline_artifacts: orNull({
+      type: 'boolean',
+      description:
+        'true: the step’s input_artifacts (each optionally ending in #<heading-slug>) are inlined too. Default false.',
+    }),
+    max_bytes: orNull({
+      type: 'integer',
+      minimum: 256,
+      maximum: 1048576,
+      description:
+        'The most UTF-8 bytes the selected text may total; more fails the step before any runner call. Default 32768.',
+    }),
+  },
+};
+
 const ROLE: Schema = {
   type: 'object',
   description: 'A role: who runs a step and with which model.',
@@ -116,6 +143,11 @@ const ROLE: Schema = {
     permissions: orNull({
       ...PERMISSIONS,
       description: 'Used by an agent step of this role that has no permissions of its own.',
+    }),
+    context: orNull({
+      ...CONTEXT,
+      description:
+        'Used by every agent or debate step of this role, key by key unless the step writes the key.',
     }),
   },
 };
@@ -296,6 +328,7 @@ const STEP: Schema = {
       description: 'required or optional; overrides defaults.mcp_policy for this step.',
     }),
     board: orNull(BOARD),
+    context: orNull(CONTEXT),
   },
 };
 

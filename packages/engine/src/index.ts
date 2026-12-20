@@ -93,6 +93,8 @@ export {
   resolveParallel,
   writeLoggingConfig,
 } from './config/project-config.js';
+export type { ContextRead, ContextReadInput } from './context/reader.js';
+export { ContextError, readContext } from './context/reader.js';
 export type { Catalog, CatalogSources, DescribedEntry, Describes } from './editor/catalog.js';
 export { catalogOf, MAX_DESCRIPTION } from './editor/catalog.js';
 export {
@@ -123,6 +125,7 @@ export {
   parseRunBound,
   uncheckedReadSteps,
 } from './engine/permissions.js';
+export type { PromptParts } from './engine/prompt-builder.js';
 export { PromptBuilder } from './engine/prompt-builder.js';
 export type { StallFinding, StallRunners } from './engine/stall.js';
 export { checkStalls, describeStallFinding } from './engine/stall.js';
