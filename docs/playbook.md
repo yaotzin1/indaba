@@ -1,7 +1,7 @@
 # Playbook
 
 Recipes for working with Indaba, one way of working at a time. Each one says when to use it, the commands, what you
-should see, and what to do when you do not. The reference for every option is [the command line](cli.md), with the runners and environment in [Getting started](getting-started.md); the
+should see, and what to do when you do not. The reference for every option is [the command line](cli.md), with the runners and environment in [Runners and environment](runners.md); the
 workflow file is in [Workflow format](workflow-format.md).
 
 The examples below use [`examples/board-handoff.workflow.ai.yml`](../examples/board-handoff.workflow.ai.yml): two
@@ -255,7 +255,7 @@ indaba quick "Is specs/billing/spec.md ready to plan? List what is missing." --a
 Read the preview first: the folder, the commit, and whether there are uncommitted changes. The agents read the files as
 they are now, so commit or stash what should not be discussed. Name two agents to have them debate it; `--file` points
 them at what to read first. When it was useful, run it again with `--save quick-review.workflow.ai.yml` and edit that
-file into a workflow of your own. See [Getting started](getting-started.md#one-goal-without-a-file-indaba-quick).
+file into a workflow of your own. See [Getting started](cli.md#quick).
 
 ## A debate
 

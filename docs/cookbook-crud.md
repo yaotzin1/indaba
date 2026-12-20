@@ -77,7 +77,7 @@ That branch is what you get at the end (see [Checkpoints](#checkpoints)).
 - One agent. The roles use Claude over ACP and fall back to the `claude-code` CLI when ACP cannot start, so either an
   ACP-capable Claude or an installed, logged-in `claude` CLI will do (each role lists them in order:
   `runner: ["acp", "claude-code"]`; see [Transports and fallback](workflow-format.md#transports-and-fallback)). See
-  [Logging in to an ACP agent](getting-started.md#logging-in-to-an-acp-agent) and [Using the alpha](using-the-alpha.md).
+  [Logging in to an ACP agent](runners.md#logging-in-to-an-acp-agent) and [Using the alpha](using-the-alpha.md).
 - A terminal for the run: the two debates use `arbiter: "human"`, which asks you only when the agents cannot agree.
 
 The run calls agents at least eleven times (each debate takes up to four rounds, and every retry calls agents again),

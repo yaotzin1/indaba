@@ -71,6 +71,8 @@ Shows the execution order, which inputs the workflow asks for and which are stil
 
 Executes a workflow. Exit codes: 0 completed, 1 failed (also any error), 2 escalated or a usage error, 130 cancelled.
 
+Press Ctrl+C once to cancel a run: the running step is stopped and worktrees are removed. A second Ctrl+C gives up on the run after it writes the last log records (for at most 2 seconds), and a third leaves at once. With `--tui`, a form asks for the inputs you did not give with `--input` before the dashboard opens, and `Esc` cancels the run before anything starts. The run's own output goes to the files described under [What a run leaves behind](#what-a-run-leaves-behind), so `-v` has no effect with `--tui`.
+
 | Option | Meaning |
 | :--- | :--- |
 | `-w`, `--workdir <dir>` | Project directory the workflow runs against (default `.`) |
@@ -277,3 +279,30 @@ shows it. `--plugin <spec>` (repeatable) loads plugins first.
 | `annotate <id> [--name <n>] [--project <p>] [--tag <t>]... [--no-tags] [--hide \| --show] [--clear-name] [--clear-project]` | Your name, project, tags or hidden flag for an entry; the file is untouched |
 | `remove <id>` | Take an entry out of the list (a missing file, or one added by path) |
 | `copy <id> --to <folder> [--name <n>]` | Copy the file into a folder, never over another, and say what to review |
+
+## What a run leaves behind
+
+| Path (under the project directory) | Content |
+| :--- | :--- |
+| `.indaba/traces/<traceId>.events.jsonl` | The run as it happens: span starts and ends, step status changes and the output and the reasoning steps stream (credentials redacted, 2 MiB at most between them). `indaba watch` reads it |
+| `.indaba/traces/<traceId>.jsonl` | One JSON object per ended span: the task, each step, each agent call or command, with `gen_ai.*` attributes, token counts and cost where known. Safe to read and diff; it never contains secrets |
+| `.indaba/worktrees/<taskId>` | The git worktree of an isolated step. It exists only while the run is going and is removed when it ends, however it ends |
+| `.indaba/artifacts/<step>.transcript.md`, `<step>.ruling.md` | The messages of a debate step and, when an arbiter ruled, its ruling |
+| `.indaba/discussions/<traceId>.<stepId>.json` | The same messages of a debate, per run, for the web view to show (redacted, control sequences dropped). `indaba run --discussion-dir <dir>` keeps them elsewhere |
+| `.indaba/run-inputs/` | For a run started from `indaba ui`: the copy of the confirmed workflow file that the run reads |
+| `.indaba/registry/` | The list of `indaba workflows` for this folder (with its own `.gitignore`, so it stays on this machine) |
+| `.indaba/logs/`, `.indaba/reports/` | The log files of every command (see [Logging](logging.md)) and the folders `indaba report` makes |
+| `.indaba-decisions/<workflow>.jsonl` | **Committed, not ignored.** Every arbiter ruling, one JSON line each, and the memory that lets an identical re-run skip the debate. See [Consensus steps](workflow-format.md#consensus-steps) |
+| the paths your workflow names under `artifacts` | Whatever the steps wrote there, and the diff of an isolated worktree if you named a `patch` artifact |
+
+`.indaba/` is runtime state; add it to your `.gitignore`. `.indaba-decisions/` is not: commit it.
+
+A cost is shown only when the model's price is known and the usage was reported, or when the runner itself reported a
+cost; an unknown cost is absent, not zero.
+
+**Which runners report usage.** `openrouter` (the provider's usage frame) and `claude-code` (the CLI's own `result`
+event: tokens, with the cache reads and writes counted in the input, and `total_cost_usd`) report it. An `acp` agent may.
+`codex`, `antigravity`, `cursor` and `opencode` print nothing Indaba reads yet, so their calls show tokens and cost as
+unknown. `claude-code` runs on pipes, not a terminal, and gives the answer to the output stream once it is known; to get
+the previous plain-text call, construct the runner with `reportUsage: false` or pass your own `--output-format` in
+`extraArgs`.

@@ -25,39 +25,39 @@ const OUT = path.join(ROOT, '_site');
 export const REPO = 'https://github.com/yaotzin1/indaba';
 export const SITE_URL = 'https://yaotzin1.github.io/indaba/';
 
-/** The navigation, in order. `file` is relative to docs/; `blurb` is the line on the landing page's map. */
+/** The navigation, in order. `file` is relative to docs/; `blurb` is the line shown beside the link in the tiles. */
 export const PAGES = [
     {
         group: 'Start here',
         items: [
-            { file: 'getting-started.md', label: 'Getting started', blurb: 'Install, a first run, the commands' },
-            { file: 'whats-new.md', label: "What's new", blurb: 'What each release brought, newest first' },
-            { file: 'upgrading.md', label: 'Upgrading and security', blurb: 'What to change for each release, and why the security fixes matter' },
-            { file: 'playbook.md', label: 'Playbook', blurb: 'Recipes for each way of working: check, plan, run, watch, the board, debates' },
-            { file: 'cookbook-quick-start.md', label: 'Cookbook: idea to app', blurb: 'Write a few sentences; agents debate them and build a tested app with its spec, skills and AGENTS.md' },
-            { file: 'cookbook-crud.md', label: 'Cookbook: CRUD, step by step', blurb: 'Every stage explained: spec-kit, AGENTS.md, a project skill, tests first, three gates, review' },
-            { file: 'cookbook-stages.md', label: 'Cookbook: what each stage produces', blurb: 'The files that appear after each stage of a run, with real excerpts, where your code is, and how to watch the run' },
-            { file: 'agent-patterns.md', label: 'Agent patterns', blurb: 'How to arrange agents: in order, at once, in debate, self-healing, with a person; which work today and which are only specified' },
-            { file: 'sdd-patterns.md', label: 'SDD a year on: patterns and a choice matrix', blurb: 'Four pattern families of spec-driven frameworks, what was measured, a matrix by kind of change, and how Indaba supports each' },
-            { file: 'cookbook-spec-first.md', label: 'Cookbook: you write the specs', blurb: 'Spec-driven by hand: agents review each spec and its code, then the process is kept as a workflow.ai.yml' },
-            { file: 'cookbook-review.md', label: 'Cookbook: review every change', blurb: 'An agent reviews each commit in a git hook and each pull request in GitHub Actions, with one comment that says it was reviewed using Indaba' },
-            { file: 'cookbook-spec-first-tutorial.md', label: 'Tutorial: every spec, step by step', blurb: 'The constitution, AGENTS.md and four specs word for word (login, list, contact window, export), with the commands' },
-            { file: 'cookbook-tutorial.md', label: 'Tutorial: get the best result', blurb: 'A guided tutorial for new users: what to write in the idea, rules, specs and skills, how to check them, and how to fix a bad result' },
-            { file: 'ai-playbook.md', label: 'Playbook for AI agents', blurb: 'For an agent that uses Indaba: the loop, exit codes, files, the board grammar' },
-            { file: 'using-the-alpha.md', label: 'Using the alpha', blurb: 'API, ACP or CLI: which transport, when' },
-            { file: 'cost-experiments.md', label: 'Spending less: experiments', blurb: 'Ideas to try on your own setup: a model per role, shell steps, local models, a leaner debate; how to compare runs' },
-            { file: 'code-driven-execution.md', label: 'Code-driven execution vs MCP', blurb: 'Let a script fetch and reduce the data instead of passing every result through the model: why it can cost less, how to set it up, when MCP is still better' },
-            { file: 'security-audit.md', label: 'Security audit of many repositories', blurb: 'Read-only agents that debate findings, one run per repository, what a finding must show to count, and what the audit cannot see' },
             { file: 'positioning.md', label: 'What Indaba is', blurb: 'Who it is for, and what it is not' },
+            { file: 'getting-started.md', label: 'Getting started', blurb: 'Install, a first run, the commands' },
+            { file: 'using-the-alpha.md', label: 'Using the alpha', blurb: 'API, ACP or CLI: which transport, when' },
+            { file: 'cookbook-tutorial.md', label: 'Tutorial: get the best result', blurb: 'A guided tutorial for new users: what to write in the idea, rules, specs and skills, how to check them, and how to fix a bad result' },
+            { file: 'playbook.md', label: 'Playbook', blurb: 'Recipes for each way of working: check, plan, run, watch, the board, debates' },
         ],
     },
     {
-        group: 'Write workflows',
+        group: 'Cookbooks and tutorials',
+        items: [
+            { file: 'cookbook-review.md', label: 'Review every commit and PR', blurb: 'An agent reviews each commit in a git hook and each pull request in GitHub Actions, with one comment that says it was reviewed using Indaba' },
+            { file: 'cookbook-quick-start.md', label: 'Idea to tested app', blurb: 'Write a few sentences; agents debate them and build a tested app with its spec, skills and AGENTS.md' },
+            { file: 'cookbook-spec-first.md', label: 'Spec-driven by hand', blurb: 'You write the specs; agents review each spec and its code, then the process is kept as a workflow.ai.yml' },
+            { file: 'cookbook-crud.md', label: 'CRUD, step by step', blurb: 'Every stage explained: spec-kit, AGENTS.md, a project skill, tests first, three gates, review' },
+            { file: 'cookbook-stages.md', label: 'What each stage produces', blurb: 'The files that appear after each stage of a run, with real excerpts, where your code is, and how to watch the run' },
+            { file: 'cookbook-spec-first-tutorial.md', label: 'Tutorial: every spec, step by step', blurb: 'The constitution, AGENTS.md and four specs word for word (login, list, contact window, export), with the commands' },
+            { file: 'security-audit.md', label: 'Security audit of many repositories', blurb: 'Read-only agents that debate findings, one run per repository, what a finding must show to count, and what the audit cannot see' },
+        ],
+    },
+    {
+        group: 'Workflows and reference',
         items: [
             { file: 'cli.md', label: 'Command line', blurb: 'Every command and option, with the exit codes' },
             { file: 'workflow-format.md', label: 'Workflow format', blurb: 'Every field, guards, retries, MCP servers' },
             { file: 'parallel-steps.md', label: 'Parallel steps', blurb: 'Steps at the same time: when it helps, how to turn it on, what it costs' },
+            { file: 'runners.md', label: 'Runners and environment', blurb: 'What each runner needs, environment variables, permission levels, ACP agents and logging in, Windows notes' },
             { file: 'extending.md', label: 'Extending', blurb: 'Plugins: runners, guards, arbiters, listeners, log sinks, the registry' },
+            { file: 'ai-playbook.md', label: 'Playbook for AI agents', blurb: 'For an agent that uses Indaba: the loop, exit codes, files, the board grammar' },
         ],
     },
     {
@@ -70,25 +70,39 @@ export const PAGES = [
         ],
     },
     {
-        group: 'The project',
+        group: 'Patterns and engineering guides',
         items: [
-            { file: 'roadmap.md', label: 'Roadmap', blurb: 'What is built in which order' },
-            { file: 'hosted-service.md', label: 'Hosted service', blurb: 'What a hosted Indaba would need' },
-            { file: 'vision.md', label: 'Vision', blurb: 'The founding requirement: mission and modules' },
+            { file: 'agent-patterns.md', label: 'Agent patterns', blurb: 'How to arrange agents: in order, at once, in debate, self-healing, with a person; which work today and which are only specified' },
+            { file: 'sdd-patterns.md', label: 'SDD a year on: patterns and a choice matrix', blurb: 'Four pattern families of spec-driven frameworks, what was measured, a matrix by kind of change, and how Indaba supports each' },
+            { file: 'cost-experiments.md', label: 'Spending less: experiments', blurb: 'Ideas to try on your own setup: a model per role, shell steps, local models, a leaner debate; how to compare runs' },
+            { file: 'code-driven-execution.md', label: 'Code-driven execution vs MCP', blurb: 'Let a script fetch and reduce the data instead of passing every result through the model: why it can cost less, how to set it up, when MCP is still better' },
         ],
     },
     {
-        group: 'Contributing',
+        group: 'Project and contributing',
         items: [
+            { file: 'whats-new.md', label: "What's new", blurb: 'What each release brought, newest first' },
+            { file: 'upgrading.md', label: 'Upgrading and security', blurb: 'What to change for each release, and why the security fixes matter' },
+            { file: 'roadmap.md', label: 'Roadmap', blurb: 'What is built in which order' },
+            { file: 'vision.md', label: 'Vision', blurb: 'The founding requirement: mission and modules' },
+            { file: 'hosted-service.md', label: 'Hosted service', blurb: 'What a hosted Indaba would need' },
             { file: 'development-workflow.md', label: 'Development workflow', blurb: 'Tracks, stages and gates' },
             { file: 'web-view-development.md', label: 'Web view development', blurb: 'Changing the page of indaba ui' },
         ],
     },
 ];
 
+/** The four tiles of the landing page: the twelve pages a newcomer needs first. Each file must be in PAGES. */
+export const TILES = [
+    { title: 'Start here', files: ['positioning.md', 'getting-started.md', 'cookbook-tutorial.md'] },
+    { title: 'Recipes', files: ['cookbook-review.md', 'cookbook-quick-start.md', 'playbook.md'] },
+    { title: 'Reference', files: ['cli.md', 'workflow-format.md', 'web-view.md'] },
+    { title: 'Releases and status', files: ['whats-new.md', 'using-the-alpha.md', 'roadmap.md'] },
+];
+
 /** Pages of docs/ that are deliberately not in the navigation, each with the reason. */
 export const UNLISTED = {
-    'README.md': 'the index of docs/ on GitHub; the site has its own landing page (site/index.html) with the same map',
+    'README.md': 'the index of docs/ on GitHub; the site serves it as docs.html, with the grouped map of every page on top',
 };
 
 const listed = () => PAGES.flatMap((g) => g.items.map((i) => i.file));
@@ -103,6 +117,11 @@ export function checkNavigation(docFiles) {
         seen.add(file);
         if (!docFiles.includes(file)) problems.push(`PAGES names docs/${file}, which does not exist`);
         if (file in UNLISTED) problems.push(`${file} is both in PAGES and in UNLISTED`);
+    }
+    for (const tile of TILES) {
+        for (const file of tile.files) {
+            if (!nav.includes(file)) problems.push(`the landing tile "${tile.title}" names ${file}, which is not in PAGES`);
+        }
     }
     for (const file of Object.keys(UNLISTED)) {
         if (!docFiles.includes(file)) problems.push(`UNLISTED names docs/${file}, which does not exist`);
@@ -182,6 +201,17 @@ export function rewriteHref(href, pages) {
 
 export const htmlName = (file) => (file === 'README.md' ? 'docs.html' : file.replace(/\.md$/, '.html'));
 
+/** Every page of the navigation, grouped, as the blocks of the landing page's map. */
+export const fullMap = (pages = PAGES) =>
+    `<div class="map-grid">${pages
+        .map(
+            (g) =>
+                `<div><h3>${escapeHtml(g.group)}</h3><ul>${g.items
+                    .map((i) => `<li><a href="${htmlName(i.file)}">${escapeHtml(i.label)}</a><span>${escapeHtml(i.blurb)}</span></li>`)
+                    .join('')}</ul></div>`,
+        )
+        .join('')}</div>`;
+
 const escapeHtml = (s) =>
     s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -199,12 +229,15 @@ async function build() {
     const sha = (process.env.GITHUB_SHA ?? '').slice(0, 7);
     const built = /^[0-9a-f]{7}$/.test(sha) ? ` at <a href="${REPO}/commit/${sha}">${sha}</a>` : '';
 
-    const fill = (body, { title, description, current }) => {
+    const version = JSON.parse(fs.readFileSync(path.join(ROOT, 'packages', 'cli', 'package.json'), 'utf8')).version;
+    const fill = (body, { title, description, current, file = 'index.html' }) => {
         let html = template
             .replace('@@BODY@@', () => body)
             .replace('@@TITLE@@', escapeHtml(title))
             .replace('@@DESCRIPTION@@', escapeHtml(description))
             .replace('@@BUILT@@', built)
+            .replaceAll('@@URL@@', `${SITE_URL}${file === 'index.html' ? '' : file}`)
+            .replaceAll('@@SITEURL@@', SITE_URL)
             .replaceAll('@@REPO@@', REPO);
         html = html.replace(/@@CUR:([a-z-]+)@@/g, (_, id) => (id === current ? ' aria-current="page"' : ''));
         return html;
@@ -270,7 +303,10 @@ async function build() {
                 },
             },
         });
-        const content = marked.parse(source);
+        let content = marked.parse(source);
+        if (file === 'README.md') {
+            content = content.replace('</p>', () => `</p>\n<section class="map map-inline" aria-label="All pages, grouped">${fullMap()}</section>`);
+        }
         const h1 = /^#\s+(.+)$/m.exec(source);
         const heading = h1?.[1]?.replace(/`/g, '') ?? file;
         const firstPara = source
@@ -296,23 +332,26 @@ ${toc}
         const current = file.replace(/\.md$/, '');
         fs.writeFileSync(
             path.join(OUT, htmlName(file)),
-            fill(body, { title: `${heading} · Indaba`, description, current }),
+            fill(body, { title: `${heading} · Indaba`, description, current, file: htmlName(file) }),
         );
     }
 
-    const docmap = `<div class="map-grid">${PAGES.map(
-        (g) =>
-            `<div><h3>${escapeHtml(g.group)}</h3><ul>${g.items
-                .map(
-                    (i) =>
-                        `<li><a href="${htmlName(i.file)}">${escapeHtml(i.label)}</a><span>${escapeHtml(i.blurb)}</span></li>`,
-                )
+    const label = new Map(PAGES.flatMap((g) => g.items.map((i) => [i.file, i])));
+    const docmap = `<div class="map-grid">${TILES.map(
+        (t) =>
+            `<div><h3>${escapeHtml(t.title)}</h3><ul>${t.files
+                .map((f) => {
+                    const i = label.get(f);
+                    return `<li><a href="${htmlName(f)}">${escapeHtml(i.label)}</a><span>${escapeHtml(i.blurb)}</span></li>`;
+                })
                 .join('')}</ul></div>`,
-    ).join('')}</div>`;
+    ).join('')}</div>
+  <p class="map-all"><a class="btn" href="docs.html">Browse all docs</a> <span>${listed().length} pages, grouped by what you want to do.</span></p>`;
     const landing = fs
         .readFileSync(path.join(SITE, 'index.html'), 'utf8')
         .replace('@@HERO@@', () => fs.readFileSync(path.join(SITE, 'hero.svg'), 'utf8'))
         .replace('@@DOCMAP@@', () => docmap)
+        .replaceAll('@@VERSION@@', version)
         .replaceAll('@@REPO@@', REPO);
     fs.writeFileSync(
         path.join(OUT, 'index.html'),

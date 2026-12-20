@@ -103,7 +103,7 @@ isolated step that succeeds.
 | Field | Required | Meaning |
 | :--- | :--- | :--- |
 | `runner` | yes | The runner that executes the role, or a list of runners in priority order (see [Transports and fallback](#transports-and-fallback)): `openrouter` or another API runner, `acp`, `claude-code`, `codex`, `antigravity`, `cursor`, `opencode`, `openclaw`, or the name of a runner a plugin registers. Not `shell` for a role that a step other than a shell step names: see [Shell steps](#shell-steps) |
-| `agent` | no | For the `acp` runner: the agent to start, a preset name (`claude`, `codex`, `gemini`, `opencode`) or a mapping with a `preset` or a `command: [program, arg, ...]` and optionally `auth`, the agent's own id for how to log in (see [Logging in to an ACP agent](getting-started.md#logging-in-to-an-acp-agent)). Other runners ignore it |
+| `agent` | no | For the `acp` runner: the agent to start, a preset name (`claude`, `codex`, `gemini`, `opencode`) or a mapping with a `preset` or a `command: [program, arg, ...]` and optionally `auth`, the agent's own id for how to log in (see [Logging in to an ACP agent](runners.md#logging-in-to-an-acp-agent)). Other runners ignore it |
 | `model` | no | Passed to the runner as its model. API runners require one. For `acp` and `openclaw` it is chosen through the agent's own list of models once its session is open, and must be one of the values it lists, exactly; an agent that lists no model choice, does not list this one or refuses the switch leaves the runner unavailable before the prompt, so the next runner of the chain is tried |
 | `mcp` | no | List of `mcp_servers` names that every step of the role may use |
 | `permissions` | no | A [permissions](#permissions) block for every agent step of the role that has none of its own. `level` is refused on a role whose runner is `shell` |
@@ -206,7 +206,7 @@ event for each one that could not.
 
 API endpoints beyond `openrouter` are configured in the environment, never in the workflow file (a
 base URL in a file you did not write could send your key elsewhere); see
-[getting-started.md](getting-started.md#environment-variables). Examples:
+[runners.md](runners.md#environment-variables). Examples:
 [`examples/transport-fallback.workflow.ai.yml`](../examples/transport-fallback.workflow.ai.yml) and
 [`examples/api-only.workflow.ai.yml`](../examples/api-only.workflow.ai.yml).
 
@@ -446,7 +446,7 @@ Indaba narrows what it is handed. Until `agent-sandbox` can contain it, these fi
   `node_modules/.bin`, so an agent that is a script does not find its interpreter there (`npm` and `npx` add those
   folders again for what the agent runs through them). Other folders of the project that you put in `PATH`, such as
   an activated virtual environment, stay for the agent's own commands, so a file there can still stand in for such an
-  interpreter. The `npx` presets of [ACP agents](getting-started.md#acp-agents) lose every folder of the project, and a
+  interpreter. The `npx` presets of [ACP agents](runners.md#acp-agents) lose every folder of the project, and a
   `shell` step keeps `PATH` as it is.
 - **No subagents behind Indaba's back.** `claude-code` is started with `--disallowedTools Task`, so one step cannot start a tree
   of its own Claude subagents and get around `--parallel`. An embedder that wants them sets `allowSubagents: true`; an
@@ -870,7 +870,7 @@ steps:
 
 `indaba run` ends with `completed`, `failed`, `escalated` or `cancelled`; the exit codes are 0, 1, 2 and
 130. Every step's state changes are printed, and the run is written as a trace under `.indaba/traces`
-(see [getting-started.md](getting-started.md)).
+(see [runners.md](runners.md)).
 
 When a run starts, its trace records the shape of the workflow: every step, in the order the engine runs them, with the
 steps it waits for (`depends_on`) and where a failure leads (`on_failure`). It is the `indaba.workflow.structure`

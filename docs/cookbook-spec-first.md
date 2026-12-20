@@ -69,7 +69,7 @@ are told never to edit it, so the review is how it gets a second reader.
 - Node 22 or newer, npm, and git with your name and email set (the process workflow commits).
 - Indaba: `npm install -g indaba@next`, or write `npx indaba@next` wherever this page writes `indaba`.
 - One agent. The roles use Claude over ACP and fall back to the `claude-code` CLI when ACP cannot start. See
-  [Logging in to an ACP agent](getting-started.md#logging-in-to-an-acp-agent) and [Using the alpha](using-the-alpha.md).
+  [Logging in to an ACP agent](runners.md#logging-in-to-an-acp-agent) and [Using the alpha](using-the-alpha.md).
   A second, different agent (Codex, Gemini) as the second reviewer gives a more independent review: change the
   `tester` role's runner and agent.
 - A terminal for the runs: the debates use `arbiter: "human"`, which asks you only when the agents cannot agree.
@@ -239,12 +239,12 @@ the pages. Only Claude Code was used, so a debate between two different agents w
 
 **Cost.** The runs above showed `tokens unknown, cost unknown`, so this page gives no figure for them. On Windows the
 `acp` `claude` preset needs `npx`, a `.cmd` shim that Indaba does not start (see
-[ACP agents](getting-started.md#acp-agents)), so every call fell back to `claude-code`, and at the time that runner did not
+[ACP agents](runners.md#acp-agents)), so every call fell back to `claude-code`, and at the time that runner did not
 read usage from the CLI. It does now: a `claude-code` step reports the tokens (the cache reads and writes counted in the
 input) and the cost the CLI prints, and `indaba watch` shows them. A one-step run of it after that change showed
 `27756 in / 4 out, $0.0465`; the four runs above were not repeated, so there is still no figure for this recipe. The
 other CLI runners (`codex`, `cursor`, `antigravity`, `opencode`) report nothing yet, so a step on them stays `unknown`.
-See [which runners report usage](getting-started.md).
+See [which runners report usage](cli.md#what-a-run-leaves-behind).
 
 On this machine the run was marked `failed` after every step had completed, because Windows refused to remove the task
 worktree at the end ("Permission denied"); the branch and the commits were intact. If you see that, check the steps, not

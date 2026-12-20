@@ -3,7 +3,7 @@
 Indaba is a preview. This page is for trying it: which way of reaching an agent to
 choose, a first run, and what is still rough. The field-by-field reference is
 [workflow-format.md](workflow-format.md); the environment and runner details are in
-[getting-started.md](getting-started.md).
+[runners.md](runners.md).
 
 ## What is and is not verified
 
@@ -49,6 +49,31 @@ started and then failed is a failed task: the next runner is not tried, because 
 have changed files. Your `on_failure` rules decide what happens. If none could run, the step fails and
 lists each runner and why.
 
+## What is on npm
+
+What npm has today, and what only a checkout of the repository has:
+
+| | npm | A checkout of `main` |
+| :--- | :--- | :--- |
+| Version | `next`: `0.8.0-alpha.0` (2026-12-18); `latest` is moved after a release is checked (`npm view indaba dist-tags`) | everything merged since `0.8.0-alpha.0` (the CHANGELOG's Unreleased section) |
+| `indaba validate`, `plan`, `run` | yes | yes |
+| `indaba watch`, `report`, `settings`, `schema`, `catalog`, `workflows` | yes | yes |
+| `indaba ui` (the web view) | yes, with `@indaba/server` next to `indaba` (`npx -p indaba@next -p @indaba/server@next indaba ui`) | yes |
+| `--log-level`, `--log-dir`, `--tui`, `--permissions`, `--allow-full-access` | yes | yes |
+| Workflow inputs (`--input`, `--input-file`), the readiness report, `plan --explain` and `--json` | yes, since `0.3.0-alpha.0` | yes |
+| Parallel steps (`--parallel`), the terminal Home (bare `indaba`) | yes, since `0.2.0-alpha.0` | yes |
+| Programs looked up outside the project, a narrower `PATH` for agents | yes, since `0.4.0-alpha.0` | yes |
+| `@indaba/tui` (the terminal dashboard) | yes, it comes with `indaba` | yes |
+
+Write `npx indaba@next` for the newest preview: a release is published under `next` first, and `latest`, which plain
+`npx indaba` resolves to, is moved afterwards. Versions `0.2.0-alpha.0` and older are deprecated: in them the text of a
+prompt could run as commands on your machine, so upgrade from any of them (the CHANGELOG, "Security" under
+`0.3.0-alpha.0`). Upgrade from `0.3.0-alpha.0` too: until `0.4.0-alpha.0`, a file in the project folder could run in
+place of git, an agent or the command interpreter. The steps for every release are in
+[Upgrading and security](upgrading.md), and what each one brought is in [What's new](whats-new.md). The [CHANGELOG](../CHANGELOG.md)
+lists what `main` has gained. This page writes `npx indaba@next` for short; from a checkout, write `pnpm indaba` (see
+[From a checkout](#from-a-checkout)).
+
 ## Try it
 
 ### From a checkout
@@ -63,7 +88,7 @@ pnpm build
 node packages/cli/dist/bin.js --version
 ```
 
-Below, `indaba` stands for `node packages/cli/dist/bin.js`, which `pnpm indaba` runs too (after `pnpm build`).
+Below, `indaba` stands for `node packages/cli/dist/bin.js`, which `pnpm indaba` runs too (after `pnpm build`). `indaba` is not a command in a clone until it is installed from a package. Run it from your own project directory, with an absolute path to `bin.js`, so that traces and worktrees land in that project.
 
 ### 1. Look at a workflow without running anything
 
@@ -163,7 +188,7 @@ The pieces, if you prefer to do it by hand:
 
 1. Install the agent. If it offers ways to log in, Indaba asks you to pick one when you run in a terminal,
    or you can name one with `auth:` in the workflow (see
-   [Logging in to an ACP agent](getting-started.md#logging-in-to-an-acp-agent)). An agent that is not
+   [Logging in to an ACP agent](runners.md#logging-in-to-an-acp-agent)). An agent that is not
    logged in may only fail at its first model call, for example Gemini with a 403 "unregistered callers".
 2. Name it: `agent: claude`, `codex`, `gemini` or `opencode` (presets), or `agent: { command: [program, args...] }`.
 3. Scope it, and run it in a worktree:
@@ -200,12 +225,12 @@ Things to know:
   `GEMINI_`...). Add more with `INDABA_ACP_PASS_ENV`.
 - With no `permissions` block, the `acp` runner refuses every edit, delete, move and command: a step
   that must change files needs one. `level: read` says the same explicitly; see
-  [Permission levels](getting-started.md#permission-levels).
+  [Permission levels](runners.md#permission-levels).
 
 ### 5. A CLI as the last resort
 
 Put it last in a list (`runner: ["acp", "claude-code"]`) or alone if it is all you have. See
-[getting-started.md](getting-started.md#runners) for what each needs, and the Windows note on `.cmd`
+[runners.md](runners.md#runners) for what each needs, and the Windows note on `.cmd`
 shims.
 
 ## Rough edges to expect
