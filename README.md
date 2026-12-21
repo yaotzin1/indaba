@@ -203,6 +203,11 @@ feature by hand, and undo each choice; `indaba graph --group` and `--shared` do 
 
 ## Runners
 
+**What each way can do.** An **API** call returns text and cannot read or change your files. A **CLI** agent and an
+**ACP** agent can do both, and run commands; over ACP Indaba also answers the permissions the agent asks for, although an
+agent can act without asking. None of this is a sandbox, so keep your tests as a `shell` step. The limitations of each
+are in [API, CLI or ACP](docs/runners.md#api-cli-or-acp-what-each-can-do).
+
 An agent is reached over an **API**, over **ACP** (the Agent Client Protocol), or, as a last resort,
 through its **CLI**. A role lists runners in priority order and the first one that can run is used:
 
