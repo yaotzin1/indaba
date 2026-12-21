@@ -15,6 +15,8 @@ port". The PHP prototype that preceded them was never published.
 
 ## [Unreleased]
 
+Documentation: what the API, CLI and ACP connections can and cannot do (`docs/runners.md`, README).
+
 ### Added
 
 - **A new workflow from a goal in the web view** (minor; track `feature`; `specs/assistant-goal-first`). **New

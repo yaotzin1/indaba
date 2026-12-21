@@ -4,6 +4,44 @@ What each runner needs, the environment variables Indaba reads, the permission l
 A first run needs none of it: [Getting started](getting-started.md) runs with no key and no agent installed. Come here
 when a role names an agent or a model.
 
+## API, CLI or ACP: what each can do
+
+Indaba reaches an AI model in three ways. **Only CLI and ACP agents can change your code.**
+
+| | API | CLI | ACP |
+| :--- | :--- | :--- | :--- |
+| What it is | One HTTPS call to a model service | An agent program started for one task | An agent program Indaba talks to while it works |
+| Runners | `openrouter`, OpenAI-compatible endpoints | `claude-code`, `codex`, `antigravity`, `cursor`, `opencode` | `acp`, `openclaw` |
+| Reads your files | No. It sees only what is in the prompt, such as files named in `context` | Yes | Yes |
+| Changes files, runs commands | No. It returns text | Yes | Yes |
+| How Indaba limits it | Nothing to limit; the prompt does leave your machine | Options given at the start, and a check of the changes afterwards | It also answers each permission the agent asks for |
+| Main limitation | It cannot edit anything | Indaba cannot step in while it works | An agent can act without asking |
+
+### Changing code with a model from OpenRouter or another provider
+
+The `openrouter` runner cannot edit files. Use an agent that can, and give it the model, for example OpenCode:
+
+```yaml
+roles:
+  fixer:
+    runner: "opencode"
+    model: "openrouter/<vendor>/<model>"   # `opencode models` lists them
+    permissions: { level: edit, fs: { write: ["src/**"] } }
+```
+
+OpenCode needs the provider's key. This was tried with a Gemini model, where OpenCode 1.18.35 wanted the key in
+`GOOGLE_GENERATIVE_AI_API_KEY` rather than `GEMINI_API_KEY`; it was not tried with OpenRouter.
+
+### Limits of CLI and ACP agents
+
+- **The limit is not a sandbox.** The check after a step sees what git shows in the project. It does not see files that
+  were read, commands that ran, ignored files or writes elsewhere.
+- **Agents differ.** In tests on 2026-12-21, GitHub Copilot CLI 1.0.129 over ACP read a file outside the project without
+  asking, and OpenCode 1.18.35 ran a command in a step that allowed none. Which levels each runner can hold is shown by
+  `indaba catalog` and listed under [Permission levels](#permission-levels).
+- **Check the result yourself.** A `shell` step with your tests, `guards`, a second model as reviewer and
+  `isolation: git_worktree` work with every one of them.
+
 ## Environment variables
 
 Indaba reads only these from its environment, and passes only these to the runners it builds:
