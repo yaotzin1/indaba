@@ -195,14 +195,45 @@ export type AddedProfiles =
  * The profiles file with `profiles` added (specs/assistant-model-picker, AC-09). What the file holds, comments included,
  * is kept; a profile whose name, or runner and model, is already there is left out; a file with problems is not changed.
  */
+const OWN_AGENT =
+  'This agent may act without asking: Indaba can only refuse actions the agent asks permission for';
+const NOTES: Readonly<Record<string, string>> = {
+  copilot:
+    'GitHub Copilot CLI: in one test it read a file outside the project folder; its cost is not reported to Indaba, and each request counts against your Copilot plan; GitHub calls its ACP support a public preview',
+  opencode:
+    'OpenCode: not tried with the assistant; its documentation says most actions are allowed by default',
+};
+const RECOMMENDED =
+  'Using it is possible; recommended are a model service (no tools), Claude Code (tools switched off) or Antigravity (it can still search the web)';
+
+/**
+ * What a person should know before content goes to an agent that Indaba cannot hold back (specs/assistant-own-agent,
+ * AC-05): every agent over the Agent Client Protocol, with a note for those known to need one. `undefined` for the
+ * others. It reports, and changes nothing about the call.
+ */
+export function agentNotice(profile: Pick<AssistantProfile, 'runner' | 'agent'>): string | undefined {
+  const command = profile.agent?.command;
+  if (profile.runner !== 'acp' && profile.runner !== 'openclaw') {
+    return undefined;
+  }
+  const program = command?.[0]
+    ?.split(/[\\/]/)
+    .pop()
+    ?.replace(/\.exe$/i, '')
+    .toLowerCase();
+  const note = NOTES[program ?? profile.agent?.preset ?? ''];
+  return [OWN_AGENT, ...(note === undefined ? [] : [note]), RECOMMENDED].join('. ');
+}
+
 export function addProfiles(text: string | undefined, profiles: readonly AssistantProfile[]): AddedProfiles {
   const current = parseAssistantProfiles(text ?? '');
   if ('problems' in current) {
     return { problems: current.problems };
   }
   const taken = new Set(current.profiles.map((held) => held.name));
+  const agentOf = (p: AssistantProfile): string => JSON.stringify([p.agent?.preset, p.agent?.command]);
   const same = (a: AssistantProfile, b: AssistantProfile): boolean =>
-    a.runner === b.runner && a.model === b.model;
+    a.runner === b.runner && a.model === b.model && agentOf(a) === agentOf(b);
   const fresh: AssistantProfile[] = [];
   for (const wanted of profiles) {
     if ([...current.profiles, ...fresh].some((held) => same(held, wanted))) {
@@ -220,11 +251,12 @@ export function addProfiles(text: string | undefined, profiles: readonly Assista
     return { text: text ?? '', added: [] };
   }
   const document = parseDocument(text ?? '', { schema: 'core' });
-  const entries = fresh.map(({ name, kind, runner, model }) => ({
+  const entries = fresh.map(({ name, kind, runner, model, agent }) => ({
     name,
     kind,
     runner,
     ...(model === undefined ? {} : { model }),
+    ...(agent === undefined ? {} : { agent }),
   }));
   if (isSeq(document.get('profiles'))) {
     for (const entry of entries) {

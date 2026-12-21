@@ -7,6 +7,7 @@ import type { Logger } from '@indaba/core';
 import {
   type AssistantProfile,
   addProfiles,
+  agentNotice,
   type DetectedChoice,
   type Detection,
   isModelName,
@@ -29,6 +30,8 @@ export interface SettingsAssistantOptions {
   readonly logger: Logger;
   readonly profilesFile: string;
   readonly detect: () => Detection;
+  /** The full path of a program the person names, or `undefined` when it cannot be started. */
+  readonly findProgram: (program: string) => string | undefined;
 }
 
 const whereTo = (choice: DetectedChoice, model: string | undefined): string => {
@@ -104,16 +107,63 @@ function asker(terminal: NonNullable<Io['terminal']>) {
   };
 }
 
+const warningOf = (profile: AssistantProfile): string => {
+  const notice = agentNotice(profile);
+  return notice === undefined ? '' : `  ${notice}.\n`;
+};
+
+/**
+ * An agent the person names themselves, one that speaks the Agent Client Protocol: for a program the scan does not know,
+ * such as GitHub Copilot CLI (`copilot` with `--acp`). `undefined` when nothing was added.
+ */
+async function ownAgent(
+  ask: (question: string) => Promise<string | undefined>,
+  terminal: NonNullable<Io['terminal']>,
+  findProgram: (program: string) => string | undefined,
+): Promise<AssistantProfile | undefined> {
+  terminal.stdout.write('An agent of your own must speak the Agent Client Protocol (ACP).\n');
+  const typed = await ask('Its program (a name on PATH or a full path, Enter to skip): ');
+  if (typed === undefined || typed === '') {
+    return undefined;
+  }
+  // A path is often pasted with the quotes a shell would need around it.
+  const named = typed.replace(/^"(.*)"$/, '$1');
+  const program = findProgram(named);
+  if (program === undefined) {
+    terminal.stdout.write(
+      'That program cannot be started. On Windows it must be an .exe or .com file, not a .cmd or .bat file.\n',
+    );
+    return undefined;
+  }
+  const rest = await ask('Its arguments, separated by spaces (for GitHub Copilot CLI: --acp): ');
+  if (rest === undefined) {
+    return undefined;
+  }
+  const file = program.split(/[\\/]/).pop() ?? 'agent';
+  const stem = file.replace(/\.[^.]*$/, '').replace(/[^A-Za-z0-9_-]/g, '-');
+  return {
+    name: `own-${stem || 'agent'}`.slice(0, 60),
+    kind: 'agent',
+    runner: 'acp',
+    agent: { command: [program, ...rest.split(/\s+/).filter((part) => part !== '')] },
+  };
+}
+
 /** What the person chose and confirmed, or `undefined` when they turned nothing on. */
 async function chooseProfiles(
   terminal: NonNullable<Io['terminal']>,
   choices: readonly DetectedChoice[],
+  findProgram: (program: string) => string | undefined,
 ): Promise<readonly AssistantProfile[] | undefined> {
   const { ask, close } = asker(terminal);
   try {
-    const picked = await ask('Which should be turned on? (numbers, or Enter for none): ');
-    const numbers = picked === undefined ? undefined : numbersOf(picked, choices.length);
-    if (numbers === undefined || numbers.length === 0) {
+    const picked = await ask(
+      'Which should be turned on? (numbers, a to add your own agent, Enter for none): ',
+    );
+    const words = (picked ?? '').split(/[\s,]+/).filter((word) => word !== '');
+    const own = words.some((word) => word.toLowerCase() === 'a');
+    const numbers = numbersOf(words.filter((word) => word.toLowerCase() !== 'a').join(' '), choices.length);
+    if (numbers === undefined || (numbers.length === 0 && !own)) {
       return undefined;
     }
     const profiles: AssistantProfile[] = [];
@@ -139,6 +189,14 @@ async function chooseProfiles(
         ...(model === undefined ? {} : { model }),
       });
       places.push(`  ${printableText(choice.label)}: ${whereTo(choice, model)}\n`);
+    }
+    const added = own ? await ownAgent(ask, terminal, findProgram) : undefined;
+    if (added !== undefined) {
+      profiles.push(added);
+      // The whole command is shown before the question: it is what will be started.
+      places.push(
+        `  ${printableText(added.name)}: the program "${printableText(added.agent?.command?.join(' ') ?? '')}", and whatever service it talks to.\n${warningOf(added)}`,
+      );
     }
     if (profiles.length === 0) {
       return undefined;
@@ -178,10 +236,10 @@ export async function settingsAssistantCommand(
   }
   const detection = options.detect();
   io.stdout.write(listing(detection));
-  if (values.plain === true || io.terminal === undefined || detection.choices.length === 0) {
+  if (values.plain === true || io.terminal === undefined) {
     return 0;
   }
-  const profiles = await chooseProfiles(io.terminal, detection.choices);
+  const profiles = await chooseProfiles(io.terminal, detection.choices, options.findProgram);
   if (profiles === undefined) {
     io.stdout.write('Nothing was turned on.\n');
     return 0;

@@ -29,9 +29,10 @@ export interface Detection {
 }
 
 /** The known programs a composition root looks for. */
-export const ASSISTANT_PROGRAMS = ['claude', 'gemini', 'opencode', 'codex', 'agy'] as const;
+export const ASSISTANT_PROGRAMS = ['claude', 'gemini', 'opencode', 'codex', 'agy', 'copilot'] as const;
 
 const NOT_PROVEN = 'Indaba cannot show that it runs without its own tools, so it is not offered.';
+const COPILOT = 'You can add it as your own agent with `indaba settings assistant` (`copilot`, `--acp`).';
 const SCRIPT = 'It is installed only as a .cmd or .bat file, which Indaba cannot start.';
 const MODEL_NAME = /^[A-Za-z0-9._:/@][A-Za-z0-9._:/@-]{0,127}$/;
 
@@ -92,7 +93,12 @@ export function detectModels(facts: MachineFacts): Detection {
       program !== 'agy' &&
       (facts.programs.includes(program) || facts.scriptOnly.includes(program))
     ) {
-      unavailable.push({ label: program, reason: NOT_PROVEN });
+      const reason = facts.programs.includes(program) ? NOT_PROVEN : SCRIPT;
+      unavailable.push({
+        label: program,
+        reason:
+          program === 'copilot' && facts.programs.includes(program) ? `${NOT_PROVEN} ${COPILOT}` : reason,
+      });
     }
   }
   return { choices, unavailable };
