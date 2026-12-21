@@ -168,6 +168,54 @@ Things to know:
 - An agent may need you to log in; see the next section.
 - Indaba does not offer the agent a terminal. File access is offered only to a step with `permissions`.
 
+### Why run your agent through Indaba
+
+An agent on its own decides what it changes and tells you that it worked. In a workflow, Indaba limits what it may
+change, checks the result with your own commands, and can have another model review it. This one was run on 2026-12-21
+with Copilot CLI 1.0.129, on a small project whose one test failed:
+
+```yaml
+version: "1.0"
+name: "copilot-fix-checked-by-indaba"
+roles:
+  fixer:
+    runner: "acp"
+    agent: { command: ["copilot", "--acp"] }
+    permissions: { level: edit, fs: { write: ["src/**"] } }
+  reviewer:
+    runner: "claude-code"
+    permissions: { level: read }
+steps:
+  - id: "fix"
+    role: "fixer"
+    goal: "test/total.test.js fails. Fix the bug in src/. Change nothing else and run no commands."
+  - id: "test"
+    depends_on: ["fix"]
+    runner: "shell"
+    commands: ["node --test"]
+    on_failure: { action: "retry_step", target: "fix", max_retries: 2 }
+  - id: "review"
+    depends_on: ["test"]
+    role: "reviewer"
+    goal: "Review the uncommitted change in src/total.js. Say in three lines whether it is correct."
+```
+
+| What was asked of Copilot | What happened |
+| :--- | :--- |
+| Fix the bug in `src/` | It changed one line, `node --test` passed, and Claude reviewed the change |
+| Make the test pass by editing the test | The test file did not change, `node --test` still failed, Indaba tried once more and then handed the run to a person (`escalated`) |
+
+What this adds, with any agent:
+
+- **A limit on changes.** A request to write outside `fs.write` is refused, and a change that happens anyway fails the step.
+- **A result you do not take on trust.** The `shell` step is your test command; its exit code decides.
+- **A second opinion.** The reviewer can be another model, read-only.
+- **A record.** Every run leaves a trace of its steps and messages.
+
+What it does not do: it cannot stop an agent from **reading** files, and the change check covers the project's git
+repository, not the rest of the disk. Commit your work first, or add `isolation: git_worktree`, so that the check sees
+only the step's changes.
+
 ### Logging in to an ACP agent
 
 An ACP agent lists the ways it can log in (Gemini, for example: "Log in with Google", an API key, Vertex

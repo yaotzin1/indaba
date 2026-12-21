@@ -5,7 +5,77 @@ want in words, and it proposes changes to the draft that you can read, accept or
 nothing until you pick a model and confirm where your content goes, and it never saves a file, starts a run or changes
 a file on its own.
 
-## Pick a model
+## Use the assistant
+
+### Start from a goal
+
+Press **New workflow** on the Runs or the Workflows page, name it, and say what you want to achieve. The assistant is
+open beside a draft that holds one placeholder step; choose a model, confirm where the content goes, and send your goal.
+No file exists until you press **Save**, which writes `<name>.workflow.ai.yml` into the first served folder and never
+writes over a file.
+
+Changes to commands, runners and permissions start unticked, as always (see [Accepting changes](#accepting-changes)). In
+a new workflow that is most of them, so tick the ones you agree to and then accept the chosen changes.
+
+### Open the panel
+
+Open a workflow in the editor and choose **Open the assistant**. The panel is available in the form, the graph and the
+source view.
+
+1. Choose a model (see [Models](#models)). None is selected for you. Changing it, or its name, asks you to confirm again.
+2. Choose whether to send the documentation pack: the workflow format, the catalog of runners and guards, the
+   schema and two example workflows. **Show what the documentation pack holds** shows exactly that text.
+3. Add documents if you want the assistant to read them: paste text with a name, or name a file by its path inside one
+   of the folders that `indaba ui` serves (the folder you started it in, or the folders you gave with `--root`). A path
+   that leaves those folders, a link that points outside them, a folder, a binary file and a file over 512 KiB are
+   refused.
+4. Read where the content goes and confirm it. The panel names the runner, the agent and the model, says that whatever
+   service an agent talks to receives the content too, and lists your messages, the text of the draft, the pack and the
+   documents. A local agent needs the confirmation too. Changing the profile, the pack or the documents asks again, and
+   until you apply or undo a change of the pack or the documents, you can neither send a message nor answer a question.
+
+### Where the panel stands
+
+On a wide screen the assistant stands beside the form, the graph and the source. In the graph view, **Expand the
+canvas** gives the graph the whole window, beside the assistant where it is open; **Escape** brings the page back. While
+a request runs the panel says so and counts the seconds, and a browser tab you have left is marked when the answer
+arrives.
+
+## Proposals and accepting changes
+
+### What the assistant answers
+
+Each answer is one of four things.
+
+- **A proposal.** A summary and a list of changes in plain words, each with the reason the assistant gives. The panel
+  shows the draft as it would look, line by line, and lists any problem the result would have. A proposal that does
+  not make a valid workflow cannot be accepted.
+- **A question.** At most five per request, each with options, what each option leads to, a recommendation and what
+  happens if you do not choose. You pick an option or answer in your own words.
+- **An explanation.** Text only, nothing changes.
+- **A refusal**, with the reason.
+
+Every answer shows its tokens and cost when the tool reported them, and the word *unknown* when it did not.
+
+### Accepting changes
+
+You can accept all changes except the high-impact ones, accept the ones you ticked, or discard the proposal. The
+accepted changes are applied to the draft through the same path as an edit in the form, so you can undo them and nothing
+is saved until you save. One acceptance ends the proposal, and the panel says how many of its changes were left out, so
+tick everything you want before you accept. If the draft changes while the acceptance is on its way, nothing is applied
+and the panel says so.
+
+A change is **high-impact** when it changes what an agent may do or reach: its permission level, an MCP server, a
+command that will run, the runner of a step or of a debate participant, a guard that is removed or weakened, who decides
+a debate, or how a step is isolated. Removing or replacing a step that had any of these protections counts too, and so
+does turning a step into a debate, which stops it from inheriting permissions. High-impact changes are listed first, in
+their own group, with the reason each counts and the value it writes. They are never part of accept all, and each one
+starts unticked: you tick it by itself, once the panel has shown what the draft would look like, and accept it together
+with your other ticked changes. A change to `full` access says in words that the step's agent can change anything and
+run anything and nobody approves it. Where a proposal adds or changes a guard, the panel says what that guard checks and
+what it does not.
+
+## Models
 
 Open the panel and Indaba offers the models it finds on your computer. None is chosen for you.
 
@@ -17,28 +87,12 @@ Open the panel and Indaba offers the models it finds on your computer. None is c
 | An OpenAI-compatible endpoint | `INDABA_OPENAI_COMPAT_<NAME>_BASE_URL` is set | its `_MODEL`, or a name you type |
 
 Finding a model only looks for files and for whether a variable is set. It runs no program, calls no service and never
-reads a key. A program inside the project you serve is not looked at. Agents that Indaba cannot show to work without
-their own tools (`gemini`, `opencode` and `codex`) are listed as found and not offered, and so is a program that
-is installed only as a `.cmd` file. The Antigravity IDE is not looked for: it gives no answer back to a caller.
+reads a key. Programs inside your project folder (such as `node_modules/.bin`) are ignored. Agents that Indaba cannot
+show to work without their own tools (`gemini`, `opencode` and `codex`) are listed as found and not offered, and so is a
+program that is installed only as a `.cmd` file. The Antigravity IDE is not looked for: it gives no answer back to a
+caller.
 
-## Start from a goal
-
-Press **New workflow** on the Runs or the Workflows page, name it, and say what you want to achieve. The assistant is
-open beside a draft that holds one placeholder step; choose a model, confirm where the content goes, and send your goal.
-No file exists until you press **Save**, which writes `<name>.workflow.ai.yml` into the first served folder and never
-writes over a file.
-
-Changes to commands, runners and permissions start unticked, as always. In a new workflow that is most of them, so tick
-the ones you agree to and then accept the chosen changes.
-
-## Where the panel stands
-
-On a wide screen the assistant stands beside the form, the graph and the source. In the graph view, **Expand the
-canvas** gives the graph the whole window, beside the assistant where it is open; **Escape** brings the page back. While
-a request runs the panel says so and counts the seconds, and a browser tab you have left is marked when the answer
-arrives.
-
-## Which to use
+### Which to use
 
 The assistant offers the recommended ones itself, in this order:
 
@@ -47,85 +101,15 @@ The assistant offers the recommended ones itself, in this order:
 3. **Antigravity (`agy`):** reading, writing and commands were refused in a test, but it can still search the web, and its
    URL and MCP tools were not checked.
 
-An agent of your own over ACP, such as GitHub Copilot CLI, is possible. **It may act without asking: Indaba can only
-refuse actions the agent asks permission for.** The setup command and the web view say so before you confirm. Codex is
-not offered, as nothing shows that it can run without its own tools.
+What each of these is started with is under [What stays private](#what-stays-private).
 
-## An agent of your own
+An agent of your own over ACP, such as GitHub Copilot CLI, is possible (see [An agent of your own](#an-agent-of-your-own)).
+**It may act without asking: Indaba can only refuse actions the agent asks permission for.** The setup command and the
+web view say so before you confirm.
 
-For an agent Indaba does not know, run `indaba settings assistant` and answer `a`. It asks for the program (a name on
-`PATH` or a full path) and its arguments, and the agent must speak the Agent Client Protocol (ACP). For GitHub Copilot
-CLI that is `copilot` with `--acp`; GitHub calls this a public preview, and it was tried with version 1.0.129. On Windows
-the program must be an `.exe`, so an npm install of a CLI, which leaves a `.cmd` file, does not work (`winget install
-GitHub.Copilot` gives an `.exe`). The saved agent also
-appears in the web view.
+## Custom setup
 
-### Why run your agent through Indaba
-
-An agent on its own decides what it changes and tells you that it worked. In a workflow, Indaba limits what it may
-change, checks the result with your own commands, and can have another model review it. This one was run on 2026-12-21
-with Copilot CLI 1.0.129, on a small project whose one test failed:
-
-```yaml
-version: "1.0"
-name: "copilot-fix-checked-by-indaba"
-roles:
-  fixer:
-    runner: "acp"
-    agent: { command: ["copilot", "--acp"] }
-    permissions: { level: edit, fs: { write: ["src/**"] } }
-  reviewer:
-    runner: "claude-code"
-    permissions: { level: read }
-steps:
-  - id: "fix"
-    role: "fixer"
-    goal: "test/total.test.js fails. Fix the bug in src/. Change nothing else and run no commands."
-  - id: "test"
-    depends_on: ["fix"]
-    runner: "shell"
-    commands: ["node --test"]
-    on_failure: { action: "retry_step", target: "fix", max_retries: 2 }
-  - id: "review"
-    depends_on: ["test"]
-    role: "reviewer"
-    goal: "Review the uncommitted change in src/total.js. Say in three lines whether it is correct."
-```
-
-| What was asked of Copilot | What happened |
-| :--- | :--- |
-| Fix the bug in `src/` | It changed one line, `node --test` passed, and Claude reviewed the change |
-| Make the test pass by editing the test | The test file did not change, `node --test` still failed, Indaba tried once more and then handed the run to a person (`escalated`) |
-
-What this adds, with any agent:
-
-- **A limit on changes.** A request to write outside `fs.write` is refused, and a change that happens anyway fails the step.
-- **A result you do not take on trust.** The `shell` step is your test command; its exit code decides.
-- **A second opinion.** The reviewer can be another model, read-only.
-- **A record.** Every run leaves a trace of its steps and messages.
-
-What it does not do: it cannot stop an agent from **reading** files, and the change check covers the project's git
-repository, not the rest of the disk. Commit your work first, or add `isolation: git_worktree`, so that the check sees
-only the step's changes.
-
-### Before you use OpenCode
-
-Its [permissions documentation](https://opencode.ai/docs/permissions/) says most actions are allowed by default, so it may
-read, change files and run commands without asking. Indaba has not tried it with the assistant. Set its own permissions
-first if you add it; Indaba does not change them.
-
-### Before you use GitHub Copilot CLI
-
-- **In a test with version 1.0.129 it read a file outside the project folder without asking.** Treat it as able to read
-  what your account can. Writing a file and running a command were refused in the try with version 1.0.129; that is one try, not a guarantee.
-- **Each request counts against your Copilot plan.** Indaba shows the cost as unknown; look at your usage on GitHub, or
-  with `/usage` in Copilot CLI. What a request costs depends on your plan and the model.
-- **Its ACP support is a public preview**, so a new version can behave differently.
-- **A request it is refused can end its answer early**, with "Operation cancelled by user".
-
-A workflow file that names Copilot CLI shows no such warning.
-
-## Keep your choice
+### Keep your choice
 
 ```bash
 indaba settings assistant
@@ -135,7 +119,7 @@ The command lists what was found, asks which to turn on, asks for a model where 
 would go and writes your choice only after you answer `y`. It keeps what your file already holds. With `--plain`, or
 without a terminal, it only prints.
 
-## The assistant file
+### The assistant file
 
 You can also describe a profile yourself, in `assistant.yml`, in the `indaba` folder of your user configuration
 folder (the folder that `indaba ui` already uses for the folders you confirmed). The file lives outside every project,
@@ -167,54 +151,35 @@ profiles:
 
 A profile of your file takes the place of the same model in the found list. An `assistant` section in a project's `indaba.config` is refused.
 
-## Open the panel
+### An agent of your own
 
-Open a workflow in the editor and choose **Open the assistant**. The panel is available in the form, the graph and the
-source view.
+For an agent Indaba does not know, run `indaba settings assistant` and answer `a`. It asks for the program (a name on
+`PATH` or a full path) and its arguments, and the agent must speak the Agent Client Protocol (ACP). For GitHub Copilot
+CLI that is `copilot` with `--acp`; GitHub calls this a public preview, and it was tried with version 1.0.129. On Windows
+the program must be an `.exe`, so an npm install of a CLI, which leaves a `.cmd` file, does not work (`winget install
+GitHub.Copilot` gives an `.exe`). The saved agent also
+appears in the web view.
 
-1. Choose a model. None is selected for you. Changing it, or its name, asks you to confirm again.
-2. Choose whether to send the documentation pack: the workflow format, the catalog of runners and guards, the
-   schema and two example workflows. **Show what the documentation pack holds** shows exactly that text.
-3. Add documents if you want the assistant to read them: paste text with a name, or name a file by its path inside one
-   of the folders that `indaba ui` serves (the folder you started it in, or the folders you gave with `--root`). A path
-   that leaves those folders, a link that points outside them, a folder, a binary file and a file over 512 KiB are
-   refused.
-4. Read where the content goes and confirm it. The panel names the runner, the agent and the model, says that whatever
-   service an agent talks to receives the content too, and lists your messages, the text of the draft, the pack and the
-   documents. A local agent needs the confirmation too. Changing the profile, the pack or the documents asks again, and
-   until you apply or undo a change of the pack or the documents, you can neither send a message nor answer a question.
+To run an agent like this in a regular workflow, with limits on what it changes and a check of the result, see
+[Why run your agent through Indaba](runners.md#why-run-your-agent-through-indaba).
 
-## What the assistant answers
+### Before you use OpenCode
 
-Each answer is one of four things.
+Its [permissions documentation](https://opencode.ai/docs/permissions/) says most actions are allowed by default, so it may
+read, change files and run commands without asking. Indaba has not tried it with the assistant. Set its own permissions
+first if you add it; Indaba does not change them.
 
-- **A proposal.** A summary and a list of changes in plain words, each with the reason the assistant gives. The panel
-  shows the draft as it would look, line by line, and lists any problem the result would have. A proposal that does
-  not make a valid workflow cannot be accepted.
-- **A question.** At most five per request, each with options, what each option leads to, a recommendation and what
-  happens if you do not choose. You pick an option or answer in your own words.
-- **An explanation.** Text only, nothing changes.
-- **A refusal**, with the reason.
+### Before you use GitHub Copilot CLI
 
-Every answer shows its tokens and cost when the tool reported them, and the word *unknown* when it did not.
+- **In a test with version 1.0.129 it read a file outside the project folder without asking.** Treat it as able to read
+  what your account can. Writing a file and running a command were refused in the try with version 1.0.129; that is one try, not a guarantee.
+- **Each request counts against your Copilot plan.** Indaba shows the cost as unknown; look at your usage on GitHub, or
+  with `/usage` in Copilot CLI. What a request costs depends on your plan and the model.
+- **Its ACP support is a public preview**, so a new version can behave differently.
+- **A request it is refused can end its answer early**, with "Operation cancelled by user".
 
-## Accepting changes
-
-You can accept all changes except the high-impact ones, accept the ones you ticked, or discard the proposal. The
-accepted changes are applied to the draft through the same path as an edit in the form, so you can undo them and nothing
-is saved until you save. One acceptance ends the proposal, and the panel says how many of its changes were left out, so
-tick everything you want before you accept. If the draft changes while the acceptance is on its way, nothing is applied
-and the panel says so.
-
-A change is **high-impact** when it changes what an agent may do or reach: its permission level, an MCP server, a
-command that will run, the runner of a step or of a debate participant, a guard that is removed or weakened, who decides
-a debate, or how a step is isolated. Removing or replacing a step that had any of these protections counts too, and so
-does turning a step into a debate, which stops it from inheriting permissions. High-impact changes are listed first, in
-their own group, with the reason each counts and the value it writes. They are never part of accept all, and each one
-starts unticked: you tick it by itself, once the panel has shown what the draft would look like, and accept it together
-with your other ticked changes. A change to `full` access says in words that the step's agent can change anything and
-run anything and nobody approves it. Where a proposal adds or changes a guard, the panel says what that guard checks and
-what it does not.
+The setup command and the web view show a warning like this before you confirm the assistant. A regular workflow file
+that names Copilot CLI, run outside the assistant, shows no such warning, so read these points before you use it there.
 
 ## What stays private
 
