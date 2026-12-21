@@ -171,7 +171,9 @@ export class ClaudeRunner extends AbstractCliRunner implements McpCapable, Stall
 
   /**
    * No built-in tool (`--tools ""`), no MCP server of the person (`--strict-mcp-config` with no `--mcp-config`) and no
-   * browser (`--no-chrome`). `extraArgs` is left out whole: any of it could give a tool back.
+   * browser (`--no-chrome`). `extraArgs` is left out whole: any of it could give a tool back. The level asked for is left
+   * out too: `read` would be plan mode, in which the model writes a plan instead of the answer, and without a tool there is
+   * nothing for a level to allow. `dontAsk` is named so that the person's own default mode cannot be plan mode either.
    */
   private buildWithoutTools(request: RunRequest): string[] {
     return [
@@ -182,7 +184,8 @@ export class ClaudeRunner extends AbstractCliRunner implements McpCapable, Stall
       '',
       '--strict-mcp-config',
       '--no-chrome',
-      ...(request.permissionLevel === undefined ? [] : this.levelArguments(request.permissionLevel)),
+      '--permission-mode',
+      'dontAsk',
       ...(request.model === undefined ? [] : ['--model', request.model]),
     ];
   }
