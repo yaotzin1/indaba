@@ -42,9 +42,11 @@ arrives.
 
 For an agent Indaba does not know, run `indaba settings assistant` and answer `a`. It asks for the program (a name on
 `PATH` or a full path) and its arguments, and the agent must speak the Agent Client Protocol (ACP). For GitHub Copilot
-CLI that is `copilot` with `--acp` (GitHub calls this a public preview; it has not been tried with Indaba). On Windows the
-program must be an `.exe`, so an npm install of a CLI, which leaves a `.cmd` file, does not work. The saved agent also
-appears in the web view. Indaba refuses what the agent asks permission for; what it does without asking is not held back.
+CLI that is `copilot` with `--acp`; GitHub calls this a public preview, and it was tried with version 1.0.129. On Windows
+the program must be an `.exe`, so an npm install of a CLI, which leaves a `.cmd` file, does not work (`winget install
+GitHub.Copilot` gives an `.exe`). The saved agent also
+appears in the web view. Indaba refuses what the agent asks permission for; what it does without asking is not held back. **Copilot CLI 1.0.129 reads files without asking, also outside the project
+folder**; a request to write a file or run a command was refused.
 
 ## Keep your choice
 

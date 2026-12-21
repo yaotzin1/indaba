@@ -10,8 +10,9 @@ such an agent does without asking is not held back, and the question says so.
 
 ## Verification
 
-`pnpm qa` and the node gates passed. No independent review was run.
+`pnpm qa` and the node gates passed. GitHub Copilot CLI was tried as listed in `spec.md`. No independent review was run.
 
 ## Known gaps
 
-- No ACP agent was started through a profile made this way, GitHub Copilot CLI included.
+- The command's questions were not typed at a real terminal; the profile of the live try was written as it writes one.
+- Copilot reads files without asking, outside the project too.

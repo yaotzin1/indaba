@@ -21,10 +21,12 @@ had to write the profile file by hand.
   terminal is where a person does that. A saved profile appears in the web picker.
 - **C-02. Is Copilot CLI offered like Claude?** No. Indaba cannot show that it runs without its own tools.
 
-## Not verified
+## Tried with GitHub Copilot CLI 1.0.129 (Windows, 2026-12-21)
 
-No run against GitHub Copilot CLI was made: it is not installed here. Its `--acp` flag is taken from GitHub's
-documentation, which calls the support a public preview.
+- Over `copilot --acp` a step answered, and the assistant in the web view returned a valid proposal from a goal.
+- At permission level `read`, a request to write a file and to run a command left no file behind: Indaba refused, and
+  Copilot ended the turn there.
+- It read a file without asking, **also one outside the project folder**. Indaba cannot hold that back.
 
 ## Artifacts not written
 

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createLogger, type LogRecord } from '@indaba/core';
 import { type RunRecord, serializeRecord } from '@indaba/engine';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type ServerHandle, startServer } from '../src/index.js';
 import { loggedPath } from '../src/server.js';
 
@@ -171,7 +171,8 @@ describe('the log of the server', () => {
     });
     await live.body?.getReader().read();
     controller.abort();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    // The server learns of the abort when the socket closes, which a busy machine does not do in a fixed time.
+    await vi.waitFor(() => expect(named('stream closed')).toHaveLength(2), { timeout: 5000 });
     expect(named('stream opened').map((r) => r.fields)).toEqual([
       { stream: 'run', runId: RUN, resumedFrom: 1 },
       { stream: 'server' },
