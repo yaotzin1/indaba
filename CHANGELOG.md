@@ -15,6 +15,10 @@ port". The PHP prototype that preceded them was never published.
 
 ## [Unreleased]
 
+### Changed
+
+- **The review cookbook now starts from a real review** (patch; track `chore`; `docs/cookbook-review.md`, `examples/review/`). The page follows the team review of pull request 260, and `examples/review/pull-request-team.workflow.ai.yml` is its workflow with general areas. `review-output.mjs` now says when the trace shortened the reply it prints. Nothing a consumer installs changes.
+
 ### Fixed
 
 - **The workflow assistant now proposes changes with a `claude-code` profile** (patch; track `fix`). The call without
