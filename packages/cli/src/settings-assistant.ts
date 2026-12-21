@@ -107,8 +107,8 @@ function asker(terminal: NonNullable<Io['terminal']>) {
   };
 }
 
-const warningOf = (command: readonly string[] | undefined): string => {
-  const notice = agentNotice(command);
+const warningOf = (profile: AssistantProfile): string => {
+  const notice = agentNotice(profile);
   return notice === undefined ? '' : `  ${notice}.\n`;
 };
 
@@ -195,7 +195,7 @@ async function chooseProfiles(
       profiles.push(added);
       // The whole command is shown before the question: it is what will be started.
       places.push(
-        `  ${printableText(added.name)}: the program "${printableText(added.agent?.command?.join(' ') ?? '')}", and whatever service it talks to. Indaba refuses what it asks permission for; what it does without asking is not held back.\n${warningOf(added.agent?.command)}`,
+        `  ${printableText(added.name)}: the program "${printableText(added.agent?.command?.join(' ') ?? '')}", and whatever service it talks to.\n${warningOf(added)}`,
       );
     }
     if (profiles.length === 0) {

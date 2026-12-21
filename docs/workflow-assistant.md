@@ -40,10 +40,16 @@ arrives.
 
 ## Which to use
 
-**Recommended: Claude Code, Antigravity (`agy`), or a model service** such as OpenRouter or your own OpenAI-compatible
-endpoint. The assistant offers these itself. A model service has no tools at all, Claude Code is called without tools,
-and Antigravity is called without them except web search. Other agents, such as GitHub Copilot CLI, OpenCode or Codex,
-can be added as your own, but Indaba cannot show what they do without asking, so use them only if you accept that.
+The assistant offers the recommended ones itself, in this order:
+
+1. **A model service** such as OpenRouter or your own OpenAI-compatible endpoint: it has no tools.
+2. **Claude Code:** called with its tools switched off.
+3. **Antigravity (`agy`):** reading, writing and commands were refused in a test, but it can still search the web, and its
+   URL and MCP tools were not checked.
+
+An agent of your own over ACP, such as GitHub Copilot CLI, is possible. **It may act without asking: Indaba can only
+refuse actions the agent asks permission for.** The setup command and the web view say so before you confirm. Codex is
+not offered, as nothing shows that it can run without its own tools.
 
 ## An agent of your own
 
@@ -52,8 +58,55 @@ For an agent Indaba does not know, run `indaba settings assistant` and answer `a
 CLI that is `copilot` with `--acp`; GitHub calls this a public preview, and it was tried with version 1.0.129. On Windows
 the program must be an `.exe`, so an npm install of a CLI, which leaves a `.cmd` file, does not work (`winget install
 GitHub.Copilot` gives an `.exe`). The saved agent also
-appears in the web view. Indaba refuses what the agent asks permission for; what it does without asking is not held back. **Copilot CLI 1.0.129 reads files without asking, also outside the project
-folder**; a request to write a file or run a command was refused.
+appears in the web view.
+
+### Why run your agent through Indaba
+
+An agent on its own decides what it changes and tells you that it worked. In a workflow, Indaba limits what it may
+change, checks the result with your own commands, and can have another model review it. This one was run on 2026-12-21
+with Copilot CLI 1.0.129, on a small project whose one test failed:
+
+```yaml
+version: "1.0"
+name: "copilot-fix-checked-by-indaba"
+roles:
+  fixer:
+    runner: "acp"
+    agent: { command: ["copilot", "--acp"] }
+    permissions: { level: edit, fs: { write: ["src/**"] } }
+  reviewer:
+    runner: "claude-code"
+    permissions: { level: read }
+steps:
+  - id: "fix"
+    role: "fixer"
+    goal: "test/total.test.js fails. Fix the bug in src/. Change nothing else and run no commands."
+  - id: "test"
+    depends_on: ["fix"]
+    runner: "shell"
+    commands: ["node --test"]
+    on_failure: { action: "retry_step", target: "fix", max_retries: 2 }
+  - id: "review"
+    depends_on: ["test"]
+    role: "reviewer"
+    goal: "Review the uncommitted change in src/total.js. Say in three lines whether it is correct."
+```
+
+| What was asked of Copilot | What happened |
+| :--- | :--- |
+| Fix the bug in `src/` | It changed one line, `node --test` passed, and Claude reviewed the change |
+| Make the test pass by editing the test | The test file did not change, `node --test` still failed, Indaba tried once more and then handed the run to a person (`escalated`) |
+
+What this adds, with any agent:
+
+- **A limit on changes.** A request to write outside `fs.write` is refused, and a change that happens anyway fails the step.
+- **A result you do not take on trust.** The `shell` step is your test command; its exit code decides.
+- **A second opinion.** The reviewer can be another model, read-only.
+- **A record.** Every run leaves a trace of its steps and messages.
+
+What it does not do: it cannot stop an agent from **reading** files, and the change check covers the project's git
+repository, not the rest of the disk. Commit your work first, or add `isolation: git_worktree`, so that the check sees
+only the step's changes.
 
 ### Before you use OpenCode
 
@@ -63,15 +116,14 @@ first if you add it; Indaba does not change them.
 
 ### Before you use GitHub Copilot CLI
 
-- **It reads files without asking, also outside the project folder.** Treat it as able to read what your account can.
-  Writing a file and running a command were refused in the try with version 1.0.129; that is one try, not a guarantee.
+- **In a test with version 1.0.129 it read a file outside the project folder without asking.** Treat it as able to read
+  what your account can. Writing a file and running a command were refused in the try with version 1.0.129; that is one try, not a guarantee.
 - **Each request counts against your Copilot plan.** Indaba shows the cost as unknown; look at your usage on GitHub, or
   with `/usage` in Copilot CLI. What a request costs depends on your plan and the model.
 - **Its ACP support is a public preview**, so a new version can behave differently.
 - **A request it is refused can end its answer early**, with "Operation cancelled by user".
 
-The setup command and the web view show a warning when the program is `copilot`. A workflow file that names Copilot
-CLI shows no such warning.
+A workflow file that names Copilot CLI shows no such warning.
 
 ## Keep your choice
 

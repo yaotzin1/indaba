@@ -24,6 +24,7 @@ port". The PHP prototype that preceded them was never published.
   resource; `@indaba/server` adds `POST /api/v1/workflows/new` and the optional `WorkflowStore.create` (contract 1.11).
 - **An agent of your own for the assistant** (minor; track `feature`; `specs/assistant-own-agent`).
   `indaba settings assistant` accepts `a` and asks for an ACP agent's program and arguments, such as `copilot` `--acp`.
+  Before content goes to an agent over ACP, both views say that it may act without asking.
 - **A proposal whose plain changes need a high-impact one says so** (patch). "Accept all except high-impact changes"
   failed with "edit 8 is refused: no step has the id …"; it is now disabled with the reason.
 

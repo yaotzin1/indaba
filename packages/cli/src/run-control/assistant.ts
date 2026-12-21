@@ -121,7 +121,7 @@ export const searchNote = (runner: string): string =>
   runner === 'antigravity' ? ' which can still search the web,' : '';
 
 const warned = (profile: AssistantProfile): string => {
-  const notice = agentNotice(profile.agent?.command);
+  const notice = agentNotice(profile);
   return notice === undefined ? '' : `. ${notice}`;
 };
 

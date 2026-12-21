@@ -195,25 +195,34 @@ export type AddedProfiles =
  * The profiles file with `profiles` added (specs/assistant-model-picker, AC-09). What the file holds, comments included,
  * is kept; a profile whose name, or runner and model, is already there is left out; a file with problems is not changed.
  */
-const COPILOT_NOTICE =
-  'Warning about GitHub Copilot CLI: it reads files without asking, also outside the project folder; each request is counted against your Copilot plan, and Indaba cannot show its cost; GitHub calls its ACP support a public preview';
-const OPENCODE_NOTICE =
-  'Warning about OpenCode: its documentation says it allows most actions without asking, which Indaba cannot hold back; it has not been tried with the assistant';
+const OWN_AGENT =
+  'This agent may act without asking: Indaba can only refuse actions the agent asks permission for';
+const NOTES: Readonly<Record<string, string>> = {
+  copilot:
+    'GitHub Copilot CLI: in one test it read a file outside the project folder; its cost is not reported to Indaba, and each request counts against your Copilot plan; GitHub calls its ACP support a public preview',
+  opencode:
+    'OpenCode: not tried with the assistant; its documentation says most actions are allowed by default',
+};
 const RECOMMENDED =
-  'Using it is possible; Claude Code, Antigravity or a model service such as OpenRouter is recommended';
+  'Using it is possible; recommended are a model service (no tools), Claude Code (tools switched off) or Antigravity (it can still search the web)';
 
 /**
- * What a person should know about an agent before content goes to it, beyond what is true of any agent
- * (specs/assistant-own-agent, AC-05). `undefined` when nothing is known. It reports, and changes nothing about the call.
+ * What a person should know before content goes to an agent that Indaba cannot hold back (specs/assistant-own-agent,
+ * AC-05): every agent over the Agent Client Protocol, with a note for those known to need one. `undefined` for the
+ * others. It reports, and changes nothing about the call.
  */
-export function agentNotice(command: readonly string[] | undefined): string | undefined {
-  const file = command?.[0]
+export function agentNotice(profile: Pick<AssistantProfile, 'runner' | 'agent'>): string | undefined {
+  const command = profile.agent?.command;
+  if (profile.runner !== 'acp' && profile.runner !== 'openclaw') {
+    return undefined;
+  }
+  const program = command?.[0]
     ?.split(/[\\/]/)
     .pop()
     ?.replace(/\.exe$/i, '')
     .toLowerCase();
-  const notice = file === 'copilot' ? COPILOT_NOTICE : file === 'opencode' ? OPENCODE_NOTICE : undefined;
-  return notice === undefined ? undefined : `${notice}. ${RECOMMENDED}`;
+  const note = NOTES[program ?? profile.agent?.preset ?? ''];
+  return [OWN_AGENT, ...(note === undefined ? [] : [note]), RECOMMENDED].join('. ');
 }
 
 export function addProfiles(text: string | undefined, profiles: readonly AssistantProfile[]): AddedProfiles {

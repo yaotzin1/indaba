@@ -167,15 +167,16 @@ describe('an agent of your own (specs/assistant-own-agent)', () => {
   });
 });
 
-describe('the warning about Copilot (specs/assistant-own-agent, AC-05)', () => {
-  it('is shown before the yes for copilot and for no other program', async () => {
+describe('the warning about an agent of your own (specs/assistant-own-agent, AC-05)', () => {
+  it('is shown before the yes for every one, with a note for copilot and for opencode', async () => {
     const copilot = await run('a\ncopilot\n--acp\nn\n');
-    expect(copilot.out).toContain('reads files without asking, also outside the project folder');
-    expect(copilot.out).toContain('counted against your Copilot plan');
-    expect(copilot.out).toContain('is recommended');
+    expect(copilot.out).toContain('read a file outside the project folder');
+    expect(copilot.out).toContain('counts against your Copilot plan');
+    expect(copilot.out).toContain('recommended are a model service');
     const opencode = await run('a\nx\n\nn\n', [], detection, () => '/opt/opencode');
-    expect(opencode.out).toContain('Warning about OpenCode');
+    expect(opencode.out).toContain('OpenCode: not tried');
     const other = await run('a\nmine\n\nn\n', [], detection, () => '/opt/mine');
-    expect(other.out).not.toContain('Warning about');
+    expect(other.out).toContain('may act without asking');
+    expect(other.out).not.toContain('GitHub Copilot CLI: in one test');
   });
 });
