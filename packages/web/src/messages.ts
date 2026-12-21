@@ -989,16 +989,24 @@ export const messages = {
     title: 'Workflow assistant',
     open: 'Open the assistant',
     close: 'Close the assistant',
-    loading: 'Looking for assistant profiles...',
+    loading: 'Looking for models...',
     offTitle: 'The assistant is off',
     offBody:
-      'It has no profile to talk to. Add one to the file assistant.yml in the indaba folder of your user configuration folder, then reload this page. A profile names an agent on this computer or a service, and a service key stays in an environment variable.',
+      'No model was found that it can use. Install Claude Code, set OPENROUTER_API_KEY, or add a profile to the file assistant.yml in the indaba folder of your user configuration folder, then restart indaba ui. The command indaba settings assistant shows what was found. A service key stays in an environment variable.',
     offProblems: (n: number): string =>
       n === 1 ? 'The profiles file has one problem:' : `The profiles file has ${n} problems:`,
     unreachable: 'The assistant could not be reached. Try again in a moment.',
-    profileLabel: 'Profile',
-    profileChoose: 'Choose a profile',
-    chooseProfileFirst: 'Choose a profile to see where your content would go.',
+    profileLabel: 'Model',
+    profileChoose: 'Choose a model',
+    chooseProfileFirst: 'Choose a model to see where your content would go.',
+    modelUsed: (model: string | undefined, needed: boolean): string =>
+      model !== undefined ? `model "${model}"` : needed ? 'with the model you name' : 'its default model',
+    fromFile: 'From your assistant file',
+    found: 'Found on this computer',
+    modelNeeded: 'Name of the model',
+    modelOptional: 'Name of the model (leave empty for the default)',
+    unavailableTitle: (n: number): string =>
+      n === 1 ? 'One agent was found and is not offered' : `${n} agents were found and are not offered`,
     profileKind: (kind: 'agent' | 'service', runner: string, model: string | undefined): string =>
       `${kind === 'agent' ? 'agent on this computer' : 'service'} through ${runner}${model === undefined ? '' : `, model ${model}`}`,
     includePack: 'Send the Indaba documentation, schema and catalog with each question',
@@ -1029,7 +1037,7 @@ export const messages = {
             ? ' The documentation pack is sent too, and its size is not known yet.'
             : ` The documentation pack adds ${pack} characters.`;
       const added = names.length === 0 ? '' : ` Added documents: ${names.join(', ')}.`;
-      return `Your messages and the text of this draft go to ${where} (profile ${profile}).${packText}${added} Nothing is stored by Indaba.`;
+      return `Your messages and the text of this draft go to ${where} (${profile}).${packText}${added} Nothing is stored by Indaba.`;
     },
     confirm: 'I understand where this content goes',
     start: 'Start the conversation',

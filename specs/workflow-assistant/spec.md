@@ -7,6 +7,7 @@
 > **Builds on**: [`specs/workflow-editor`](../workflow-editor/spec.md) (the document and the edits), [`specs/web-app-editing-core`](../web-app-editing-core/spec.md) and
 > [`specs/web-app-editing-forms`](../web-app-editing-forms/spec.md) (the edit view), [`specs/question-contract`](../question-contract/spec.md) (how the assistant asks),
 > [`specs/agent-permissions`](../agent-permissions/spec.md) (the assistant runs at `read`).
+> **Amended**: 2026-12-21 by [`specs/assistant-model-picker`](../assistant-model-picker/spec.md): detected models are offered without a profile (AC-01, AC-03).
 > **Replaces**: the open item C-19 of [`specs/web-app`](../web-app/spec.md) ("an assistant in the editor, over ACP, by choice; needs its own spec"). That parent spec belongs to the web-app work and is not edited here (C-09).
 
 ---

@@ -15,6 +15,7 @@ import {
   type AssistantTurnResponse,
   type Clock,
   canRunWithoutTools,
+  type DetectedModel,
   EnforcementMode,
   isPermissionCapable,
   type Logger,
@@ -33,6 +34,9 @@ import {
   AssistantSession,
   type AssistantTurn,
   buildContextPack,
+  type DetectedChoice,
+  type Detection,
+  isModelName,
   type PackSources,
   type Problem,
   type Proposal,
@@ -64,6 +68,13 @@ export interface AssistantControlOptions {
   /** Reads the profiles file; a missing file is `undefined`. */
   readonly readProfiles: (path: string) => Promise<string | undefined>;
   readonly runners: AssistantRunners;
+  /**
+   * The models found on this machine (specs/assistant-model-picker). Asked at every listing and start, so that a choice
+   * is only ever one that is there now. Absent: only the profiles of the file are offered.
+   */
+  readonly detect?: () => Detection;
+  /** Added to the environment of the model's process: a `PATH` without the served projects. */
+  readonly modelEnv?: () => Readonly<Record<string, string>>;
   /** The documentation of this installation, read when the pack is first needed. */
   readonly packSources: () => Promise<PackSources>;
   readonly check: AssistantCheck;
@@ -183,6 +194,59 @@ export function createAssistantControl(options: AssistantControlOptions) {
       }
     }
     return { profiles: offered, problems };
+  };
+
+  /** AC-01: the detected choices a runner may serve, without those the file already describes. */
+  const detectedOf = (
+    profiles: readonly AssistantProfile[],
+  ): { readonly choices: readonly DetectedChoice[]; readonly unavailable: Detection['unavailable'] } => {
+    const found = options.detect?.() ?? { choices: [], unavailable: [] };
+    const choices = found.choices.filter(
+      (choice) =>
+        mayAssist(options.runners, choice.runner) &&
+        !profiles.some((p) => p.runner === choice.runner && p.model === choice.model),
+    );
+    return { choices, unavailable: found.unavailable };
+  };
+
+  const profileFrom = (choice: DetectedChoice, model: string | undefined): AssistantProfile => ({
+    name: choice.id,
+    kind: choice.kind,
+    runner: choice.runner,
+    ...(model === undefined ? {} : { model }),
+  });
+
+  /** The model is left out of the sentence: the page adds the one that will be used, typed or default. */
+  const viewOf = (choice: DetectedChoice): DetectedModel => ({
+    ...choice,
+    where:
+      choice.kind === 'agent'
+        ? whereOf(profileFrom(choice, undefined))
+        : `the service behind the "${choice.runner}" runner`,
+  });
+
+  /** The profile to start with: one of the file, or a detected choice with the model the person named (AC-06, AC-07). */
+  const chosenProfile = async (name: string, model: string | undefined): Promise<AssistantProfile> => {
+    const { profiles } = await profilesOf();
+    const written = profiles.find((p) => p.name === name);
+    if (written !== undefined) {
+      if (model !== undefined) {
+        throw new AssistantControlError('bad_model', 'A profile of your file names its own model.');
+      }
+      return written;
+    }
+    const choice = detectedOf(profiles).choices.find((c) => c.id === name);
+    if (choice === undefined) {
+      throw new AssistantControlError('unknown_profile', 'That model is not offered any more.');
+    }
+    if (model !== undefined && !isModelName(model)) {
+      throw new AssistantControlError('bad_model', 'That is not a model name.');
+    }
+    const named = model ?? choice.model;
+    if (named === undefined && choice.needsModel) {
+      throw new AssistantControlError('bad_model', 'Name a model for this service.');
+    }
+    return profileFrom(choice, named);
   };
 
   const wrong = (why: string): AssistantControlError => new AssistantControlError('bad_document', why);
@@ -333,6 +397,7 @@ export function createAssistantControl(options: AssistantControlOptions) {
   return {
     async profiles(): Promise<AssistantProfilesResponse> {
       const { profiles, problems } = await profilesOf();
+      const { choices, unavailable } = detectedOf(profiles);
       return {
         profiles: profiles.map((p) => ({
           name: p.name,
@@ -342,6 +407,8 @@ export function createAssistantControl(options: AssistantControlOptions) {
           ...(p.model === undefined ? {} : { model: p.model }),
         })),
         problems,
+        ...(choices.length === 0 ? {} : { detected: choices.map(viewOf) }),
+        ...(unavailable.length === 0 ? {} : { unavailable }),
       };
     },
 
@@ -351,11 +418,7 @@ export function createAssistantControl(options: AssistantControlOptions) {
     },
 
     async start(request: StartAssistantRequest): Promise<StartAssistantResponse> {
-      const { profiles } = await profilesOf();
-      const profile = profiles.find((p) => p.name === request.profile);
-      if (profile === undefined) {
-        throw new AssistantControlError('unknown_profile', 'That profile is not in your assistant file.');
-      }
+      const profile = await chosenProfile(request.profile, request.model);
       if (!request.confirmed) {
         throw new AssistantControlError('not_confirmed', 'Confirm where the content goes before you start.');
       }
@@ -389,6 +452,7 @@ export function createAssistantControl(options: AssistantControlOptions) {
           usedAt: now(),
           session: new AssistantSession({
             profile,
+            ...(options.modelEnv === undefined ? {} : { env: options.modelEnv() }),
             runners: options.runners,
             pack: packText,
             documents,

@@ -18,7 +18,7 @@ import {
   type ToolFreeCapable,
   Tracer,
 } from '@indaba/core';
-import { type Catalog, RandomIdGenerator, WorkflowParser } from '@indaba/engine';
+import { type Catalog, type Detection, RandomIdGenerator, WorkflowParser } from '@indaba/engine';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   AssistantControlError,
@@ -86,6 +86,8 @@ function control(
     roots?: readonly string[];
     clock?: Clock;
     removeFolder?: (path: string) => Promise<void>;
+    detect?: () => Detection;
+    modelEnv?: () => Readonly<Record<string, string>>;
   } = {},
 ) {
   const events = new SimpleEventDispatcher();
@@ -102,6 +104,8 @@ function control(
     roots: overrides.roots ?? [root],
     clock: overrides.clock ?? clock,
     ...(overrides.removeFolder === undefined ? {} : { removeFolder: overrides.removeFolder }),
+    ...(overrides.detect === undefined ? {} : { detect: overrides.detect }),
+    ...(overrides.modelEnv === undefined ? {} : { modelEnv: overrides.modelEnv }),
     tracer: new Tracer(clock, events, new RandomIdGenerator()),
     logger: createLogger({
       sinks: [{ write: (r) => logs.push(r) }],
@@ -189,6 +193,82 @@ describe('the profiles (AC-01, AC-03)', () => {
     expect(built).toBe(1);
     expect(first.text).toContain('FORMAT-ONLY');
     expect(first.chars).toBe(first.text.length);
+  });
+});
+
+describe('detected models (assistant-model-picker, AC-01, AC-06, AC-07)', () => {
+  const detect = (): Detection => ({
+    choices: [
+      { id: 'found-a', label: 'A', kind: 'agent', runner: 'fake', needsModel: false },
+      { id: 'found-s', label: 'S', kind: 'service', runner: 'other', needsModel: true },
+    ],
+    unavailable: [{ label: 'gemini', reason: 'why' }],
+  });
+  const startDetected = (c: ReturnType<typeof control>, profile: string, model?: string) =>
+    c.start({
+      profile,
+      includePack: false,
+      confirmed: true,
+      documents: [],
+      ...(model === undefined ? {} : { model }),
+    });
+
+  it('lists them without a profiles file, with where the content goes', async () => {
+    profilesText = undefined;
+    const answer = await control({ detect }).profiles();
+    expect(answer.profiles).toEqual([]);
+    expect(answer.detected?.map((d) => d.id)).toEqual(['found-a', 'found-s']);
+    expect(answer.detected?.[0]?.where).toContain('"fake" runner');
+    expect(answer.detected?.[1]?.where).toBe('the service behind the "other" runner');
+    expect(answer.unavailable).toEqual([{ label: 'gemini', reason: 'why' }]);
+  });
+
+  it('leaves out what the file already describes and what may not assist', async () => {
+    profilesText = 'profiles:\n  - {name: mine, kind: agent, runner: fake}\n';
+    expect((await control({ detect }).profiles()).detected?.map((d) => d.id)).toEqual(['found-s']);
+    const none = await control({
+      detect,
+      runner: () => ({ name: 'x', run: fake.run }) as Runner,
+    }).profiles();
+    expect(none.detected).toBeUndefined();
+  });
+
+  it('starts the model with the environment it is given', async () => {
+    let seen: Readonly<Record<string, string>> | undefined;
+    const spy: Runner = {
+      ...fake,
+      run: async (request) => {
+        seen = request.env;
+        return fake.run(request);
+      },
+    };
+    const c = control({ detect, runner: () => spy, modelEnv: () => ({ PATH: '/safe' }) });
+    const { sessionId } = await c.start({
+      profile: 'svc',
+      includePack: false,
+      confirmed: true,
+      documents: [],
+    });
+    await c.message(sessionId, { message: 'hi', text: DRAFT }, never);
+    expect(seen).toEqual({ PATH: '/safe' });
+    await c.close();
+  });
+
+  it('starts one with the named model', async () => {
+    profilesText = undefined;
+    const c = control({ detect });
+    expect((await startDetected(c, 'found-s', 'a/b')).disclosure.where).toContain('model "a/b"');
+    expect((await startDetected(c, 'found-a')).disclosure.profile).toBe('found-a');
+    await c.close();
+  });
+
+  it('refuses a model it cannot take and an id that is not offered', async () => {
+    profilesText = 'profiles:\n  - {name: svc, kind: service, runner: fake, model: m/1}\n';
+    const c = control({ detect });
+    expect((await refusal(startDetected(c, 'found-s'))).code).toBe('bad_model');
+    expect((await refusal(startDetected(c, 'found-a', '--tools'))).code).toBe('bad_model');
+    expect((await refusal(startDetected(c, 'svc', 'opus'))).code).toBe('bad_model');
+    expect((await refusal(startDetected(c, 'found-gone'))).code).toBe('unknown_profile');
   });
 });
 

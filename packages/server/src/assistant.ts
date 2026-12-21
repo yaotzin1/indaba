@@ -103,15 +103,28 @@ export function startRequestOf(body: unknown): Parsed<StartAssistantRequest> {
   const profile = field(body, 'profile');
   const includePack = field(body, 'includePack');
   const confirmed = field(body, 'confirmed');
-  if (typeof profile !== 'string' || profile === '' || profile.length > 64) {
+  const model = field(body, 'model');
+  if (typeof profile !== 'string' || profile === '' || profile.length > 128) {
     return bad('The request names no profile.');
+  }
+  if (model !== undefined && (typeof model !== 'string' || model === '' || model.length > 128)) {
+    return bad('A model is a short name.');
   }
   if (typeof includePack !== 'boolean' || typeof confirmed !== 'boolean') {
     return bad('The request needs includePack and confirmed as true or false.');
   }
   const documents = documentsOf(field(body, 'documents') ?? []);
   return documents.ok
-    ? { ok: true, value: { profile, includePack, confirmed, documents: documents.value } }
+    ? {
+        ok: true,
+        value: {
+          profile,
+          includePack,
+          confirmed,
+          documents: documents.value,
+          ...(model === undefined ? {} : { model }),
+        },
+      }
     : documents;
 }
 

@@ -2136,3 +2136,31 @@ button.brick:hover:not(:disabled) {
   padding: 0;
   min-width: 0;
 }
+
+/* The assistant's own fields: one below the other, and drawn like the fields of the form (assistant-model-picker). */
+.assistant select,
+.assistant input[type="text"],
+.assistant textarea {
+  font: 0.95rem / 1.3 var(--sans);
+  color: var(--ink);
+  background: var(--well);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-item);
+  padding: 7px 10px;
+  min-width: 0;
+  max-width: 100%;
+}
+.assistant textarea {
+  width: 100%;
+}
+.assistant .assistant-fields,
+.assistant-context,
+.assistant-disclosure {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+}
+.assistant-context textarea,
+.assistant-context input[type="text"] {
+  width: min(100%, 32rem);
+}

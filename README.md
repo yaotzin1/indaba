@@ -52,6 +52,8 @@ The site is built from [`docs/`](docs/README.md).
 - **A terminal app and a web view.** Bare `indaba` opens a home screen for your runs, and `indaba ui` follows a run live
   as a graph with the tokens and cost of every step. Every run is also written as OpenTelemetry GenAI traces under
   `.indaba/traces` ([docs/terminal.md](docs/terminal.md), [docs/web-view.md](docs/web-view.md)).
+- **Describe the change.** The assistant of `indaba ui` offers the models it finds on your computer and proposes edits to
+  your workflow that you accept one by one ([how](docs/workflow-assistant.md)).
 - **One line or one file.** `indaba quick` runs a goal with no file (`--plan` starts nothing, and `--save` keeps what ran
   as a workflow), and a versioned `workflow.ai.yml` holds the whole process
   ([docs/getting-started.md](docs/getting-started.md#fastest-start-one-goal-no-file)).

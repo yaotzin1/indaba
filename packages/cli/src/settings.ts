@@ -8,6 +8,8 @@ import type { TuiLoad } from './tui-loader.js';
 
 export const SETTINGS_USAGE = `Usage: indaba settings [options]
 
+indaba settings assistant [--plain] turns on the models the workflow assistant may use.
+
 Show and change the logging settings of the project (the logging: section of indaba.config). On a terminal, with
 @indaba/tui installed, it opens the Settings screen: every setting with its default beside it, checked as you type,
 a test record through one sink (t) and Save (s). Anywhere else, and with --plain, it prints the settings in use.

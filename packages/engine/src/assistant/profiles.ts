@@ -5,7 +5,7 @@
  */
 
 import type { AgentSpec } from '@indaba/core';
-import { parseDocument } from 'yaml';
+import { isSeq, parseDocument } from 'yaml';
 
 export interface AssistantProfile {
   readonly name: string;
@@ -185,4 +185,58 @@ export function parseAssistantProfiles(text: string): Result {
     }
   }
   return problems.length > 0 ? { problems } : { profiles };
+}
+
+export type AddedProfiles =
+  | { readonly text: string; readonly added: readonly string[] }
+  | { readonly problems: readonly string[] };
+
+/**
+ * The profiles file with `profiles` added (specs/assistant-model-picker, AC-09). What the file holds, comments included,
+ * is kept; a profile whose name, or runner and model, is already there is left out; a file with problems is not changed.
+ */
+export function addProfiles(text: string | undefined, profiles: readonly AssistantProfile[]): AddedProfiles {
+  const current = parseAssistantProfiles(text ?? '');
+  if ('problems' in current) {
+    return { problems: current.problems };
+  }
+  const taken = new Set(current.profiles.map((held) => held.name));
+  const same = (a: AssistantProfile, b: AssistantProfile): boolean =>
+    a.runner === b.runner && a.model === b.model;
+  const fresh: AssistantProfile[] = [];
+  for (const wanted of profiles) {
+    if ([...current.profiles, ...fresh].some((held) => same(held, wanted))) {
+      continue;
+    }
+    // The same service with another model is another profile, under a name of its own.
+    let name = wanted.name;
+    for (let n = 2; taken.has(name); n += 1) {
+      name = `${wanted.name.slice(0, 60)}-${n}`;
+    }
+    taken.add(name);
+    fresh.push({ ...wanted, name });
+  }
+  if (fresh.length === 0) {
+    return { text: text ?? '', added: [] };
+  }
+  const document = parseDocument(text ?? '', { schema: 'core' });
+  const entries = fresh.map(({ name, kind, runner, model }) => ({
+    name,
+    kind,
+    runner,
+    ...(model === undefined ? {} : { model }),
+  }));
+  if (isSeq(document.get('profiles'))) {
+    for (const entry of entries) {
+      document.addIn(['profiles'], document.createNode(entry));
+    }
+  } else {
+    document.set('profiles', document.createNode(entries));
+  }
+  const next = document.toString();
+  // The result is read back, so that nothing is written which the assistant would then refuse.
+  const check = parseAssistantProfiles(next);
+  return 'problems' in check
+    ? { problems: check.problems }
+    : { text: next, added: fresh.map((profile) => profile.name) };
 }

@@ -11,8 +11,10 @@ export type {
   AssistantProfilesResponse,
   AssistantProfileView,
   AssistantTurnResponse,
+  DetectedModel,
   StartAssistantRequest,
   StartAssistantResponse,
+  UnavailableModel,
 } from './assistant/contract.js';
 export type { ImpactReason } from './assistant/impact.js';
 export { changedGuardTypes, classifyEdit } from './assistant/impact.js';

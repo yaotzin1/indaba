@@ -140,7 +140,7 @@ describe('the assistant in the edit view', () => {
     openScreen(client(api, seen));
     await screen.findByLabelText(/^Name/);
     fireEvent.click(screen.getByRole('button', { name: 'Open the assistant' }));
-    fireEvent.change(await screen.findByLabelText('Profile'), { target: { value: 'local' } });
+    fireEvent.change(await screen.findByLabelText('Model'), { target: { value: 'local' } });
     fireEvent.click(screen.getByLabelText(/I understand where this content goes/));
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Start the conversation' }));
@@ -202,7 +202,7 @@ describe('the assistant in the edit view', () => {
     await screen.findByLabelText(/^Name/);
     fireEvent.click(screen.getByRole('button', { name: 'Source' }));
     fireEvent.click(screen.getByRole('button', { name: 'Open the assistant' }));
-    fireEvent.change(await screen.findByLabelText('Profile'), { target: { value: 'local' } });
+    fireEvent.change(await screen.findByLabelText('Model'), { target: { value: 'local' } });
     fireEvent.click(screen.getByLabelText(/I understand where this content goes/));
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Start the conversation' }));

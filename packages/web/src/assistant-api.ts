@@ -10,10 +10,12 @@ import type {
   AssistantProfilesResponse,
   AssistantReply,
   AssistantTurnResponse,
+  DetectedModel,
   ImpactReason,
   ProposedEdit,
   StartAssistantRequest,
   StartAssistantResponse,
+  UnavailableModel,
   WorkflowEdit,
   WorkflowProblem,
 } from '@indaba/core';
@@ -273,6 +275,39 @@ export function createAssistantApi(options: AssistantApiOptions): AssistantApi {
 
   const session = (id: string): string => `/sessions/${encodeURIComponent(id)}`;
 
+  const listOf = <T>(value: unknown, read: (item: unknown) => T): T[] => {
+    if (!Array.isArray(value)) throw unreadable();
+    return value.map(read);
+  };
+
+  /** A detected model that does not say where the content goes is as unusable as such a profile (AC-14). */
+  const detectedOf = (d: unknown): DetectedModel => {
+    if (
+      !isRecord(d) ||
+      !isText(d['id']) ||
+      !isText(d['label']) ||
+      !isText(d['runner']) ||
+      !isText(d['where']) ||
+      typeof d['needsModel'] !== 'boolean' ||
+      (d['kind'] !== 'agent' && d['kind'] !== 'service')
+    )
+      throw unreadable();
+    return {
+      id: d['id'],
+      label: d['label'],
+      kind: d['kind'],
+      runner: d['runner'],
+      where: d['where'],
+      needsModel: d['needsModel'],
+      ...(isText(d['model']) ? { model: d['model'] } : {}),
+    };
+  };
+
+  const unavailableOf = (u: unknown): UnavailableModel => {
+    if (!isRecord(u) || !isText(u['label']) || !isText(u['reason'])) throw unreadable();
+    return { label: u['label'], reason: u['reason'] };
+  };
+
   return {
     async profiles() {
       const answer = await call('GET', '/profiles');
@@ -302,6 +337,8 @@ export function createAssistantApi(options: AssistantApiOptions): AssistantApi {
           };
         }),
         problems: b['problems'],
+        ...(b['detected'] === undefined ? {} : { detected: listOf(b['detected'], detectedOf) }),
+        ...(b['unavailable'] === undefined ? {} : { unavailable: listOf(b['unavailable'], unavailableOf) }),
       };
     },
 

@@ -6,8 +6,10 @@ import type {
   AssistantProfileView,
   AssistantQuestion,
   AssistantTurnResponse,
+  DetectedModel,
   ImpactReason,
   ProposedEdit,
+  UnavailableModel,
   WorkflowEdit,
 } from '@indaba/core';
 import { createElement as h, type ReactElement, useCallback, useEffect, useRef, useState } from 'react';
@@ -35,8 +37,18 @@ export interface AssistantPanelProps {
 type Phase =
   | { readonly kind: 'loading' }
   | { readonly kind: 'unreachable' }
-  | { readonly kind: 'off'; readonly problems: readonly string[] }
-  | { readonly kind: 'ready'; readonly profiles: readonly AssistantProfileView[] };
+  | {
+      readonly kind: 'off';
+      readonly problems: readonly string[];
+      readonly unavailable: readonly UnavailableModel[];
+    }
+  | {
+      readonly kind: 'ready';
+      readonly profiles: readonly AssistantProfileView[];
+      readonly detected: readonly DetectedModel[];
+      readonly unavailable: readonly UnavailableModel[];
+      readonly problems: readonly string[];
+    };
 
 type Entry =
   | { readonly kind: 'you'; readonly text: string }
@@ -322,10 +334,23 @@ function Question(props: {
   );
 }
 
+/** The agents that were found and are not offered, each with its reason (assistant-model-picker, AC-05). */
+function Unavailable(props: { readonly models: readonly UnavailableModel[] }): ReactElement | null {
+  return props.models.length === 0
+    ? null
+    : h(
+        'details',
+        { className: 'small muted' },
+        h('summary', null, m.unavailableTitle(props.models.length)),
+        h('ul', null, ...props.models.map((u) => h('li', { key: u.label }, `${u.label}: ${u.reason}`))),
+      );
+}
+
 export function AssistantPanel(props: AssistantPanelProps): ReactElement {
   const { api, client, text } = props;
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
   const [profile, setProfile] = useState('');
+  const [model, setModel] = useState('');
   const [includePack, setIncludePack] = useState(true);
   const [documents, setDocuments] = useState<readonly AssistantDocumentInput[]>([]);
   const [docName, setDocName] = useState('');
@@ -359,11 +384,14 @@ export function AssistantPanel(props: AssistantPanelProps): ReactElement {
     api.profiles().then(
       (found) => {
         if (!live) return;
-        if (found === undefined || found.profiles.length === 0) {
-          setPhase({ kind: 'off', problems: found?.problems ?? [] });
+        const problems = found?.problems ?? [];
+        const unavailable = found?.unavailable ?? [];
+        const detected = found?.detected ?? [];
+        if (found === undefined || found.profiles.length + detected.length === 0) {
+          setPhase({ kind: 'off', problems, unavailable });
           return;
         }
-        setPhase({ kind: 'ready', profiles: found.profiles });
+        setPhase({ kind: 'ready', profiles: found.profiles, detected, unavailable, problems });
       },
       () => {
         if (live) setPhase({ kind: 'unreachable' });
@@ -425,6 +453,16 @@ export function AssistantPanel(props: AssistantPanelProps): ReactElement {
     note({ kind: 'turn', turn, draft });
   };
 
+  const problemList = (problems: readonly string[]): ReactElement | null =>
+    problems.length === 0
+      ? null
+      : h(
+          'div',
+          null,
+          h('p', null, m.offProblems(problems.length)),
+          h('ul', null, ...problems.map((p, i) => h('li', { key: i }, p))),
+        );
+
   if (phase.kind === 'loading') {
     return h('section', { className: 'panel assistant', role: 'status' }, m.loading);
   }
@@ -443,19 +481,24 @@ export function AssistantPanel(props: AssistantPanelProps): ReactElement {
       { className: 'panel assistant', 'aria-labelledby': 'assistant-title' },
       h('h3', { id: 'assistant-title' }, m.offTitle),
       h('p', null, m.offBody),
-      phase.problems.length === 0
-        ? null
-        : h(
-            'div',
-            null,
-            h('p', null, m.offProblems(phase.problems.length)),
-            h('ul', null, ...phase.problems.map((p, i) => h('li', { key: i }, p))),
-          ),
+      problemList(phase.problems),
+      h(Unavailable, { models: phase.unavailable }),
       closeButton,
     );
   }
 
-  const chosenProfile = phase.profiles.find((p) => p.name === profile);
+  const chosenDetected = phase.detected.find((d) => d.id === profile);
+  const written = phase.profiles.find((p) => p.name === profile);
+  const named = model.trim();
+  // The server's sentence does not know a model that is typed here, so the model is named after it.
+  const chosenProfile =
+    chosenDetected === undefined
+      ? written
+      : {
+          name: chosenDetected.label,
+          where: `${chosenDetected.where} (${m.modelUsed(named || chosenDetected.model, chosenDetected.needsModel)})`,
+        };
+  const needsModel = chosenDetected?.needsModel === true && named === '';
   // The destination is the server's sentence, and an included pack is named even while its size is unknown (AC-14).
   const disclosureText =
     chosenProfile === undefined
@@ -632,18 +675,58 @@ export function AssistantPanel(props: AssistantPanelProps): ReactElement {
           value: profile,
           onChange: (event: { readonly target: { readonly value: string } }) => {
             setProfile(event.target.value);
+            setModel('');
             setConfirmed(false);
           },
         },
         h('option', { key: '', value: '' }, m.profileChoose),
-        ...phase.profiles.map((p) =>
-          h(
-            'option',
-            { key: p.name, value: p.name },
-            `${p.name}: ${m.profileKind(p.kind, p.runner, p.model)}`,
-          ),
-        ),
+        phase.profiles.length === 0
+          ? null
+          : h(
+              'optgroup',
+              { key: 'file', label: m.fromFile },
+              ...phase.profiles.map((p) =>
+                h(
+                  'option',
+                  { key: p.name, value: p.name },
+                  `${p.name}: ${m.profileKind(p.kind, p.runner, p.model)}`,
+                ),
+              ),
+            ),
+        phase.detected.length === 0
+          ? null
+          : h(
+              'optgroup',
+              { key: 'found', label: m.found },
+              ...phase.detected.map((d) => h('option', { key: d.id, value: d.id }, d.label)),
+            ),
       ),
+      chosenDetected === undefined
+        ? null
+        : h(
+            'div',
+            { className: 'assistant-fields' },
+            h(
+              'label',
+              { htmlFor: 'assistant-model' },
+              chosenDetected.needsModel ? m.modelNeeded : m.modelOptional,
+            ),
+            h('input', {
+              id: 'assistant-model',
+              type: 'text',
+              maxLength: 128,
+              spellCheck: false,
+              value: model,
+              placeholder: chosenDetected.model ?? '',
+              disabled: busy,
+              onChange: (event: { readonly target: { readonly value: string } }) => {
+                setModel(event.target.value);
+                setConfirmed(false);
+              },
+            }),
+          ),
+      problemList(phase.problems),
+      h(Unavailable, { models: phase.unavailable }),
       h('fieldset', { className: 'assistant-fields', disabled: busy }, contextBlock, disclosureBlock),
       error === undefined ? null : h('p', { role: 'alert', className: 'save-status fail' }, error),
       h(
@@ -651,10 +734,17 @@ export function AssistantPanel(props: AssistantPanelProps): ReactElement {
         {
           type: 'button',
           className: 'primary',
-          disabled: busy || !confirmed || profile === '',
+          disabled: busy || !confirmed || profile === '' || needsModel,
           onClick: () => {
             void run(
-              () => api.start({ profile, includePack, documents, confirmed: true }),
+              () =>
+                api.start({
+                  profile,
+                  includePack,
+                  documents,
+                  confirmed: true,
+                  ...(chosenDetected === undefined || named === '' ? {} : { model: named }),
+                }),
               (started) => {
                 applied.current = { includePack, documents };
                 setSession({ id: started.sessionId, disclosure: started.disclosure });
