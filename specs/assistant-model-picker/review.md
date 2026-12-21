@@ -24,6 +24,9 @@ default that the CHANGELOG labels as breaking.
 
 The review found that a program planted in a served project could be started although detection skipped it, which the
 assistant already allowed for profiles of the file. The model is now started with a `PATH` without the served projects.
+`agy` is given deny rules for the run; its web search could not be stopped, so the person is told. A later Indaba review
+of this part rejected it for a missing `execute_url` rule, two places without the web search notice, no test of the notice
+and a documentation overstatement; all five were fixed, and the fixes were not reviewed again.
 Ids from the page are checked against a fresh detection, a model name cannot be read as an option, and no key is read for
 detection. `assistant.yml` is written only after a confirmation on a terminal.
 
@@ -40,19 +43,21 @@ No dependency is added.
 ```
 pnpm qa
  Test Files  297 passed (297)
-      Tests  5484 passed | 6 skipped (5490)
-All files          |   96.01 |    91.22 |   96.54 |   96.22 |                   
+      Tests  5489 passed | 6 skipped (5495)
+All files          |   96.02 |    91.22 |   96.54 |   96.22 |                   
 
 node scripts/check-workflow.mjs
 passed
 ```
 
-Live, in Chrome, with no `assistant.yml`: the panel offered `claude`, listed three agents as not offered, and a request got
-a proposal. That run needed the plan-mode fix of pull request #262, applied to the build only.
+Live, in Chrome, with no `assistant.yml`: the panel offered `claude` and `agy` and listed the other agents as not
+offered, and a request got a proposal from each. The `claude` run had the plan-mode fix of pull request #262.
 
 ## Known gaps
 
 - The interactive questions of `indaba settings assistant` were tested with streams and not on a real terminal.
 - No OpenRouter or OpenAI-compatible endpoint was called.
+- The deny rules of `agy` were tried once each, with 1.6.1 on Windows. The MCP rule was not exercised, and a later version
+  of `agy` may add a tool they do not name.
 - With a planted program in each of two served roots and none elsewhere, `claude` is listed and fails to start.
 - A dangling `assistant.yml` link is replaced by a file.

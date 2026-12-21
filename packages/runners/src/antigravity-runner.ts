@@ -1,9 +1,27 @@
 import type { RunRequest } from '@indaba/core';
-import { McpCapability, type McpCapable, type PermissionCapability, PermissionLevel } from '@indaba/core';
+import {
+  McpCapability,
+  type McpCapable,
+  type PermissionCapability,
+  PermissionLevel,
+  type ToolFreeCapable,
+} from '@indaba/core';
 import { AbstractCliRunner, type CliRunnerOptions, PreparedCommand } from './abstract-cli-runner.js';
 import { parseAntigravityStream } from './antigravity-stream.js';
 import { denialWindows, fullAccess, nativeWithGuard, withoutPermissionFlags } from './permissions.js';
 import { executeProcess, ProcessRunResult, stripAnsi } from './process-runner.js';
+
+/**
+ * What a call without tools denies, for that run only (`--settings` is never saved). Observed with agy 1.6.1: these stop
+ * reading, writing and commands, in a subagent too; `search_web` runs whatever rule is given, which the person is told.
+ */
+const NO_TOOLS_SETTINGS = JSON.stringify({
+  allowNonWorkspaceAccess: false,
+  permissions: {
+    allow: [],
+    deny: ['read_file(*)', 'write_file(*)', 'command(*)', 'read_url(*)', 'execute_url(*)', 'mcp(*)'],
+  },
+});
 
 /** The message `agy -p` prints, and exits 0, when a tool needed a permission that headless mode cannot ask for (observed 2026-10-23). */
 const REFUSED = /required the \S+ permission that headless mode cannot prompt for/;
@@ -24,7 +42,8 @@ export interface AntigravityRunnerOptions extends CliRunnerOptions {
  * documented way is `--input-format stream-json` (which needs `--output-format stream-json`) and a bare `-p=`. The answer and
  * the tokens are read from the stream's last event; the call runs on pipes and hands the answer to `onOutput` once.
  */
-export class AntigravityRunner extends AbstractCliRunner implements McpCapable {
+export class AntigravityRunner extends AbstractCliRunner implements McpCapable, ToolFreeCapable {
+  readonly canRunWithoutTools = true;
   readonly name = 'antigravity';
   readonly description = 'The Antigravity command line, one run per step; reads its terminal output.';
   private readonly binary: string;
@@ -131,6 +150,12 @@ export class AntigravityRunner extends AbstractCliRunner implements McpCapable {
   }
 
   protected command(request: RunRequest): readonly string[] {
+    const stream = ['--input-format', 'stream-json', '--output-format', 'stream-json', '-p='];
+    if (request.withoutTools === true) {
+      // No `--mode`: plan mode writes a plan in place of an answer. `extraArgs` is left out whole.
+      const model = request.model === undefined ? [] : ['--model', request.model];
+      return [this.binary, '--settings', NO_TOOLS_SETTINGS, ...model, ...stream];
+    }
     const command = [
       this.binary,
       ...(request.permissionLevel === undefined
@@ -147,7 +172,7 @@ export class AntigravityRunner extends AbstractCliRunner implements McpCapable {
       command.push('--model', request.model);
     }
     // `-p=` with no value: a bare `-p` takes the next flag as its prompt. The prompt is on standard input (see the class).
-    command.push('--input-format', 'stream-json', '--output-format', 'stream-json', '-p=');
+    command.push(...stream);
     return command;
   }
 }

@@ -13,6 +13,7 @@ import {
 } from '@indaba/engine';
 import type { Io } from './main.js';
 import { printableText } from './printable.js';
+import { searchNote } from './run-control/assistant.js';
 
 export const SETTINGS_ASSISTANT_USAGE = `Usage: indaba settings assistant [options]
 
@@ -33,7 +34,7 @@ export interface SettingsAssistantOptions {
 const whereTo = (choice: DetectedChoice, model: string | undefined): string => {
   const named = model === undefined ? 'its default model' : `model "${printableText(model)}"`;
   return choice.kind === 'agent'
-    ? `the agent started by the "${choice.runner}" runner, ${named}, and whatever service that agent talks to`
+    ? `the agent started by the "${choice.runner}" runner, ${named},${searchNote(choice.runner)} and whatever service that agent talks to`
     : `the service behind the "${choice.runner}" runner, ${named}`;
 };
 

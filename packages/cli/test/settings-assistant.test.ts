@@ -90,6 +90,17 @@ describe('indaba settings assistant', () => {
     await expect(written()).rejects.toThrow();
   });
 
+  it('says before the question that agy can still search the web', async () => {
+    const agy: Detection = {
+      choices: [
+        { id: 'found:antigravity', label: 'A', kind: 'agent', runner: 'antigravity', needsModel: false },
+      ],
+      unavailable: [],
+    };
+    const result = await run('1\n\nn\n', [], agy);
+    expect(result.out).toContain('can still search the web');
+  });
+
   it('leaves out only the choice whose model name is wrong', async () => {
     const result = await run('1,2\n-bad\ny\n');
     expect(result.out).toContain('OpenRouter is left out');

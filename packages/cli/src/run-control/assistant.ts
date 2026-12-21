@@ -115,6 +115,10 @@ const problemOf = (problem: Problem): WorkflowProblem =>
       };
 
 /** Where the content goes, in plain words (AC-14); it names the runner, the agent and the model, never a key or a path. */
+/** What `antigravity` cannot switch off, said before the person confirms (assistant-model-picker, C-04). */
+export const searchNote = (runner: string): string =>
+  runner === 'antigravity' ? ' which can still search the web,' : '';
+
 function whereOf(profile: AssistantProfile): string {
   const model = profile.model === undefined ? undefined : `model "${sanitize(profile.model)}"`;
   if (profile.kind === 'agent') {
@@ -122,9 +126,10 @@ function whereOf(profile: AssistantProfile): string {
     const agent = profile.agent?.preset ?? profile.agent?.command?.[0]?.split(/[\\/]/).pop();
     const named = agent === undefined ? '' : `"${sanitize(agent)}" `;
     const using = model === undefined ? '' : `, ${model}`;
-    return `the agent ${named}started by the "${profile.runner}" runner${using}, and whatever service that agent talks to`;
+    return `the agent ${named}started by the "${profile.runner}" runner${using},${searchNote(profile.runner)} and whatever service that agent talks to`;
   }
-  return `the service behind the "${profile.runner}" runner, ${model ?? 'model "unknown"'}`;
+  const note = searchNote(profile.runner);
+  return `the service behind the "${profile.runner}" runner, ${model ?? 'model "unknown"'}${note === '' ? '' : `,${note}`}`;
 }
 
 /**

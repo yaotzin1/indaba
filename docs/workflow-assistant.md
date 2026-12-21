@@ -12,13 +12,14 @@ Open the panel and Indaba offers the models it finds on your computer. None is c
 | Offered | When | Model |
 | :--- | :--- | :--- |
 | Claude Code on this computer | the `claude` program is on your `PATH` | its default, or a name you type |
+| Antigravity (`agy`) on this computer | the `agy` program is on your `PATH` | its default, or a name you type |
 | OpenRouter | `OPENROUTER_API_KEY` is set | you name it |
 | An OpenAI-compatible endpoint | `INDABA_OPENAI_COMPAT_<NAME>_BASE_URL` is set | its `_MODEL`, or a name you type |
 
 Finding a model only looks for files and for whether a variable is set. It runs no program, calls no service and never
 reads a key. A program inside the project you serve is not looked at. Agents that Indaba cannot show to work without
-their own tools (`gemini`, `opencode`, `codex` and `agy`) are listed as found and not offered, and so is a
-`claude` that is installed only as a `.cmd` file.
+their own tools (`gemini`, `opencode` and `codex`) are listed as found and not offered, and so is a program that
+is installed only as a `.cmd` file. The Antigravity IDE is not looked for: it gives no answer back to a caller.
 
 ## Keep your choice
 
@@ -54,8 +55,8 @@ profiles:
   the service comes from the environment as for every runner, and `assistant.yml` has no place for it. A key that looks
   like a credential (`token`, `password`, `api_key` and similar) is a problem, and the message names the key without
   repeating its value.
-- The assistant offers only a runner that can call the model without tools: `acp`, `claude-code`, `openrouter` and the
-  other OpenAI-compatible services, and a plugin runner that declares `canRunWithoutTools`. A profile that names any
+- The assistant offers only a runner that can call the model without tools: `acp`, `antigravity`, `claude-code`,
+  `openrouter` and the other OpenAI-compatible services, and a plugin runner that declares `canRunWithoutTools`. A profile that names any
   other runner is listed as a problem.
 - Names are letters, digits, `_` and `-`. A file with a problem turns the assistant off and the panel lists the
   problems. YAML aliases are not allowed in the file.
@@ -117,6 +118,11 @@ what it does not.
   - `claude-code` is started with `--tools ""`, `--strict-mcp-config` and `--no-chrome`, so it has no built-in tool and
     loads none of your MCP servers. It is started with `--permission-mode dontAsk` rather than plan mode, in which it
     would answer with a plan instead of a proposal. Your own Claude Code settings, hooks and memory files still apply.
+  - `agy` is started with a `--settings` argument for that run only, which turns off access outside its folder and
+    denies reading and writing files, commands, opening and driving pages, and MCP tools. Reading, writing and commands
+    were seen to be refused; the rules for pages in a browser and for MCP were not exercised. Your saved settings are not changed.
+    **It can still search the web**: no rule stopped that with `agy` 1.6.1, and the confirmation says so. A subagent it
+    starts is under the same rules.
   - With `acp`, Indaba passes no MCP server and refuses every permission and file request. An agent that uses its own
     tools without asking Indaba is outside this gate.
   - A service receives the prompt with no tool definitions.

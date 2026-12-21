@@ -254,6 +254,22 @@ describe('detected models (assistant-model-picker, AC-01, AC-06, AC-07)', () => 
     await c.close();
   });
 
+  it('says that antigravity can still search the web, as an agent or a service', async () => {
+    for (const kind of ['agent', 'service']) {
+      const extra = kind === 'agent' ? 'agent: agy' : 'model: m/1';
+      profilesText = `profiles:\n  - {name: g, kind: ${kind}, runner: antigravity, ${extra}}\n`;
+      const c = control({ runner: () => fake });
+      const { disclosure } = await c.start({
+        profile: 'g',
+        includePack: false,
+        confirmed: true,
+        documents: [],
+      });
+      expect(disclosure.where).toContain('can still search the web');
+      await c.close();
+    }
+  });
+
   it('starts one with the named model', async () => {
     profilesText = undefined;
     const c = control({ detect });
