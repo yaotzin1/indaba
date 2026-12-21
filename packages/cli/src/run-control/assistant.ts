@@ -33,6 +33,7 @@ import {
   type AssistantRunners,
   AssistantSession,
   type AssistantTurn,
+  agentNotice,
   buildContextPack,
   type DetectedChoice,
   type Detection,
@@ -119,6 +120,11 @@ const problemOf = (problem: Problem): WorkflowProblem =>
 export const searchNote = (runner: string): string =>
   runner === 'antigravity' ? ' which can still search the web,' : '';
 
+const warned = (profile: AssistantProfile): string => {
+  const notice = agentNotice(profile.agent?.command);
+  return notice === undefined ? '' : `. ${notice}`;
+};
+
 function whereOf(profile: AssistantProfile): string {
   const model = profile.model === undefined ? undefined : `model "${sanitize(profile.model)}"`;
   if (profile.kind === 'agent') {
@@ -126,7 +132,7 @@ function whereOf(profile: AssistantProfile): string {
     const agent = profile.agent?.preset ?? profile.agent?.command?.[0]?.split(/[\\/]/).pop();
     const named = agent === undefined ? '' : `"${sanitize(agent)}" `;
     const using = model === undefined ? '' : `, ${model}`;
-    return `the agent ${named}started by the "${profile.runner}" runner${using},${searchNote(profile.runner)} and whatever service that agent talks to`;
+    return `the agent ${named}started by the "${profile.runner}" runner${using},${searchNote(profile.runner)} and whatever service that agent talks to${warned(profile)}`;
   }
   const note = searchNote(profile.runner);
   return `the service behind the "${profile.runner}" runner, ${model ?? 'model "unknown"'}${note === '' ? '' : `,${note}`}`;

@@ -14,6 +14,9 @@ had to write the profile file by hand.
   on Windows. The profile holds the full path.
 - [x] AC-03. The whole command and what Indaba does not hold back are shown, and nothing is written without a yes.
 - [x] AC-04. A found `copilot` is listed with the way to add it.
+- [x] AC-05. For Copilot CLI, a warning is shown before the yes in the terminal and before the confirmation in the web
+  view: it reads files without asking, also outside the project; requests count against the plan and Indaba shows no
+  cost; its ACP support is a public preview.
 
 ## Clarifications
 

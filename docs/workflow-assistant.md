@@ -48,6 +48,18 @@ GitHub.Copilot` gives an `.exe`). The saved agent also
 appears in the web view. Indaba refuses what the agent asks permission for; what it does without asking is not held back. **Copilot CLI 1.0.129 reads files without asking, also outside the project
 folder**; a request to write a file or run a command was refused.
 
+### Before you use GitHub Copilot CLI
+
+- **It reads files without asking, also outside the project folder.** Treat it as able to read what your account can.
+  Writing a file and running a command were refused in the try with version 1.0.129; that is one try, not a guarantee.
+- **Each request counts against your Copilot plan.** Indaba shows the cost as unknown; look at your usage on GitHub, or
+  with `/usage` in Copilot CLI. What a request costs depends on your plan and the model.
+- **Its ACP support is a public preview**, so a new version can behave differently.
+- **A request it is refused can end its answer early**, with "Operation cancelled by user".
+
+The setup command and the web view show a warning when the program is `copilot`. A workflow file that names Copilot
+CLI shows no such warning.
+
 ## Keep your choice
 
 ```bash

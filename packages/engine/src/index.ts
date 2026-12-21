@@ -91,7 +91,7 @@ export { ASSISTANT_PROGRAMS, detectModels, isModelName } from './assistant/detec
 export type { GuardExplanation } from './assistant/guard-text.js';
 export { explainGuard, UNKNOWN_GUARD_TEXT } from './assistant/guard-text.js';
 export type { AddedProfiles, AssistantProfile } from './assistant/profiles.js';
-export { addProfiles, MAX_PROFILES, parseAssistantProfiles } from './assistant/profiles.js';
+export { addProfiles, agentNotice, MAX_PROFILES, parseAssistantProfiles } from './assistant/profiles.js';
 export type {
   AssistantDocument,
   AssistantRunners,

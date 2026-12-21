@@ -7,6 +7,7 @@ import type { Logger } from '@indaba/core';
 import {
   type AssistantProfile,
   addProfiles,
+  agentNotice,
   type DetectedChoice,
   type Detection,
   isModelName,
@@ -106,6 +107,11 @@ function asker(terminal: NonNullable<Io['terminal']>) {
   };
 }
 
+const warningOf = (command: readonly string[] | undefined): string => {
+  const notice = agentNotice(command);
+  return notice === undefined ? '' : `  ${notice}.\n`;
+};
+
 /**
  * An agent the person names themselves, one that speaks the Agent Client Protocol: for a program the scan does not know,
  * such as GitHub Copilot CLI (`copilot` with `--acp`). `undefined` when nothing was added.
@@ -189,7 +195,7 @@ async function chooseProfiles(
       profiles.push(added);
       // The whole command is shown before the question: it is what will be started.
       places.push(
-        `  ${printableText(added.name)}: the program "${printableText(added.agent?.command?.join(' ') ?? '')}", and whatever service it talks to. Indaba refuses what it asks permission for; what it does without asking is not held back.\n`,
+        `  ${printableText(added.name)}: the program "${printableText(added.agent?.command?.join(' ') ?? '')}", and whatever service it talks to. Indaba refuses what it asks permission for; what it does without asking is not held back.\n${warningOf(added.agent?.command)}`,
       );
     }
     if (profiles.length === 0) {

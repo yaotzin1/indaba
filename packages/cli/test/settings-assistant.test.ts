@@ -166,3 +166,13 @@ describe('an agent of your own (specs/assistant-own-agent)', () => {
     await expect(written()).rejects.toThrow();
   });
 });
+
+describe('the warning about Copilot (specs/assistant-own-agent, AC-05)', () => {
+  it('is shown before the yes for copilot and for no other program', async () => {
+    const copilot = await run('a\ncopilot\n--acp\nn\n');
+    expect(copilot.out).toContain('reads files without asking, also outside the project folder');
+    expect(copilot.out).toContain('counted against your Copilot plan');
+    const other = await run('a\nmine\n\nn\n', [], detection, () => '/opt/mine');
+    expect(other.out).not.toContain('Warning about');
+  });
+});

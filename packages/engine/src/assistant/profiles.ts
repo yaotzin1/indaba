@@ -195,6 +195,17 @@ export type AddedProfiles =
  * The profiles file with `profiles` added (specs/assistant-model-picker, AC-09). What the file holds, comments included,
  * is kept; a profile whose name, or runner and model, is already there is left out; a file with problems is not changed.
  */
+/**
+ * What a person should know about an agent before content goes to it, beyond what is true of any agent
+ * (specs/assistant-own-agent, AC-05). `undefined` when nothing is known. It reports, and changes nothing about the call.
+ */
+export function agentNotice(command: readonly string[] | undefined): string | undefined {
+  const file = command?.[0]?.split(/[\\/]/).pop();
+  return file !== undefined && /^copilot(\.exe)?$/i.test(file)
+    ? 'Warning about GitHub Copilot CLI: it reads files without asking, also outside the project folder; each request is counted against your Copilot plan, and Indaba cannot show its cost; GitHub calls its ACP support a public preview'
+    : undefined;
+}
+
 export function addProfiles(text: string | undefined, profiles: readonly AssistantProfile[]): AddedProfiles {
   const current = parseAssistantProfiles(text ?? '');
   if ('problems' in current) {
