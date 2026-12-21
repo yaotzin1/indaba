@@ -124,6 +124,7 @@ import { type CliAssistantControl, createAssistantControl } from './run-control/
 import { loadPackSources } from './run-control/assistant-docs.js';
 import { ASSISTANT_PROFILES_FILE, assistantTracer } from './run-control/assistant-tracer.js';
 import { CONFIRMATION_FILE } from './run-control/confirm.js';
+import { detectAssistantModels, pathOutsideRoots } from './run-control/detect-models.js';
 import { createWorkflowEditor } from './run-control/editor.js';
 import type { WorkflowFinder } from './run-control/finder.js';
 import { createRunControl } from './run-control/index.js';
@@ -149,6 +150,7 @@ import type {
   UiWorkflowStore,
 } from './server-loader.js';
 import { settingsCommand } from './settings.js';
+import { settingsAssistantCommand } from './settings-assistant.js';
 import { loadTui, type TuiLoad } from './tui-loader.js';
 import { ui } from './ui.js';
 import { watch } from './watch.js';
@@ -619,6 +621,22 @@ export async function main(argv: readonly string[], io: Io = processIo()): Promi
   if (command === 'watch') {
     return logged(command, io.cwd, logOptions, io, (logger) => watchCommand(args, io, logger));
   }
+  if (command === 'settings' && args[0] === 'assistant') {
+    return logged(command, io.cwd, logOptions, io, (logger) =>
+      settingsAssistantCommand(args.slice(1), io, {
+        logger,
+        profilesFile: join(
+          userConfigFolder(
+            process.platform,
+            { appData: io.env.APPDATA, xdgConfigHome: io.env.XDG_CONFIG_HOME },
+            homedir(),
+          ),
+          ASSISTANT_PROFILES_FILE,
+        ),
+        detect: () => detectAssistantModels({ env: io.env, roots: [io.cwd] }),
+      }),
+    );
+  }
   if (command === 'settings') {
     return logged(command, io.cwd, logOptions, io, (logger) =>
       settingsCommand(args, io, (workdir) => resolve(io.cwd, workdir), {
@@ -910,6 +928,8 @@ async function uiBackendsFor(io: Io, logger: Logger): Promise<UiBackends> {
       packSources: () => loadPackSources({ schema: workflowJsonSchema(), catalog: catalogOf(bundle) }),
       check: (text) => diagnose(text).filter((p) => p.severity === 'error'),
       roots,
+      detect: () => detectAssistantModels({ env: io.env, roots }),
+      modelEnv: () => pathOutsideRoots({ env: io.env, roots }),
       clock: { now: clock },
       // The spans of the assistant carry counts only (specs/workflow-assistant, AC-18). They are not exported as a run:
       // the list of runs would show them. They go to the logger at debug level, with their attributes.

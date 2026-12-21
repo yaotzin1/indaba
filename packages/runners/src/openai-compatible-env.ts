@@ -10,6 +10,18 @@ export interface OpenAiCompatibleEnvOptions {
   readonly fetch?: FetchFunction;
 }
 
+/** The runner names of the configured endpoints, from the names of the variables alone: no key is read. */
+export function openAiCompatibleEndpointNames(env: Readonly<Record<string, string | undefined>>): string[] {
+  return Object.keys(env)
+    .sort()
+    .flatMap((variable) => {
+      const prefix = BASE_URL.exec(variable)?.[1];
+      return prefix === undefined || (env[variable] ?? '').trim() === ''
+        ? []
+        : [prefix.toLowerCase().replaceAll('_', '-')];
+    });
+}
+
 /**
  * Endpoints the person configured in the environment, one runner each:
  *

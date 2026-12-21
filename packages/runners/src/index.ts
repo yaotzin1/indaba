@@ -18,7 +18,7 @@ export { LoggingProcessSpawner, LoggingStreamingSpawner, loggingFetch } from './
 export type { McpConfigFile } from './mcp.js';
 export { McpConfigWriter } from './mcp.js';
 export type { OpenAiCompatibleEnvOptions } from './openai-compatible-env.js';
-export { openAiCompatibleFromEnv } from './openai-compatible-env.js';
+export { openAiCompatibleEndpointNames, openAiCompatibleFromEnv } from './openai-compatible-env.js';
 export type { OpenClawRunnerOptions } from './openclaw-runner.js';
 export { OpenClawRunner } from './openclaw-runner.js';
 export type { OpenCodeRunnerOptions } from './opencode-runner.js';
@@ -46,6 +46,7 @@ export {
   TIMEOUT_EXIT_CODE,
 } from './process.js';
 export { ProcessRunResult, stripAnsi } from './process-runner.js';
+export { resolveProgram, withoutProjectPath } from './program.js';
 export type { DefaultRunnerOptions } from './registry.js';
 export { RunnerRegistry } from './registry.js';
 export type { ShellInvocation, ShellRunnerOptions } from './shell-runner.js';

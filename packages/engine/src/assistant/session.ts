@@ -42,6 +42,11 @@ export interface AssistantDocument {
 
 export interface AssistantSessionOptions {
   readonly profile: AssistantProfile;
+  /**
+   * Added to the environment of the model's process; the composition root narrows `PATH` here so that no program of a
+   * served project can be the model (specs/assistant-model-picker, AC-03).
+   */
+  readonly env?: Readonly<Record<string, string>>;
   readonly runners: AssistantRunners;
   /** The default context pack text, or undefined when it is off (AC-09). */
   readonly pack?: string | undefined;
@@ -282,6 +287,7 @@ export class AssistantSession {
           timeoutSeconds: this.options.timeoutSeconds ?? DEFAULT_ASSISTANT_TIMEOUT_SECONDS,
           permissionLevel: 'read',
           withoutTools: true,
+          ...(this.options.env === undefined ? {} : { env: this.options.env }),
           ...(profile.model === undefined ? {} : { model: profile.model }),
           ...(profile.agent === undefined ? {} : { agent: profile.agent }),
         },

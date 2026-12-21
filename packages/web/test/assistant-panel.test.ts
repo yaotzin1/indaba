@@ -113,7 +113,7 @@ function mount(f: Fake, text = DRAFT) {
 }
 
 async function choose(profile = 'local'): Promise<void> {
-  fireEvent.change(await screen.findByLabelText('Profile'), { target: { value: profile } });
+  fireEvent.change(await screen.findByLabelText('Model'), { target: { value: profile } });
 }
 
 async function start(f: Fake): Promise<void> {
@@ -165,7 +165,7 @@ describe('the assistant panel', () => {
   it('closes from every state', async () => {
     const f = fake();
     const { closed } = mount(f);
-    await screen.findByLabelText('Profile');
+    await screen.findByLabelText('Model');
     fireEvent.click(screen.getByRole('button', { name: 'Close the assistant' }));
     expect(closed).toHaveBeenCalled();
   });
@@ -174,7 +174,7 @@ describe('the assistant panel', () => {
     const f = fake();
     mount(f);
     await choose();
-    expect(screen.getByText(/go to the agent claude on this computer \(profile local\)/)).toBeTruthy();
+    expect(screen.getByText(/go to the agent claude on this computer \(local\)/)).toBeTruthy();
     await start(f);
     expect(f.bodies[0]).toEqual({ profile: 'local', includePack: true, documents: [], confirmed: true });
   });
@@ -490,10 +490,10 @@ describe('the assistant panel', () => {
   it('chooses no profile for the person (AC-01)', async () => {
     const f = fake();
     mount(f);
-    expect(((await screen.findByLabelText('Profile')) as HTMLSelectElement).value).toBe('');
+    expect(((await screen.findByLabelText('Model')) as HTMLSelectElement).value).toBe('');
     const confirm = screen.getByLabelText(/I understand where this content goes/) as HTMLInputElement;
     expect(confirm.disabled).toBe(true);
-    expect(screen.getByText('Choose a profile to see where your content would go.')).toBeTruthy();
+    expect(screen.getByText('Choose a model to see where your content would go.')).toBeTruthy();
   });
 
   it("states the server's destination, and the pack even when its size cannot be read (AC-14)", async () => {
@@ -696,7 +696,7 @@ describe('the assistant panel', () => {
     expect(await screen.findByText('yes')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Forget this conversation' }));
     expect(f.calls).toContain('forget');
-    expect(await screen.findByLabelText('Profile')).toBeTruthy();
+    expect(await screen.findByLabelText('Model')).toBeTruthy();
   });
 
   it('forgets the session when the panel goes away', async () => {
@@ -725,5 +725,89 @@ describe('describing an edit', () => {
     expect(givesFullAccess({ op: 'addStep', step: { permissions: { level: 'full' } } })).toBe(true);
     expect(givesFullAccess({ op: 'set', path: ['p'], value: 'read' })).toBe(false);
     expect(givesFullAccess({ op: 'removeStep', id: 'full' })).toBe(false);
+  });
+});
+
+describe('the models found on this computer (assistant-model-picker)', () => {
+  const found = (): Fake => {
+    const state = fake();
+    state.profiles = {
+      profiles: [],
+      problems: [],
+      detected: [
+        {
+          id: 'found-claude',
+          label: 'Claude here',
+          kind: 'agent',
+          runner: 'claude-code',
+          where: 'the agent',
+          needsModel: false,
+        },
+        {
+          id: 'found-openrouter',
+          label: 'OpenRouter',
+          kind: 'service',
+          runner: 'openrouter',
+          where: 'the service',
+          needsModel: true,
+        },
+      ],
+      unavailable: [{ label: 'gemini', reason: 'why not' }],
+    };
+    return state;
+  };
+  const show = (state: Fake) =>
+    render(
+      h(AssistantPanel, {
+        api: state.api,
+        client: { editWorkflow: async () => ({ kind: 'edited', text: DRAFT }) as never },
+        text: DRAFT,
+        onApply: async () => true,
+        onClose: () => undefined,
+      }),
+    );
+  const confirm = () => fireEvent.click(screen.getByLabelText('I understand where this content goes'));
+  const start = () => screen.getByRole('button', { name: 'Start the conversation' }) as HTMLButtonElement;
+
+  it('offers them with none chosen, says why others are not, and starts one with its default', async () => {
+    const state = found();
+    show(state);
+    expect(((await screen.findByLabelText('Model')) as HTMLSelectElement).value).toBe('');
+    expect(screen.getByText('gemini: why not')).toBeTruthy();
+    await choose('found-claude');
+    confirm();
+    fireEvent.click(start());
+    await waitFor(() => expect(state.calls).toContain('start'));
+    expect(state.bodies[0]).toEqual({
+      profile: 'found-claude',
+      includePack: true,
+      documents: [],
+      confirmed: true,
+    });
+  });
+
+  it('needs a model for a service, and asks again after the name changes', async () => {
+    const state = found();
+    show(state);
+    await choose('found-openrouter');
+    confirm();
+    expect(start().disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Name of the model'), { target: { value: ' a/b ' } });
+    expect((screen.getByLabelText('I understand where this content goes') as HTMLInputElement).checked).toBe(
+      false,
+    );
+    expect(screen.getByText(/the service \(model "a\/b"\)/)).toBeTruthy();
+    confirm();
+    fireEvent.click(start());
+    await waitFor(() => expect(state.calls).toContain('start'));
+    expect(state.bodies[0]).toMatchObject({ profile: 'found-openrouter', model: 'a/b' });
+  });
+
+  it('says why others are not offered when nothing can be used', async () => {
+    const state = fake();
+    state.profiles = { profiles: [], problems: [], unavailable: [{ label: 'agy', reason: 'not proven' }] };
+    show(state);
+    expect(await screen.findByText('The assistant is off')).toBeTruthy();
+    expect(screen.getByText('agy: not proven')).toBeTruthy();
   });
 });

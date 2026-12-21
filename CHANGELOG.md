@@ -17,6 +17,13 @@ port". The PHP prototype that preceded them was never published.
 
 ### Changed
 
+- **The workflow assistant offers the models it finds on your computer** (minor, breaking; track `feature`). It was off
+  without an `assistant.yml`; now the panel of `indaba ui` offers `claude`, OpenRouter (when its key is set) and
+  configured OpenAI-compatible endpoints, with none preselected, and lists other agents it found with the reason they are
+  not offered. `indaba settings assistant` saves a choice after you confirm it. Nothing is sent until you confirm.
+
+### Changed
+
 - **The review cookbook now starts from a real review** (patch; track `chore`; `docs/cookbook-review.md`, `examples/review/`). The page follows the team review of pull request 260, and `examples/review/pull-request-team.workflow.ai.yml` is its workflow with general areas. `review-output.mjs` now says when the trace shortened the reply it prints. Nothing a consumer installs changes.
 
 ### Fixed

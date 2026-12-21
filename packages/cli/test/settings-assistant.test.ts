@@ -1,0 +1,114 @@
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
+import { createLogger } from '@indaba/core';
+import type { Detection } from '@indaba/engine';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { Io } from '../src/main.js';
+import { settingsAssistantCommand } from '../src/settings-assistant.js';
+
+/** specs/assistant-model-picker, AC-09: the person chooses and confirms before anything is written. */
+
+const detection: Detection = {
+  choices: [
+    { id: 'found:claude', label: 'Claude Code', kind: 'agent', runner: 'claude-code', needsModel: false },
+    { id: 'found:openrouter', label: 'OpenRouter', kind: 'service', runner: 'openrouter', needsModel: true },
+  ],
+  unavailable: [{ label: 'gemini', reason: 'not proven' }],
+};
+
+let base: string;
+let file: string;
+
+beforeEach(async () => {
+  base = await mkdtemp(join(tmpdir(), 'indaba-settings-assistant-'));
+  file = join(base, 'indaba', 'assistant.yml');
+});
+
+afterEach(async () => {
+  await rm(base, { recursive: true, force: true });
+});
+
+async function run(answers: string | undefined, args: readonly string[] = [], found = detection) {
+  let out = '';
+  let err = '';
+  const stdin = new PassThrough();
+  const stdout = new PassThrough();
+  stdout.on('data', (chunk) => {
+    out += String(chunk);
+  });
+  if (answers !== undefined) stdin.end(answers);
+  const io: Io = {
+    stdout: {
+      write: (text) => {
+        out += text;
+      },
+    },
+    stderr: {
+      write: (text) => {
+        err += text;
+      },
+    },
+    env: {},
+    cwd: base,
+    ...(answers === undefined ? {} : { terminal: { stdin, stdout } }),
+  };
+  const status = await settingsAssistantCommand(args, io, {
+    logger: createLogger({ sinks: [], clock: () => new Date(0), level: 'info' }),
+    profilesFile: file,
+    detect: () => found,
+  });
+  return { status, out, err };
+}
+
+const written = (): Promise<string> => readFile(file, 'utf8');
+
+describe('indaba settings assistant', () => {
+  it('only prints without a terminal or with --plain', async () => {
+    const plain = await run(undefined);
+    expect(plain.status).toBe(0);
+    expect(plain.out).toContain('1) Claude Code  (default model)');
+    expect(plain.out).toContain('gemini: not proven');
+    expect((await run('1\ny\n', ['--plain'])).out).not.toContain('Which');
+    await expect(written()).rejects.toThrow();
+  });
+
+  it('writes what was chosen and confirmed, after saying where content goes', async () => {
+    const result = await run('1, 2\na/model\ny\n');
+    expect(result.out).toContain('model "a/model"');
+    expect(result.out).toContain('whatever service that agent talks to');
+    expect(await written()).toContain('found-openrouter');
+    expect((await run('1\ny\n')).out).toContain('already turned on');
+  });
+
+  it('writes nothing without a confirmation, a valid number or a valid model', async () => {
+    for (const answers of ['\n', '7\n', 'x\n', '2\n-bad\n', '1\nn\n', '1\n', '']) {
+      const result = await run(answers);
+      expect(result.out).toContain('Nothing was turned on.');
+    }
+    await expect(written()).rejects.toThrow();
+  });
+
+  it('leaves out only the choice whose model name is wrong', async () => {
+    const result = await run('1,2\n-bad\ny\n');
+    expect(result.out).toContain('OpenRouter is left out');
+    expect(await written()).toContain('found-claude');
+    expect(await written()).not.toContain('openrouter');
+  });
+
+  it('leaves a file with problems unchanged', async () => {
+    await run('1\ny\n');
+    await writeFile(file, 'profiles: 3\n');
+    const result = await run('1\ny\n');
+    expect(result.status).toBe(1);
+    expect(result.err).toContain('was not changed');
+    expect(await written()).toBe('profiles: 3\n');
+  });
+
+  it('asks nothing when nothing can be used, and reports bad options and help', async () => {
+    expect((await run('', [], { choices: [], unavailable: [] })).out).toContain('none that the assistant');
+    expect((await run(undefined, ['--nope'])).status).toBe(2);
+    expect((await run(undefined, ['--help'])).out).toContain('Usage: indaba settings assistant');
+  });
+});

@@ -86,10 +86,12 @@ export type { AssistantCheck } from './assistant/apply.js';
 export { applyAll, applyEdit } from './assistant/apply.js';
 export type { ContextPack, PackSources } from './assistant/context-pack.js';
 export { buildContextPack } from './assistant/context-pack.js';
+export type { DetectedChoice, Detection, MachineFacts } from './assistant/detect.js';
+export { ASSISTANT_PROGRAMS, detectModels, isModelName } from './assistant/detect.js';
 export type { GuardExplanation } from './assistant/guard-text.js';
 export { explainGuard, UNKNOWN_GUARD_TEXT } from './assistant/guard-text.js';
-export type { AssistantProfile } from './assistant/profiles.js';
-export { MAX_PROFILES, parseAssistantProfiles } from './assistant/profiles.js';
+export type { AddedProfiles, AssistantProfile } from './assistant/profiles.js';
+export { addProfiles, MAX_PROFILES, parseAssistantProfiles } from './assistant/profiles.js';
 export type {
   AssistantDocument,
   AssistantRunners,

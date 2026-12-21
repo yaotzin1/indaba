@@ -34,7 +34,7 @@ More logging settings are in the `logging:` section of `indaba.config` ([logging
 | [`graph`](#graph) | Show which features changed which files, read from git history |
 | [`watch [run]`](#watch) | Follow or read a run from the files it writes |
 | [`report [run]`](#report) | Gather the log, trace and environment of a run into a folder |
-| [`settings`](#settings) | Show or change the logging settings of the project |
+| [`settings`](#settings) | Show or change the logging settings of the project, or turn on assistant models |
 | [`ui`](#ui) | Open the web view of the runs on this machine |
 | [`schema`](#schema) | Print the JSON Schema of the workflow file |
 | [`catalog`](#catalog) | List the runners, guard types and arbiters this installation offers |
@@ -218,6 +218,11 @@ Nothing is sent anywhere. A run is its 32-character id, a unique start of it, or
 | `--out <dir>` | Where the folder is made (default `.indaba/reports`; a relative one stays in the project) |
 
 ## settings
+
+`indaba settings assistant [--plain]` lists the models found on this machine that the
+[workflow assistant](workflow-assistant.md) can use. On a terminal it asks which to turn on, shows where your content
+would go and, once you confirm, writes them to your own `assistant.yml`. With `--plain`, or without a terminal, it only
+prints.
 
 `indaba settings [options]`
 

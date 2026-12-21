@@ -19,7 +19,29 @@ export interface AssistantProfileView {
   readonly where: string;
 }
 
+/** A model found on the machine and offered without a profile (specs/assistant-model-picker, AC-01). */
+export interface DetectedModel {
+  /** What the page sends back to choose it; it never sends a runner or a command. */
+  readonly id: string;
+  readonly label: string;
+  readonly kind: 'agent' | 'service';
+  readonly runner: string;
+  /** Plain words naming where the content goes (AC-14 of workflow-assistant). */
+  readonly where: string;
+  readonly model?: string;
+  /** A service with no default model: the person has to name one. */
+  readonly needsModel: boolean;
+}
+
+/** An agent that was found and is not offered, with the reason. */
+export interface UnavailableModel {
+  readonly label: string;
+  readonly reason: string;
+}
+
 export interface AssistantProfilesResponse {
+  readonly detected?: readonly DetectedModel[];
+  readonly unavailable?: readonly UnavailableModel[];
   /** Empty when the assistant is off (AC-01). */
   readonly profiles: readonly AssistantProfileView[];
   /** Whether the profiles file has problems, so the page can say the assistant is off for that reason; the sentences never repeat a value. */
@@ -48,7 +70,10 @@ export interface AssistantDisclosure {
 }
 
 export interface StartAssistantRequest {
+  /** The name of a profile, or the id of a detected model. */
   readonly profile: string;
+  /** The model a person named; only for a detected model. */
+  readonly model?: string;
   readonly includePack: boolean;
   readonly documents: readonly AssistantDocumentInput[];
   /** The person's confirmation of the disclosure (AC-14); `true` or the request is refused. */

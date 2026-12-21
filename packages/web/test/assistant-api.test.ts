@@ -55,6 +55,38 @@ describe('the assistant client', () => {
     await expect(api.profiles()).rejects.toBeInstanceOf(ApiFailure);
   });
 
+  it('keeps the detected and the unavailable models, and refuses ones it cannot read', async () => {
+    const found = {
+      profiles: [],
+      problems: [],
+      detected: [
+        {
+          id: 'found-claude',
+          label: 'C',
+          kind: 'agent',
+          runner: 'claude-code',
+          where: 'there',
+          needsModel: false,
+        },
+        {
+          id: 'found-x',
+          label: 'x',
+          kind: 'service',
+          runner: 'x',
+          where: 'there',
+          model: 'm',
+          needsModel: false,
+        },
+      ],
+      unavailable: [{ label: 'gemini', reason: 'why' }],
+    };
+    expect(await setup(200, found).api.profiles()).toEqual(found);
+    for (const bad of [{ detected: 'no' }, { detected: [{ id: 'a' }] }, { unavailable: [{ label: 'a' }] }]) {
+      const { api } = setup(200, { profiles: [], problems: [], ...bad });
+      await expect(api.profiles()).rejects.toBeInstanceOf(ApiFailure);
+    }
+  });
+
   it('keeps the id of a proposal', async () => {
     const { api } = setup(200, {
       reply: { kind: 'proposal', summary: 's', edits: [] },

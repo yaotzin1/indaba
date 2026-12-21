@@ -1,15 +1,40 @@
 # The workflow assistant
 
 The assistant of `indaba ui` helps you change the workflow you have open by talking about it. You describe what you
-want in words, and it proposes changes to the draft that you can read, accept or discard. It is optional, it is off
-until you give it a profile, and it never saves a file, starts a run or changes a file on its own.
+want in words, and it proposes changes to the draft that you can read, accept or discard. It is optional, it sends
+nothing until you pick a model and confirm where your content goes, and it never saves a file, starts a run or changes
+a file on its own.
 
-## Turn it on
+## Pick a model
 
-The assistant needs at least one profile in `assistant.yml`, a file in the `indaba` folder of your user configuration
+Open the panel and Indaba offers the models it finds on your computer. None is chosen for you.
+
+| Offered | When | Model |
+| :--- | :--- | :--- |
+| Claude Code on this computer | the `claude` program is on your `PATH` | its default, or a name you type |
+| OpenRouter | `OPENROUTER_API_KEY` is set | you name it |
+| An OpenAI-compatible endpoint | `INDABA_OPENAI_COMPAT_<NAME>_BASE_URL` is set | its `_MODEL`, or a name you type |
+
+Finding a model only looks for files and for whether a variable is set. It runs no program, calls no service and never
+reads a key. A program inside the project you serve is not looked at. Agents that Indaba cannot show to work without
+their own tools (`gemini`, `opencode`, `codex` and `agy`) are listed as found and not offered, and so is a
+`claude` that is installed only as a `.cmd` file.
+
+## Keep your choice
+
+```bash
+indaba settings assistant
+```
+
+The command lists what was found, asks which to turn on, asks for a model where one is needed, shows where your content
+would go and writes your choice only after you answer `y`. It keeps what your file already holds. With `--plain`, or
+without a terminal, it only prints.
+
+## The assistant file
+
+You can also describe a profile yourself, in `assistant.yml`, in the `indaba` folder of your user configuration
 folder (the folder that `indaba ui` already uses for the folders you confirmed). The file lives outside every project,
-so a project that arrives from somewhere else cannot carry a profile. Without a profile the panel says that the
-assistant is off and how to turn it on.
+so a project that arrives from somewhere else cannot carry a profile.
 
 ```yaml
 profiles:
@@ -35,14 +60,14 @@ profiles:
 - Names are letters, digits, `_` and `-`. A file with a problem turns the assistant off and the panel lists the
   problems. YAML aliases are not allowed in the file.
 
-Removing the profiles turns the assistant off again. An `assistant` section in a project's `indaba.config` is refused.
+A profile of your file takes the place of the same model in the found list. An `assistant` section in a project's `indaba.config` is refused.
 
 ## Open the panel
 
 Open a workflow in the editor and choose **Open the assistant**. The panel is available in the form, the graph and the
 source view.
 
-1. Choose a profile. None is selected for you.
+1. Choose a model. None is selected for you. Changing it, or its name, asks you to confirm again.
 2. Choose whether to send the documentation pack: the workflow format, the catalog of runners and guards, the
    schema and two example workflows. **Show what the documentation pack holds** shows exactly that text.
 3. Add documents if you want the assistant to read them: paste text with a name, or name a file by its path inside one

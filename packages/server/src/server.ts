@@ -1049,6 +1049,7 @@ export async function startServer(options: ServerOptions): Promise<ServerHandle>
     unknown_session: 404,
     not_confirmed: 409,
     bad_document: 422,
+    bad_model: 422,
     no_proposal: 409,
     busy: 409,
     closing: 503,
