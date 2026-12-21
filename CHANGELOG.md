@@ -17,6 +17,8 @@ port". The PHP prototype that preceded them was never published.
 
 ### Fixed
 
+- **The workflow assistant now proposes changes with a `claude-code` profile** (patch; track `fix`). The call without
+  tools was also put in plan mode, so the model described a plan and no proposal appeared.
 - **An `antigravity` call that gives no answer no longer passes its raw event stream on as the answer** (patch; track
   `fix`). When `agy` denied an action and ended with `SUCCESS` and an empty response, the JSON lines became the agent's
   reply, for example in a debate. The call now fails and names what was denied, and a successful empty answer with
