@@ -55,7 +55,7 @@ export const PAGES = [
             { file: 'cli.md', label: 'Command line', blurb: 'Every command and option, with the exit codes' },
             { file: 'workflow-format.md', label: 'Workflow format', blurb: 'Every field, guards, retries, MCP servers' },
             { file: 'parallel-steps.md', label: 'Parallel steps', blurb: 'Steps at the same time: when it helps, how to turn it on, what it costs' },
-            { file: 'runners.md', label: 'Runners and environment', blurb: 'What each runner needs, environment variables, permission levels, ACP agents and logging in, Windows notes' },
+            { file: 'runners.md', label: 'Runners and environment', blurb: 'API, CLI or ACP and what each can do, what each runner needs, environment variables, permission levels, ACP agents and logging in, Windows notes' },
             { file: 'extending.md', label: 'Extending', blurb: 'Plugins: runners, guards, arbiters, listeners, log sinks, the registry' },
             { file: 'ai-playbook.md', label: 'Playbook for AI agents', blurb: 'For an agent that uses Indaba: the loop, exit codes, files, the board grammar' },
         ],

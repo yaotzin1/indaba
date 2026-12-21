@@ -13,7 +13,7 @@ documentation site, [yaotzin1.github.io/indaba](https://yaotzin1.github.io/indab
 | [hosted-service.md](hosted-service.md) | You want to know what a hosted Indaba would need and which seams the local work keeps for it |
 | [using-the-alpha.md](using-the-alpha.md) | You want to try this alpha: which transport (API, ACP or CLI) to choose when, a first run, and what to expect to break |
 | [getting-started.md](getting-started.md) | You want a first run in a few minutes: prerequisites, one goal without a file, and a first workflow that needs no key |
-| [runners.md](runners.md) | You want to know what each runner needs: environment variables, permission levels, API and ACP agents, logging in, Windows notes |
+| [runners.md](runners.md) | You want to know what an API, CLI or ACP connection can and cannot do, and what each runner needs: environment variables, permission levels, API and ACP agents, logging in, Windows notes |
 | [playbook.md](playbook.md) | You want a recipe for one way of working: check, plan, run, watch, read the board, run a debate, find out why a run failed, script it |
 | [playbook.md#choose-a-way-of-working](playbook.md#choose-a-way-of-working) | You are choosing a cookbook: the suggested way (you write the specs, agents review them) and what the others show |
 | [cost-experiments.md](cost-experiments.md) | You want to try spending differently (a stronger model for planning and review, a smaller or local one elsewhere, shell steps for rules) and compare the runs yourself; ideas to experiment with, no prices and no promised savings |

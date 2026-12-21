@@ -15,7 +15,7 @@ port". The PHP prototype that preceded them was never published.
 
 ## [Unreleased]
 
-Documentation: what the API, CLI and ACP connections can and cannot do (`docs/runners.md`, README).
+Documentation: what the API, CLI and ACP connections can and cannot do (`docs/runners.md`, README, the docs index, the site's landing page and runners tile).
 
 ### Added
 
