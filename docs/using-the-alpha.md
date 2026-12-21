@@ -29,7 +29,8 @@ An agent can be reached three ways. Use the first that fits, and list the others
 | In the trace | tokens and cost | tool calls, permission decisions, context use | output |
 | Fragile when | the service is down | the agent's ACP command changes | the CLI's terminal output changes |
 
-A rule of thumb: **API for thinking, ACP for doing, CLI last.**
+A rule of thumb: **API for thinking, ACP for doing, CLI last.** [runners.md](runners.md#api-cli-or-acp-what-each-can-do)
+lists the limits of each way, and shows how to change code with a model from OpenRouter or another provider.
 
 ```yaml
 roles:
