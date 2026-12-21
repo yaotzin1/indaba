@@ -59,11 +59,27 @@ describe('claude-code without tools', () => {
     '--strict-mcp-config',
     '--no-chrome',
     '--permission-mode',
-    'plan',
+    'dontAsk',
   ];
 
   it('offers no built-in tool and no MCP server', async () => {
     expect(await commandOf()).toEqual(EXPECTED);
+  });
+
+  // The assistant asks at `read`, which for an ordinary run is plan mode: a model in plan mode writes a plan instead of
+  // the answer it was asked for, so a call without tools never uses it.
+  it('is never put in plan mode, whatever level the call asks for', async () => {
+    const spawner = new FakeSpawner();
+    const runner = new ClaudeRunner({ spawner, usePty: false });
+    for (const permissionLevel of [undefined, 'read', 'edit', 'full'] as const) {
+      await runner.run({
+        prompt: 'p',
+        workdir: TMP,
+        withoutTools: true,
+        ...(permissionLevel === undefined ? {} : { permissionLevel }),
+      });
+      expect(spawner.last.command).toEqual(EXPECTED);
+    }
   });
 
   it('leaves out every extra argument of the embedder', async () => {

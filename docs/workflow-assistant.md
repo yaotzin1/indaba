@@ -115,7 +115,8 @@ what it does not.
 
 - The assistant runs at the `read` level, in an empty temporary folder, and asks for a call without tools.
   - `claude-code` is started with `--tools ""`, `--strict-mcp-config` and `--no-chrome`, so it has no built-in tool and
-    loads none of your MCP servers. Your own Claude Code settings, hooks and memory files still apply.
+    loads none of your MCP servers. It is started with `--permission-mode dontAsk` rather than plan mode, in which it
+    would answer with a plan instead of a proposal. Your own Claude Code settings, hooks and memory files still apply.
   - With `acp`, Indaba passes no MCP server and refuses every permission and file request. An agent that uses its own
     tools without asking Indaba is outside this gate.
   - A service receives the prompt with no tool definitions.
