@@ -38,6 +38,14 @@ canvas** gives the graph the whole window, beside the assistant where it is open
 a request runs the panel says so and counts the seconds, and a browser tab you have left is marked when the answer
 arrives.
 
+## An agent of your own
+
+For an agent Indaba does not know, run `indaba settings assistant` and answer `a`. It asks for the program (a name on
+`PATH` or a full path) and its arguments, and the agent must speak the Agent Client Protocol (ACP). For GitHub Copilot
+CLI that is `copilot` with `--acp` (GitHub calls this a public preview; it has not been tried with Indaba). On Windows the
+program must be an `.exe`, so an npm install of a CLI, which leaves a `.cmd` file, does not work. The saved agent also
+appears in the web view. Indaba refuses what the agent asks permission for; what it does without asking is not held back.
+
 ## Keep your choice
 
 ```bash

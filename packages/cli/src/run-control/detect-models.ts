@@ -1,3 +1,5 @@
+import { statSync } from 'node:fs';
+import { isAbsolute } from 'node:path';
 import { ASSISTANT_PROGRAMS, type Detection, detectModels } from '@indaba/engine';
 import { openAiCompatibleEndpointNames, resolveProgram, withoutProjectPath } from '@indaba/runners';
 
@@ -44,4 +46,27 @@ export function pathOutsideRoots(options: DetectOptions): Readonly<Record<string
     narrowed = withoutProjectPath(narrowed, root, env, platform, home);
   }
   return narrowed;
+}
+
+/**
+ * The full path of a program a person names for an agent of their own (specs/assistant-own-agent, AC-02): a name on
+ * `PATH` outside the served folders, or a path written in full. A batch file is not one, as no shell is used.
+ */
+export function findOwnProgram(name: string, options: DetectOptions): string | undefined {
+  const { env, roots, platform = process.platform, home } = options;
+  const windows = platform === 'win32';
+  if (/[\\/]/.test(name)) {
+    const startable = !windows || /\.(exe|com)$/i.test(name);
+    return isAbsolute(name) && startable && statSync(name, { throwIfNoEntry: false })?.isFile() === true
+      ? name
+      : undefined;
+  }
+  let found: string | undefined;
+  for (const root of roots) {
+    found = resolveProgram(name, env, env, platform, root, home);
+    if (found === undefined) {
+      return undefined;
+    }
+  }
+  return found === undefined || !isAbsolute(found) ? undefined : found;
 }

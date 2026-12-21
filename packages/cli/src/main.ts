@@ -124,7 +124,7 @@ import { type CliAssistantControl, createAssistantControl } from './run-control/
 import { loadPackSources } from './run-control/assistant-docs.js';
 import { ASSISTANT_PROFILES_FILE, assistantTracer } from './run-control/assistant-tracer.js';
 import { CONFIRMATION_FILE } from './run-control/confirm.js';
-import { detectAssistantModels, pathOutsideRoots } from './run-control/detect-models.js';
+import { detectAssistantModels, findOwnProgram, pathOutsideRoots } from './run-control/detect-models.js';
 import { createWorkflowEditor } from './run-control/editor.js';
 import type { WorkflowFinder } from './run-control/finder.js';
 import { createRunControl } from './run-control/index.js';
@@ -634,6 +634,7 @@ export async function main(argv: readonly string[], io: Io = processIo()): Promi
           ASSISTANT_PROFILES_FILE,
         ),
         detect: () => detectAssistantModels({ env: io.env, roots: [io.cwd] }),
+        findProgram: (program) => findOwnProgram(program, { env: io.env, roots: [io.cwd] }),
       }),
     );
   }

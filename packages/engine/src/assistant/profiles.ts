@@ -201,8 +201,9 @@ export function addProfiles(text: string | undefined, profiles: readonly Assista
     return { problems: current.problems };
   }
   const taken = new Set(current.profiles.map((held) => held.name));
+  const agentOf = (p: AssistantProfile): string => JSON.stringify([p.agent?.preset, p.agent?.command]);
   const same = (a: AssistantProfile, b: AssistantProfile): boolean =>
-    a.runner === b.runner && a.model === b.model;
+    a.runner === b.runner && a.model === b.model && agentOf(a) === agentOf(b);
   const fresh: AssistantProfile[] = [];
   for (const wanted of profiles) {
     if ([...current.profiles, ...fresh].some((held) => same(held, wanted))) {
@@ -220,11 +221,12 @@ export function addProfiles(text: string | undefined, profiles: readonly Assista
     return { text: text ?? '', added: [] };
   }
   const document = parseDocument(text ?? '', { schema: 'core' });
-  const entries = fresh.map(({ name, kind, runner, model }) => ({
+  const entries = fresh.map(({ name, kind, runner, model, agent }) => ({
     name,
     kind,
     runner,
     ...(model === undefined ? {} : { model }),
+    ...(agent === undefined ? {} : { agent }),
   }));
   if (isSeq(document.get('profiles'))) {
     for (const entry of entries) {
