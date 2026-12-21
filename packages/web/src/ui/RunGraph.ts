@@ -340,6 +340,8 @@ export interface RunGraphProps {
   readonly now: number;
   readonly onSelect: (stepId: string) => void;
   readonly edit?: RunGraphEditProps;
+  /** The least height of the canvas, in pixels: an expanded canvas asks for the window's. */
+  readonly minHeight?: number;
 }
 
 /**
@@ -349,7 +351,7 @@ export interface RunGraphProps {
 export function RunGraph(props: RunGraphProps): ReactElement {
   const { graph, selected, now, onSelect, edit } = props;
   const { nodes, edges } = useMemo(() => flowOf(graph, selected, now, edit), [graph, selected, now, edit]);
-  const height = Math.max(200, graph.height + 120);
+  const height = Math.max(200, graph.height + 120, props.minHeight ?? 0);
   const box = useRef<HTMLDivElement>(null);
   const flow: ReactFlowProps<StepNode, BuiltInEdge> = {
     nodes,

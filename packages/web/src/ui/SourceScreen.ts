@@ -6,6 +6,7 @@ import type {
   WorkflowProblem,
   WorkflowSummary,
 } from '@indaba/core';
+import { newWorkflowText } from '@indaba/core';
 import {
   createElement as h,
   type KeyboardEvent,
@@ -52,6 +53,13 @@ export type LeaveGuard = { current: (() => boolean) | undefined };
 export interface SourceScreenProps {
   readonly client: Client;
   readonly workflowId: string;
+  /**
+   * A new workflow that is not a file yet (specs/assistant-goal-first): its name. `workflowId` is then not read, and the
+   * first Save makes the file.
+   */
+  readonly draft?: { readonly name: string };
+  /** Told the id once the first Save of a draft has made the file. */
+  readonly onCreated?: (workflowId: string) => void;
   readonly navigate: Navigate;
   readonly onFatal: (failure: Failure) => void;
   /** Set to a check of unsaved changes while this screen is open; the page asks before it navigates away. */
@@ -126,7 +134,22 @@ function Problems(props: {
  * the saved file is valid.
  */
 export function SourceScreen(props: SourceScreenProps): ReactElement {
-  const { client, workflowId, navigate, onFatal, leaveGuard, confirm } = props;
+  const { client, navigate, onFatal, leaveGuard, confirm, onCreated } = props;
+  const draftName = props.draft?.name;
+  const isDraft = draftName !== undefined;
+  // The id of the file a draft became; from then on the screen is that file's editor.
+  const [createdId, setCreatedId] = useState<string | undefined>(undefined);
+  const workflowId = createdId ?? props.workflowId;
+  // A name the person can change when the one asked for is taken.
+  const [fileName, setFileName] = useState(draftName ?? '');
+  // An answer that comes after the person left the screen moves them nowhere.
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
   const checkDelayMs = props.checkDelayMs ?? CHECK_DELAY_MS;
   const [loaded, setLoaded] = useState<Loaded | undefined>(undefined);
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
@@ -163,6 +186,7 @@ export function SourceScreen(props: SourceScreenProps): ReactElement {
   const checkTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const dirty = loaded !== undefined && text !== loaded.savedText;
+  const notAFileYet = isDraft && createdId === undefined;
   const hasForm = info !== undefined && info !== 'none';
   // The view on the screen: the source whenever this server has no form.
   const shown: View = hasForm ? view : 'source';
@@ -172,7 +196,7 @@ export function SourceScreen(props: SourceScreenProps): ReactElement {
     [navigate],
   );
   const closeRun = useCallback(() => setRunning(false), []);
-  const [assistantOpen, setAssistantOpen] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(isDraft);
   const closeAssistant = useCallback(() => setAssistantOpen(false), []);
   const changeText = useCallback((next: string) => {
     textRef.current = next;
@@ -241,34 +265,56 @@ export function SourceScreen(props: SourceScreenProps): ReactElement {
     [client, onFatal, changeText],
   );
 
+  // What is read from the server: the file, or for a draft only what the form is built from.
+  const sourceId = props.workflowId;
   useEffect(() => {
     let current = true;
-    client.workflowSource(workflowId).then(
-      (source) => {
-        if (!current) {
-          return;
-        }
-        setLoaded({
-          workflow: source.workflow,
-          savedText: source.text,
-          savedHash: source.contentHash,
-          savedProblems: source.problems,
-        });
-        changeText(source.text);
-        problemsFor.current = source.text;
-        setProblems(source.problems);
-      },
-      (error: unknown) => {
-        if (!current || !(error instanceof ApiFailure)) {
-          return;
-        }
-        if (error.failure.kind === 'not_found' || error.failure.kind === 'server') {
-          setRefusal(error.failure.message);
-        } else {
-          onFatal(error.failure);
-        }
-      },
-    );
+    const fromDisk = (): Promise<void> =>
+      client.workflowSource(sourceId).then(
+        (source) => {
+          if (!current) {
+            return;
+          }
+          setLoaded({
+            workflow: source.workflow,
+            savedText: source.text,
+            savedHash: source.contentHash,
+            savedProblems: source.problems,
+          });
+          changeText(source.text);
+          problemsFor.current = source.text;
+          setProblems(source.problems);
+        },
+        (error: unknown) => {
+          if (!current || !(error instanceof ApiFailure)) {
+            return;
+          }
+          if (error.failure.kind === 'not_found' || error.failure.kind === 'server') {
+            setRefusal(error.failure.message);
+          } else {
+            onFatal(error.failure);
+          }
+        },
+      );
+    if (draftName === undefined) {
+      void fromDisk();
+    } else {
+      const first = newWorkflowText(draftName);
+      setLoaded({
+        workflow: {
+          id: '',
+          name: draftName,
+          path: `${draftName}.workflow.ai.yml`,
+          project: '',
+          valid: true,
+          problems: [],
+        },
+        savedText: '',
+        savedHash: '',
+        savedProblems: [],
+      });
+      changeText(first);
+    }
     client.editor().then(
       (found) => {
         if (current) {
@@ -285,7 +331,7 @@ export function SourceScreen(props: SourceScreenProps): ReactElement {
     return () => {
       current = false;
     };
-  }, [client, workflowId, onFatal, changeText]);
+  }, [client, sourceId, draftName, onFatal, changeText]);
 
   // The form or graph reads the draft whenever it is shown on a text it has not read: at the start, and after the source view.
   useEffect(() => {
@@ -374,6 +420,40 @@ export function SourceScreen(props: SourceScreenProps): ReactElement {
       checks.current += 1;
       setStatus('saving');
       setSaveRefusal(undefined);
+      if (notAFileYet) {
+        client.createWorkflow(fileName, toSave).then(
+          (answer) => {
+            if (!here.current) {
+              return;
+            }
+            setStatus('idle');
+            if (answer.kind === 'refused') {
+              setSaveRefusal(
+                messages.newWorkflow.refusals[answer.code] ?? messages.newWorkflow.refusals.other,
+              );
+              return;
+            }
+            checks.current += 1;
+            problemsFor.current = toSave;
+            setCreatedId(answer.workflow.id);
+            setLoaded({
+              workflow: answer.workflow,
+              savedText: toSave,
+              savedHash: answer.contentHash,
+              savedProblems: answer.problems,
+            });
+            setProblems(answer.problems);
+            onCreated?.(answer.workflow.id);
+          },
+          (error: unknown) => {
+            setStatus('idle');
+            if (error instanceof ApiFailure) {
+              onFatal(error.failure);
+            }
+          },
+        );
+        return;
+      }
       client.saveWorkflowSource(workflowId, toSave, baseHash).then(
         (answer) => {
           setStatus('idle');
@@ -402,7 +482,7 @@ export function SourceScreen(props: SourceScreenProps): ReactElement {
         },
       );
     },
-    [client, workflowId, loaded, onFatal],
+    [client, workflowId, loaded, onFatal, notAFileYet, fileName, onCreated],
   );
 
   const leave = (event: MouseEvent<HTMLAnchorElement>): void => {
@@ -485,6 +565,23 @@ export function SourceScreen(props: SourceScreenProps): ReactElement {
   }
 
   const canRunNow = props.canRun && !dirty && loaded.savedProblems.length === 0 && status === 'idle';
+  const assistant =
+    client.assistant === undefined
+      ? null
+      : assistantOpen
+        ? h(AssistantPanel, {
+            api: client.assistant,
+            client,
+            text,
+            onApply: applyEdits,
+            onClose: closeAssistant,
+            goal: isDraft,
+          })
+        : h(
+            'div',
+            { className: 'dialog-actions' },
+            h('button', { type: 'button', onClick: () => setAssistantOpen(true) }, messages.assistant.open),
+          );
   const statusText =
     status === 'saving'
       ? messages.editor.saving
@@ -529,14 +626,17 @@ export function SourceScreen(props: SourceScreenProps): ReactElement {
 
   return h(
     'div',
-    { className: 'source' },
+    { className: assistantOpen && client.assistant !== undefined ? 'source with-assistant' : 'source' },
     backLink,
     h('h2', { id: 'page-title' }, messages.editor.title(loaded.workflow.name)),
     h(
       'p',
       { className: 'muted source-file' },
-      messages.editor.file(loaded.workflow.path, loaded.workflow.project),
+      notAFileYet
+        ? messages.newWorkflow.notSavedYet
+        : messages.editor.file(loaded.workflow.path, loaded.workflow.project),
     ),
+    assistant,
     conflict === undefined
       ? null
       : h(
@@ -676,21 +776,21 @@ export function SourceScreen(props: SourceScreenProps): ReactElement {
         : null,
     ),
     saveRefusal === undefined ? null : h('p', { className: 'save-status fail', role: 'alert' }, saveRefusal),
-    client.assistant === undefined
-      ? null
-      : assistantOpen
-        ? h(AssistantPanel, {
-            api: client.assistant,
-            client,
-            text,
-            onApply: applyEdits,
-            onClose: closeAssistant,
-          })
-        : h(
-            'div',
-            { className: 'dialog-actions' },
-            h('button', { type: 'button', onClick: () => setAssistantOpen(true) }, messages.assistant.open),
-          ),
+    // The name can be changed until the file exists; the workflow's own `name` is edited in the form.
+    notAFileYet && saveRefusal !== undefined
+      ? h(
+          'label',
+          { className: 'source-label' },
+          messages.newWorkflow.chooseOther,
+          h('input', {
+            type: 'text',
+            value: fileName,
+            spellCheck: false,
+            onChange: (event: { readonly target: { readonly value: string } }) =>
+              setFileName(event.target.value.trim()),
+          }),
+        )
+      : null,
     running
       ? h(RunPanel, {
           client,

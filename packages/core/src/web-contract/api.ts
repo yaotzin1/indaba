@@ -225,6 +225,18 @@ export interface CheckWorkflowRequest {
   readonly text: string;
 }
 
+/** `POST /workflows/new` (contract 1.11, specs/assistant-goal-first): a workflow that is not a file yet. */
+export interface CreateWorkflowRequest {
+  readonly name: string;
+  readonly text: string;
+}
+
+export interface CreateWorkflowResponse {
+  readonly workflow: WorkflowSummary;
+  readonly contentHash: string;
+  readonly problems: readonly WorkflowProblem[];
+}
+
 export interface WorkflowCheckResponse {
   readonly problems: readonly WorkflowProblem[];
 }

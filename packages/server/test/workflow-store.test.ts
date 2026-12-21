@@ -224,7 +224,7 @@ describe('the source resources (AC-01 to AC-06)', () => {
 
   it('says the contract version 1.10.0', async () => {
     await start();
-    expect((await send('/api/v1/contract')).body).toEqual({ contractVersion: '1.10.0' });
+    expect((await send('/api/v1/contract')).body).toEqual({ contractVersion: '1.11.0' });
   });
 });
 

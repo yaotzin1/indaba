@@ -1,6 +1,9 @@
-import { chmod, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { basename } from 'node:path';
+import { chmod, lstat, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { basename, join } from 'node:path';
 import {
+  type CreateWorkflowRequest,
+  type CreateWorkflowResponse,
+  isWorkflowName,
   type Logger,
   noopLogger,
   type SaveWorkflowSourceRequest,
@@ -56,8 +59,8 @@ function textOf(buffer: Buffer): string | undefined {
 const nameOf = (path: string): string => basename(path).replace(/\.workflow\.ai\.ya?ml$|\.ya?ml$/, '');
 
 /**
- * Reads, checks and saves the text of the workflows the step 2 scan lists (specs/web-app-editing-core). It never creates,
- * renames or deletes a workflow: a save replaces the file the scan returned, through a temporary file and a rename, and
+ * Reads, checks and saves the text of the workflows the step 2 scan lists (specs/web-app-editing-core). It creates one
+ * only through `create`, which writes over nothing, and renames or deletes none: a save replaces the file the scan returned, through a temporary file and a rename, and
  * only when the file still holds the bytes the page started from.
  */
 export function createWorkflowStore(options: WorkflowStoreOptions): UiWorkflowStore {
@@ -180,6 +183,66 @@ export function createWorkflowStore(options: WorkflowStoreOptions): UiWorkflowSt
         problems: problems.length,
       });
       return { contentHash: hash, problems };
+    },
+
+    create: async (request: CreateWorkflowRequest): Promise<CreateWorkflowResponse> => {
+      const { name, text } = request;
+      if (!isWorkflowName(name)) {
+        refuse('bad_name', 'the name cannot be a file name');
+      }
+      const bytes = Buffer.from(text, 'utf8');
+      if (bytes.length > MAX_WORKFLOW_BYTES) {
+        refuse('too_large', 'the text is larger than the limit');
+      }
+      const root = options.roots[0] ?? refuse('not_saved', 'there is no folder to write into');
+      const path = `${name}.workflow.ai.yml`;
+      const target = join(root, path);
+      // Looked at first, without following a link: Windows lets `wx` create the target of a link that leads nowhere.
+      if (
+        await lstat(target).then(
+          () => true,
+          () => false,
+        )
+      ) {
+        refuse('exists', 'something with this name is there');
+      }
+      try {
+        // `wx`: a file or a link that is already there is never written over (specs/assistant-goal-first, AC-05).
+        await writeFile(target, bytes, { flag: 'wx' });
+      } catch (error) {
+        if (error instanceof Error && 'code' in error && error.code === 'EEXIST') {
+          return refuse('exists', 'a file with this name exists');
+        }
+        log.info('cli.ui', 'a workflow could not be created', {
+          workflow: path,
+          reason: error instanceof Error ? error.message : String(error),
+        });
+        return refuse('not_saved', 'the file could not be written');
+      }
+      const listed = async () => {
+        await finder.refresh?.();
+        return (await finder.list()).found.find((f) => f.rootIndex === 0 && f.path === path);
+      };
+      const made = await listed().catch(() => undefined);
+      if (made === undefined) {
+        // This call made the file: it is taken back, so that another try is not told the name is taken.
+        await rm(target, { force: true }).catch(() => undefined);
+        return refuse('not_saved', 'the file could not be listed as a workflow');
+      }
+      const { problems } = problemsOf(text);
+      log.info('cli.ui', 'workflow created', { workflow: path, problems: problems.length });
+      return {
+        workflow: {
+          id: made.id,
+          name,
+          path: made.path,
+          project: made.entry?.project ?? basename(made.root),
+          valid: problems.length === 0,
+          problems: problems.map((p) => p.message),
+        },
+        contentHash: contentHash(bytes),
+        problems,
+      };
     },
 
     check: (text: string): WorkflowCheckResponse => ({ problems: problemsOf(text).problems }),

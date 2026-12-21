@@ -17,6 +17,8 @@ export interface WorkflowFinder {
   list(): Promise<{ readonly found: readonly ListedWorkflow[]; readonly truncated: boolean }>;
   /** The workflow with exactly this id, or undefined. */
   find(id: string): Promise<ListedWorkflow | undefined>;
+  /** Looks again now, for a file just made. Without it `list` always reads the folders. */
+  refresh?(): Promise<void>;
 }
 
 /**
@@ -78,6 +80,11 @@ export function createWorkflowFinder(options: RegistryFinderOptions): RegistryFi
     entry,
   });
   const offered = (entry: RegistryEntry): boolean => entry.validation.state !== 'missing';
+  /** A scan already under way may have passed the folder before the file was there: wait for it, then scan. */
+  const refresh = async (): Promise<void> => {
+    await scanning?.catch(() => undefined);
+    await scan();
+  };
 
   return {
     entries: async () => {
@@ -87,6 +94,7 @@ export function createWorkflowFinder(options: RegistryFinderOptions): RegistryFi
       return { entries: await registry.list({ includeHidden: true }), truncated };
     },
     scanNow: scan,
+    refresh,
     settled: async () => {
       await scanning?.catch(() => undefined);
     },

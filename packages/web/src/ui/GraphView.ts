@@ -1,5 +1,13 @@
 import type { EditorResponse, JsonObject, WorkflowEdit, WorkflowPath, WorkflowProblem } from '@indaba/core';
-import { type DragEvent, createElement as h, type ReactElement, useCallback, useMemo, useState } from 'react';
+import {
+  type DragEvent,
+  createElement as h,
+  type ReactElement,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import {
   contextOf,
   fieldPaths,
@@ -228,6 +236,16 @@ export function GraphView(props: GraphViewProps): ReactElement {
     [onConnect, onDropBrick, removeById],
   );
 
+  const [expanded, setExpanded] = useState(false);
+  useEffect(() => {
+    if (!expanded) return undefined;
+    const onKey = (event: globalThis.KeyboardEvent): void => {
+      if (event.key === 'Escape') setExpanded(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [expanded]);
+
   const selectedDepsField = selected?.fields.find((f) => f.key === 'depends_on')?.value;
   const selectedDeps = Array.isArray(selectedDepsField)
     ? selectedDepsField.filter((v): v is string => typeof v === 'string' && v !== '')
@@ -238,7 +256,7 @@ export function GraphView(props: GraphViewProps): ReactElement {
 
   return h(
     'div',
-    { className: 'graph-editor' },
+    { className: expanded ? 'graph-editor expanded' : 'graph-editor' },
     props.refusal === undefined
       ? null
       : h('p', { className: 'save-status fail', role: 'alert' }, formWords.refused(props.refusal)),
@@ -301,6 +319,11 @@ export function GraphView(props: GraphViewProps): ReactElement {
           { className: 'panel-head' },
           h('h3', { id: 'graph-canvas-title' }, graphWords.canvasTitle),
           h(
+            'button',
+            { type: 'button', 'aria-pressed': expanded, onClick: () => setExpanded((e) => !e) },
+            expanded ? graphWords.shrink : graphWords.expand,
+          ),
+          h(
             'span',
             { className: 'legend muted small' },
             `──▸ ${messages.run.legendWaits} · ╌╌▸ ${messages.run.legendFailure}`,
@@ -357,6 +380,9 @@ export function GraphView(props: GraphViewProps): ReactElement {
               h('p', { className: 'muted' }, graphWords.emptyCanvas),
             )
           : h(RunGraph, {
+              // A new canvas at the new size, so the graph is fitted to it again.
+              key: expanded ? 'expanded' : 'inline',
+              ...(expanded ? { minHeight: Math.max(window.innerHeight - 260, 320) } : {}),
               graph,
               selected: selectedNode?.id,
               now: 0,

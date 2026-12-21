@@ -68,7 +68,7 @@ import {
 } from './workflow-store.js';
 
 /** The contract between the page and the server; the major is what the page checks. */
-export const CONTRACT_VERSION = '1.10.0';
+export const CONTRACT_VERSION = '1.11.0';
 
 const API = '/api/v1';
 const SETTINGS_PATH = `${API}/settings/logging`;
@@ -88,6 +88,7 @@ const CONTENT_HASH = /^[0-9a-f]{64}$/;
 /** `/api/v1/workflows/{id}/source`, and the check of a draft. */
 const SOURCE_PATH = /^\/api\/v1\/workflows\/[^/]+\/source$/;
 const CHECK_PATH = `${API}/workflows/check`;
+const NEW_PATH = `${API}/workflows/new`;
 /** The edit of a draft by the form, and what the form is built from (specs/web-app-editing-forms). */
 const EDIT_PATH = `${API}/workflows/edit`;
 const ASSISTANT_PATH = `${API}/assistant`;
@@ -439,7 +440,7 @@ function methodsOf(
   if (editor && path === EDIT_PATH) {
     return ['POST'];
   }
-  if (store && path === CHECK_PATH) {
+  if (store && (path === CHECK_PATH || path === NEW_PATH)) {
     return ['POST'];
   }
   if (store && SOURCE_PATH.test(path)) {
@@ -506,6 +507,24 @@ function storeRefusal(error: Refusal): { status: number; error: ApiError } | und
           code: error.code,
           message: 'This workflow file is larger than 1 MiB, so the page does not open or save it.',
           nextAction: 'Edit it in your own editor.',
+        },
+      };
+    case 'bad_name':
+      return {
+        status: 422,
+        error: {
+          code: error.code,
+          message:
+            'A name is letters, digits, - and _, starts with a letter or digit, has at most 64 characters and is not a device name of Windows.',
+        },
+      };
+    case 'exists':
+      return {
+        status: 409,
+        error: {
+          code: error.code,
+          message: 'A file with this name is already in the folder. Nothing was written over it.',
+          nextAction: 'Choose another name.',
         },
       };
     case 'not_text':
@@ -896,6 +915,10 @@ export async function startServer(options: ServerOptions): Promise<ServerHandle>
       await handleEdit(req, res);
       return;
     }
+    if (head === 'workflows' && parts.length === 2 && runId === 'new') {
+      await handleNew(req, res);
+      return;
+    }
     if (head === 'workflows' && parts.length === 2 && runId === 'check') {
       await handleCheck(req, res);
       return;
@@ -1019,6 +1042,41 @@ export async function startServer(options: ServerOptions): Promise<ServerHandle>
       return undefined;
     }
     return text;
+  };
+
+  const handleNew = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const store = options.workflowStore;
+    if (store?.create === undefined) {
+      missing(req, res, SOURCE_UNAVAILABLE);
+      return;
+    }
+    const body = await sourceBody(req, res);
+    if (body === undefined) {
+      return;
+    }
+    const text = sourceText(req, res, body);
+    if (text === undefined) {
+      return;
+    }
+    const name = fieldOf(body, 'name');
+    if (typeof name !== 'string') {
+      refuse(req, res, 400, { code: 'bad_request', message: 'The request carries no name.' });
+      return;
+    }
+    try {
+      // Only these two fields are read; the folder is the store's, never the request's.
+      sendJson(res, 201, await store.create({ name, text }));
+    } catch (error) {
+      if (!isStoreError(error)) {
+        throw error;
+      }
+      const answer = storeRefusal(error);
+      if (answer === undefined) {
+        throw error;
+      }
+      log.info('server.workflows', 'create refused', { code: error.code });
+      sendError(res, answer.status, answer.error);
+    }
   };
 
   const handleCheck = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {

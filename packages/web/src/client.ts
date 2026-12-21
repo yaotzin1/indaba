@@ -137,6 +137,16 @@ export type RegistryAnswer<T> =
   | { readonly kind: 'refused'; readonly code: string }
   | { readonly kind: 'unavailable' };
 
+/** What creating a workflow came to. */
+export type CreateAnswer =
+  | {
+      readonly kind: 'created';
+      readonly workflow: WorkflowSummary;
+      readonly contentHash: string;
+      readonly problems: readonly WorkflowProblem[];
+    }
+  | { readonly kind: 'refused'; readonly code: string };
+
 export interface Client {
   /** The workflow assistant of the edit view (specs/workflow-assistant); absent in a client that does not offer it. */
   readonly assistant?: AssistantApi;
@@ -192,6 +202,8 @@ export interface Client {
   workflowSource(workflowId: string): Promise<WorkflowSourceResponse>;
   /** Saves the text against the hash it was read with. */
   saveWorkflowSource(workflowId: string, text: string, baseHash: string): Promise<SaveSourceAnswer>;
+  /** Makes a new workflow file (contract 1.11); it never writes over one. */
+  createWorkflow(name: string, text: string): Promise<CreateAnswer>;
   /** The problems of a draft, or undefined when this server does not open workflow files. Nothing is saved. */
   checkWorkflow(text: string): Promise<readonly WorkflowProblem[] | undefined>;
   /** The schema and catalog of the form, or undefined when this server does not edit as a form (specs/web-app-editing-forms). */
@@ -969,6 +981,36 @@ export function createClient(options: ClientOptions): Client {
         throw new ApiFailure({ kind: 'server', message: 'The server sent a file this page cannot read.' });
       }
       return { ...body, problems: problemsIn(body.problems) };
+    },
+
+    async createWorkflow(name, text) {
+      const answer = await post('/workflows/new', { name, text });
+      const body = answer.body;
+      if (
+        answer.status === 201 &&
+        isRecord(body) &&
+        typeof body.contentHash === 'string' &&
+        isRecord(body.workflow) &&
+        typeof body.workflow.id === 'string' &&
+        typeof body.workflow.path === 'string' &&
+        typeof body.workflow.project === 'string'
+      ) {
+        const problems = problemsIn(body.problems);
+        return {
+          kind: 'created',
+          workflow: {
+            id: body.workflow.id,
+            name,
+            path: body.workflow.path,
+            project: body.workflow.project,
+            valid: problems.length === 0,
+            problems: problems.map((p) => p.message),
+          },
+          contentHash: body.contentHash,
+          problems,
+        };
+      }
+      return { kind: 'refused', code: isApiError(body) ? body.code : 'other' };
     },
 
     async saveWorkflowSource(workflowId, text, baseHash) {

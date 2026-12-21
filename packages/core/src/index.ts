@@ -258,6 +258,8 @@ export type {
   CheckWorkflowRequest,
   ConfirmationRequired,
   ContractResponse,
+  CreateWorkflowRequest,
+  CreateWorkflowResponse,
   DiscussionMessage,
   DiscussionResponse,
   DiscussionRuling,
@@ -489,6 +491,7 @@ export {
   SHELL_RUNNER,
   stepOf,
 } from './workflow/model.js';
+export { isWorkflowName, newWorkflowText } from './workflow/new-workflow.js';
 export { mayRoleChangePath, ownerOf, roleOwnsPath } from './workflow/ownership.js';
 export type {
   QuickAgent,

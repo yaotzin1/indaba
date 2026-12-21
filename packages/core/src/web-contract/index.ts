@@ -6,6 +6,8 @@ export type {
   CheckWorkflowRequest,
   ConfirmationRequired,
   ContractResponse,
+  CreateWorkflowRequest,
+  CreateWorkflowResponse,
   DiscussionMessage,
   DiscussionResponse,
   DiscussionRuling,

@@ -119,6 +119,7 @@ function settingsClient(options: {
     addFolder: never,
     workflowSource: never,
     saveWorkflowSource: never,
+    createWorkflow: async () => ({ kind: 'refused', code: 'other' }) as const,
     checkWorkflow: async () => undefined,
     editor: async () => undefined,
     editWorkflow: never,

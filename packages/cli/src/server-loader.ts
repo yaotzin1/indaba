@@ -1,4 +1,6 @@
 import type {
+  CreateWorkflowRequest,
+  CreateWorkflowResponse,
   EditorResponse,
   EditWorkflowRequest,
   Logger,
@@ -96,6 +98,7 @@ export type UiAssistantControl = CliAssistantControl;
 export interface UiWorkflowStore {
   read(id: string): Promise<WorkflowSourceResponse>;
   save(id: string, request: SaveWorkflowSourceRequest): Promise<SaveWorkflowSourceResponse>;
+  create?(request: CreateWorkflowRequest): Promise<CreateWorkflowResponse>;
   check(text: string): WorkflowCheckResponse;
 }
 

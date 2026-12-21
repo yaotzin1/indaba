@@ -161,6 +161,7 @@ export function createRegistryHub(options: RegistryHubOptions): RegistryHub {
   const finder: WorkflowFinder = {
     list: async () => (await covering()).finder.list(),
     find: async (id) => (await covering()).finder.find(id),
+    refresh: async () => (await covering()).finder.refresh?.(),
   };
 
   const viewOfRoot = async (folder: string): Promise<RegistryRootView> => ({

@@ -2164,3 +2164,90 @@ button.brick:hover:not(:disabled) {
 .assistant-context input[type="text"] {
   width: min(100%, 32rem);
 }
+
+.new-workflow {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+.new-workflow input {
+  width: min(32rem, 100%);
+}
+
+.assistant-working {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--brand);
+}
+.assistant-spinner {
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid var(--line);
+  border-top-color: var(--brand);
+  border-radius: 50%;
+  animation: assistant-spin 0.9s linear infinite;
+}
+@keyframes assistant-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .assistant-spinner {
+    animation: none;
+  }
+}
+.assistant-question {
+  border-left: 3px solid var(--brand);
+  background: var(--brand-wash);
+  border-radius: 0 var(--r-item) var(--r-item) 0;
+  padding: 10px 14px;
+}
+/* On a wide screen the assistant stands beside the form, the graph or the source, and scrolls by itself. */
+@media (min-width: 1100px) {
+  main:has(.with-assistant) {
+    max-width: none;
+    padding-right: calc(min(440px, 36vw) + 40px);
+  }
+  .with-assistant > .panel.assistant {
+    position: fixed;
+    top: 76px;
+    right: 16px;
+    bottom: 16px;
+    width: min(440px, 36vw);
+    margin: 0;
+    overflow: auto;
+    z-index: 5;
+    /* The rows keep their own height; the rest of the column stays free. */
+    align-content: start;
+  }
+  /* Beside the assistant the graph has no room for three columns: the step's settings go under the canvas. */
+  .with-assistant .graph-studio {
+    grid-template-columns: 12rem minmax(0, 1fr);
+  }
+  .with-assistant .graph-studio > :nth-child(3) {
+    grid-column: 1 / -1;
+  }
+}
+
+/* The graph over the whole window; beside the assistant where that stands on the right. */
+.graph-editor.expanded {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  margin: 0;
+  padding: 16px;
+  overflow: auto;
+  background: var(--bg);
+  align-content: start;
+}
+@media (min-width: 1100px) {
+  .with-assistant .graph-editor.expanded {
+    right: calc(min(440px, 36vw) + 32px);
+  }
+  .with-assistant > .panel.assistant {
+    z-index: 11;
+  }
+}

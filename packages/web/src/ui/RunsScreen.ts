@@ -34,6 +34,8 @@ export interface RunsScreenProps {
   readonly pollMs?: number;
   /** Opens a workflow's source view; without it the panel offers no Edit. */
   readonly onEdit?: (workflowId: string) => void;
+  /** Starts a new workflow; absent where the server writes no workflow. */
+  readonly onNew?: () => void;
 }
 
 function runColumns(clock: Clock, navigate: Navigate): GridwrightColumn<RunSummary>[] {
@@ -144,6 +146,9 @@ export function RunsScreen(props: RunsScreenProps): ReactElement {
       'div',
       { className: 'title-row' },
       h('h2', { id: 'page-title' }, messages.runs.title),
+      props.onNew === undefined
+        ? null
+        : h('button', { type: 'button', onClick: props.onNew }, messages.runs.newWorkflow),
       props.canRun === true
         ? h(
             'button',
