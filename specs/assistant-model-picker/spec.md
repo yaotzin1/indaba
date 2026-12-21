@@ -28,10 +28,11 @@ names and the model names. A person who has `claude` installed and logged in see
   network call and never reads or repeats the value of a key.
 - [x] AC-03. A program is looked for only in the folders `PATH` writes in full and that lie outside every served root, and
   the model is started with a `PATH` that holds no folder of a served project, a profile of the file included.
-- [x] AC-04. Offered: the `claude` program through the `claude-code` runner; `openrouter` when `OPENROUTER_API_KEY` is set;
+- [x] AC-04. Offered: the `claude` program through the `claude-code` runner; the `agy` program through the `antigravity`
+  runner; `openrouter` when `OPENROUTER_API_KEY` is set;
   each endpoint configured with `INDABA_OPENAI_COMPAT_<NAME>_BASE_URL`.
-- [x] AC-05. Listed as found and not offered, with the reason: `gemini`, `opencode`, `codex` and `agy`, because Indaba cannot
-  show that they run without their own tools; and a `claude` that exists only as a `.cmd` or `.bat` file, which Indaba
+- [x] AC-05. Listed as found and not offered, with the reason: `gemini`, `opencode` and `codex`, because Indaba cannot
+  show that they run without their own tools; and a `claude` or `agy` that exists only as a `.cmd` or `.bat` file, which Indaba
   cannot start. An agent is never offered through a preset that downloads with `npx`.
 - [x] AC-06. The model is the tool's own default unless the person types a name. A service with no default model needs one.
   A name is at most 128 characters of letters, digits, `.`, `_`, `-`, `:`, `/` and `@`, and does not start with `-`.
@@ -47,7 +48,7 @@ names and the model names. A person who has `claude` installed and logged in see
 
 - Model lists are not queried from a tool or a service.
 - The terminal panel of the assistant is `AE-5`.
-- `gemini`, `opencode`, `codex` and `agy` are not made usable here; each needs its own proof of a call without tools.
+- `gemini`, `opencode` and `codex` are not made usable here; each needs its own proof of a call without tools.
 
 ## 5. Behaviour on failure
 
@@ -81,7 +82,12 @@ Decided on 2026-12-21 by a council run with Indaba (`security_reviewer` and `pro
 configuration command.
 
 - **C-01.** Detected choices are offered for the session only. They are saved only by the command of AC-09.
-- **C-02.** `claude` is the only local agent offered, because it is the only one with a verified call without tools.
+- **C-02.** `claude` and `agy` are the local agents offered. The council first offered `claude` only; the maintainer asked
+  for `agy`, which they use, to be offered and used.
+- **C-04.** A call without tools of `agy` passes deny rules through `--settings`, for that run only. Observed with 1.6.1
+  on Windows: reading a file, writing a file and running a command were refused, in a subagent too; `search_web` ran under
+  every rule tried, so the confirmation says that it can search the web. This is an exception to AC-10 of
+  `workflow-assistant`. No MCP tool and no browser action was seen to be called, so the rules for MCP and `execute_url` are not verified.
 - **C-03.** The command is `indaba settings assistant`, next to the existing `indaba settings`.
 
 ## Artifacts not written

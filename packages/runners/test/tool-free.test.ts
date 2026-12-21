@@ -1,9 +1,10 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { canRunWithoutTools, PermissionMode, type RunRequest } from '@indaba/core';
+import { canRunWithoutTools, PermissionLevel, PermissionMode, type RunRequest } from '@indaba/core';
 import { describe, expect, it } from 'vitest';
 import {
   AcpRunner,
+  AntigravityRunner,
   ClaudeRunner,
   CodexRunner,
   OpenClawRunner,
@@ -134,5 +135,32 @@ describe('acp without tools', () => {
       clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
     });
     expect(agent.received[1]?.params).toMatchObject({ mcpServers: [] });
+  });
+});
+
+describe('antigravity without tools', () => {
+  class Seen extends AntigravityRunner {
+    args(extra: Partial<RunRequest>): readonly string[] {
+      return this.command({ prompt: 'p', workdir: '.', ...extra });
+    }
+  }
+
+  it('denies reading, writing, commands, pages and MCP for that run only, and keeps no extra argument', () => {
+    const runner = new Seen({ extraArgs: ['--dangerously-skip-permissions'] });
+    const args = runner.args({ withoutTools: true, permissionLevel: PermissionLevel.Read, model: 'm' });
+    expect(canRunWithoutTools(runner)).toBe(true);
+    expect(args).not.toContain('--dangerously-skip-permissions');
+    expect(args).not.toContain('--mode');
+    expect(args).toEqual(expect.arrayContaining(['--model', 'm', '-p=']));
+    const settings = JSON.parse(args[args.indexOf('--settings') + 1] ?? '{}');
+    expect(settings.allowNonWorkspaceAccess).toBe(false);
+    expect(settings.permissions.allow).toEqual([]);
+    for (const tool of ['read_file', 'write_file', 'command', 'read_url', 'execute_url', 'mcp']) {
+      expect(settings.permissions.deny).toContain(`${tool}(*)`);
+    }
+  });
+
+  it('leaves a run with tools as it was', () => {
+    expect(new Seen().args({})).not.toContain('--settings');
   });
 });

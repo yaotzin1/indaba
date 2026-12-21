@@ -32,8 +32,10 @@ describe('detectModels (AC-04, AC-05)', () => {
       programs: ['gemini', 'agy'],
       scriptOnly: ['claude', 'codex'],
     });
-    expect(choices).toEqual([]);
-    expect(unavailable.map((u) => u.label)).toEqual(['claude', 'gemini', 'codex', 'agy']);
+    expect(choices.map((c) => [c.id, c.runner])).toEqual([['found:antigravity', 'antigravity']]);
+    expect(unavailable.map((u) => u.label)).toEqual(['claude', 'gemini', 'codex']);
+    const scripts = detectModels({ ...none, scriptOnly: ['agy'] });
+    expect(scripts.unavailable[0]?.reason).toContain('.cmd');
     expect(unavailable[0]?.reason).toContain('.cmd');
     expect(unavailable[1]?.reason).toContain('without its own tools');
   });

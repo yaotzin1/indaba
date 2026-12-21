@@ -55,6 +55,17 @@ export function detectModels(facts: MachineFacts): Detection {
   } else if (facts.scriptOnly.includes('claude')) {
     unavailable.push({ label: 'claude', reason: SCRIPT });
   }
+  if (facts.programs.includes('agy')) {
+    choices.push({
+      id: 'found:antigravity',
+      label: 'Antigravity (agy) on this computer',
+      kind: 'agent',
+      runner: 'antigravity',
+      needsModel: false,
+    });
+  } else if (facts.scriptOnly.includes('agy')) {
+    unavailable.push({ label: 'agy', reason: SCRIPT });
+  }
   if (facts.openRouterKey) {
     choices.push({
       id: 'found:openrouter',
@@ -76,7 +87,11 @@ export function detectModels(facts: MachineFacts): Detection {
     });
   }
   for (const program of ASSISTANT_PROGRAMS) {
-    if (program !== 'claude' && (facts.programs.includes(program) || facts.scriptOnly.includes(program))) {
+    if (
+      program !== 'claude' &&
+      program !== 'agy' &&
+      (facts.programs.includes(program) || facts.scriptOnly.includes(program))
+    ) {
       unavailable.push({ label: program, reason: NOT_PROVEN });
     }
   }

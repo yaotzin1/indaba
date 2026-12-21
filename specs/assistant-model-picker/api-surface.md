@@ -42,3 +42,6 @@ the same service gets a number.
 | Option | Old default | New default |
 | :--- | :--- | :--- |
 | assistant without `assistant.yml` | off | detected models are offered, none preselected |
+
+`AntigravityRunner` of `@indaba/runners` now implements `ToolFreeCapable` (minor). A `withoutTools` run of it may still
+search the web.
