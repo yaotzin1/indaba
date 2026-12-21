@@ -22,11 +22,15 @@ if (!fs.existsSync(file)) {
     process.exit(1);
 }
 const chunks = [];
+let cut = false;
 for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
     if (!line.trim()) continue;
     try {
         const record = JSON.parse(line);
-        if (record.type === 'output' && typeof record.text === 'string') chunks.push(record.text);
+        if (record.type === 'output' && typeof record.text === 'string') {
+            chunks.push(record.text);
+            cut ||= record.cut === true;
+        }
     } catch {
         // a line cut off at the 2 MiB limit of the events file
     }
@@ -36,3 +40,4 @@ if (chunks.length === 0) {
     process.exit(1);
 }
 process.stdout.write(`${chunks.join('')}\n`);
+if (cut) process.stdout.write('\n(This reply is incomplete: the trace shortens a long one.)\n');

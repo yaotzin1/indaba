@@ -1,20 +1,188 @@
 # Cookbook: review every change, in a hook and in CI
 
-Indaba is not a CI system, but a review is one goal for one or two agents, and `indaba quick` runs it without a
-workflow file. This page shows the same review in two places: **before a commit** (a git hook) and **on every pull
-request** (GitHub Actions, one comment that says it was reviewed using Indaba). Both are examples to copy and change,
-not features: nothing here is built into `indaba`.
+Indaba is not a CI system, but a review is a goal for one or more agents, and Indaba runs it. This page starts with a
+real one, a review of a large pull request of this repository, and then shows the two automatic forms of the same idea:
+**before a commit** (a git hook) and **on every pull request** (GitHub Actions). All of them are examples to copy and
+change, not features: nothing here is built into `indaba`.
 
-You need `indaba@next` (`0.5.0-alpha.0` or later: `indaba quick` is not in `latest` yet) and an agent that runs
-without you sitting at it.
+## The real example: pull request 260
 
-## The recipe, wherever it runs
+[Pull request 260](https://github.com/yaotzin1/indaba/pull/260) added the workflow assistant to the engine, the server,
+the command line and the web page: 52 files and a diff of about 7,000 lines. That is too much for one agent reading one
+file, so the reading was split between three agents, and a fourth tried to refute what they found. It was run on
+2026-12-21.
+
+| Step | Runner | Looked at |
+| :--- | :--- | :--- |
+| `security` | `claude-code` | the server and the command line |
+| `engine` | `antigravity` | the engine and the core |
+| `web` | `claude-code` | the web page and the documentation |
+| `verify` | `claude-code` | every finding of the three, against the source |
+
+### 1. Get the change
+
+```bash
+git fetch origin
+git switch <the pull request's branch>
+mkdir -p .indaba/review
+git diff origin/main...HEAD > .indaba/review/pr.diff
+```
+
+`.indaba/` is gitignored. The run of pull request 260 also wrote one diff for each area, so that each reviewer read
+only its part.
+
+### 2. The workflow
+
+[`examples/review/pull-request-team.workflow.ai.yml`](../examples/review/pull-request-team.workflow.ai.yml) is the
+workflow of this run with the areas made general. Its parts that matter:
+
+```yaml
+defaults:
+  permissions: { level: read }          # nobody changes a file
+
+steps:
+  - id: "security"                      # two more reviewers look like this one
+    role: "security"
+    board: { post: [note] }             # one line per finding, carried by the engine
+    goal: >-
+      ... Post at most 8, one line each, most severe first, exactly as
+      "BOARD note: <path>:<line> | high|medium|low | <what goes wrong, with what input, and the fix>".
+
+  - id: "verify"
+    depends_on: ["security", "logic", "usage"]
+    role: "verifier"
+    board: { read: { kinds: [note] }, digest_chars: 20000 }
+    goal: >-
+      ... Try to refute each one by reading the source. Drop findings that are wrong, speculative, duplicated or only
+      stylistic. ... Reply with one JSON array.
+```
+
+The verifier matters: it is asked to disprove, not to agree, and it reads the source again. See
+[the board](workflow-format.md#the-board-notes-between-steps) and [permissions](workflow-format.md#permissions).
+
+### 3. Run it
+
+```bash
+indaba run examples/review/pull-request-team.workflow.ai.yml --parallel 3 -v
+```
+
+```text
+  security       RUNNING -> VALIDATING
+    invoke_agent claude-code: $0.7778
+  engine         RUNNING -> VALIDATING
+  web            RUNNING -> VALIDATING
+    invoke_agent claude-code: $0.6195
+  verify         RUNNING -> VALIDATING
+    invoke_agent claude-code: $0.6899
+Task task-3a7dbe45 finished: COMPLETED (trace 4c81c27a9061e77a46be564d50904990)
+```
+
+The run took about 10 minutes. The three `claude-code` calls cost 2.09 USD together. The cost of the `antigravity`
+call is unknown, because that runner does not report it.
+
+### 4. What it found
+
+21 findings were left: 8 high, 10 medium and 3 low. Three of them, shortened:
+
+- **high:** a call at `read` over ACP still allowed `fetch`, so a document with planted instructions could have sent
+  local file content out.
+- **high:** closing a session during a call removed its temporary folder with nothing to catch a failure, which could
+  end `indaba ui`.
+- **medium:** the prompt asked the model for up to 6 options and 32-character ids, while the check allowed 5 and 20.
+
+All of them are in [the posted review](https://github.com/yaotzin1/indaba/pull/260#pullrequestreview-6436554540).
+A sample was checked against the source before posting. The others rest on the agents' reading, and no test was run
+for the review.
+
+### 5. Post it
+
+Indaba does not write to GitHub, so this step is yours. The verifier's JSON becomes one review with inline comments:
+
+```bash
+gh api repos/<owner>/<repo>/pulls/<number>/reviews --input review.json
+```
+
+```json
+{
+  "commit_id": "<the commit that was reviewed>",
+  "event": "COMMENT",
+  "body": "## Reviewed with Indaba\n\nWho reviewed, what was checked and what was not.",
+  "comments": [
+    { "path": "packages/engine/src/assistant/session.ts", "line": 235, "side": "RIGHT",
+      "body": "**high**: ...\n\n_Reviewed with Indaba_" }
+  ]
+}
+```
+
+GitHub accepts an inline comment only on a line that the pull request's diff contains. In this run 18 findings were
+inline, and 3 went into the review's body because their file was not part of the pull request. Every comment ended with
+"Reviewed with Indaba", so a reader knows that a machine wrote it and can weigh it as such.
+
+### 6. Fix what it found
+
+The same run folder then held a second workflow, which gave the findings back to agents. The verifier's JSON was saved
+as `.indaba/review/findings.json`, and three `claude-code` builders took one part of the code each, one after another,
+followed by a shell step with the gates and a step that only reads:
+
+```yaml
+steps:
+  - id: "core"                          # then "cli" and "web", each with depends_on the one before
+    role: "builder"
+    permissions: { level: edit, fs: { write: ["packages/**", "docs/**", "specs/**"] }, terminal: allow }
+    goal: >-
+      Read .indaba/review/findings.json. Your part is every finding in packages/core and packages/engine. ...
+      Add a test that fails without each fix. Do not commit.
+
+  - id: "gate"
+    depends_on: ["web"]
+    runner: "shell"
+    commands: ["pnpm build", "pnpm qa"]
+    on_failure: { action: "retry_step", target: "web", max_retries: 2 }
+
+  - id: "check"
+    depends_on: ["gate"]
+    role: "checker"
+    permissions: { level: read }
+    goal: >-
+      Read .indaba/review/findings.json and check in the source whether each finding is fixed and tested. Reply with
+      only what is not fully fixed, or new defects the fixes introduced; otherwise reply ALL FIXED.
+```
+
+What happened is worth knowing before you copy it:
+
+- **The run ended `ESCALATED`.** The builders finished in about 20 minutes, but `pnpm qa` still failed after two
+  retries, so the `check` step never ran. A formatting error and one test that expected the old behaviour were left,
+  and both were fixed by hand. This is what a gate is for: the agents' work did not count until it passed.
+- **The five builder attempts cost 6.73 USD.** Two of them were the retries.
+- **The check was then run on its own.** With `antigravity` it stopped without a verdict. With `claude-code`
+  (0.60 USD) it found one finding only partly fixed and one new defect that a fix had introduced. Both were fixed.
+- **A fix can change behaviour.** Closing one finding meant that some runners are no longer offered to the assistant.
+  Read the diff as you would a colleague's, and say in the pull request what changed.
+
+The result is [one commit on the pull request](https://github.com/yaotzin1/indaba/pull/260) and
+[a comment](https://github.com/yaotzin1/indaba/pull/260#issuecomment-7906837378) that says what was done and what was
+not checked.
+
+### What to watch for
+
+- **A long reply is cut in the trace.** An `output` record of the events file holds 4,096 characters, and a record
+  that was shortened says `"cut": true`. The verifier's reply in this run was cut, and the full text had to be taken
+  from the agent's own session log. Ask for short findings, check `cut`, or let each step post to the board instead.
+- **A wrong field stops the run before any call.** The first try of this run put `digest_chars` under `board.read`
+  instead of under `board`, and the run refused the file. `indaba validate <file>` finds that without spending anything.
+
+## The same review, automatically
+
+For a small change one agent is enough, and `indaba quick` runs it without a workflow file. You need `indaba@next`
+(`0.5.0-alpha.0` or later: `indaba quick` is not in `latest` yet) and an agent that runs without you sitting at it.
+
+### The one-agent recipe
 
 1. Write the change to a file inside the project: `git diff --cached` for a commit, `git diff <base>...HEAD` for a
    pull request. `--file` and `--goal-file` must be inside the project, so use `.indaba/review/` (it is gitignored).
 2. Run `indaba quick "<goal>" --agent <runner>[:<model>] --file <the diff>`. The agent reads at `read`: it can change
    nothing and run nothing.
-3. Take the reply from the run's trace. A single agent's reply is printed among the status
+3. Take the reply from the run's trace, which shortens a long one (the script says so). A single agent's reply is printed among the status
    lines, so [`examples/review/review-output.mjs`](../examples/review/review-output.mjs) reads
    the `output` records of `.indaba/traces/<trace id>.events.jsonl` (the trace id is on the run's last line).
 4. Decide what to do with it: print it, post it, or refuse the commit.
@@ -26,7 +194,7 @@ Three things that held when this was tried (2026-12-10, `claude-code`, a 9-line 
   answered that there was nothing to review. Skip empty and very long diffs before you call (both examples do).
 - The cost is printed with `-v` where the runner reports it; a runner that does not report cost shows it as unknown.
 
-## Before a commit: a git hook
+### Before a commit: a git hook
 
 [`examples/review/pre-commit`](../examples/review/pre-commit) reviews what is staged and prints the review. Copy it and
 `review-output.mjs` to `scripts/`, then install it:
@@ -52,7 +220,7 @@ What it does and does not do:
 - A hook installed in `.git/hooks` is not shared by a clone. To share one, keep it in the repository and point
   `core.hooksPath` at it (this repository's own `scripts/install-hooks.mjs` does that for its gates).
 
-## On every pull request: GitHub Actions
+### On every pull request: GitHub Actions
 
 Save this as `.github/workflows/indaba-review.yml`. The key is a repository secret, and the runner is `openrouter`
 because a hosted runner has no agent CLI signed in (a CLI agent works too once the job installs it and supplies its
