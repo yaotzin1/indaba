@@ -172,6 +172,9 @@ describe('the warning about Copilot (specs/assistant-own-agent, AC-05)', () => {
     const copilot = await run('a\ncopilot\n--acp\nn\n');
     expect(copilot.out).toContain('reads files without asking, also outside the project folder');
     expect(copilot.out).toContain('counted against your Copilot plan');
+    expect(copilot.out).toContain('is recommended');
+    const opencode = await run('a\nx\n\nn\n', [], detection, () => '/opt/opencode');
+    expect(opencode.out).toContain('Warning about OpenCode');
     const other = await run('a\nmine\n\nn\n', [], detection, () => '/opt/mine');
     expect(other.out).not.toContain('Warning about');
   });

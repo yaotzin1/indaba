@@ -17,6 +17,8 @@ had to write the profile file by hand.
 - [x] AC-05. For Copilot CLI, a warning is shown before the yes in the terminal and before the confirmation in the web
   view: it reads files without asking, also outside the project; requests count against the plan and Indaba shows no
   cost; its ACP support is a public preview.
+- [x] AC-06. The warning, and one for OpenCode, says that using it is possible and what is recommended instead; the docs
+  say the same. The OpenCode one rests on its documentation and was not tried.
 
 ## Clarifications
 

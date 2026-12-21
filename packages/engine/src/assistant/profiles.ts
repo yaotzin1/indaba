@@ -195,15 +195,25 @@ export type AddedProfiles =
  * The profiles file with `profiles` added (specs/assistant-model-picker, AC-09). What the file holds, comments included,
  * is kept; a profile whose name, or runner and model, is already there is left out; a file with problems is not changed.
  */
+const COPILOT_NOTICE =
+  'Warning about GitHub Copilot CLI: it reads files without asking, also outside the project folder; each request is counted against your Copilot plan, and Indaba cannot show its cost; GitHub calls its ACP support a public preview';
+const OPENCODE_NOTICE =
+  'Warning about OpenCode: its documentation says it allows most actions without asking, which Indaba cannot hold back; it has not been tried with the assistant';
+const RECOMMENDED =
+  'Using it is possible; Claude Code, Antigravity or a model service such as OpenRouter is recommended';
+
 /**
  * What a person should know about an agent before content goes to it, beyond what is true of any agent
  * (specs/assistant-own-agent, AC-05). `undefined` when nothing is known. It reports, and changes nothing about the call.
  */
 export function agentNotice(command: readonly string[] | undefined): string | undefined {
-  const file = command?.[0]?.split(/[\\/]/).pop();
-  return file !== undefined && /^copilot(\.exe)?$/i.test(file)
-    ? 'Warning about GitHub Copilot CLI: it reads files without asking, also outside the project folder; each request is counted against your Copilot plan, and Indaba cannot show its cost; GitHub calls its ACP support a public preview'
-    : undefined;
+  const file = command?.[0]
+    ?.split(/[\\/]/)
+    .pop()
+    ?.replace(/\.exe$/i, '')
+    .toLowerCase();
+  const notice = file === 'copilot' ? COPILOT_NOTICE : file === 'opencode' ? OPENCODE_NOTICE : undefined;
+  return notice === undefined ? undefined : `${notice}. ${RECOMMENDED}`;
 }
 
 export function addProfiles(text: string | undefined, profiles: readonly AssistantProfile[]): AddedProfiles {

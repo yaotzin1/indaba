@@ -38,6 +38,13 @@ canvas** gives the graph the whole window, beside the assistant where it is open
 a request runs the panel says so and counts the seconds, and a browser tab you have left is marked when the answer
 arrives.
 
+## Which to use
+
+**Recommended: Claude Code, Antigravity (`agy`), or a model service** such as OpenRouter or your own OpenAI-compatible
+endpoint. The assistant offers these itself. A model service has no tools at all, Claude Code is called without tools,
+and Antigravity is called without them except web search. Other agents, such as GitHub Copilot CLI, OpenCode or Codex,
+can be added as your own, but Indaba cannot show what they do without asking, so use them only if you accept that.
+
 ## An agent of your own
 
 For an agent Indaba does not know, run `indaba settings assistant` and answer `a`. It asks for the program (a name on
@@ -47,6 +54,12 @@ the program must be an `.exe`, so an npm install of a CLI, which leaves a `.cmd`
 GitHub.Copilot` gives an `.exe`). The saved agent also
 appears in the web view. Indaba refuses what the agent asks permission for; what it does without asking is not held back. **Copilot CLI 1.0.129 reads files without asking, also outside the project
 folder**; a request to write a file or run a command was refused.
+
+### Before you use OpenCode
+
+Its [permissions documentation](https://opencode.ai/docs/permissions/) says most actions are allowed by default, so it may
+read, change files and run commands without asking. Indaba has not tried it with the assistant. Set its own permissions
+first if you add it; Indaba does not change them.
 
 ### Before you use GitHub Copilot CLI
 
