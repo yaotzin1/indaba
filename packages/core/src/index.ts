@@ -1,5 +1,21 @@
+export type {
+  AssistantAcceptRequest,
+  AssistantAcceptResponse,
+  AssistantAnswerRequest,
+  AssistantContextRequest,
+  AssistantContextResponse,
+  AssistantDisclosure,
+  AssistantDocumentInput,
+  AssistantMessageRequest,
+  AssistantPackResponse,
+  AssistantProfilesResponse,
+  AssistantProfileView,
+  AssistantTurnResponse,
+  StartAssistantRequest,
+  StartAssistantResponse,
+} from './assistant/contract.js';
 export type { ImpactReason } from './assistant/impact.js';
-export { classifyEdit } from './assistant/impact.js';
+export { changedGuardTypes, classifyEdit } from './assistant/impact.js';
 export { MAX_CONTEXT_CHARS, MAX_PACK_CHARS, MAX_QUESTIONS_PER_REQUEST } from './assistant/limits.js';
 export type { AssistantQuestion, AssistantReply, ProposedEdit } from './assistant/reply.js';
 export { parseAssistantReply } from './assistant/reply.js';
@@ -64,6 +80,8 @@ export {
 } from './extension/permissions.js';
 export type { StallCapable } from './extension/stall.js';
 export { isStallCapable } from './extension/stall.js';
+export type { ToolFreeCapable } from './extension/tools.js';
+export { canRunWithoutTools } from './extension/tools.js';
 export type {
   FileSinkSettings,
   GelfSinkSettings,

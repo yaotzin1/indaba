@@ -80,6 +80,23 @@ export {
 export { DISCUSSION_DIRECTORY, DiscussionStore, discussionOf } from './arbiter/discussions.js';
 export type { DecisionLedgerOptions, LedgerEntry, MemoKey } from './arbiter/ledger.js';
 export { DecisionLedger, LEDGER_DIRECTORY } from './arbiter/ledger.js';
+export type { Accepted, AcceptedChoice, AcceptRefused, EditImpact, Proposal } from './assistant/accept.js';
+export { impactOf, selectAccepted } from './assistant/accept.js';
+export type { AssistantCheck } from './assistant/apply.js';
+export { applyAll, applyEdit } from './assistant/apply.js';
+export type { ContextPack, PackSources } from './assistant/context-pack.js';
+export { buildContextPack } from './assistant/context-pack.js';
+export type { GuardExplanation } from './assistant/guard-text.js';
+export { explainGuard, UNKNOWN_GUARD_TEXT } from './assistant/guard-text.js';
+export type { AssistantProfile } from './assistant/profiles.js';
+export { MAX_PROFILES, parseAssistantProfiles } from './assistant/profiles.js';
+export type {
+  AssistantDocument,
+  AssistantRunners,
+  AssistantSessionOptions,
+  AssistantTurn,
+} from './assistant/session.js';
+export { AssistantSession, DATA_MARKER, DEFAULT_ASSISTANT_TIMEOUT_SECONDS } from './assistant/session.js';
 export type { ProjectConfig, ResolvedOwnership, ResolvedParallel } from './config/project-config.js';
 export {
   DEFAULT_CONTEST_TIMEOUT_SECONDS,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyEdit } from '../src/index.js';
+import { changedGuardTypes, classifyEdit } from '../src/index.js';
 
 const draft = {
   steps: [
@@ -26,10 +26,19 @@ describe('edits that weaken a workflow are accepted one by one (AC-13)', () => {
 
   it('marks the removal of an arbiter, also with its step', () => {
     expect(reasons({ op: 'remove', path: ['steps', 0, 'arbiter'], reason: 'r' })).toEqual(['arbiter']);
-    expect(reasons({ op: 'removeStep', id: 'code', reason: 'r' })).toEqual(['arbiter']);
+    expect(reasons({ op: 'removeStep', id: 'code', reason: 'r' })).toEqual(['arbiter', 'isolation']);
   });
 
   it('leaves a step with nothing to lose unmarked', () => {
     expect(classifyEdit({ op: 'removeStep', id: 'note', reason: 'r' }, draft).highImpact).toBe(false);
+  });
+});
+
+describe('the guards an edit changes are named once each (AC-22)', () => {
+  it('names one type when the same edit changes it on two steps', () => {
+    const steps = (paths: string[]) => ({
+      steps: ['a', 'b'].map((id) => ({ id, runner: 'x', guards: [{ type: 'diff_within_scope', paths }] })),
+    });
+    expect(changedGuardTypes(steps(['src/**']), steps(['**']))).toEqual(['diff_within_scope']);
   });
 });

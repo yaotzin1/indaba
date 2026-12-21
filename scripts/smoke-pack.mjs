@@ -123,9 +123,9 @@ function publishedManifests() {
 
 /** What may ship: the build, the manifest, the readme and the licence; for @indaba/server, its page as well. */
 const SHIPS = [/^package\.json$/, /^README\.md$/, /^LICENSE$/, /^dist\/.+\.(js|d\.ts)(\.map)?$/];
-const SHIPS_TOO = { '@indaba/server': [/^page\/[\w./-]+$/] };
+const SHIPS_TOO = { '@indaba/server': [/^page\/[\w./-]+$/], indaba: [/^assistant-docs\/[\w.-]+$/] };
 const MUST_SHIP = {
-    indaba: ['dist/bin.js', 'dist/index.js'],
+    indaba: ['dist/bin.js', 'dist/index.js', 'assistant-docs/workflow-format.md'],
     '@indaba/server': ['dist/index.js', 'page/index.html', 'page/THIRD-PARTY-LICENSES.txt'],
 };
 

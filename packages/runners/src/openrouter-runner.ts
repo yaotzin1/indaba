@@ -1,4 +1,4 @@
-import type { PermissionCapability, PermissionCapable, Runner } from '@indaba/core';
+import type { PermissionCapability, PermissionCapable, Runner, ToolFreeCapable } from '@indaba/core';
 import {
   DEFAULT_TIMEOUT_SECONDS,
   PermissionLevel,
@@ -78,8 +78,10 @@ function checkBaseUrl(raw: string, label: string): string {
  * content is. Throws RunnerUnavailableError, so a workflow can fall back, only when nothing has been
  * run: no key, no model, a rejected key, or no response at all.
  */
-export class OpenAiCompatibleRunner implements Runner, PermissionCapable {
+export class OpenAiCompatibleRunner implements Runner, PermissionCapable, ToolFreeCapable {
   readonly name: string;
+  /** The request carries the prompt as one message and no tool definition (specs/workflow-assistant, AC-10). */
+  readonly canRunWithoutTools = true;
   /** Names the service and the variable it needs; never its address or its key. */
   readonly description: string;
   // A private field: invisible to JSON.stringify, inspection and structured logging.

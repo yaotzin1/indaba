@@ -30,6 +30,11 @@ export interface RunRequest {
    * level, which keeps its runner's behaviour. Runners that do not implement `PermissionCapable` ignore it.
    */
   readonly permissionLevel?: PermissionLevel;
+  /**
+   * Ask for a call in which the model uses no tool and reads no file (specs/workflow-assistant, AC-10). Only a runner
+   * that declares `ToolFreeCapable` honours it; a caller checks with `canRunWithoutTools` before it relies on it.
+   */
+  readonly withoutTools?: boolean;
   /** Which agent an agent-protocol runner should start; other runners ignore it. */
   readonly agent?: AgentSpec;
   /**

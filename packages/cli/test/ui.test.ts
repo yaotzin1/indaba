@@ -127,6 +127,7 @@ describe('indaba ui', () => {
         workflowStore: expect.anything(),
         workflowEditor: expect.anything(),
         registry: expect.anything(),
+        assistant: expect.anything(),
         graph: expect.any(Function),
         graphSettings: expect.anything(),
       },

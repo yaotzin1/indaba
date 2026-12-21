@@ -985,5 +985,134 @@ export const messages = {
       'A collector credential is entered as the name of an environment variable. Its value is never shown, sent or saved.',
   },
 
+  assistant: {
+    title: 'Workflow assistant',
+    open: 'Open the assistant',
+    close: 'Close the assistant',
+    loading: 'Looking for assistant profiles...',
+    offTitle: 'The assistant is off',
+    offBody:
+      'It has no profile to talk to. Add one to the file assistant.yml in the indaba folder of your user configuration folder, then reload this page. A profile names an agent on this computer or a service, and a service key stays in an environment variable.',
+    offProblems: (n: number): string =>
+      n === 1 ? 'The profiles file has one problem:' : `The profiles file has ${n} problems:`,
+    unreachable: 'The assistant could not be reached. Try again in a moment.',
+    profileLabel: 'Profile',
+    profileChoose: 'Choose a profile',
+    chooseProfileFirst: 'Choose a profile to see where your content would go.',
+    profileKind: (kind: 'agent' | 'service', runner: string, model: string | undefined): string =>
+      `${kind === 'agent' ? 'agent on this computer' : 'service'} through ${runner}${model === undefined ? '' : `, model ${model}`}`,
+    includePack: 'Send the Indaba documentation, schema and catalog with each question',
+    packView: 'Show what the documentation pack holds',
+    packHide: 'Hide the documentation pack',
+    packLoading: 'Reading the pack...',
+    packSummary: (chars: number, parts: readonly string[], omitted: readonly string[]): string =>
+      `${chars} characters from ${parts.join(', ')}${omitted.length === 0 ? '' : `. Left out to fit: ${omitted.join(', ')}`}.`,
+    documentsTitle: 'Documents you add',
+    documentsNone: 'No document is added.',
+    documentName: 'Name of the pasted document',
+    documentText: 'Pasted text',
+    documentAddText: 'Add the pasted text',
+    documentPath: 'Or a file of this project, by its path',
+    documentAddPath: 'Add the file',
+    documentRemove: (name: string): string => `Remove ${name}`,
+    disclosureTitle: 'Where your content goes',
+    disclosure: (
+      profile: string,
+      where: string,
+      pack: number | 'unknown' | 'none',
+      names: readonly string[],
+    ): string => {
+      const packText =
+        pack === 'none'
+          ? ''
+          : pack === 'unknown'
+            ? ' The documentation pack is sent too, and its size is not known yet.'
+            : ` The documentation pack adds ${pack} characters.`;
+      const added = names.length === 0 ? '' : ` Added documents: ${names.join(', ')}.`;
+      return `Your messages and the text of this draft go to ${where} (profile ${profile}).${packText}${added} Nothing is stored by Indaba.`;
+    },
+    confirm: 'I understand where this content goes',
+    start: 'Start the conversation',
+    starting: 'Starting...',
+    needsConfirm: 'Confirm where the content goes before you start.',
+    changeContext: 'Change the documents or the pack',
+    keepContext: 'Keep them as they are',
+    changedContext: 'The documents or the pack changed. Confirm again to continue.',
+    applyContext: 'Apply the change and confirm',
+    messageLabel: 'What should the workflow do differently?',
+    send: 'Send',
+    sending: 'Waiting for the assistant...',
+    cancel: 'Cancel the call',
+    forget: 'Forget this conversation',
+    you: 'You',
+    assistantSays: 'Assistant',
+    cancelled: 'The call was cancelled. The draft is unchanged.',
+    failed: (why: string): string => `The call failed: ${why} The draft is unchanged.`,
+    refusal: (reason: string): string => `The assistant declined: ${reason}`,
+    explanation: 'The assistant explains',
+    questionTitle: 'The assistant asks',
+    recommended: ' (recommended)',
+    otherwiseLabel: 'If you do not choose',
+    answer: 'Answer',
+    answerOwn: 'Or answer in your own words',
+    proposalTitle: 'Proposed changes',
+    proposalNone: 'The assistant proposes no change.',
+    diffTitle: 'What the draft would look like',
+    diffUnavailable: 'The changes cannot be previewed on this draft.',
+    diffSame: 'The draft would not change.',
+    stale: 'The draft changed after this proposal. Ask again before you accept anything.',
+    invalid: (n: number): string =>
+      n === 1
+        ? 'This proposal does not make a valid workflow: one problem.'
+        : `This proposal does not make a valid workflow: ${n} problems.`,
+    reason: (text: string): string => `Why: ${text}`,
+    highImpact: 'High impact',
+    highImpactNote: 'Review this change by itself and tick it if you want it. It is not part of accept all.',
+    highImpactTitle: 'High-impact changes',
+    changesTitle: 'Changes',
+    otherChangesTitle: 'Other changes',
+    valueLabel: (n: number): string => `The value of change ${n}`,
+    chooseHighImpact: (n: number): string => `Include high-impact change ${n}`,
+    impactWords: {
+      permissions: 'changes what the agent may do',
+      mcp: 'changes the tools the agent can reach',
+      shell_command: 'changes a command that will be run',
+      runner: 'changes which runner or agent a step uses',
+      guard_changed: 'removes or weakens a guard',
+      arbiter: 'changes who decides a debate',
+      isolation: 'changes how a step is isolated',
+      gate_approves: 'changes who approves at a gate',
+    },
+    fullSentence: "this step's agent can change anything and run anything and nobody approves it",
+    fullAccess: (sentence: string): string => `With this change ${sentence}.`,
+    guardChecks: (type: string, checks: string, not: string): string =>
+      `${type} checks ${checks} It does not check ${not}`,
+    guardUnknown: (type: string): string => `${type}: Indaba does not know what this guard checks.`,
+    acceptAll: 'Accept all except high-impact changes',
+    acceptChosen: 'Accept the chosen changes',
+    discard: 'Discard the proposal',
+    chooseEdit: (n: number): string => `Include change ${n}`,
+    accepted: (n: number): string =>
+      n === 1 ? 'One change was applied to the draft.' : `${n} changes were applied to the draft.`,
+    notApplied:
+      'The changes were not applied: the draft changed or could not be edited. Ask again if you still want them.',
+    leftOut: (n: number): string =>
+      n === 1
+        ? 'One change of the proposal was not applied. Ask again if you still want it.'
+        : `${n} changes of the proposal were not applied. Ask again if you still want them.`,
+    discarded: 'The proposal was discarded.',
+    usage: (tokens: number | undefined, cost: number | undefined): string =>
+      `Tokens: ${tokens === undefined ? 'unknown' : tokens}. Cost: ${cost === undefined ? 'unknown' : `$${cost.toFixed(4)}`}.`,
+    editWords: {
+      set: (path: string): string => `Set ${path}`,
+      remove: (path: string): string => `Remove ${path}`,
+      addStep: (id: string, after: string | undefined): string =>
+        after === undefined ? `Add the step ${id} at the start` : `Add the step ${id} after ${after}`,
+      removeStep: (id: string): string => `Remove the step ${id}`,
+      moveStep: (id: string, after: string | undefined): string =>
+        after === undefined ? `Move the step ${id} to the start` : `Move the step ${id} after ${after}`,
+    },
+  },
+
   reconnecting: 'The connection dropped. Reconnecting; what you see is the last known state.',
 } as const;

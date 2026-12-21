@@ -5,6 +5,7 @@ import {
   type PermissionCapability,
   PermissionLevel,
   type StallCapable,
+  type ToolFreeCapable,
 } from '@indaba/core';
 import { AbstractCliRunner, type CliRunnerOptions, PreparedCommand } from './abstract-cli-runner.js';
 import { parseClaudeStream } from './claude-stream.js';
@@ -56,8 +57,10 @@ function choosesToolFilter(args: readonly string[]): boolean {
  * MCP servers are injected: written to a private temporary file passed with `--mcp-config`, with
  * `--strict-mcp-config` so the agent sees exactly the servers the workflow declared.
  */
-export class ClaudeRunner extends AbstractCliRunner implements McpCapable, StallCapable {
+export class ClaudeRunner extends AbstractCliRunner implements McpCapable, StallCapable, ToolFreeCapable {
   readonly name = 'claude-code';
+  /** A call without tools uses only documented flags of the CLI (specs/workflow-assistant, AC-10). */
+  readonly canRunWithoutTools = true;
   readonly description =
     'The Claude Code command line, one run per step; reads its answer, tokens and cost from the stream-json output.';
   private readonly binary: string;
@@ -147,10 +150,11 @@ export class ClaudeRunner extends AbstractCliRunner implements McpCapable, Stall
   }
 
   protected override async prepare(request: RunRequest): Promise<PreparedCommand> {
-    if (request.mcpServers === undefined || request.mcpServers.length === 0) {
+    const servers = request.withoutTools === true ? undefined : request.mcpServers;
+    if (servers === undefined || servers.length === 0) {
       return new PreparedCommand(this.build(request, undefined), [], [], request.prompt);
     }
-    const config = await McpConfigWriter.writeClaudeFile(request.mcpServers);
+    const config = await McpConfigWriter.writeClaudeFile(servers);
     return new PreparedCommand(
       this.build(request, config.file),
       [config.file],
@@ -165,7 +169,28 @@ export class ClaudeRunner extends AbstractCliRunner implements McpCapable, Stall
     return ['--output-format', 'stream-json', ...verbose];
   }
 
+  /**
+   * No built-in tool (`--tools ""`), no MCP server of the person (`--strict-mcp-config` with no `--mcp-config`) and no
+   * browser (`--no-chrome`). `extraArgs` is left out whole: any of it could give a tool back.
+   */
+  private buildWithoutTools(request: RunRequest): string[] {
+    return [
+      this.binary,
+      '-p',
+      ...(this.reportsUsage ? ['--output-format', 'stream-json', '--verbose'] : []),
+      '--tools',
+      '',
+      '--strict-mcp-config',
+      '--no-chrome',
+      ...(request.permissionLevel === undefined ? [] : this.levelArguments(request.permissionLevel)),
+      ...(request.model === undefined ? [] : ['--model', request.model]),
+    ];
+  }
+
   private build(request: RunRequest, mcpConfigFile: string | undefined): string[] {
+    if (request.withoutTools === true) {
+      return this.buildWithoutTools(request);
+    }
     // A written level comes last, so an embedder's extraArgs can never widen it (AC-07); with no level the legacy default stays.
     const permission =
       request.permissionLevel === undefined
