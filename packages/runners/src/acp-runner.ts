@@ -9,6 +9,7 @@ import type {
   PermissionCapable,
   Runner,
   SpanAttributes,
+  ToolFreeCapable,
 } from '@indaba/core';
 import {
   DEFAULT_TIMEOUT_SECONDS,
@@ -161,7 +162,13 @@ type Trip = 'timeout' | 'abort';
  * Throws RunnerUnavailableError only before the prompt has been written to the agent (it did not
  * start, speaks another protocol version, or needs a login). From then on every outcome is a result.
  */
-export class AcpRunner implements Runner, McpCapable, PermissionCapable {
+export class AcpRunner implements Runner, McpCapable, PermissionCapable, ToolFreeCapable {
+  /**
+   * In a call without tools the gate refuses every permission and file request and no MCP server is passed
+   * (specs/workflow-assistant, AC-10). What an agent does without asking Indaba is outside the gate.
+   * Typed `boolean` so a runner built on this one may say it cannot.
+   */
+  readonly canRunWithoutTools: boolean = true;
   /** Typed `string` so a runner built on this one may name itself (the OpenClaw runner does). */
   readonly name: string = 'acp';
   readonly description: string =
@@ -271,7 +278,9 @@ export class AcpRunner implements Runner, McpCapable, PermissionCapable {
     tempDir: string,
   ): Promise<RunResult> {
     const workdir = resolve(request.workdir);
-    const permissions = request.permissions;
+    const withoutTools = request.withoutTools === true;
+    // Without a block no file access is offered to the agent, and no file server exists to serve one.
+    const permissions = withoutTools ? undefined : request.permissions;
     const emit = (name: string, attributes?: SpanAttributes): void => request.onEvent?.(name, attributes);
 
     let files: AcpFileServer | undefined;
@@ -373,7 +382,14 @@ export class AcpRunner implements Runner, McpCapable, PermissionCapable {
       request: async (method, params) => {
         switch (method) {
           case 'session/request_permission':
-            return this.permissionAnswer(params, permissions, request.permissionLevel, workdir, emit);
+            return this.permissionAnswer(
+              params,
+              permissions,
+              request.permissionLevel,
+              workdir,
+              withoutTools,
+              emit,
+            );
           case 'fs/read_text_file':
             if (files === undefined) {
               throw new AcpRpcError(METHOD_NOT_FOUND, 'File access was not offered.');
@@ -438,7 +454,7 @@ export class AcpRunner implements Runner, McpCapable, PermissionCapable {
 
       const created = await connection.request('session/new', {
         cwd: workdir,
-        mcpServers: mcpServersFor(request.mcpServers ?? [], httpMcp),
+        mcpServers: mcpServersFor(withoutTools ? [] : (request.mcpServers ?? []), httpMcp),
       });
       sessionId = isRecord(created) ? str(created.sessionId) : undefined;
       if (sessionId === undefined) {
@@ -557,6 +573,7 @@ export class AcpRunner implements Runner, McpCapable, PermissionCapable {
     permissions: RunRequest['permissions'],
     level: RunRequest['permissionLevel'],
     workdir: string,
+    withoutTools: boolean,
     emit: (name: string, attributes?: SpanAttributes) => void,
   ): unknown {
     if (!isRecord(params) || !isRecord(params.toolCall)) {
@@ -570,7 +587,9 @@ export class AcpRunner implements Runner, McpCapable, PermissionCapable {
         )
       : undefined;
 
-    const decision = decidePermission(kind, locations, permissions, workdir, level);
+    const decision = withoutTools
+      ? 'rejected'
+      : decidePermission(kind, locations, permissions, workdir, level);
     const optionId = selectOption(parseOptions(params.options), decision);
     emit('indaba.acp.permission', {
       'acp.tool.kind': kind,

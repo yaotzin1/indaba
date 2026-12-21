@@ -28,11 +28,11 @@ const USAGE = { tokens: 12, costUsd: 0.01 };
 describe('the assistant client', () => {
   it('reads the profiles and sends the token', async () => {
     const { api, seen } = setup(200, {
-      profiles: [{ name: 'local', kind: 'agent', runner: 'claude', model: 'm' }],
+      profiles: [{ name: 'local', kind: 'agent', runner: 'claude', model: 'm', where: 'there' }],
       problems: [],
     });
     expect(await api.profiles()).toEqual({
-      profiles: [{ name: 'local', kind: 'agent', runner: 'claude', model: 'm' }],
+      profiles: [{ name: 'local', kind: 'agent', runner: 'claude', model: 'm', where: 'there' }],
       problems: [],
     });
     expect(seen[0]).toMatchObject({ url: '/api/v1/assistant/profiles', method: 'GET', auth: 'Bearer t0k' });
@@ -45,6 +45,23 @@ describe('the assistant client', () => {
   it('fails on a body it cannot read', async () => {
     await expect(setup(200, { profiles: 'no' }).api.profiles()).rejects.toBeInstanceOf(ApiFailure);
     await expect(setup(200, { text: 1 }).api.pack()).rejects.toBeInstanceOf(ApiFailure);
+  });
+
+  it('refuses a profile that does not say where the content goes (AC-14)', async () => {
+    const { api } = setup(200, {
+      profiles: [{ name: 'local', kind: 'agent', runner: 'claude' }],
+      problems: [],
+    });
+    await expect(api.profiles()).rejects.toBeInstanceOf(ApiFailure);
+  });
+
+  it('keeps the id of a proposal', async () => {
+    const { api } = setup(200, {
+      reply: { kind: 'proposal', summary: 's', edits: [] },
+      proposalId: 'p7',
+      usage: {},
+    });
+    expect(await api.message('s', { message: 'm', text: '' })).toMatchObject({ value: { proposalId: 'p7' } });
   });
 
   it('reads the pack', async () => {
@@ -167,12 +184,15 @@ describe('the assistant client', () => {
       edits: [{ op: 'removeStep', id: 'a' }],
       counts: { proposed: 2, accepted: 1, highImpactAccepted: 0 },
     });
-    expect(await api.accept('s', { text: '', indexes: [0], acceptedHighImpact: [] })).toMatchObject({
+    expect(
+      await api.accept('s', { proposalId: 'p1', text: '', indexes: [0], acceptedHighImpact: [] }),
+    ).toMatchObject({
       ok: true,
       value: { counts: { accepted: 1 } },
     });
     await expect(
       setup(200, { edits: [], counts: {} }).api.accept('s', {
+        proposalId: 'p1',
         text: '',
         indexes: [],
         acceptedHighImpact: [],

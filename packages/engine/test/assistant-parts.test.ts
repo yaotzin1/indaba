@@ -106,6 +106,11 @@ describe('parseAssistantProfiles (AC-03)', () => {
     });
   });
 
+  it('reports a YAML alias as a problem instead of throwing', () => {
+    const text = 'profiles:\n  - &a {name: a, kind: agent, runner: acp}\n  - *a\n';
+    expect(parseAssistantProfiles(text)).toEqual({ problems: [expect.stringContaining('aliases')] });
+  });
+
   it('is no profiles for an empty text, a comment or a file with no list', () => {
     expect(parseAssistantProfiles('')).toEqual({ profiles: [] });
     expect(parseAssistantProfiles('# nothing\n')).toEqual({ profiles: [] });

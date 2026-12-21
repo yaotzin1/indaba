@@ -997,6 +997,8 @@ export const messages = {
       n === 1 ? 'The profiles file has one problem:' : `The profiles file has ${n} problems:`,
     unreachable: 'The assistant could not be reached. Try again in a moment.',
     profileLabel: 'Profile',
+    profileChoose: 'Choose a profile',
+    chooseProfileFirst: 'Choose a profile to see where your content would go.',
     profileKind: (kind: 'agent' | 'service', runner: string, model: string | undefined): string =>
       `${kind === 'agent' ? 'agent on this computer' : 'service'} through ${runner}${model === undefined ? '' : `, model ${model}`}`,
     includePack: 'Send the Indaba documentation, schema and catalog with each question',
@@ -1017,12 +1019,18 @@ export const messages = {
     disclosure: (
       profile: string,
       where: string,
-      chars: number | undefined,
+      pack: number | 'unknown' | 'none',
       names: readonly string[],
-    ): string =>
-      `Your messages and the text of this draft go to ${where} (profile ${profile}).${chars === undefined ? '' : ` The documentation pack adds ${chars} characters.`}${names.length === 0 ? '' : ` Added documents: ${names.join(', ')}.`} Nothing is stored by Indaba.`,
-    whereOf: (kind: 'agent' | 'service', runner: string): string =>
-      kind === 'agent' ? `the agent ${runner} on this computer` : `the service of ${runner}`,
+    ): string => {
+      const packText =
+        pack === 'none'
+          ? ''
+          : pack === 'unknown'
+            ? ' The documentation pack is sent too, and its size is not known yet.'
+            : ` The documentation pack adds ${pack} characters.`;
+      const added = names.length === 0 ? '' : ` Added documents: ${names.join(', ')}.`;
+      return `Your messages and the text of this draft go to ${where} (profile ${profile}).${packText}${added} Nothing is stored by Indaba.`;
+    },
     confirm: 'I understand where this content goes',
     start: 'Start the conversation',
     starting: 'Starting...',
@@ -1059,7 +1067,12 @@ export const messages = {
         : `This proposal does not make a valid workflow: ${n} problems.`,
     reason: (text: string): string => `Why: ${text}`,
     highImpact: 'High impact',
-    highImpactNote: 'Review this change by itself. It is not part of accept all.',
+    highImpactNote: 'Review this change by itself and tick it if you want it. It is not part of accept all.',
+    highImpactTitle: 'High-impact changes',
+    changesTitle: 'Changes',
+    otherChangesTitle: 'Other changes',
+    valueLabel: (n: number): string => `The value of change ${n}`,
+    chooseHighImpact: (n: number): string => `Include high-impact change ${n}`,
     impactWords: {
       permissions: 'changes what the agent may do',
       mcp: 'changes the tools the agent can reach',
@@ -1075,14 +1088,18 @@ export const messages = {
     guardChecks: (type: string, checks: string, not: string): string =>
       `${type} checks ${checks} It does not check ${not}`,
     guardUnknown: (type: string): string => `${type}: Indaba does not know what this guard checks.`,
-    acceptOne: 'Accept this change by itself',
     acceptAll: 'Accept all except high-impact changes',
     acceptChosen: 'Accept the chosen changes',
     discard: 'Discard the proposal',
     chooseEdit: (n: number): string => `Include change ${n}`,
     accepted: (n: number): string =>
       n === 1 ? 'One change was applied to the draft.' : `${n} changes were applied to the draft.`,
-    acceptRefused: (why: string): string => `The changes were not applied: ${why}`,
+    notApplied:
+      'The changes were not applied: the draft changed or could not be edited. Ask again if you still want them.',
+    leftOut: (n: number): string =>
+      n === 1
+        ? 'One change of the proposal was not applied. Ask again if you still want it.'
+        : `${n} changes of the proposal were not applied. Ask again if you still want them.`,
     discarded: 'The proposal was discarded.',
     usage: (tokens: number | undefined, cost: number | undefined): string =>
       `Tokens: ${tokens === undefined ? 'unknown' : tokens}. Cost: ${cost === undefined ? 'unknown' : `$${cost.toFixed(4)}`}.`,

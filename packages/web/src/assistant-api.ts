@@ -153,6 +153,7 @@ function turnOf(body: unknown): AssistantTurnResponse {
   const guards = body['guards'];
   return {
     reply: replyOf(body['reply']),
+    ...(isText(body['proposalId']) ? { proposalId: body['proposalId'] } : {}),
     ...(body['validation'] === undefined ? {} : { validation: problemsOf(body['validation']) }),
     ...(Array.isArray(impact)
       ? {
@@ -288,6 +289,7 @@ export function createAssistantApi(options: AssistantApiOptions): AssistantApi {
             !isRecord(p) ||
             !isText(p['name']) ||
             !isText(p['runner']) ||
+            !isText(p['where']) ||
             (p['kind'] !== 'agent' && p['kind'] !== 'service')
           )
             throw unreadable();
@@ -295,6 +297,7 @@ export function createAssistantApi(options: AssistantApiOptions): AssistantApi {
             name: p['name'],
             kind: p['kind'],
             runner: p['runner'],
+            where: p['where'],
             ...(isText(p['model']) ? { model: p['model'] } : {}),
           };
         }),

@@ -15,6 +15,8 @@ export interface AssistantProfileView {
   readonly kind: 'agent' | 'service';
   readonly runner: string;
   readonly model?: string;
+  /** Plain words naming where the content goes, shown before the person confirms (AC-14). */
+  readonly where: string;
 }
 
 export interface AssistantProfilesResponse {
@@ -82,6 +84,8 @@ export interface AssistantAnswerRequest {
 
 export interface AssistantTurnResponse {
   readonly reply: AssistantReply;
+  /** Present with a proposal; accepting names it, so positions are never applied to another proposal. */
+  readonly proposalId?: string;
   readonly validation?: readonly WorkflowProblem[];
   readonly impact?: readonly { readonly index: number; readonly reasons: readonly ImpactReason[] }[];
   readonly guards?: readonly {
@@ -96,6 +100,7 @@ export interface AssistantTurnResponse {
 }
 
 export interface AssistantAcceptRequest {
+  readonly proposalId: string;
   readonly text: string;
   readonly indexes: readonly number[];
   readonly acceptedHighImpact: readonly number[];

@@ -147,8 +147,9 @@ function apply(draft: JsonValue, edit: ProposedEdit): JsonValue {
 // What the draft allows, runs and checks.
 
 interface StepFacts {
-  readonly runner: string;
-  readonly agent: JsonValue | undefined;
+  /** One entry per distinct chain of runners (primary and fallbacks) that may speak for the step. */
+  readonly runners: readonly string[];
+  readonly agents: readonly JsonValue[];
   readonly permissions: JsonValue | undefined;
   /** Whether the step itself names a runner or an agent, as opposed to taking its role's. */
   readonly ownRunner: boolean;
@@ -181,23 +182,97 @@ function guardFacts(draft: JsonValue, guard: JsonValue): string {
 
 const names = (value: JsonValue | undefined): readonly string[] => items(value).map(stable);
 
+function roleNamed(draft: JsonValue, name: JsonValue | undefined): JsonValue | undefined {
+  return typeof name === 'string' ? get(get(draft, 'roles'), name) : undefined;
+}
+
+/** A debate, as the parser reads it: it names a `decision_type` or other roles to consult. */
+function isDebate(step: JsonValue): boolean {
+  return get(step, 'decision_type') !== undefined || items(get(step, 'consensus_with')).length > 0;
+}
+
+const chain = (owner: JsonValue | undefined): string =>
+  stable([get(owner, 'runner') ?? null, ...items(get(owner, 'fallback_runners'))]);
+
+const distinct = (values: readonly string[]): readonly string[] => [...new Set(values)].sort();
+
+/**
+ * The block a step runs with. As in the parser, a debate step and a shell step take no block from their role or from
+ * `defaults`: only their own.
+ */
+function permissionsOf(draft: JsonValue, step: JsonValue): JsonValue | undefined {
+  const own = get(step, 'permissions');
+  const role = roleNamed(draft, get(step, 'role'));
+  if (own !== undefined || isDebate(step) || (get(step, 'runner') ?? get(role, 'runner')) === 'shell') {
+    return own;
+  }
+  return get(role, 'permissions') ?? get(get(draft, 'defaults'), 'permissions');
+}
+
+/** The guards that will run, as `effectiveGuards` resolves them: the declared ones and the implied scope guard. */
+function guardsOf(step: JsonValue, permissions: JsonValue | undefined): readonly JsonValue[] {
+  const declared = items(get(step, 'guards'));
+  const level = get(permissions, 'level');
+  if (permissions === undefined || level === 'full') {
+    return declared;
+  }
+  if (level === undefined && declared.some((guard) => get(guard, 'type') === 'diff_within_scope')) {
+    return declared;
+  }
+  return [...declared, { type: 'diff_within_scope', paths: items(get(get(permissions, 'fs'), 'write')) }];
+}
+
 function stepFacts(draft: JsonValue, step: JsonValue): StepFacts {
-  const roleName = get(step, 'role');
-  const role = typeof roleName === 'string' ? get(get(draft, 'roles'), roleName) : undefined;
-  const mcp = [...new Set([...names(get(role, 'mcp')), ...names(get(step, 'mcp'))])].sort();
+  const role = roleNamed(draft, get(step, 'role'));
+  const debate = isDebate(step);
+  // Every participant of a debate speaks through its own role's chain; a single speaker may be overridden by the step.
+  const speakers = debate
+    ? [...items(get(step, 'role')), ...items(get(step, 'consensus_with'))].map((name) =>
+        roleNamed(draft, name),
+      )
+    : [role];
+  const ownChain = !debate && get(step, 'runner') !== undefined;
+  const agents = debate
+    ? speakers.map((speaker) => get(speaker, 'agent'))
+    : [get(step, 'agent') ?? get(role, 'agent')];
+  const mcp = distinct([...speakers.flatMap((s) => names(get(s, 'mcp'))), ...names(get(step, 'mcp'))]);
   const commands = items(get(step, 'commands')).map((command) => expand(draft, command));
+  const permissions = permissionsOf(draft, step);
   return {
-    runner: stable(get(step, 'runner') ?? get(role, 'runner')),
-    agent: get(step, 'agent') ?? get(role, 'agent'),
-    permissions:
-      get(step, 'permissions') ?? get(role, 'permissions') ?? get(get(draft, 'defaults'), 'permissions'),
+    runners: distinct(ownChain ? [chain(step)] : speakers.map(chain)),
+    agents: agents.filter((agent): agent is JsonValue => agent !== undefined),
+    permissions,
     ownRunner: get(step, 'runner') !== undefined || get(step, 'agent') !== undefined,
     mcp: mcp.join(','),
     commands: commands.length === 0 ? '' : stable(commands),
     isolated: get(step, 'isolation') === 'git_worktree',
     arbiter: stable(get(step, 'arbiter')),
-    guards: items(get(step, 'guards')).map((guard) => guardFacts(draft, guard)),
+    guards: guardsOf(step, permissions).map((guard) => guardFacts(draft, guard)),
   };
+}
+
+/**
+ * AC-22: the types of the guards that will run on a step of `after` and did not run so on that step of `before`, the
+ * implied scope guard included, each type once, in step order.
+ */
+export function changedGuardTypes(before: JsonValue, after: JsonValue): readonly string[] {
+  const running = (draft: JsonValue) =>
+    items(get(draft, 'steps')).flatMap((step) =>
+      guardsOf(step, permissionsOf(draft, step)).map((guard) => ({
+        type: get(guard, 'type'),
+        fact: `${stable(get(step, 'id'))}|${guardFacts(draft, guard)}`,
+      })),
+    );
+  const left = running(before).map((entry) => entry.fact);
+  const changed = running(after).flatMap(({ type, fact }) => {
+    const at = left.indexOf(fact);
+    if (at >= 0) {
+      left.splice(at, 1);
+      return [];
+    }
+    return typeof type === 'string' ? [type] : [];
+  });
+  return [...new Set(changed)];
 }
 
 /** The entries of `before` that `after` no longer has, counting repeats. */
@@ -227,68 +302,108 @@ function compareAgent(before: JsonValue | undefined, after: JsonValue | undefine
   }
 }
 
+/** What a step that was not there before brings itself, and full access however it gets it. */
+function compareNew(step: JsonValue, now: StepFacts, add: Add): void {
+  if (now.ownRunner) {
+    add('runner');
+    compareAgent(undefined, get(step, 'agent'), add);
+  }
+  if (get(now.permissions, 'level') === 'full') {
+    add('permissions');
+  }
+  if (get(step, 'mcp') !== undefined && items(get(step, 'mcp')).length > 0) {
+    add('mcp');
+  }
+  if (now.commands !== '') {
+    add('shell_command');
+  }
+}
+
+function compareAgents(was: StepFacts, now: StepFacts, add: Add): void {
+  const had = distinct(was.agents.map(stable));
+  if (stable(had) === stable(distinct(now.agents.map(stable)))) {
+    return;
+  }
+  add('runner');
+  for (const agent of now.agents) {
+    if (!had.includes(stable(agent))) {
+      compareAgent(was.agents.length === 1 ? was.agents[0] : undefined, agent, add);
+    }
+  }
+}
+
+function compareFacts(was: StepFacts, now: StepFacts, add: Add): void {
+  if (stable(was.runners) !== stable(now.runners)) {
+    add('runner');
+  }
+  compareAgents(was, now, add);
+  if (stable(was.permissions) !== stable(now.permissions)) {
+    add('permissions');
+  }
+  if (was.mcp !== now.mcp) {
+    add('mcp');
+  }
+  if (was.commands !== now.commands) {
+    add('shell_command');
+  }
+  if (missing(was.guards, now.guards)) {
+    add('guard_changed');
+  }
+  if (was.isolated && !now.isolated) {
+    add('isolation');
+  }
+  if (was.arbiter !== '' && was.arbiter !== now.arbiter) {
+    add('arbiter');
+  }
+}
+
+/** A removed step takes its protections with it; a test run is often a step of its own. */
+function compareRemoved(gone: StepFacts, add: Add): void {
+  if (gone.guards.length > 0) {
+    add('guard_changed');
+  }
+  if (gone.permissions !== undefined) {
+    add('permissions');
+  }
+  if (gone.isolated) {
+    add('isolation');
+  }
+  if (gone.commands !== '') {
+    add('shell_command');
+  }
+  if (gone.arbiter !== '') {
+    add('arbiter');
+  }
+}
+
 function compareSteps(draft: JsonValue, next: JsonValue, add: Add): void {
+  const before = items(get(draft, 'steps'));
   const waiting = new Map<string, JsonValue[]>();
-  for (const step of items(get(draft, 'steps'))) {
+  for (const step of before) {
     const id = stable(get(step, 'id'));
     waiting.set(id, [...(waiting.get(id) ?? []), step]);
   }
-  for (const step of items(get(next, 'steps'))) {
+  const fresh: { readonly step: JsonValue; readonly at: number }[] = [];
+  for (const [at, step] of items(get(next, 'steps')).entries()) {
     const old = waiting.get(stable(get(step, 'id')))?.shift();
-    const now = stepFacts(next, step);
     if (old === undefined) {
-      // A new step: what it brings itself is marked, and full access however it gets it.
-      if (now.ownRunner) {
-        add('runner');
-        compareAgent(undefined, get(step, 'agent'), add);
-      }
-      if (get(now.permissions, 'level') === 'full') {
-        add('permissions');
-      }
-      if (get(step, 'mcp') !== undefined && items(get(step, 'mcp')).length > 0) {
-        add('mcp');
-      }
-      if (now.commands !== '') {
-        add('shell_command');
-      }
-      continue;
-    }
-    const was = stepFacts(draft, old);
-    if (was.runner !== now.runner) {
-      add('runner');
-    }
-    compareAgent(was.agent, now.agent, add);
-    if (stable(was.permissions) !== stable(now.permissions)) {
-      add('permissions');
-    }
-    if (was.mcp !== now.mcp) {
-      add('mcp');
-    }
-    if (was.commands !== now.commands) {
-      add('shell_command');
-    }
-    if (missing(was.guards, now.guards)) {
-      add('guard_changed');
-    }
-    if (was.isolated && !now.isolated) {
-      add('isolation');
-    }
-    if (was.arbiter !== '' && was.arbiter !== now.arbiter) {
-      add('arbiter');
+      fresh.push({ step, at });
+    } else {
+      compareFacts(stepFacts(draft, old), stepFacts(next, step), add);
     }
   }
-  // Removed steps take their guards, their commands (a test run is often a step of its own) and their arbiter with them.
-  for (const step of [...waiting.values()].flat()) {
-    if (items(get(step, 'guards')).length > 0) {
-      add('guard_changed');
+  const removed = new Set([...waiting.values()].flat());
+  for (const { step, at } of fresh) {
+    const now = stepFacts(next, step);
+    compareNew(step, now, add);
+    // A step put where a removed one stood replaces it, whatever it is called.
+    const replaced = before[at];
+    if (replaced !== undefined && removed.has(replaced)) {
+      compareFacts(stepFacts(draft, replaced), now, add);
     }
-    const gone = stepFacts(draft, step);
-    if (gone.commands !== '') {
-      add('shell_command');
-    }
-    if (gone.arbiter !== '') {
-      add('arbiter');
-    }
+  }
+  for (const step of removed) {
+    compareRemoved(stepFacts(draft, step), add);
   }
 }
 
@@ -297,7 +412,7 @@ function compareShared(draft: JsonValue, next: JsonValue, add: Add): void {
   if (isObject(roles)) {
     for (const [name, role] of Object.entries(roles)) {
       const old = get(get(draft, 'roles'), name);
-      if (stable(get(old, 'runner')) !== stable(get(role, 'runner'))) {
+      if (chain(old) !== chain(role)) {
         add('runner');
       }
       compareAgent(get(old, 'agent'), get(role, 'agent'), add);

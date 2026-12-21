@@ -140,7 +140,13 @@ export function parseAssistantProfiles(text: string): Result {
   if (document.errors.length > 0) {
     return { problems: ['the profiles file is not valid YAML'] };
   }
-  const root: unknown = document.toJS({ maxAliasCount: 0 });
+  let root: unknown;
+  try {
+    root = document.toJS({ maxAliasCount: 0 });
+  } catch {
+    // An alias parses and only fails here.
+    return { problems: ['the profiles file must not use YAML aliases'] };
+  }
   if (root === null || root === undefined) {
     return { profiles: [] };
   }

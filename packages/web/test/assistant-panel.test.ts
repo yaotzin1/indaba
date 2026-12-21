@@ -36,7 +36,10 @@ function fake(): Fake {
     calls: [],
     bodies: [],
     turn: undefined,
-    profiles: { profiles: [{ name: 'local', kind: 'agent', runner: 'claude' }], problems: [] },
+    profiles: {
+      profiles: [{ name: 'local', kind: 'agent', runner: 'claude', where: DISCLOSURE.where }],
+      problems: [],
+    },
     acceptAnswer: ok({
       edits: [{ op: 'removeStep', id: 'b' }],
       counts: { proposed: 1, accepted: 1, highImpactAccepted: 0 },
@@ -95,13 +98,26 @@ function mount(f: Fake, text = DRAFT) {
         : ({ kind: 'refused', message: 'no', index: 0 } as const),
   };
   const view = render(
-    h(AssistantPanel, { api: f.api, client, text, onApply: (e) => applied.push(e), onClose: closed }),
+    h(AssistantPanel, {
+      api: f.api,
+      client,
+      text,
+      onApply: async (e) => {
+        applied.push(e);
+        return true;
+      },
+      onClose: closed,
+    }),
   );
   return { applied, closed, view };
 }
 
+async function choose(profile = 'local'): Promise<void> {
+  fireEvent.change(await screen.findByLabelText('Profile'), { target: { value: profile } });
+}
+
 async function start(f: Fake): Promise<void> {
-  await screen.findByLabelText('Profile');
+  await choose();
   expect(screen.getByRole('button', { name: 'Start the conversation' })).toHaveProperty('disabled', true);
   fireEvent.click(screen.getByLabelText(/I understand where this content goes/));
   await act(async () => {
@@ -157,7 +173,7 @@ describe('the assistant panel', () => {
   it('states where the content goes and starts only after the confirmation', async () => {
     const f = fake();
     mount(f);
-    await screen.findByLabelText('Profile');
+    await choose();
     expect(screen.getByText(/go to the agent claude on this computer \(profile local\)/)).toBeTruthy();
     await start(f);
     expect(f.bodies[0]).toEqual({ profile: 'local', includePack: true, documents: [], confirmed: true });
@@ -166,7 +182,7 @@ describe('the assistant panel', () => {
   it('shows the pack and lists the documents that are added and removed', async () => {
     const f = fake();
     mount(f);
-    await screen.findByLabelText('Profile');
+    await choose();
     fireEvent.click(screen.getByRole('button', { name: 'Show what the documentation pack holds' }));
     expect(await screen.findByText('PACK TEXT')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Name of the pasted document'), { target: { value: 'notes' } });
@@ -335,6 +351,7 @@ describe('the assistant panel', () => {
       ],
     },
     impact: [{ index: 1, reasons: ['permissions'] }],
+    proposalId: 'p1',
     usage: USAGE,
     ...extra,
   });
@@ -358,27 +375,195 @@ describe('the assistant panel', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Accept all except high-impact changes' }));
     });
-    expect(f.bodies.at(-1)).toEqual({ text: DRAFT, indexes: [0], acceptedHighImpact: [] });
+    expect(f.bodies.at(-1)).toEqual({ proposalId: 'p1', text: DRAFT, indexes: [0], acceptedHighImpact: [] });
     expect(applied).toEqual([[{ op: 'removeStep', id: 'b' }]]);
     expect(await screen.findByText('One change was applied to the draft.')).toBeTruthy();
   });
 
-  it('accepts a high-impact change only by itself', async () => {
+  const highBox = (n: number): HTMLInputElement =>
+    screen.getByLabelText(`Include high-impact change ${n}`) as HTMLInputElement;
+  const refusing = { editWorkflow: async () => ({ kind: 'refused', message: 'no', index: 0 }) as const };
+  const acceptAll = async (): Promise<void> => {
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Accept all except high-impact changes' }));
+    });
+  };
+  async function proposed(f: Fake): Promise<void> {
+    await start(f);
+    await say('go');
+    await screen.findByText('Drop the second step.');
+  }
+
+  it('accepts a ticked high-impact change together with the plain ones (AC-05, AC-13)', async () => {
     const f = fake();
     f.turn = proposal();
     f.acceptAnswer = ok({
       edits: [{ op: 'remove', path: ['x'] }],
-      counts: { proposed: 2, accepted: 1, highImpactAccepted: 1 },
+      counts: { proposed: 2, accepted: 2, highImpactAccepted: 1 },
     });
     const { applied } = mount(f);
+    await proposed(f);
+    expect(highBox(2).checked).toBe(false);
+    await waitFor(() => expect(highBox(2).disabled).toBe(false));
+    fireEvent.click(highBox(2));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Accept the chosen changes' }));
+    });
+    expect(f.bodies.at(-1)).toEqual({
+      proposalId: 'p1',
+      text: DRAFT,
+      indexes: [0, 1],
+      acceptedHighImpact: [1],
+    });
+    expect(applied).toHaveLength(1);
+    expect(screen.queryByText('The proposal was discarded.')).toBeNull();
+  });
+
+  it('says that part of a proposal was left out, and not that it was discarded', async () => {
+    const f = fake();
+    f.turn = proposal();
+    f.acceptAnswer = ok({
+      edits: [{ op: 'removeStep', id: 'b' }],
+      counts: { proposed: 2, accepted: 1, highImpactAccepted: 0 },
+    });
+    mount(f);
+    await proposed(f);
+    await acceptAll();
+    expect(
+      screen.getByText('One change of the proposal was not applied. Ask again if you still want it.'),
+    ).toBeTruthy();
+    expect(screen.queryByText('The proposal was discarded.')).toBeNull();
+  });
+
+  it('lists the high-impact changes first and apart, with their value (AC-13, US-06)', async () => {
+    const f = fake();
+    f.turn = proposal();
+    mount(f);
+    await proposed(f);
+    const lists = [...document.querySelectorAll('ol.assistant-edits')];
+    expect(lists.map((l) => l.getAttribute('aria-label'))).toEqual(['High-impact changes', 'Other changes']);
+    expect(lists[0]?.querySelector('li')?.getAttribute('value')).toBe('2');
+    expect(screen.getByLabelText('The value of change 2').textContent).toContain('"level": "full"');
+  });
+
+  it('does not let a high-impact change be ticked without its preview', async () => {
+    const f = fake();
+    f.turn = proposal();
+    render(
+      h(AssistantPanel, {
+        api: f.api,
+        client: refusing,
+        text: DRAFT,
+        onApply: async () => true,
+        onClose: () => undefined,
+      }),
+    );
+    await proposed(f);
+    await screen.findByText('The changes cannot be previewed on this draft.');
+    expect(highBox(2).disabled).toBe(true);
+  });
+
+  it('does not report changes as applied when the draft could not take them', async () => {
+    const f = fake();
+    f.turn = proposal();
+    const given: string[] = [];
+    render(
+      h(AssistantPanel, {
+        api: f.api,
+        client: refusing,
+        text: DRAFT,
+        onApply: async (_edits, draft) => {
+          given.push(draft);
+          return false;
+        },
+        onClose: () => undefined,
+      }),
+    );
+    await proposed(f);
+    await acceptAll();
+    expect(given).toEqual([DRAFT]);
+    expect(screen.getByText(/The changes were not applied: the draft changed/)).toBeTruthy();
+    expect(screen.queryByText('One change was applied to the draft.')).toBeNull();
+    expect(screen.getByText('Drop the second step.')).toBeTruthy();
+  });
+
+  it('chooses no profile for the person (AC-01)', async () => {
+    const f = fake();
+    mount(f);
+    expect(((await screen.findByLabelText('Profile')) as HTMLSelectElement).value).toBe('');
+    const confirm = screen.getByLabelText(/I understand where this content goes/) as HTMLInputElement;
+    expect(confirm.disabled).toBe(true);
+    expect(screen.getByText('Choose a profile to see where your content would go.')).toBeTruthy();
+  });
+
+  it("states the server's destination, and the pack even when its size cannot be read (AC-14)", async () => {
+    const f = fake();
+    const where = 'the service behind the "openrouter" runner, model "m/x"';
+    f.profiles = {
+      profiles: [{ name: 'cheap', kind: 'service', runner: 'openrouter', where }],
+      problems: [],
+    };
+    Object.assign(f.api, {
+      pack: async () => {
+        throw new Error('down');
+      },
+    });
+    mount(f);
+    await choose('cheap');
+    expect(screen.getByText(/go to the service behind .* model "m\/x"/)).toBeTruthy();
+    expect(
+      screen.getByText(/The documentation pack is sent too, and its size is not known yet/),
+    ).toBeTruthy();
+  });
+
+  it('does not let the context change while a start is in flight (AC-14)', async () => {
+    const f = fake();
+    Object.assign(f.api, { start: () => new Promise(() => undefined) });
+    mount(f);
+    await choose();
+    const pack = screen.getByLabelText(/Send the Indaba documentation/);
+    expect(pack.closest('fieldset')?.disabled).toBe(false);
+    fireEvent.click(screen.getByLabelText(/I understand where this content goes/));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Start the conversation' }));
+    });
+    expect(pack.closest('fieldset')?.disabled).toBe(true);
+  });
+
+  it('does not answer a question while a change of the context waits (AC-09)', async () => {
+    const f = fake();
+    f.turn = {
+      reply: {
+        kind: 'question',
+        question: {
+          id: 'q1',
+          title: 'T',
+          question: {
+            context: undefined,
+            options: [{ id: 'a', text: 'Shell', consequence: 'x' }],
+            recommend: undefined,
+            otherwise: undefined,
+            repeated: [],
+          },
+        },
+      },
+      usage: USAGE,
+    };
+    mount(f);
     await start(f);
     await say('go');
-    await screen.findByText('Drop the second step.');
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Accept this change by itself' }));
-    });
-    expect(f.bodies.at(-1)).toEqual({ text: DRAFT, indexes: [1], acceptedHighImpact: [1] });
-    expect(applied).toHaveLength(1);
+    await screen.findByText('The assistant asks: T');
+    fireEvent.change(screen.getByLabelText('Or answer in your own words'), { target: { value: 'mine' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Change the documents or the pack' }));
+    fireEvent.click(screen.getByLabelText(/Send the Indaba documentation/));
+    for (const name of ['Shell', 'Answer']) {
+      const button = screen.getByRole('button', { name }) as HTMLButtonElement;
+      expect(button.disabled).toBe(true);
+      await act(async () => {
+        fireEvent.click(button);
+      });
+    }
+    expect(f.calls).not.toContain('answer');
   });
 
   it('accepts the chosen changes only', async () => {
@@ -439,7 +624,7 @@ describe('the assistant panel', () => {
         api: f.api,
         client: { editWorkflow: async () => ({ kind: 'refused', message: '', index: 0 }) as const },
         text: 'changed\n',
-        onApply: () => undefined,
+        onApply: async () => true,
         onClose: () => undefined,
       }),
     );

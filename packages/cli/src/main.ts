@@ -826,8 +826,8 @@ interface UiBackends {
   readonly runControl?: (roots: readonly string[]) => UiRunControl;
   readonly workflowStore: (roots: readonly string[]) => UiWorkflowStore;
   readonly workflowEditor: UiWorkflowEditor;
-  /** The assistant of the edit view (specs/workflow-assistant). */
-  readonly assistant: CliAssistantControl;
+  /** The assistant of the edit view (specs/workflow-assistant), over the served roots. */
+  readonly assistant: (roots: readonly string[]) => CliAssistantControl;
   /** The registry's screens (specs/web-app-registry); the finder of the store and the run control follows it. */
   readonly registry: (roots: readonly string[]) => UiRegistryControl;
 }
@@ -896,25 +896,27 @@ async function uiBackendsFor(io: Io, logger: Logger): Promise<UiBackends> {
     schema: workflowJsonSchema(),
     catalog: catalogOf(bundle),
   });
-  const assistant = createAssistantControl({
-    profilesFile: join(folder, ASSISTANT_PROFILES_FILE),
-    readProfiles: async (path) => {
-      try {
-        return await readFile(path, 'utf8');
-      } catch {
-        return undefined;
-      }
-    },
-    runners: bundle.runners,
-    packSources: () => loadPackSources({ schema: workflowJsonSchema(), catalog: catalogOf(bundle) }),
-    check: (text) => diagnose(text).filter((p) => p.severity === 'error'),
-    root: io.cwd,
-    // The spans of the assistant carry counts only (specs/workflow-assistant, AC-18). They are not exported as a run: the
-    // list of runs would show them. They go to the logger at debug level, with their attributes.
-    tracer: assistantTracer(logger, clock),
-    logger,
-    ids: () => randomBytes(12).toString('hex'),
-  });
+  const assistant = (roots: readonly string[]) =>
+    createAssistantControl({
+      profilesFile: join(folder, ASSISTANT_PROFILES_FILE),
+      readProfiles: async (path) => {
+        try {
+          return await readFile(path, 'utf8');
+        } catch {
+          return undefined;
+        }
+      },
+      runners: bundle.runners,
+      packSources: () => loadPackSources({ schema: workflowJsonSchema(), catalog: catalogOf(bundle) }),
+      check: (text) => diagnose(text).filter((p) => p.severity === 'error'),
+      roots,
+      clock: { now: clock },
+      // The spans of the assistant carry counts only (specs/workflow-assistant, AC-18). They are not exported as a run:
+      // the list of runs would show them. They go to the logger at debug level, with their attributes.
+      tracer: assistantTracer(logger, clock),
+      logger,
+      ids: () => randomBytes(12).toString('hex'),
+    });
   const starter = io.startRun;
   if (starter === undefined) {
     return { workflowStore, workflowEditor, assistant, registry };

@@ -39,6 +39,8 @@ export interface AssistantControl {
   cancel(sessionId: string): void;
   /** Forgets the session. */
   forget(sessionId: string): void;
+  /** Disposes of every session; the server calls it when it closes. */
+  close(): Promise<void>;
 }
 
 /** A refusal of the assistant control, recognised by `name` and `code` like the other controls' (the package is optional). */
@@ -166,11 +168,15 @@ function indexesOf(value: unknown): readonly number[] | undefined {
 }
 
 export function acceptRequestOf(body: unknown): Parsed<AssistantAcceptRequest> {
+  const proposalId = field(body, 'proposalId');
   const text = draftOf(body);
   const indexes = indexesOf(field(body, 'indexes'));
   const high = indexesOf(field(body, 'acceptedHighImpact') ?? []);
+  if (typeof proposalId !== 'string' || proposalId === '' || proposalId.length > 32) {
+    return bad('The request names no proposal.');
+  }
   if (text === undefined || indexes === undefined || high === undefined) {
     return bad('The request needs the draft text, indexes and acceptedHighImpact.');
   }
-  return { ok: true, value: { text, indexes, acceptedHighImpact: high } };
+  return { ok: true, value: { proposalId, text, indexes, acceptedHighImpact: high } };
 }

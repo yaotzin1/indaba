@@ -103,7 +103,7 @@ describe('the assistant in the edit view', () => {
     const seen: string[] = [];
     const api: AssistantApi = {
       profiles: async () => ({
-        profiles: [{ name: 'local', kind: 'agent', runner: 'claude' }],
+        profiles: [{ name: 'local', kind: 'agent', runner: 'claude', where: 'w' }],
         problems: [],
       }),
       pack: async () => ({ text: 'p', chars: 1, parts: ['format'], omitted: [] }),
@@ -140,7 +140,8 @@ describe('the assistant in the edit view', () => {
     openScreen(client(api, seen));
     await screen.findByLabelText(/^Name/);
     fireEvent.click(screen.getByRole('button', { name: 'Open the assistant' }));
-    fireEvent.click(await screen.findByLabelText(/I understand where this content goes/));
+    fireEvent.change(await screen.findByLabelText('Profile'), { target: { value: 'local' } });
+    fireEvent.click(screen.getByLabelText(/I understand where this content goes/));
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Start the conversation' }));
     });
@@ -162,5 +163,61 @@ describe('the assistant in the edit view', () => {
     expect(area.value).toContain('"id": "a"');
     fireEvent.click(screen.getByRole('button', { name: 'Close the assistant' }));
     expect(screen.getByRole('button', { name: 'Open the assistant' })).toBeTruthy();
+  });
+
+  it('drops an accepted edit, and says so, when the draft changed during the accept', async () => {
+    const proposal = {
+      reply: {
+        kind: 'proposal',
+        summary: 'Drop b.',
+        edits: [{ op: 'removeStep', id: 'b', reason: 'unused' }],
+      },
+      usage: {},
+    } as const;
+    const partial: Partial<AssistantApi> = {
+      profiles: async () => ({
+        profiles: [{ name: 'local', kind: 'agent', runner: 'claude', where: 'w' }],
+        problems: [],
+      }),
+      pack: async () => ({ text: 'p', chars: 1, parts: ['format'], omitted: [] }),
+      start: async () => ({
+        ok: true,
+        value: { sessionId: 's', disclosure: { profile: 'local', where: 'w', packChars: 1, documents: [] } },
+      }),
+      message: async () => ({ ok: true, value: proposal }),
+      accept: async () => {
+        // The person types while the accept is in flight.
+        fireEvent.change(screen.getByLabelText('The workflow file'), { target: { value: `${TEXT}\n` } });
+        return {
+          ok: true,
+          value: {
+            edits: [{ op: 'removeStep', id: 'b' }],
+            counts: { proposed: 1, accepted: 1, highImpactAccepted: 0 },
+          },
+        };
+      },
+      forget: async () => undefined,
+    };
+    openScreen(client(partial as AssistantApi, []));
+    await screen.findByLabelText(/^Name/);
+    fireEvent.click(screen.getByRole('button', { name: 'Source' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open the assistant' }));
+    fireEvent.change(await screen.findByLabelText('Profile'), { target: { value: 'local' } });
+    fireEvent.click(screen.getByLabelText(/I understand where this content goes/));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Start the conversation' }));
+    });
+    fireEvent.change(await screen.findByLabelText('What should the workflow do differently?'), {
+      target: { value: 'drop b' },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    });
+    await screen.findByText('Drop b.');
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Accept all except high-impact changes' }));
+    });
+    expect(await screen.findByText(/The changes were not applied: the draft changed/)).toBeTruthy();
+    expect((screen.getByLabelText('The workflow file') as HTMLTextAreaElement).value).toBe(`${TEXT}\n`);
   });
 });

@@ -29,24 +29,30 @@ profiles:
   the service comes from the environment as for every runner, and `assistant.yml` has no place for it. A key that looks
   like a credential (`token`, `password`, `api_key` and similar) is a problem, and the message names the key without
   repeating its value.
+- The assistant offers only a runner that can call the model without tools: `acp`, `claude-code`, `openrouter` and the
+  other OpenAI-compatible services, and a plugin runner that declares `canRunWithoutTools`. A profile that names any
+  other runner is listed as a problem.
 - Names are letters, digits, `_` and `-`. A file with a problem turns the assistant off and the panel lists the
-  problems.
+  problems. YAML aliases are not allowed in the file.
 
-Removing the profiles turns the assistant off again. A `assistant` section in a project's `indaba.config` is refused.
+Removing the profiles turns the assistant off again. An `assistant` section in a project's `indaba.config` is refused.
 
 ## Open the panel
 
 Open a workflow in the editor and choose **Open the assistant**. The panel is available in the form, the graph and the
 source view.
 
-1. Choose a profile.
+1. Choose a profile. None is selected for you.
 2. Choose whether to send the documentation pack: the workflow format, the catalog of runners and guards, the
    schema and two example workflows. **Show what the documentation pack holds** shows exactly that text.
-3. Add documents if you want the assistant to read them: paste text with a name, or name a file of the project by its
-   path. A path that leaves the project, a link that points outside it, a folder, a binary file and a very large file are refused.
-4. Read where the content goes and confirm it. The panel names the agent or service, and says that your messages, the
-   text of the draft, the pack and the documents you listed are sent there. A local agent needs the confirmation too.
-   Changing the profile, the pack or the documents asks again.
+3. Add documents if you want the assistant to read them: paste text with a name, or name a file by its path inside one
+   of the folders that `indaba ui` serves (the folder you started it in, or the folders you gave with `--root`). A path
+   that leaves those folders, a link that points outside them, a folder, a binary file and a file over 512 KiB are
+   refused.
+4. Read where the content goes and confirm it. The panel names the runner, the agent and the model, says that whatever
+   service an agent talks to receives the content too, and lists your messages, the text of the draft, the pack and the
+   documents. A local agent needs the confirmation too. Changing the profile, the pack or the documents asks again, and
+   until you apply or undo a change of the pack or the documents, you can neither send a message nor answer a question.
 
 ## What the assistant answers
 
@@ -66,17 +72,28 @@ Every answer shows its tokens and cost when the tool reported them, and the word
 
 You can accept all changes except the high-impact ones, accept the ones you ticked, or discard the proposal. The
 accepted changes are applied to the draft through the same path as an edit in the form, so you can undo them and nothing
-is saved until you save.
+is saved until you save. One acceptance ends the proposal, and the panel says how many of its changes were left out, so
+tick everything you want before you accept. If the draft changes while the acceptance is on its way, nothing is applied
+and the panel says so.
 
 A change is **high-impact** when it changes what an agent may do or reach: its permission level, an MCP server, a
-command that will run, the runner of a step, a guard that is removed or weakened, who decides a debate, or how a step is
-isolated. High-impact changes are never part of accept all. Each is listed with the reason it counts, and you accept it
-by itself. A change to `full` access says in words that the step's agent can change anything and run anything and nobody
-approves it. Where a proposal adds a guard, the panel says what that guard checks and what it does not.
+command that will run, the runner of a step or of a debate participant, a guard that is removed or weakened, who decides
+a debate, or how a step is isolated. Removing or replacing a step that had any of these protections counts too, and so
+does turning a step into a debate, which stops it from inheriting permissions. High-impact changes are listed first, in
+their own group, with the reason each counts and the value it writes. They are never part of accept all, and each one
+starts unticked: you tick it by itself, once the panel has shown what the draft would look like, and accept it together
+with your other ticked changes. A change to `full` access says in words that the step's agent can change anything and
+run anything and nobody approves it. Where a proposal adds or changes a guard, the panel says what that guard checks and
+what it does not.
 
 ## What stays private
 
-- The assistant runs at the `read` level, in an empty temporary folder, so it can read what you sent and nothing else.
+- The assistant runs at the `read` level, in an empty temporary folder, and asks for a call without tools.
+  - `claude-code` is started with `--tools ""`, `--strict-mcp-config` and `--no-chrome`, so it has no built-in tool and
+    loads none of your MCP servers. Your own Claude Code settings, hooks and memory files still apply.
+  - With `acp`, Indaba passes no MCP server and refuses every permission and file request. An agent that uses its own
+    tools without asking Indaba is outside this gate.
+  - A service receives the prompt with no tool definitions.
 - The server keeps no draft. The page sends the text of the draft with every request, and an accepted proposal comes
   back as edits for the page to apply.
 - Indaba does not store the conversation. **Forget this conversation** ends the session and removes its temporary folder.
@@ -86,5 +103,7 @@ approves it. Where a proposal adds a guard, the panel says what that guard check
 ## Limits
 
 The context sent in one request is limited, and a request over the limit is refused before it is sent. The pack is cut
-to fit by leaving out the examples and then the schema, and the panel says which parts were left out. At most eight
-sessions are open at a time.
+to fit by leaving out the examples and then the schema, and the panel says which parts were left out. A prompt carries
+at most 50,000 characters of earlier conversation. A session works on one request at a time. At most eight sessions are
+open at a time, a session that nobody has used for 30 minutes is closed, and stopping `indaba ui` closes all of them and
+removes their temporary folders.

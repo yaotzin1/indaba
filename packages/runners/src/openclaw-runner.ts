@@ -27,6 +27,8 @@ const PRESET_NAME = 'openclaw';
  */
 export class OpenClawRunner extends AcpRunner {
   override readonly name: string = 'openclaw';
+  /** The Gateway runs its own tools; Indaba's gate sees only what the bridge relays. */
+  override readonly canRunWithoutTools: boolean = false;
   override readonly description: string =
     'OpenClaw through its ACP bridge (openclaw acp): its own tools and approvals; no read or edit level, no MCP from the workflow.';
 

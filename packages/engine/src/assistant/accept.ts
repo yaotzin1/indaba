@@ -5,6 +5,7 @@
 
 import {
   type AssistantReply,
+  changedGuardTypes,
   classifyEdit,
   type ImpactReason,
   type JsonValue,
@@ -55,6 +56,33 @@ export function impactOf(draftText: string, proposal: Proposal): readonly EditIm
     }
   }
   return impact;
+}
+
+/** AC-22: for each edit, the types of the guards that differ between the draft just before and just after it. */
+export function guardChangesOf(
+  draftText: string,
+  proposal: Proposal,
+): readonly { readonly index: number; readonly type: string }[] {
+  let document: WorkflowDocument;
+  try {
+    document = WorkflowDocument.parse(draftText);
+  } catch (error) {
+    if (error instanceof WorkflowDocumentError) {
+      return [];
+    }
+    throw error;
+  }
+  return proposal.edits.flatMap((edit, index) => {
+    const before = jsonOf(document);
+    try {
+      applyEdit(document, edit);
+    } catch (error) {
+      if (!(error instanceof WorkflowDocumentError)) {
+        throw error;
+      }
+    }
+    return changedGuardTypes(before, jsonOf(document)).map((type) => ({ index, type }));
+  });
 }
 
 function jsonOf(document: WorkflowDocument): JsonValue {

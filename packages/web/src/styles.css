@@ -2102,7 +2102,8 @@ button.brick:hover:not(:disabled) {
   gap: 0.5rem;
 }
 .assistant-diff,
-.assistant-pack {
+.assistant-pack,
+.assistant-value {
   max-height: 20rem;
   overflow: auto;
   white-space: pre-wrap;
@@ -2127,4 +2128,11 @@ button.brick:hover:not(:disabled) {
 .assistant-options {
   list-style: none;
   padding: 0;
+}
+
+.assistant-fields {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
 }

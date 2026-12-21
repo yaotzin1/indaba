@@ -15,6 +15,7 @@ import {
   SimpleEventDispatcher,
   type Span,
   SpanEnded,
+  type ToolFreeCapable,
   Tracer,
 } from '@indaba/core';
 import { type Catalog, RandomIdGenerator, WorkflowParser } from '@indaba/engine';
@@ -24,6 +25,7 @@ import {
   createAssistantControl,
   MAX_DOCUMENT_FILE_BYTES,
   MAX_SESSIONS,
+  SESSION_IDLE_MILLIS,
 } from '../src/run-control/assistant.js';
 import { loadPackSources, NOT_SHIPPED } from '../src/run-control/assistant-docs.js';
 
@@ -63,8 +65,9 @@ let spans: Span[];
 let logs: LogRecord[];
 let profilesText: string | undefined;
 
-const fake: Runner & PermissionCapable = {
+const fake: Runner & PermissionCapable & ToolFreeCapable = {
   name: 'fake',
+  canRunWithoutTools: true,
   run: async (request) => {
     prompts.push(request.prompt);
     return new RunResult({ exitCode: 0, output: outputs.shift() ?? '{"kind":"explanation","text":"ok"}' });
@@ -80,6 +83,9 @@ function control(
   overrides: {
     packSources?: () => ReturnType<typeof loadPackSources>;
     runner?: (name: string) => Runner;
+    roots?: readonly string[];
+    clock?: Clock;
+    removeFolder?: (path: string) => Promise<void>;
   } = {},
 ) {
   const events = new SimpleEventDispatcher();
@@ -93,7 +99,9 @@ function control(
     packSources:
       overrides.packSources ?? (async () => ({ format: 'FORMAT', schema: {}, catalog, examples: [] })),
     check: (text) => parser.diagnose(text).filter((p) => p.severity === 'error'),
-    root,
+    roots: overrides.roots ?? [root],
+    clock: overrides.clock ?? clock,
+    ...(overrides.removeFolder === undefined ? {} : { removeFolder: overrides.removeFolder }),
     tracer: new Tracer(clock, events, new RandomIdGenerator()),
     logger: createLogger({
       sinks: [{ write: (r) => logs.push(r) }],
@@ -140,8 +148,19 @@ describe('the profiles (AC-01, AC-03)', () => {
   it('lists the profiles without anything secret, and is empty when there is no file', async () => {
     expect(await control().profiles()).toEqual({
       profiles: [
-        { name: 'svc', kind: 'service', runner: 'fake', model: 'm/1' },
-        { name: 'ag', kind: 'agent', runner: 'fake' },
+        {
+          name: 'svc',
+          kind: 'service',
+          runner: 'fake',
+          model: 'm/1',
+          where: 'the service behind the "fake" runner, model "m/1"',
+        },
+        {
+          name: 'ag',
+          kind: 'agent',
+          runner: 'fake',
+          where: 'the agent "claude" started by the "fake" runner, and whatever service that agent talks to',
+        },
       ],
       problems: [],
     });
@@ -262,11 +281,16 @@ describe('messages, answers and accepting (AC-05, AC-13, AC-18, AC-19)', () => {
     expect(turn.validation).toEqual([]);
     expect(turn.impact).toEqual([{ index: 1, reasons: ['permissions'] }]);
     const refused = await refusal(
-      c.accept(sessionId, { text: DRAFT, indexes: [0, 1], acceptedHighImpact: [] }),
+      c.accept(sessionId, { proposalId: 'p1', text: DRAFT, indexes: [0, 1], acceptedHighImpact: [] }),
     );
     expect(refused).toMatchObject({ code: 'refused' });
     expect(refused.message).toContain('a high-impact edit must be accepted by itself');
-    const accepted = await c.accept(sessionId, { text: DRAFT, indexes: [0, 1], acceptedHighImpact: [1] });
+    const accepted = await c.accept(sessionId, {
+      proposalId: 'p1',
+      text: DRAFT,
+      indexes: [0, 1],
+      acceptedHighImpact: [1],
+    });
     expect(accepted.counts).toEqual({ proposed: 2, accepted: 2, highImpactAccepted: 1 });
     expect(accepted.edits).toHaveLength(2);
     const span = spans.find((s) => 'indaba.assistant.edits_proposed' in s.attributes);
@@ -281,13 +305,10 @@ describe('messages, answers and accepting (AC-05, AC-13, AC-18, AC-19)', () => {
     outputs.push('{"kind":"explanation","text":"words"}');
     const c = control();
     const { sessionId } = await start(c);
-    expect(
-      (await refusal(c.accept(sessionId, { text: DRAFT, indexes: [], acceptedHighImpact: [] }))).code,
-    ).toBe('no_proposal');
+    const nothing = { proposalId: 'p1', text: DRAFT, indexes: [], acceptedHighImpact: [] };
+    expect((await refusal(c.accept(sessionId, nothing))).code).toBe('no_proposal');
     await c.message(sessionId, { message: 'what?', text: DRAFT }, never);
-    expect(
-      (await refusal(c.accept(sessionId, { text: DRAFT, indexes: [], acceptedHighImpact: [] }))).code,
-    ).toBe('no_proposal');
+    expect((await refusal(c.accept(sessionId, nothing))).code).toBe('no_proposal');
   });
 
   it('shows an invalid proposal with its problems placed in the text, and refuses to accept it', async () => {
@@ -297,7 +318,9 @@ describe('messages, answers and accepting (AC-05, AC-13, AC-18, AC-19)', () => {
     const { sessionId } = await start(c);
     const turn = await c.message(sessionId, { message: 'x', text: DRAFT }, never);
     expect(turn.validation?.[0]).toMatchObject({ path: expect.stringContaining('$.steps[0]') });
-    const refused = await refusal(c.accept(sessionId, { text: DRAFT, indexes: [0], acceptedHighImpact: [] }));
+    const refused = await refusal(
+      c.accept(sessionId, { proposalId: 'p1', text: DRAFT, indexes: [0], acceptedHighImpact: [] }),
+    );
     expect(refused.message).toContain('do not make a valid workflow');
   });
 
@@ -355,13 +378,165 @@ describe('cancel and forget (AC-16)', () => {
       'unknown_session',
     );
   });
+});
 
-  it('removes the empty folder the model started in', async () => {
+/** A runner whose call stays open until the test ends it; it records its folder and signal. */
+function gated() {
+  const calls: { workdir: string; signal: AbortSignal | undefined; end: () => void }[] = [];
+  const runner: Runner & PermissionCapable & ToolFreeCapable = {
+    ...fake,
+    run: (request, signal) =>
+      new Promise((done) => {
+        calls.push({
+          workdir: request.workdir,
+          signal,
+          end: () => done(new RunResult({ exitCode: 0, output: '{"kind":"explanation","text":"ok"}' })),
+        });
+      }),
+  };
+  return { calls, runner: () => runner };
+}
+const until = async (met: () => boolean): Promise<void> => {
+  while (!met()) await new Promise((done) => setTimeout(done, 5));
+};
+/** A removal that records the folders it was asked for. */
+function recording() {
+  const removed: string[] = [];
+  return {
+    removed,
+    removeFolder: async (path: string): Promise<void> => {
+      removed.push(path);
+      await rm(path, { recursive: true, force: true });
+    },
+  };
+}
+
+describe('documents and the served roots (AC-19)', () => {
+  it('reads only from the served roots, whichever of them has the file', async () => {
+    const first = await mkdtemp(join(tmpdir(), 'indaba-first-'));
+    const second = await mkdtemp(join(tmpdir(), 'indaba-second-'));
+    await writeFile(join(root, 'only-here.md'), 'UNSERVED');
+    await writeFile(join(second, 'served.md'), 'SERVED');
+    const c = control({ roots: [first, second] });
+    const started = await start(c, { documents: [{ path: 'served.md' }] });
+    expect(started.disclosure.documents).toEqual([{ name: 'served.md', chars: 6 }]);
+    expect((await refusal(start(c, { documents: [{ path: 'only-here.md' }] }))).code).toBe('bad_document');
+    await c.close();
+    await rm(first, { recursive: true, force: true });
+    await rm(second, { recursive: true, force: true });
+  });
+});
+
+describe('the lifetime of a session', () => {
+  it('removes the folder only after the cancelled call has ended', async () => {
+    const g = gated();
+    const c = control({ runner: g.runner });
+    const { sessionId } = await start(c);
+    const turn = c.message(sessionId, { message: 'x', text: DRAFT }, never);
+    await until(() => g.calls.length === 1);
+    const folder = g.calls[0]?.workdir ?? '';
+    c.forget(sessionId);
+    expect(g.calls[0]?.signal?.aborted).toBe(true);
+    await new Promise((done) => setTimeout(done, 20));
+    expect(existsSync(folder)).toBe(true);
+    g.calls[0]?.end();
+    await turn;
+    await c.close();
+    expect(existsSync(folder)).toBe(false);
+  });
+
+  it('survives a folder that cannot be removed', async () => {
+    const tried: string[] = [];
+    const c = control({
+      removeFolder: async (path) => {
+        tried.push(path);
+        await rm(path, { recursive: true, force: true });
+        throw new Error('EBUSY');
+      },
+    });
+    const { sessionId } = await start(c);
+    c.forget(sessionId);
+    await c.close();
+    expect(tried).toHaveLength(1);
+    expect(logs.map((r) => r.message)).toContain('the folder of an assistant session could not be removed');
+  });
+
+  it('disposes of a session nobody used for a while, so its slot is free again', async () => {
+    let at = clock.now().getTime();
+    const { removed, removeFolder } = recording();
+    const c = control({ clock: { now: () => new Date(at) }, removeFolder });
+    const first = await start(c);
+    for (let i = 1; i < MAX_SESSIONS; i += 1) await start(c);
+    at += SESSION_IDLE_MILLIS;
+    await start(c);
+    expect((await refusal(c.message(first.sessionId, { message: 'x', text: DRAFT }, never))).code).toBe(
+      'unknown_session',
+    );
+    await c.close();
+    expect(removed).toHaveLength(MAX_SESSIONS + 1);
+  });
+
+  it('disposes of every session on close and starts none after it', async () => {
+    const { removed, removeFolder } = recording();
+    const c = control({ removeFolder });
+    const { sessionId } = await start(c);
+    await start(c);
+    await c.close();
+    expect(removed).toHaveLength(2);
+    expect((await refusal(c.message(sessionId, { message: 'x', text: DRAFT }, never))).code).toBe(
+      'unknown_session',
+    );
+    expect((await refusal(start(c))).code).toBe('closing');
+  });
+
+  it('holds the limit when starts run side by side', async () => {
+    const c = control();
+    const results = await Promise.allSettled(Array.from({ length: MAX_SESSIONS + 3 }, () => start(c)));
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(MAX_SESSIONS);
+    await c.close();
+  });
+
+  it('allows one turn at a time, and cancel reaches it', async () => {
+    const g = gated();
+    const c = control({ runner: g.runner });
+    const { sessionId } = await start(c);
+    const turn = c.message(sessionId, { message: 'x', text: DRAFT }, never);
+    await until(() => g.calls.length === 1);
+    expect((await refusal(c.message(sessionId, { message: 'y', text: DRAFT }, never))).code).toBe('busy');
+    c.cancel(sessionId);
+    expect(g.calls[0]?.signal?.aborted).toBe(true);
+    g.calls[0]?.end();
+    await turn;
+    expect(g.calls).toHaveLength(1);
+    await c.close();
+  });
+
+  it('accepts only the proposal that is named', async () => {
+    const edit = { op: 'set', path: ['steps', 0, 'goal'], value: 'Better', reason: 'r' };
+    const reply = JSON.stringify({ kind: 'proposal', summary: 's', edits: [edit] });
+    outputs.push(reply, reply);
     const c = control();
     const { sessionId } = await start(c);
-    const folder = (prompts.length, undefined as string | undefined);
-    c.forget(sessionId);
-    expect(folder).toBeUndefined();
+    const first = await c.message(sessionId, { message: 'one', text: DRAFT }, never);
+    const second = await c.message(sessionId, { message: 'two', text: DRAFT }, never);
+    expect(second.proposalId).not.toBe(first.proposalId);
+    const choice = { text: DRAFT, indexes: [0], acceptedHighImpact: [] };
+    const stale = await refusal(c.accept(sessionId, { ...choice, proposalId: first.proposalId ?? '' }));
+    expect(stale.code).toBe('no_proposal');
+    const accepted = await c.accept(sessionId, { ...choice, proposalId: second.proposalId ?? '' });
+    expect(accepted.counts.accepted).toBe(1);
+    await c.close();
+  });
+});
+
+describe('the destination of a profile (AC-14)', () => {
+  it('names the agent program without its folder, and the model', async () => {
+    profilesText =
+      'profiles:\n  - {name: cmd, kind: agent, runner: fake, model: m/2, agent: {command: ["/opt/me/bin/my-agent", "--acp"]}}\n';
+    const [only] = (await control().profiles()).profiles;
+    expect(only?.where).toBe(
+      'the agent "my-agent" started by the "fake" runner, model "m/2", and whatever service that agent talks to',
+    );
   });
 });
 
@@ -427,12 +602,19 @@ describe('the documentation of the pack (AC-08)', () => {
     const listed = await c.profiles();
     expect(listed.profiles.map((p) => p.name)).toEqual(['good']);
     expect(listed.problems).toEqual([
-      'profile "plain" uses a runner that does not declare the level read',
-      'profile "weak" uses a runner that does not declare the level read',
-      'profile "gone" uses a runner that does not declare the level read',
+      'profile "plain" uses a runner that does not declare the level read and a call without tools',
+      'profile "weak" uses a runner that does not declare the level read and a call without tools',
+      'profile "gone" uses a runner that does not declare the level read and a call without tools',
     ]);
     await expect(
       c.start({ profile: 'plain', includePack: false, documents: [], confirmed: true }),
     ).rejects.toMatchObject({ code: 'unknown_profile' });
+  });
+
+  it('does not offer a runner that holds read but still has tools (AC-10)', async () => {
+    profilesText = 'profiles:\n  - {name: tools, kind: agent, runner: fake, agent: claude}\n';
+    const withTools = { ...fake, canRunWithoutTools: false };
+    const listed = await control({ runner: () => withTools }).profiles();
+    expect(listed.profiles).toEqual([]);
   });
 });

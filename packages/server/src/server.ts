@@ -1050,6 +1050,8 @@ export async function startServer(options: ServerOptions): Promise<ServerHandle>
     not_confirmed: 409,
     bad_document: 422,
     no_proposal: 409,
+    busy: 409,
+    closing: 503,
     too_many_sessions: 429,
     refused: 422,
   };
@@ -1732,6 +1734,14 @@ export async function startServer(options: ServerOptions): Promise<ServerHandle>
             error: error instanceof Error ? error.message : String(error),
           });
         }
+      }
+      // Cancels the calls in flight and removes the folders of the sessions.
+      try {
+        await options.assistant?.close();
+      } catch (error) {
+        log.error('server.assistant', 'the assistant sessions could not all be closed', {
+          error: error instanceof Error ? error.message : String(error),
+        });
       }
       await new Promise<void>((resolve) => {
         for (const controller of open) {

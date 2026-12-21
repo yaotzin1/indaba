@@ -13,6 +13,8 @@ import {
   type AssistantProfilesResponse,
   type AssistantReply,
   type AssistantTurnResponse,
+  type Clock,
+  canRunWithoutTools,
   EnforcementMode,
   isPermissionCapable,
   type Logger,
@@ -53,6 +55,8 @@ export class AssistantControlError extends Error {
 export const MAX_SESSIONS = 8;
 /** The largest document the person may add by path: it counts against `MAX_CONTEXT_CHARS` anyway. */
 export const MAX_DOCUMENT_FILE_BYTES = 512 * 1024;
+/** A session nobody has used for this long is disposed of: a closed tab never says it is gone. A design choice. */
+export const SESSION_IDLE_MILLIS = 30 * 60 * 1000;
 
 export interface AssistantControlOptions {
   /** The per-user file of profiles (`<user configuration folder>/indaba/assistant.yml`), never a file of a project. */
@@ -63,8 +67,11 @@ export interface AssistantControlOptions {
   /** The documentation of this installation, read when the pack is first needed. */
   readonly packSources: () => Promise<PackSources>;
   readonly check: AssistantCheck;
-  /** The folder a path of an added document is relative to, and may not leave. */
-  readonly root: string;
+  /** The served roots: a path of an added document is relative to one of them, and may not leave it. */
+  readonly roots: readonly string[];
+  readonly clock: Clock;
+  /** Removes the folder of a disposed session; a test replaces it to make the removal fail. */
+  readonly removeFolder?: (path: string) => Promise<void>;
   readonly tracer: Tracer;
   readonly logger: Logger;
   readonly ids: () => string;
@@ -74,8 +81,17 @@ interface Held {
   readonly session: AssistantSession;
   readonly profile: AssistantProfile;
   readonly workdir: string;
-  proposal: Proposal | undefined;
+  proposal: { readonly id: string; readonly proposal: Proposal } | undefined;
+  /** How many proposals this session has had; the next id comes from it. */
+  proposals: number;
+  /** The turn in flight and what stops it; a session has at most one. */
+  running: { readonly stop: AbortController; readonly done: Promise<unknown> } | undefined;
+  usedAt: number;
 }
+
+const removeWithRetries = (path: string): Promise<void> =>
+  // On Windows a process that is still ending holds its working folder for a moment (EBUSY, EPERM).
+  rm(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 
 const problemOf = (problem: Problem): WorkflowProblem =>
   problem.line === undefined || problem.column === undefined
@@ -87,26 +103,28 @@ const problemOf = (problem: Problem): WorkflowProblem =>
         column: problem.column,
       };
 
-/** Where the content goes, in plain words (AC-14); it names the runner and the model, never a key or a path. */
+/** Where the content goes, in plain words (AC-14); it names the runner, the agent and the model, never a key or a path. */
 function whereOf(profile: AssistantProfile): string {
+  const model = profile.model === undefined ? undefined : `model "${sanitize(profile.model)}"`;
   if (profile.kind === 'agent') {
-    const agent = profile.agent?.preset ?? profile.agent?.command?.[0];
-    return `the agent ${agent === undefined ? '' : `"${agent}" `}started by the "${profile.runner}" runner, and whatever service that agent talks to`;
+    // A command may be a path of this machine: only the name of the program is said.
+    const agent = profile.agent?.preset ?? profile.agent?.command?.[0]?.split(/[\\/]/).pop();
+    const named = agent === undefined ? '' : `"${sanitize(agent)}" `;
+    const using = model === undefined ? '' : `, ${model}`;
+    return `the agent ${named}started by the "${profile.runner}" runner${using}, and whatever service that agent talks to`;
   }
-  return `the service behind the "${profile.runner}" runner, model "${profile.model ?? 'unknown'}"`;
+  return `the service behind the "${profile.runner}" runner, ${model ?? 'model "unknown"'}`;
 }
 
 /**
- * The logic of `indaba ui` for the workflow assistant, over the engine's session (specs/workflow-assistant, AC-19,
- * AC-20). It keeps the sessions in memory, resolves the person's chosen profile from the per-user file, reads an added
- * file only inside the served root, and holds the last proposal of a session so that accepting names positions in it.
- * No draft, no conversation and no key is kept anywhere else.
+ * Whether the runner of this name is known, declares a way to hold the level `read` (AC-21) and can make a call without
+ * tools (AC-10).
  */
-/** Whether the runner of this name is known and declares a way to hold the level `read` (AC-21). */
-function declaresRead(runners: AssistantRunners, name: string): boolean {
+function mayAssist(runners: AssistantRunners, name: string): boolean {
   try {
     const runner = runners.get(name);
     return (
+      canRunWithoutTools(runner) &&
       isPermissionCapable(runner) &&
       runner
         .permissionCapabilities()
@@ -117,8 +135,20 @@ function declaresRead(runners: AssistantRunners, name: string): boolean {
   }
 }
 
+/**
+ * The logic of `indaba ui` for the workflow assistant, over the engine's session (specs/workflow-assistant, AC-19,
+ * AC-20). It keeps the sessions in memory, resolves the person's chosen profile from the per-user file, reads an added
+ * file only inside the served roots, and holds the last proposal of a session so that accepting names positions in it.
+ * No draft, no conversation and no key is kept anywhere else.
+ */
 export function createAssistantControl(options: AssistantControlOptions) {
   const sessions = new Map<string, Held>();
+  /** Slots taken by starts that have not made their session yet. */
+  let starting = 0;
+  let closed = false;
+  const removals = new Set<Promise<void>>();
+  const removeFolder = options.removeFolder ?? removeWithRetries;
+  const now = (): number => options.clock.now().getTime();
   let pack: ReturnType<typeof buildContextPack> | undefined;
 
   const packOf = async (): Promise<ReturnType<typeof buildContextPack>> => {
@@ -138,18 +168,46 @@ export function createAssistantControl(options: AssistantControlOptions) {
     if ('problems' in parsed) {
       return { profiles: [], problems: parsed.problems };
     }
-    // AC-21: a runner is offered only if it declares the level `read` through `PermissionCapable`, so a plugin has no
-    // way a built-in lacks and no runner without a declared level can be used for a model that must not act.
+    // AC-10, AC-21: a runner is offered only if it declares the level `read` through `PermissionCapable` and a call
+    // without tools through `ToolFreeCapable`, so a plugin has no way a built-in lacks and a runner whose read-only
+    // mode still has tools cannot be used for a model that must not act.
     const offered: AssistantProfile[] = [];
     const problems: string[] = [];
     for (const profile of parsed.profiles) {
-      if (declaresRead(options.runners, profile.runner)) {
+      if (mayAssist(options.runners, profile.runner)) {
         offered.push(profile);
       } else {
-        problems.push(`profile "${profile.name}" uses a runner that does not declare the level read`);
+        problems.push(
+          `profile "${profile.name}" uses a runner that does not declare the level read and a call without tools`,
+        );
       }
     }
     return { profiles: offered, problems };
+  };
+
+  const wrong = (why: string): AssistantControlError => new AssistantControlError('bad_document', why);
+
+  /** The file of the first served root that has it, after links are followed, and only if it stays in that root. */
+  const within = async (path: string): Promise<{ readonly root: string; readonly real: string }> => {
+    let escaped = false;
+    for (const served of options.roots) {
+      let root: string;
+      let real: string;
+      try {
+        root = await realpath(served);
+        real = await realpath(resolve(root, path));
+      } catch {
+        continue;
+      }
+      const inside = relative(root, real);
+      if (inside !== '' && !isAbsolute(inside) && inside.split(sep)[0] !== '..') {
+        return { root, real };
+      }
+      escaped = true;
+    }
+    throw wrong(
+      escaped ? 'A document must be a file inside the project.' : 'That document could not be found.',
+    );
   };
 
   const documentOf = async (
@@ -158,22 +216,10 @@ export function createAssistantControl(options: AssistantControlOptions) {
     if ('text' in input) {
       return { name: input.name, text: input.text };
     }
-    const wrong = (why: string): AssistantControlError => new AssistantControlError('bad_document', why);
     if (isAbsolute(input.path) || input.path.split(/[\\/]/).includes('..')) {
       throw wrong('A document must be a file inside the project.');
     }
-    const root = await realpath(options.root);
-    const candidate = resolve(root, input.path);
-    let real: string;
-    try {
-      real = await realpath(candidate);
-    } catch {
-      throw wrong('That document could not be found.');
-    }
-    const inside = relative(root, real);
-    if (inside === '' || inside.startsWith('..') || isAbsolute(inside) || inside.split(sep).includes('..')) {
-      throw wrong('A document must be a file inside the project.');
-    }
+    const { root, real } = await within(input.path);
     const info = await lstat(real);
     if (!info.isFile() || info.size > MAX_DOCUMENT_FILE_BYTES) {
       throw wrong('A document must be a text file of at most 512 KiB.');
@@ -182,7 +228,7 @@ export function createAssistantControl(options: AssistantControlOptions) {
     if (text.includes('\u0000')) {
       throw wrong('A document must be a text file.');
     }
-    return { name: inside.split(sep).join('/'), text };
+    return { name: relative(root, real).split(sep).join('/'), text };
   };
 
   const documentsOf = async (
@@ -206,23 +252,82 @@ export function createAssistantControl(options: AssistantControlOptions) {
     documents: documents.map((d) => ({ name: d.name, chars: d.text.length })),
   });
 
+  /** Removes a folder and never rejects: an unhandled rejection would end `indaba ui`. */
+  const discard = (folder: string, after: Promise<unknown> = Promise.resolve()): Promise<void> => {
+    const removal = (async () => {
+      // The model's process works in the folder, so its call has to have ended.
+      await after.catch(() => undefined);
+      try {
+        await removeFolder(folder);
+      } catch {
+        options.logger.warn('cli.assistant', 'the folder of an assistant session could not be removed');
+      }
+    })();
+    removals.add(removal);
+    void removal.finally(() => removals.delete(removal));
+    return removal;
+  };
+
+  const dispose = (id: string, current: Held): void => {
+    sessions.delete(id);
+    current.running?.stop.abort();
+    current.session.cancel();
+    void discard(current.workdir, current.running?.done);
+  };
+
+  const expire = (): void => {
+    for (const [id, current] of sessions) {
+      if (current.running === undefined && now() - current.usedAt >= SESSION_IDLE_MILLIS) {
+        dispose(id, current);
+      }
+    }
+  };
+
   const held = (id: string): Held => {
+    expire();
     const found = sessions.get(id);
     if (found === undefined) {
       throw new AssistantControlError('unknown_session', 'That assistant session is not open any more.');
     }
+    found.usedAt = now();
     return found;
   };
 
   const view = (turn: AssistantTurn, into: Held): AssistantTurnResponse => {
-    into.proposal = turn.reply.kind === 'proposal' ? turn.reply : undefined;
+    if (turn.reply.kind === 'proposal') {
+      into.proposals += 1;
+      into.proposal = { id: `p${into.proposals}`, proposal: turn.reply };
+    } else {
+      into.proposal = undefined;
+    }
     return {
       reply: turn.reply satisfies AssistantReply,
+      ...(into.proposal === undefined ? {} : { proposalId: into.proposal.id }),
       ...(turn.validation === undefined ? {} : { validation: turn.validation.map(problemOf) }),
       ...(turn.impact === undefined ? {} : { impact: turn.impact }),
       ...(turn.guards === undefined ? {} : { guards: turn.guards }),
       usage: turn.usage,
     };
+  };
+
+  /** One turn at a time: a second one would take over the cancel and the proposal of the first. */
+  const run = async (
+    current: Held,
+    signal: AbortSignal,
+    call: (signal: AbortSignal) => Promise<AssistantTurn>,
+  ): Promise<AssistantTurnResponse> => {
+    if (current.running !== undefined) {
+      throw new AssistantControlError('busy', 'The assistant is still working on the last request.');
+    }
+    const stop = new AbortController();
+    const done = call(AbortSignal.any([signal, stop.signal]));
+    current.running = { stop, done };
+    try {
+      return view(await done, current);
+    } finally {
+      current.running = undefined;
+      current.usedAt = now();
+    }
   };
 
   return {
@@ -233,6 +338,7 @@ export function createAssistantControl(options: AssistantControlOptions) {
           name: p.name,
           kind: p.kind,
           runner: p.runner,
+          where: whereOf(p),
           ...(p.model === undefined ? {} : { model: p.model }),
         })),
         problems,
@@ -253,34 +359,51 @@ export function createAssistantControl(options: AssistantControlOptions) {
       if (!request.confirmed) {
         throw new AssistantControlError('not_confirmed', 'Confirm where the content goes before you start.');
       }
-      if (sessions.size >= MAX_SESSIONS) {
+      expire();
+      if (closed) {
+        throw new AssistantControlError('closing', 'The server is stopping.');
+      }
+      if (sessions.size + starting >= MAX_SESSIONS) {
         throw new AssistantControlError(
           'too_many_sessions',
           'Too many assistant sessions are open. Close one first.',
         );
       }
-      const documents = await documentsOf(request.documents);
-      const packText = request.includePack ? (await packOf()).text : undefined;
-      const workdir = await mkdtemp(join(tmpdir(), 'indaba-assistant-'));
-      const id = options.ids();
-      sessions.set(id, {
-        profile,
-        workdir,
-        proposal: undefined,
-        session: new AssistantSession({
+      // Taken before the next await, so starts that run side by side cannot all pass the check above.
+      starting += 1;
+      try {
+        const documents = await documentsOf(request.documents);
+        const packText = request.includePack ? (await packOf()).text : undefined;
+        const workdir = await mkdtemp(join(tmpdir(), 'indaba-assistant-'));
+        if (closed) {
+          await discard(workdir);
+          throw new AssistantControlError('closing', 'The server is stopping.');
+        }
+        const id = options.ids();
+        sessions.set(id, {
           profile,
-          runners: options.runners,
-          pack: packText,
-          documents,
-          check: options.check,
           workdir,
-          tracer: options.tracer,
-          logger: options.logger,
-          confirmed: true,
-        }),
-      });
-      options.logger.info('cli.assistant', 'an assistant session started', { kind: profile.kind });
-      return { sessionId: id, disclosure: disclosure(profile, packText, documents) };
+          proposal: undefined,
+          proposals: 0,
+          running: undefined,
+          usedAt: now(),
+          session: new AssistantSession({
+            profile,
+            runners: options.runners,
+            pack: packText,
+            documents,
+            check: options.check,
+            workdir,
+            tracer: options.tracer,
+            logger: options.logger,
+            confirmed: true,
+          }),
+        });
+        options.logger.info('cli.assistant', 'an assistant session started', { kind: profile.kind });
+        return { sessionId: id, disclosure: disclosure(profile, packText, documents) };
+      } finally {
+        starting -= 1;
+      }
     },
 
     async setContext(id: string, request: AssistantContextRequest): Promise<AssistantContextResponse> {
@@ -303,7 +426,7 @@ export function createAssistantControl(options: AssistantControlOptions) {
       signal: AbortSignal,
     ): Promise<AssistantTurnResponse> {
       const current = held(id);
-      return view(await current.session.send(request.message, request.text, signal), current);
+      return run(current, signal, (stopped) => current.session.send(request.message, request.text, stopped));
     },
 
     async answer(
@@ -312,9 +435,8 @@ export function createAssistantControl(options: AssistantControlOptions) {
       signal: AbortSignal,
     ): Promise<AssistantTurnResponse> {
       const current = held(id);
-      return view(
-        await current.session.answer(request.questionId, request.answer, request.text, signal),
-        current,
+      return run(current, signal, (stopped) =>
+        current.session.answer(request.questionId, request.answer, request.text, stopped),
       );
     },
 
@@ -323,9 +445,12 @@ export function createAssistantControl(options: AssistantControlOptions) {
       if (current.proposal === undefined) {
         throw new AssistantControlError('no_proposal', 'There is no proposal to accept.');
       }
+      if (current.proposal.id !== request.proposalId) {
+        throw new AssistantControlError('no_proposal', 'That proposal is not the latest one any more.');
+      }
       const chosen = selectAccepted(
         request.text,
-        current.proposal,
+        current.proposal.proposal,
         { indexes: request.indexes, acceptedHighImpact: request.acceptedHighImpact },
         options.check,
       );
@@ -346,17 +471,25 @@ export function createAssistantControl(options: AssistantControlOptions) {
     },
 
     cancel(id: string): void {
-      held(id).session.cancel();
+      const current = held(id);
+      current.running?.stop.abort();
+      current.session.cancel();
     },
 
     forget(id: string): void {
       const current = sessions.get(id);
-      if (current === undefined) {
-        return;
+      if (current !== undefined) {
+        dispose(id, current);
       }
-      current.session.cancel();
-      sessions.delete(id);
-      void rm(current.workdir, { recursive: true, force: true });
+    },
+
+    /** Disposes of every session and resolves once their folders are gone; no session starts after it. */
+    async close(): Promise<void> {
+      closed = true;
+      for (const [id, current] of sessions) {
+        dispose(id, current);
+      }
+      await Promise.all(removals);
     },
   };
 }

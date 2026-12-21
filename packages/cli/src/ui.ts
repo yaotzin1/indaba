@@ -60,7 +60,7 @@ export interface UiDeps {
   /** Editing a workflow as a form (specs/web-app-editing-forms). Without it, the page shows only the source view. */
   readonly workflowEditor?: UiWorkflowEditor;
   /** The assistant of the edit view (specs/workflow-assistant). Without it the panel is off. */
-  readonly assistant?: UiAssistantControl;
+  readonly assistant?: (roots: readonly string[]) => UiAssistantControl;
   /**
    * The registry's screens, over the served roots and the per-user list of folders (specs/web-app-registry). Without it the
    * page has no Workflows screen.
@@ -196,7 +196,7 @@ export async function ui(args: readonly string[], io: Io, deps: UiDeps = {}): Pr
     ...(deps.runControl === undefined ? {} : { runs: deps.runControl(options.roots) }),
     ...(deps.workflowStore === undefined ? {} : { workflowStore: deps.workflowStore(options.roots) }),
     ...(deps.workflowEditor === undefined ? {} : { workflowEditor: deps.workflowEditor }),
-    ...(deps.assistant === undefined ? {} : { assistant: deps.assistant }),
+    ...(deps.assistant === undefined ? {} : { assistant: deps.assistant(options.roots) }),
     ...(deps.registry === undefined ? {} : { registry: deps.registry(options.roots) }),
     ...(deps.graph === undefined ? {} : { graph: deps.graph }),
     ...(deps.graphSettings === undefined ? {} : { graphSettings: deps.graphSettings }),

@@ -66,7 +66,10 @@ interface Rig {
   readonly logs: LogRecord[];
 }
 
-function rig(handler: Handler, extra: Partial<AssistantSessionOptions> = {}): Rig {
+function rig(
+  handler: Handler,
+  { toolFree = true, ...extra }: Partial<AssistantSessionOptions> & { readonly toolFree?: boolean } = {},
+): Rig {
   const events = new SimpleEventDispatcher();
   const spans: Span[] = [];
   events.addListener(SpanStarted, (e) => {
@@ -78,7 +81,7 @@ function rig(handler: Handler, extra: Partial<AssistantSessionOptions> = {}): Ri
     level: 'debug',
     clock: () => new Date(0),
   });
-  const runner = new FakeRunner('fake', handler);
+  const runner = Object.assign(new FakeRunner('fake', handler), { canRunWithoutTools: toolFree });
   const session = new AssistantSession({
     profile: { name: 'p', kind: 'service', runner: 'fake', model: 'm/1' },
     runners: new FakeRegistry([runner]),
@@ -160,6 +163,31 @@ describe('send: the first reply (AC-04, AC-12)', () => {
       [2, 'frozen', true],
       [2, 'company_gate', false],
     ]);
+  });
+
+  it('explains a guard changed by a path inside it (AC-22)', async () => {
+    const draft = `${DRAFT}    guards:\n      - type: diff_within_scope\n        paths: ["src/**"]\n`;
+    const widen = { op: 'set', path: ['steps', 0, 'guards', 0, 'paths'], value: ['**'], reason: 'wider' };
+    const r = rig(script(proposalOf([goalEdit, widen])));
+    const turn = await r.session.send('x', draft, never);
+    expect(turn.guards?.map((g) => [g.index, g.type])).toEqual([[1, 'diff_within_scope']]);
+  });
+
+  it('asks for a call without tools, and never calls a runner that cannot make one (AC-10)', async () => {
+    const r = rig(script(proposalOf([])));
+    await r.session.send('x', DRAFT, never);
+    expect(r.runner.requests[0]?.withoutTools).toBe(true);
+    const tools = rig(script(proposalOf([])), { toolFree: false });
+    const turn = await tools.session.send('x', DRAFT, never);
+    expect(turn.reply).toMatchObject({ kind: 'refusal', reason: expect.stringContaining('without tools') });
+    expect(tools.runner.requests).toHaveLength(0);
+  });
+
+  it('asks in its prompt for no more than the question contract allows (AC-06)', async () => {
+    const r = rig(script(proposalOf([])));
+    await r.session.send('x', DRAFT, never);
+    expect(r.runner.requests[0]?.prompt).toContain('at most 20>');
+    expect(r.runner.requests[0]?.prompt).toContain('2 to 5 options');
   });
 
   it('gives an explanation and applies nothing (AC-07)', async () => {
@@ -351,6 +379,54 @@ describe('what is sent is bounded and failures are reported (AC-15, AC-16)', () 
     expect((await r3.session.send('x', DRAFT, never)).reply).toMatchObject({
       reason: expect.stringContaining('Remove the added documents.'),
     });
+  });
+
+  it('does not keep a refused message, so the next request is still sent', async () => {
+    const r = rig(script(proposalOf([])), { pack: undefined });
+    const huge = 'm'.repeat(MAX_CONTEXT_CHARS);
+    const refused = await r.session.send(huge, DRAFT, never);
+    expect(refused.reply).toMatchObject({ reason: expect.stringContaining('part of your message') });
+    expect((await r.session.send('short', DRAFT, never)).reply.kind).toBe('proposal');
+    expect(r.runner.requests).toHaveLength(1);
+    expect(r.runner.requests[0]?.prompt).not.toContain('mmmm');
+  });
+
+  it('drops old conversation by its size, not only by its number of entries', async () => {
+    const r = rig(script(proposalOf([])), { pack: undefined });
+    await r.session.send(`OLD-${'o'.repeat(60_000)}`, DRAFT, never);
+    await r.session.send('next', DRAFT, never);
+    expect(r.runner.requests[1]?.prompt).not.toContain('OLD-');
+  });
+
+  it('does not send a repair that is over the bound (AC-15)', async () => {
+    const r = rig(script(proposalOf([badEdit])), { pack: undefined });
+    await r.session.send('x', DRAFT, never);
+    const overhead = (r.runner.requests[0]?.prompt.length ?? 0) - DRAFT.length;
+    const near = rig(script(proposalOf([badEdit])), { pack: undefined });
+    const draft = `${DRAFT}#${'x'.repeat(MAX_CONTEXT_CHARS - overhead - DRAFT.length - 10)}\n`;
+    const turn = await near.session.send('x', draft, never);
+    expect(near.runner.requests).toHaveLength(1);
+    expect(turn.reply).toMatchObject({ kind: 'refusal', reason: expect.stringContaining('was not sent') });
+  });
+
+  it('gives the reason of a repair call that fails or is cancelled (AC-16)', async () => {
+    const weak = { kind: 'question', question: { title: 't', question: { context: 'c', options: [] } } };
+    for (const first of [proposalOf([badEdit]), json(weak)]) {
+      const failing = rig(script(first, new RunResult({ exitCode: 1, output: '' })));
+      const turn = await failing.session.send('x', DRAFT, never);
+      expect(turn.reply).toMatchObject({ reason: expect.stringContaining('could not be reached') });
+      const cancelled = rig((_request, call) => {
+        if (call === 1) {
+          return ok(first);
+        }
+        cancelled.session.cancel();
+        throw new Error('aborted');
+      });
+      expect((await cancelled.session.send('x', DRAFT, never)).reply).toEqual({
+        kind: 'refusal',
+        reason: 'The call was cancelled. The draft is unchanged.',
+      });
+    }
   });
 
   it('reports usage as unknown when the runner gives none, or when one of the calls gave none', async () => {

@@ -27,7 +27,7 @@ let lastSignal: AbortSignal | undefined;
 const control: AssistantControl = {
   profiles: async () => {
     calls.push('profiles');
-    return { profiles: [{ name: 'p', kind: 'agent', runner: 'acp' }], problems: [] };
+    return { profiles: [{ name: 'p', kind: 'agent', runner: 'acp', where: 'w' }], problems: [] };
   },
   pack: async () => ({ text: 'PACK', chars: 4, parts: ['format'], omitted: [] }),
   start: async (r) => {
@@ -62,6 +62,9 @@ const control: AssistantControl = {
   },
   forget: (id) => {
     calls.push(`forget ${id}`);
+  },
+  close: async () => {
+    calls.push('close');
   },
 };
 
@@ -170,7 +173,7 @@ describe('the resources (AC-19)', () => {
   it('lists the profiles and the pack', async () => {
     await start();
     expect((await send(`${A}/profiles`)).body).toEqual({
-      profiles: [{ name: 'p', kind: 'agent', runner: 'acp' }],
+      profiles: [{ name: 'p', kind: 'agent', runner: 'acp', where: 'w' }],
       problems: [],
     });
     expect((await send(`${A}/pack`)).body['chars']).toBe(4);
@@ -208,7 +211,7 @@ describe('the resources (AC-19)', () => {
     ).toBe(200);
     const accepted = await send(`${S}/accept`, {
       method: 'POST',
-      body: { text: 'd', indexes: [0, 1], acceptedHighImpact: [1] },
+      body: { proposalId: 'p1', text: 'd', indexes: [0, 1], acceptedHighImpact: [1] },
     });
     expect(accepted.body['counts']).toEqual({ proposed: 1, accepted: 1, highImpactAccepted: 0 });
     expect((await send(`${S}/cancel`, { method: 'POST', body: {} })).body).toEqual({ cancelled: true });
@@ -241,6 +244,15 @@ describe('the resources (AC-19)', () => {
     await start();
     await send(`${S}/messages`, { method: 'POST', body: { message: 'm', text: 'd' } });
     expect(lastSignal?.aborted).toBe(false);
+  });
+});
+
+describe('closing the server', () => {
+  it('disposes of the assistant sessions', async () => {
+    await start();
+    await server?.close();
+    server = undefined;
+    expect(calls).toContain('close');
   });
 });
 
@@ -286,7 +298,8 @@ describe('refusals', () => {
       [`${S}/messages`, 'POST', { message: 'm' }],
       [`${S}/answers`, 'POST', { questionId: '', answer: 'a', text: 'd' }],
       [`${S}/answers`, 'POST', { questionId: 'q1', answer: '', text: 'd' }],
-      [`${S}/accept`, 'POST', { text: 'd', indexes: ['0'], acceptedHighImpact: [] }],
+      [`${S}/accept`, 'POST', { proposalId: 'p1', text: 'd', indexes: ['0'], acceptedHighImpact: [] }],
+      [`${S}/accept`, 'POST', { text: 'd', indexes: [0], acceptedHighImpact: [] }],
       [`${S}/accept`, 'POST', { indexes: [0] }],
     ];
     for (const [path, method, body] of bodies) {
@@ -312,13 +325,15 @@ describe('refusals', () => {
       ['not_confirmed', 409],
       ['bad_document', 422],
       ['no_proposal', 409],
+      ['busy', 409],
+      ['closing', 503],
       ['something_else', 422],
     ];
     for (const [code, status] of cases) {
       failure = new AssistantControlError(code, `plain words for ${code}`);
       const answer = await send(`${S}/accept`, {
         method: 'POST',
-        body: { text: 'd', indexes: [], acceptedHighImpact: [] },
+        body: { proposalId: 'p1', text: 'd', indexes: [], acceptedHighImpact: [] },
       });
       expect(answer.status).toBe(status);
       expect(answer.body).toMatchObject({ code, message: `plain words for ${code}` });

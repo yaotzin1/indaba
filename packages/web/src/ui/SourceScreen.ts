@@ -182,17 +182,21 @@ export function SourceScreen(props: SourceScreenProps): ReactElement {
   // Edits go one at a time, each on the text the one before returned; an answer for a draft that has changed since is
   // dropped (spec section 5).
   const applyEdits = useCallback(
-    (queued: QueuedEdit) => {
-      edits.current = edits.current.then(async () => {
+    (queued: QueuedEdit, expected?: string): Promise<boolean> => {
+      const applied = edits.current.then(async (): Promise<boolean> => {
         const sent = textRef.current;
+        // Edits that were checked against one draft are not applied to another.
+        if (expected !== undefined && sent !== expected) {
+          return false;
+        }
         let list: readonly WorkflowEdit[];
         if (typeof queued === 'function') {
           if (valueRef.current === undefined) {
-            return;
+            return false;
           }
           list = queued(valueRef.current);
           if (list.length === 0) {
-            return;
+            return false;
           }
         } else {
           list = queued;
@@ -201,7 +205,7 @@ export function SourceScreen(props: SourceScreenProps): ReactElement {
         try {
           const answer = await client.editWorkflow(sent, list);
           if (textRef.current !== sent) {
-            return;
+            return false;
           }
           setRevision((r) => r + 1);
           if (answer.kind === 'edited') {
@@ -221,6 +225,7 @@ export function SourceScreen(props: SourceScreenProps): ReactElement {
             chosen.current = true;
             setView(answer.kind === 'not_editable' ? 'source' : 'form');
           }
+          return answer.kind === 'edited';
         } catch (error) {
           if (error instanceof ApiFailure) {
             onFatal(error.failure);
@@ -228,7 +233,10 @@ export function SourceScreen(props: SourceScreenProps): ReactElement {
         } finally {
           setStatus((s) => (s === 'checking' ? 'idle' : s));
         }
+        return false;
       });
+      edits.current = applied.then(() => undefined);
+      return applied;
     },
     [client, onFatal, changeText],
   );

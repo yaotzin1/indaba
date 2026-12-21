@@ -24,8 +24,11 @@ export interface AssistantPanelProps {
   readonly client: Pick<Client, 'editWorkflow'>;
   /** The draft as it is now; sent with every request, because the server keeps none. */
   readonly text: string;
-  /** Applies accepted edits to the draft, through the same path as an edit of the form. */
-  readonly onApply: (edits: readonly WorkflowEdit[]) => void;
+  /**
+   * Applies accepted edits to the draft, through the same path as an edit of the form, and only if the draft is still
+   * the one they were checked against. Resolves to whether they were applied.
+   */
+  readonly onApply: (edits: readonly WorkflowEdit[], draft: string) => Promise<boolean>;
   readonly onClose: () => void;
 }
 
@@ -140,7 +143,86 @@ function Proposal(props: {
   const invalid = turn.validation ?? [];
   const everyEdit = reply.edits.map((_, i) => i);
   const plain = everyEdit.filter((i) => !high(i));
-  const guardOf = (i: number) => (turn.guards ?? []).filter((g) => g.index === i);
+  const risky = everyEdit.filter(high);
+  const chosenInOrder = [...chosen].sort((a, b) => a - b);
+  const blocked = busy || stale || invalid.length > 0;
+
+  const toggle = (i: number): void =>
+    setChosen((c) => {
+      const next = new Set(c);
+      if (next.has(i)) next.delete(i);
+      else next.add(i);
+      return next;
+    });
+
+  const guardsOf = (i: number, className: string): readonly ReactElement[] =>
+    (turn.guards ?? [])
+      .filter((g) => g.index === i)
+      .map((g) =>
+        h(
+          'p',
+          { key: g.type, className },
+          g.known ? m.guardChecks(g.type, g.checks, g.doesNotCheck) : m.guardUnknown(g.type),
+        ),
+      );
+
+  // The number of an item is its position in the proposal, whichever group it is listed in.
+  const item = (i: number): ReactElement | null => {
+    const edit = reply.edits[i];
+    if (edit === undefined) return null;
+    const reasons = impact.get(i);
+    const value = edit.op === 'set' ? edit.value : edit.op === 'addStep' ? edit.step : undefined;
+    return h(
+      'li',
+      { key: i, value: i + 1 },
+      h(
+        'label',
+        null,
+        h('input', {
+          type: 'checkbox',
+          checked: chosen.has(i),
+          // A high-impact change is ticked only once the person can see what it does to the draft (US-06).
+          disabled: reasons !== undefined && preview === undefined,
+          'aria-label': reasons === undefined ? m.chooseEdit(i + 1) : m.chooseHighImpact(i + 1),
+          onChange: () => toggle(i),
+        }),
+        reasons === undefined
+          ? ` ${describeEdit(edit)}`
+          : h('b', null, ` ${m.highImpact}: ${describeEdit(edit)}`),
+      ),
+      h('div', { className: 'muted small' }, m.reason(edit.reason)),
+      reasons === undefined
+        ? guardsOf(i, 'small muted')
+        : h(
+            'div',
+            { role: 'note' },
+            h(
+              'p',
+              { className: 'small' },
+              `${m.highImpactNote} (${reasons.map((r) => m.impactWords[r]).join('; ')}).`,
+            ),
+            value === undefined
+              ? null
+              : h(
+                  'pre',
+                  { className: 'assistant-value', tabIndex: 0, 'aria-label': m.valueLabel(i + 1) },
+                  JSON.stringify(value, null, 2),
+                ),
+            givesFullAccess(edit) ? h('p', { className: 'small' }, m.fullAccess(m.fullSentence)) : null,
+            guardsOf(i, 'small'),
+          ),
+    );
+  };
+
+  const group = (title: string, indexes: readonly number[]): ReactElement | null =>
+    indexes.length === 0
+      ? null
+      : h(
+          'div',
+          null,
+          h('h5', null, title),
+          h('ol', { className: 'assistant-edits', 'aria-label': title }, ...indexes.map(item)),
+        );
 
   return h(
     'section',
@@ -156,78 +238,9 @@ function Proposal(props: {
           h('ul', null, ...invalid.map((p, i) => h('li', { key: i }, p.message))),
         ),
     stale ? h('p', { role: 'alert', className: 'save-status fail' }, m.stale) : null,
-    reply.edits.length === 0
-      ? h('p', null, m.proposalNone)
-      : h(
-          'ol',
-          { className: 'assistant-edits' },
-          ...reply.edits.map((edit, i) => {
-            const reasons = impact.get(i);
-            return h(
-              'li',
-              { key: i },
-              reasons === undefined
-                ? h(
-                    'label',
-                    null,
-                    h('input', {
-                      type: 'checkbox',
-                      checked: chosen.has(i),
-                      'aria-label': m.chooseEdit(i + 1),
-                      onChange: () =>
-                        setChosen((c) => {
-                          const next = new Set(c);
-                          if (next.has(i)) next.delete(i);
-                          else next.add(i);
-                          return next;
-                        }),
-                    }),
-                    ` ${describeEdit(edit)}`,
-                  )
-                : h('b', null, `${m.highImpact}: ${describeEdit(edit)}`),
-              h('div', { className: 'muted small' }, m.reason(edit.reason)),
-              reasons === undefined
-                ? null
-                : h(
-                    'div',
-                    { role: 'note' },
-                    h(
-                      'p',
-                      { className: 'small' },
-                      `${m.highImpactNote} (${reasons.map((r) => m.impactWords[r]).join('; ')}).`,
-                    ),
-                    givesFullAccess(edit)
-                      ? h('p', { className: 'small' }, m.fullAccess(m.fullSentence))
-                      : null,
-                    ...guardOf(i).map((g) =>
-                      h(
-                        'p',
-                        { key: g.type, className: 'small' },
-                        g.known ? m.guardChecks(g.type, g.checks, g.doesNotCheck) : m.guardUnknown(g.type),
-                      ),
-                    ),
-                    h(
-                      'button',
-                      {
-                        type: 'button',
-                        disabled: busy || stale || invalid.length > 0,
-                        onClick: () => props.onAccept([i], [i]),
-                      },
-                      m.acceptOne,
-                    ),
-                  ),
-              reasons !== undefined
-                ? null
-                : guardOf(i).map((g) =>
-                    h(
-                      'p',
-                      { key: g.type, className: 'small muted' },
-                      g.known ? m.guardChecks(g.type, g.checks, g.doesNotCheck) : m.guardUnknown(g.type),
-                    ),
-                  ),
-            );
-          }),
-        ),
+    reply.edits.length === 0 ? h('p', null, m.proposalNone) : null,
+    group(m.highImpactTitle, risky),
+    group(risky.length === 0 ? m.changesTitle : m.otherChangesTitle, plain),
     h('h5', null, m.diffTitle),
     previewFailed
       ? h('p', { className: 'muted small' }, m.diffUnavailable)
@@ -242,7 +255,7 @@ function Proposal(props: {
         {
           type: 'button',
           className: 'primary',
-          disabled: busy || stale || invalid.length > 0 || plain.length === 0,
+          disabled: blocked || plain.length === 0,
           onClick: () => props.onAccept(plain, []),
         },
         m.acceptAll,
@@ -251,12 +264,8 @@ function Proposal(props: {
         'button',
         {
           type: 'button',
-          disabled: busy || stale || invalid.length > 0 || chosen.size === 0,
-          onClick: () =>
-            props.onAccept(
-              [...chosen].sort((a, b) => a - b),
-              [],
-            ),
+          disabled: blocked || chosen.size === 0,
+          onClick: () => props.onAccept(chosenInOrder, chosenInOrder.filter(high)),
         },
         m.acceptChosen,
       ),
@@ -354,7 +363,6 @@ export function AssistantPanel(props: AssistantPanelProps): ReactElement {
           setPhase({ kind: 'off', problems: found?.problems ?? [] });
           return;
         }
-        setProfile(found.profiles[0]?.name ?? '');
         setPhase({ kind: 'ready', profiles: found.profiles });
       },
       () => {
@@ -386,7 +394,7 @@ export function AssistantPanel(props: AssistantPanelProps): ReactElement {
   const run = useCallback(
     async <T>(
       call: (signal: AbortSignal) => Promise<Outcome<T>>,
-      done: (value: T) => void,
+      done: (value: T) => void | Promise<void>,
     ): Promise<void> => {
       const controller = new AbortController();
       abort.current = controller;
@@ -395,7 +403,7 @@ export function AssistantPanel(props: AssistantPanelProps): ReactElement {
       try {
         const answer = await call(controller.signal);
         if (answer.ok) {
-          done(answer.value);
+          await done(answer.value);
         } else {
           setError(m.failed(answer.message));
         }
@@ -448,13 +456,14 @@ export function AssistantPanel(props: AssistantPanelProps): ReactElement {
   }
 
   const chosenProfile = phase.profiles.find((p) => p.name === profile);
+  // The destination is the server's sentence, and an included pack is named even while its size is unknown (AC-14).
   const disclosureText =
     chosenProfile === undefined
-      ? ''
+      ? m.chooseProfileFirst
       : m.disclosure(
           chosenProfile.name,
-          m.whereOf(chosenProfile.kind, chosenProfile.runner),
-          includePack ? pack?.chars : undefined,
+          chosenProfile.where,
+          includePack ? (pack?.chars ?? 'unknown') : 'none',
           documents.map((d) => ('name' in d ? d.name : d.path)),
         );
   const contextRequest = { includePack, documents, confirmed };
@@ -470,6 +479,7 @@ export function AssistantPanel(props: AssistantPanelProps): ReactElement {
       h('input', {
         type: 'checkbox',
         checked: confirmed,
+        disabled: chosenProfile === undefined,
         onChange: (event: { readonly target: { readonly checked: boolean } }) =>
           setConfirmed(event.target.checked),
       }),
@@ -625,6 +635,7 @@ export function AssistantPanel(props: AssistantPanelProps): ReactElement {
             setConfirmed(false);
           },
         },
+        h('option', { key: '', value: '' }, m.profileChoose),
         ...phase.profiles.map((p) =>
           h(
             'option',
@@ -633,8 +644,7 @@ export function AssistantPanel(props: AssistantPanelProps): ReactElement {
           ),
         ),
       ),
-      contextBlock,
-      disclosureBlock,
+      h('fieldset', { className: 'assistant-fields', disabled: busy }, contextBlock, disclosureBlock),
       error === undefined ? null : h('p', { role: 'alert', className: 'save-status fail' }, error),
       h(
         'button',
@@ -661,7 +671,7 @@ export function AssistantPanel(props: AssistantPanelProps): ReactElement {
   const lastProposal = [...entries].reverse().find((e) => e.kind === 'turn');
   const send = (): void => {
     const sent = message.trim();
-    if (sent === '' || session === undefined) return;
+    if (sent === '' || session === undefined || contextChanged) return;
     note({ kind: 'you', text: sent });
     setMessage('');
     void run(
@@ -671,7 +681,8 @@ export function AssistantPanel(props: AssistantPanelProps): ReactElement {
   };
   const answer = (value: string): void => {
     const q = lastProposal?.turn.reply.kind === 'question' ? lastProposal.turn.reply.question : undefined;
-    if (q === undefined || session === undefined) return;
+    // The session still holds the old context until the change is applied, so nothing may be sent to it (AC-09).
+    if (q === undefined || session === undefined || contextChanged) return;
     note({ kind: 'you', text: value });
     void run(
       (signal) => api.answer(session.id, { questionId: q.id, answer: value, text }, signal),
@@ -681,11 +692,25 @@ export function AssistantPanel(props: AssistantPanelProps): ReactElement {
   const accept = (indexes: readonly number[], highImpact: readonly number[]): void => {
     if (session === undefined) return;
     void run(
-      () => api.accept(session.id, { text, indexes, acceptedHighImpact: highImpact }),
-      (accepted: AssistantAcceptResponse) => {
-        props.onApply(accepted.edits);
-        note({ kind: 'note', text: m.accepted(accepted.counts.accepted) });
-        setEntries((all) => all.map((e) => (e === lastProposal ? { kind: 'note', text: m.discarded } : e)));
+      () =>
+        api.accept(session.id, {
+          proposalId: lastProposal?.turn.proposalId ?? '',
+          text,
+          indexes,
+          acceptedHighImpact: highImpact,
+        }),
+      async (accepted: AssistantAcceptResponse) => {
+        if (!(await props.onApply(accepted.edits, text))) {
+          setError(m.notApplied);
+          return;
+        }
+        setEntries((all) =>
+          all.map((e) =>
+            e === lastProposal ? { kind: 'note', text: m.accepted(accepted.counts.accepted) } : e,
+          ),
+        );
+        const left = accepted.counts.proposed - accepted.counts.accepted;
+        if (left > 0) note({ kind: 'note', text: m.leftOut(left) });
       },
     );
   };
@@ -718,7 +743,13 @@ export function AssistantPanel(props: AssistantPanelProps): ReactElement {
       );
     }
     if (reply.kind === 'question') {
-      return h('div', null, h(Question, { question: reply.question, busy, onAnswer: answer }), usage);
+      const waiting = busy || contextChanged;
+      return h(
+        'div',
+        null,
+        h(Question, { question: reply.question, busy: waiting, onAnswer: answer }),
+        usage,
+      );
     }
     return h(
       'div',
@@ -748,8 +779,7 @@ export function AssistantPanel(props: AssistantPanelProps): ReactElement {
           'div',
           contextChanged ? { role: 'alert' } : null,
           contextChanged ? h('p', null, m.changedContext) : null,
-          contextBlock,
-          disclosureBlock,
+          h('fieldset', { className: 'assistant-fields', disabled: busy }, contextBlock, disclosureBlock),
           h(
             'button',
             {
