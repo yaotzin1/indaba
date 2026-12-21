@@ -28,6 +28,8 @@ export interface WorkflowsScreenProps {
   readonly showHidden: boolean;
   /** Whether this server opens workflow files, so a name can lead to the source view. */
   readonly canOpen: boolean;
+  /** Starts a new workflow; absent where the server writes no workflow. */
+  readonly onNew?: () => void;
 }
 
 type Dialog = 'edit' | 'copy' | 'remove' | 'import';
@@ -363,7 +365,18 @@ export function WorkflowsScreen(props: WorkflowsScreenProps): ReactElement {
   return h(
     'div',
     null,
-    h('div', { className: 'title-row' }, h('h2', { id: 'page-title' }, messages.registry.title)),
+    h(
+      'div',
+      { className: 'title-row' },
+      h('h2', { id: 'page-title' }, messages.registry.title),
+      props.onNew === undefined
+        ? null
+        : h(
+            'button',
+            { type: 'button', className: 'primary', onClick: props.onNew },
+            messages.runs.newWorkflow,
+          ),
+    ),
     h('p', { className: 'muted' }, messages.registry.lead),
     body,
     typeof list === 'object' && dialog === 'edit' && selected !== undefined

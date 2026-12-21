@@ -21,6 +21,23 @@ reads a key. A program inside the project you serve is not looked at. Agents tha
 their own tools (`gemini`, `opencode` and `codex`) are listed as found and not offered, and so is a program that
 is installed only as a `.cmd` file. The Antigravity IDE is not looked for: it gives no answer back to a caller.
 
+## Start from a goal
+
+Press **New workflow** on the Runs or the Workflows page, name it, and say what you want to achieve. The assistant is
+open beside a draft that holds one placeholder step; choose a model, confirm where the content goes, and send your goal.
+No file exists until you press **Save**, which writes `<name>.workflow.ai.yml` into the first served folder and never
+writes over a file.
+
+Changes to commands, runners and permissions start unticked, as always. In a new workflow that is most of them, so tick
+the ones you agree to and then accept the chosen changes.
+
+## Where the panel stands
+
+On a wide screen the assistant stands beside the form, the graph and the source. In the graph view, **Expand the
+canvas** gives the graph the whole window, beside the assistant where it is open; **Escape** brings the page back. While
+a request runs the panel says so and counts the seconds, and a browser tab you have left is marked when the answer
+arrives.
+
 ## Keep your choice
 
 ```bash

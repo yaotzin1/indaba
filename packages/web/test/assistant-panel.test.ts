@@ -394,6 +394,47 @@ describe('the assistant panel', () => {
     await screen.findByText('Drop the second step.');
   }
 
+  it('shows that it is working until the answer comes, then marks a tab the person left', async () => {
+    const f = fake();
+    let answer: (value: Outcome<AssistantTurnResponse>) => void = () => undefined;
+    Object.assign(f.api, { message: () => new Promise((resolve) => (answer = resolve)) });
+    mount(f);
+    await start(f);
+    await say('go');
+    expect(screen.getByText('The assistant is working on your request.')).toBeTruthy();
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    document.title = 'Indaba';
+    await act(async () => answer({ ok: true, value: proposal() }));
+    expect(screen.queryByText('The assistant is working on your request.')).toBeNull();
+    expect(document.title).toBe('\u25cf Indaba');
+    hidden.mockReturnValue(false);
+    fireEvent(document, new Event('visibilitychange'));
+    expect(document.title).toBe('Indaba');
+    hidden.mockRestore();
+  });
+
+  it('says so, and does not offer it, when the plain changes need a high-impact one', async () => {
+    const f = fake();
+    f.turn = proposal();
+    // The whole proposal previews; the changes without the high-impact ones are refused.
+    const count = f.turn?.reply.kind === 'proposal' ? f.turn.reply.edits.length : 0;
+    const client = {
+      editWorkflow: async (t: string, edits: readonly WorkflowEdit[]) =>
+        edits.length === count
+          ? ({ kind: 'edited', text: t, value: {}, problems: [] } as const)
+          : ({ kind: 'refused', message: 'no step has the id', index: 0 } as const),
+    };
+    render(
+      h(AssistantPanel, { api: f.api, client, text: DRAFT, onApply: async () => true, onClose: vi.fn() }),
+    );
+    await proposed(f);
+    await screen.findByText(/do not work without the high-impact ones/);
+    expect(screen.getByRole('button', { name: 'Accept all except high-impact changes' })).toHaveProperty(
+      'disabled',
+      true,
+    );
+  });
+
   it('accepts a ticked high-impact change together with the plain ones (AC-05, AC-13)', async () => {
     const f = fake();
     f.turn = proposal();

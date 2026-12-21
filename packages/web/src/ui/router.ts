@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 /**
  * Where the person is: the only state the page keeps of its own, and it lives in the address so a reload or a shared
@@ -11,6 +11,8 @@ export type Route =
   /** The work graph (specs/work-graph-web); `root` is which of the server's folders, kept in the address. */
   | { readonly name: 'graph'; readonly root: number }
   | { readonly name: 'workflow'; readonly workflowId: string }
+  /** A new workflow that is not a file yet (specs/assistant-goal-first). No workflow id is `new`. */
+  | { readonly name: 'new' }
   /** The Workflows screen (specs/web-app-registry); `showHidden` is its Show hidden choice, kept in the address. */
   | { readonly name: 'workflows'; readonly showHidden: boolean }
   | { readonly name: 'missing' };
@@ -41,6 +43,9 @@ export function parseRoute(pathname: string, search: string): Route {
   if (parts.length === 1 && parts[0] === 'workflows') {
     return { name: 'workflows', showHidden: new URLSearchParams(search).get('hidden') === '1' };
   }
+  if (parts.length === 2 && parts[0] === 'workflows' && parts[1] === 'new') {
+    return { name: 'new' };
+  }
   if (parts.length === 2 && parts[0] === 'workflows') {
     const workflowId = decode(parts[1] ?? '');
     return workflowId === undefined ? { name: 'missing' } : { name: 'workflow', workflowId };
@@ -68,6 +73,8 @@ export function hrefOf(route: Route): string {
       return route.root === 0 ? '/graph' : `/graph?root=${route.root}`;
     case 'workflows':
       return route.showHidden ? '/workflows?hidden=1' : '/workflows';
+    case 'new':
+      return '/workflows/new';
     case 'workflow':
       return `/workflows/${encodeURIComponent(route.workflowId)}`;
     case 'run':
@@ -94,15 +101,25 @@ export interface Navigator {
 }
 
 /** The route of the address bar, and a way to change it that Back and Forward follow. */
-export function useRoute(win: Navigator): readonly [Route, Navigate] {
+export function useRoute(win: Navigator, mayLeave?: () => boolean): readonly [Route, Navigate] {
   const read = useCallback(() => parseRoute(win.location.pathname, win.location.search), [win]);
   const [route, setRoute] = useState<Route>(read);
 
+  // The address of the screen that is shown, to put back when the person decides to stay.
+  const shown = useRef(hrefOf(route));
+  shown.current = hrefOf(route);
   useEffect(() => {
-    const onPop = (): void => setRoute(read());
+    const onPop = (): void => {
+      const next = read();
+      if (hrefOf(next) !== shown.current && mayLeave?.() === false) {
+        win.history.pushState(null, '', shown.current);
+        return;
+      }
+      setRoute(next);
+    };
     win.addEventListener('popstate', onPop);
     return () => win.removeEventListener('popstate', onPop);
-  }, [win, read]);
+  }, [win, read, mayLeave]);
 
   const navigate = useCallback<Navigate>(
     (next, options) => {

@@ -163,6 +163,7 @@ function fakeClient(options: {
       client.saves.push({ text, baseHash });
       return options.save?.(text, baseHash) ?? { kind: 'saved', contentHash: 'd'.repeat(64), problems: [] };
     },
+    createWorkflow: async () => ({ kind: 'refused', code: 'other' }) as const,
     async checkWorkflow(text) {
       client.checks.push(text);
       return options.check === undefined ? undefined : options.check(text);

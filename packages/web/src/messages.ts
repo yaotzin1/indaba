@@ -89,6 +89,7 @@ export const messages = {
     emptyBodyCanRun: 'Run a workflow from here, or start one in a terminal; it appears here while it runs.',
     emptyCommand: 'indaba run workflow.yml',
     runWorkflow: 'Run a workflow',
+    newWorkflow: 'New workflow',
   },
 
   /** The Graph screen: features and the files they changed (specs/work-graph-web). */
@@ -614,6 +615,8 @@ export const messages = {
       },
     },
     canvasTitle: 'Canvas',
+    expand: 'Expand the canvas',
+    shrink: 'Back to the page',
     canvasLabel: 'The steps of this workflow as a graph',
     canvasHelp:
       'Select a step to change its settings on the right. Drag from a step handle to another step to say it waits for it, or from the failure handle to say where a failure leads. Every action is also in the panel on the right.',
@@ -985,6 +988,23 @@ export const messages = {
       'A collector credential is entered as the name of an environment variable. Its value is never shown, sent or saved.',
   },
 
+  newWorkflow: {
+    title: 'New workflow',
+    lead: 'Name it, then say what you want to achieve or write the steps yourself. No file is made until you press Save.',
+    name: 'Name of the workflow',
+    nameHelp: 'Letters, digits, - and _. It is also the file name.',
+    start: 'Start',
+    badName:
+      'A name is letters, digits, - and _, starts with a letter or digit, has at most 64 characters and is not a device name of Windows.',
+    notSavedYet: 'Not a file yet: Save makes it.',
+    refusals: {
+      exists: 'A file with this name is already in the folder. Nothing was written over it.',
+      bad_name: 'The server does not take this name for a file.',
+      too_large: 'The text is larger than 1 MiB.',
+      other: 'The file could not be made.',
+    } as Readonly<Record<string, string>>,
+    chooseOther: 'Name of the file',
+  },
   assistant: {
     title: 'Workflow assistant',
     open: 'Open the assistant',
@@ -1048,7 +1068,10 @@ export const messages = {
     changedContext: 'The documents or the pack changed. Confirm again to continue.',
     applyContext: 'Apply the change and confirm',
     messageLabel: 'What should the workflow do differently?',
+    goalLabel: 'What do you want to achieve?',
     send: 'Send',
+    working: 'The assistant is working on your request.',
+    tabMark: '\u25cf',
     sending: 'Waiting for the assistant...',
     cancel: 'Cancel the call',
     forget: 'Forget this conversation',
@@ -1097,6 +1120,8 @@ export const messages = {
       `${type} checks ${checks} It does not check ${not}`,
     guardUnknown: (type: string): string => `${type}: Indaba does not know what this guard checks.`,
     acceptAll: 'Accept all except high-impact changes',
+    needsHighImpact:
+      'The other changes do not work without the high-impact ones. Tick the high-impact changes you agree to, then accept the chosen changes.',
     acceptChosen: 'Accept the chosen changes',
     discard: 'Discard the proposal',
     chooseEdit: (n: number): string => `Include change ${n}`,

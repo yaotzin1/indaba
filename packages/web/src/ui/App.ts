@@ -10,6 +10,7 @@ import {
 import { ApiFailure, type Client, type Failure, type StreamState } from '../client.js';
 import type { Clock } from '../format.js';
 import { messages } from '../messages.js';
+import { NewWorkflow } from './NewWorkflow.js';
 import { Blocking } from './parts.js';
 import { RunScreen } from './RunScreen.js';
 import { RunsScreen } from './RunsScreen.js';
@@ -95,13 +96,18 @@ function ThemeSwitch(props: {
 /** The page: a header, and the one screen the address names, or a message that blocks it. */
 export function App(props: AppProps): ReactElement {
   const { client, clock, win, origin, root, store } = props;
-  const [route, go] = useRoute(win);
   // The source view sets this while it holds unsaved changes; every way out of it in the page asks first (AC-11).
   const leaveGuard: LeaveGuard = useRef<(() => boolean) | undefined>(undefined);
   const confirmLeave = useCallback(
     (message: string): boolean => (win.confirm === undefined ? true : win.confirm(message)),
     [win],
   );
+  // The browser's Back and Forward ask too: a draft that is no file yet has no copy anywhere else.
+  const mayLeave = useCallback(
+    (): boolean => leaveGuard.current?.() !== true || confirmLeave(messages.editor.leave),
+    [confirmLeave],
+  );
+  const [route, go] = useRoute(win, mayLeave);
   const navigate = useCallback<typeof go>(
     (next, options) => {
       if (leaveGuard.current?.() === true && !confirmLeave(messages.editor.leave)) {
@@ -129,6 +135,15 @@ export function App(props: AppProps): ReactElement {
   // The notice that closing indaba ui stops its runs is shown until the first run of this session (AC-11).
   const [noticeSeen, setNoticeSeen] = useState(false);
   const onNoticeSeen = useCallback(() => setNoticeSeen(true), []);
+  // The new workflow: which one the button made, and the file it became.
+  const [turn, setTurn] = useState(0);
+  const [made, setMade] = useState<{ readonly id: string; readonly turn: number } | undefined>(undefined);
+  // Once the person leaves the new file's screen, opening it again is opening any other file.
+  useEffect(() => {
+    if (made !== undefined && !(route.name === 'workflow' && route.workflowId === made.id)) {
+      setMade(undefined);
+    }
+  }, [route, made]);
 
   useEffect(() => applyTheme(root, theme), [root, theme]);
 
@@ -212,6 +227,11 @@ export function App(props: AppProps): ReactElement {
       },
     );
   }, [client]);
+  const startNew = (): void => {
+    setMade(undefined);
+    setTurn((n) => n + 1);
+    navigate({ name: 'new' });
+  };
   const home = (event: MouseEvent<HTMLAnchorElement>): void => {
     if (isPlainClick(event)) {
       event.preventDefault();
@@ -261,6 +281,27 @@ export function App(props: AppProps): ReactElement {
       onFatal,
       showHidden: route.showHidden,
       canOpen: canEdit,
+      ...(canEdit ? { onNew: startNew } : {}),
+    });
+  } else if (route.name === 'new' || (route.name === 'workflow' && route.workflowId === made?.id)) {
+    // The same element and key before and after the first Save, so the draft and the conversation stay.
+    content = h(NewWorkflow, {
+      key: `new:${made?.turn ?? turn}:${attempt}`,
+      client,
+      onCreated: (id: string) => {
+        setMade({ id, turn });
+        // Not the asking `navigate`: the person stays on the same screen, which has only just been saved.
+        go({ name: 'workflow', workflowId: id }, { replace: true });
+      },
+      navigate: go,
+      onFatal,
+      leaveGuard,
+      confirm: confirmLeave,
+      canRun,
+      noticeSeen,
+      onNoticeSeen,
+      ...(props.checkDelayMs === undefined ? {} : { checkDelayMs: props.checkDelayMs }),
+      ...(props.pollMs === undefined ? {} : { pollMs: props.pollMs }),
     });
   } else if (route.name === 'workflow') {
     content = h(SourceScreen, {
@@ -300,7 +341,9 @@ export function App(props: AppProps): ReactElement {
       canRun,
       noticeSeen,
       onNoticeSeen,
-      ...(canEdit ? { onEdit: (workflowId: string) => navigate({ name: 'workflow', workflowId }) } : {}),
+      ...(canEdit
+        ? { onEdit: (workflowId: string) => navigate({ name: 'workflow', workflowId }), onNew: startNew }
+        : {}),
       ...(props.pollMs === undefined ? {} : { pollMs: props.pollMs }),
     });
   }

@@ -1,4 +1,6 @@
 import type {
+  CreateWorkflowRequest,
+  CreateWorkflowResponse,
   SaveWorkflowSourceRequest,
   SaveWorkflowSourceResponse,
   WorkflowCheckResponse,
@@ -14,6 +16,11 @@ export interface WorkflowStore {
   read(id: string): Promise<WorkflowSourceResponse>;
   /** Rejects with `workflow_not_found`, `too_large`, `changed_on_disk` (detail: current), `not_saved`. */
   save(id: string, request: SaveWorkflowSourceRequest): Promise<SaveWorkflowSourceResponse>;
+  /**
+   * Makes a new workflow file and never writes over one. Rejects with `bad_name`, `exists`, `too_large`, `not_saved`.
+   * Without it the page offers no new workflow.
+   */
+  create?(request: CreateWorkflowRequest): Promise<CreateWorkflowResponse>;
   /** What `indaba validate` would say of this text; reads no file. */
   check(text: string): WorkflowCheckResponse;
 }

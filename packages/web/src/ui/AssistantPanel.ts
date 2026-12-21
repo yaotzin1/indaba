@@ -32,6 +32,8 @@ export interface AssistantPanelProps {
    */
   readonly onApply: (edits: readonly WorkflowEdit[], draft: string) => Promise<boolean>;
   readonly onClose: () => void;
+  /** A workflow that is new: the message box asks for the goal (specs/assistant-goal-first). */
+  readonly goal?: boolean;
 }
 
 type Phase =
@@ -129,6 +131,8 @@ function Proposal(props: {
   const [preview, setPreview] = useState<string | undefined>(undefined);
   const [previewFailed, setPreviewFailed] = useState(false);
   const stale = draft !== current;
+  // Whether the changes without the high-impact ones make a workflow by themselves; unknown until the dry run answers.
+  const [plainBroken, setPlainBroken] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -136,7 +140,8 @@ function Proposal(props: {
       const { reason: _reason, ...edit } = e;
       return edit;
     });
-    client.editWorkflow(draft, edits).then(
+    const whole = client.editWorkflow(draft, edits);
+    whole.then(
       (answer) => {
         if (live) {
           if (answer.kind === 'edited') setPreview(answer.text);
@@ -147,10 +152,31 @@ function Proposal(props: {
         if (live) setPreviewFailed(true);
       },
     );
+    // A plain change may need a high-impact one, such as an edit of a step that one adds: say so before the click.
+    const marked = new Set((turn.impact ?? []).map((i) => i.index));
+    // Only where the whole proposal does work: otherwise the high-impact changes are not the reason.
+    if (marked.size > 0 && marked.size < edits.length) {
+      whole
+        .then(async (all) => {
+          if (all.kind !== 'edited') return undefined;
+          return client.editWorkflow(
+            draft,
+            edits.filter((_, i) => !marked.has(i)),
+          );
+        })
+        .then(
+          (answer) => {
+            if (live && answer !== undefined) {
+              setPlainBroken(answer.kind !== 'edited' || (answer.problems?.length ?? 0) > 0);
+            }
+          },
+          () => undefined,
+        );
+    }
     return () => {
       live = false;
     };
-  }, [client, draft, reply]);
+  }, [client, draft, reply, turn]);
 
   const invalid = turn.validation ?? [];
   const everyEdit = reply.edits.map((_, i) => i);
@@ -259,6 +285,7 @@ function Proposal(props: {
       : preview === undefined
         ? null
         : h(Diff, { before: draft, after: preview }),
+    plainBroken ? h('p', { className: 'note', role: 'note' }, m.needsHighImpact) : null,
     h(
       'div',
       { className: 'dialog-actions' },
@@ -267,7 +294,7 @@ function Proposal(props: {
         {
           type: 'button',
           className: 'primary',
-          disabled: blocked || plain.length === 0,
+          disabled: blocked || plain.length === 0 || plainBroken,
           onClick: () => props.onAccept(plain, []),
         },
         m.acceptAll,
@@ -284,6 +311,41 @@ function Proposal(props: {
       h('button', { type: 'button', disabled: busy, onClick: props.onDiscard }, m.discard),
     ),
   );
+}
+
+/** What the person sees from the moment they send until something comes back. */
+function Working(): ReactElement {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setSeconds((n) => n + 1), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return h(
+    'p',
+    { className: 'assistant-working', role: 'status' },
+    h('span', { className: 'assistant-spinner', 'aria-hidden': true }),
+    m.working,
+    // The count is not read out each second.
+    h('span', { 'aria-hidden': true }, ` ${seconds} s`),
+  );
+}
+
+/** A mark on the browser tab while an answer waits that the person has not come back to see. */
+function markTab(mark: string): () => void {
+  if (typeof document === 'undefined' || !document.hidden) {
+    return () => undefined;
+  }
+  const before = document.title;
+  document.title = `${mark} ${before}`;
+  const restore = (): void => {
+    document.title = before;
+    document.removeEventListener('visibilitychange', seen);
+  };
+  const seen = (): void => {
+    if (!document.hidden) restore();
+  };
+  document.addEventListener('visibilitychange', seen);
+  return restore;
 }
 
 function Question(props: {
@@ -376,6 +438,14 @@ export function AssistantPanel(props: AssistantPanelProps): ReactElement {
     includePack: true,
     documents: [],
   });
+  const newest = useRef<HTMLDivElement | null>(null);
+  // An answer is brought into view, and the tab is marked when the person is elsewhere.
+  const turns = entries.filter((e) => e.kind === 'turn').length;
+  useEffect(() => {
+    if (turns === 0) return undefined;
+    newest.current?.scrollIntoView?.({ block: 'nearest' });
+    return markTab(m.tabMark);
+  }, [turns]);
   const sessionId = useRef<string | undefined>(undefined);
   sessionId.current = session?.id;
 
@@ -910,7 +980,11 @@ export function AssistantPanel(props: AssistantPanelProps): ReactElement {
       ...entries.map((entry, i) =>
         h(
           'div',
-          { key: i, className: `assistant-entry ${entry.kind}` },
+          {
+            key: i,
+            className: `assistant-entry ${entry.kind}`,
+            ...(i === entries.length - 1 ? { ref: newest } : {}),
+          },
           entry.kind === 'you'
             ? h('p', null, h('b', null, `${m.you}: `), entry.text)
             : entry.kind === 'note'
@@ -919,8 +993,9 @@ export function AssistantPanel(props: AssistantPanelProps): ReactElement {
         ),
       ),
     ),
+    busy ? h(Working) : null,
     error === undefined ? null : h('p', { role: 'alert', className: 'save-status fail' }, error),
-    h('label', { htmlFor: 'assistant-message' }, m.messageLabel),
+    h('label', { htmlFor: 'assistant-message' }, props.goal === true ? m.goalLabel : m.messageLabel),
     h('textarea', {
       id: 'assistant-message',
       rows: 3,

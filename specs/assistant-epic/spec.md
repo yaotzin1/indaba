@@ -24,7 +24,7 @@ installed, ask for a critique, use several models, or do any of it in a terminal
 | :--- | :--- | :--- | :--- |
 | `AE-0` | delivered: `workflow-assistant` | changes to an open workflow, in the web view | none |
 | `AE-1` | [`assistant-model-picker`](../assistant-model-picker/spec.md) | the models found on the machine are offered; a setup command saves the chosen ones | `AE-0` |
-| `AE-2` | `assistant-goal-first` (not specified) | a goal with no file: the assistant asks and creates the workflow | `AE-1` |
+| `AE-2` | [`assistant-goal-first`](../assistant-goal-first/spec.md) | a goal with no file: the assistant asks and creates the workflow | `AE-1` |
 | `AE-3` | `assistant-review` (not specified) | limitations, critique and advice for a ready workflow, and a new one derived from it | `AE-1` |
 | `AE-4` | `assistant-council` (not specified) | several models discuss a goal or a critique, and the person runs the result | `AE-2`, `AE-3`, `quick-run` |
 | `AE-5` | `assistant-tui` (not specified) | the same flow in the terminal | `AE-1` |

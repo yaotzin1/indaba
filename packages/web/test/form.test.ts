@@ -171,6 +171,7 @@ function fake(options: {
       client.saves.push({ text, baseHash });
       return { kind: 'saved', contentHash: 'b'.repeat(64), problems: [] };
     },
+    createWorkflow: async () => ({ kind: 'refused', code: 'other' }) as const,
     checkWorkflow: async () => [],
     editor: async () => {
       if (options.info === 'fail') throw new ApiFailure({ kind: 'server', message: 'no' });
@@ -1143,5 +1144,22 @@ describe('the graph editor (specs/web-app-editing-graph)', () => {
     expect((await field(/^Commands/)).value).toBe('echo second');
     expect(screen.getByText('Give this step a unique id to move or remove it here.')).toBeTruthy();
     expect(screen.getByText('On failure: retry dup (no such step)')).toBeTruthy();
+  });
+});
+
+describe('the expandable canvas (specs/assistant-goal-first, AC-07)', () => {
+  it('takes the whole window and comes back with the button or Escape', async () => {
+    const client = fake({});
+    open(client);
+    await field(/^Name/);
+    fireEvent.click(screen.getByRole('button', { name: 'Graph' }));
+    const button = await screen.findByRole('button', { name: 'Expand the canvas' });
+    fireEvent.click(button);
+    expect(document.querySelector('.graph-editor.expanded')).not.toBeNull();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(document.querySelector('.graph-editor.expanded')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Expand the canvas' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the page' }));
+    expect(document.querySelector('.graph-editor.expanded')).toBeNull();
   });
 });

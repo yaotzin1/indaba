@@ -118,6 +118,7 @@ function fake(initial: readonly RegistryEntryView[], options: { unavailable?: bo
     stopRun: never,
     workflowSource: never,
     saveWorkflowSource: never,
+    createWorkflow: async () => ({ kind: 'refused', code: 'other' }) as const,
     checkWorkflow: async () => undefined,
     editor: never,
     editWorkflow: never,
