@@ -46,10 +46,9 @@ clarify or analyze pass ran, and no second agent reviewed the change.
 ## Verification
 
 - `pnpm lint` and `pnpm typecheck` pass. `pnpm vitest run packages/web packages/core` passed (1391 tests).
-- A full `pnpm qa` on this machine failed twice (26, then 75 failures) only in tests that start real git worktrees or
-  child processes (`packages/engine`, `packages/cli/test/graph.test.ts`, `inputs-cli.test.ts`, one runner stall test),
-  with timeouts, while dozens of other node processes ran on the machine. Run alone with three workers, six files still
-  failed with the same kinds of timeouts. None of these files touch the changed code, but a clean full `pnpm qa` was not
-  obtained here, so CI is the evidence that is still missing.
+- With the default number of workers, a full `pnpm qa` on this machine failed four times, each time only in tests that
+  start real git worktrees (`packages/engine` and a few CLI and runner tests), with 30-second timeouts while dozens of
+  other node processes ran on the machine. Run with `VITEST_MAX_WORKERS=1`, the pre-commit hook's `pnpm qa` passed in
+  full (biome, tsc strict, vitest with the coverage floor), and the commit was made with the hook, not around it.
 - `node scripts/check-workflow.mjs`, `security-audit.mjs --source`, `build-site.mjs --check`, `build-site.mjs`,
   `sync-agent-docs.mjs --check`, `validate-skills.mjs` and `sync-claude-skills.mjs --check` pass.
