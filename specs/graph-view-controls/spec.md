@@ -55,8 +55,9 @@ a person cannot see which steps are about to be added while they decide.
   row. The vertical direction never wraps.
 - [ ] AC-07. A route that joins two steps in different rows is drawn as one edge that leaves the end of its row and
   enters the start of the next, without crossing a step card. A failure route (`retry_step`) is drawn dashed in the
-  failure colour and is labelled with its own sentence, for example "If verify_fixes fails: retry fix (up to 2 times)".
-  The count is the step's `max_retries`, and the label says nothing it cannot read from the file.
+  failure colour. A route with a retry count (`max_retries`) is labelled "retry <step> (up to N times)", for example "If
+  verify_fixes fails: retry fix (up to 2 times)"; a route with no count is labelled "return to <step>", for example "If
+  approval_gate fails: return to review". The label says nothing it cannot read from the file.
 
 **Canvas toolbar**
 
@@ -66,8 +67,9 @@ a person cannot see which steps are about to be added while they decide.
   with a text name, so no control is an icon alone.
 - [ ] AC-09. The zoom runs from 25% to 200% in steps of 25%. The keys `+`, `-` and `0` act on it when the canvas has focus.
   The zoom is not stored; the grid choice is stored like AC-03.
-- [ ] AC-10. A zoomed canvas scrolls inside its frame; the page itself does not. The connecting handles, dragging a brick
-  onto the canvas and the keyboard path of every canvas action (parent AC-20) work at every zoom.
+- [ ] AC-10. A zoomed canvas is moved by dragging its background, and the page itself does not scroll over it. The
+  connecting handles and dragging a brick onto the canvas work at every zoom, and so does the keyboard path of every
+  canvas action (parent AC-20), which goes through the step list and the step panel and does not depend on the zoom.
 - [ ] AC-11. The hint under the canvas says that a step is selected to edit it below, that a handle is dragged to
   connect, and that the direction is chosen in the bar above.
 
@@ -89,6 +91,8 @@ a person cannot see which steps are about to be added while they decide.
   light, dark and system themes, using the existing theme variables and no new hard-coded colour pair that fails a
   4.5:1 contrast ratio.
 - [ ] AC-16. The new texts are in `messages.ts` with the others; no sentence is written in a component.
+- [ ] AC-17. The header of the editor has a back link: **← Workflows** or **← Runs**, by the screen the person came
+  from, as the router's state records it. Opened by a direct address, or with no such state, it is **← Workflows**.
 
 ## 4. Non-goals
 
@@ -127,6 +131,8 @@ a style value. No path, command or secret is involved. The proposal's step ids a
   2026-12-22).
 - **C-03.** Direction and grid are remembered per browser and never written to the file (answered 2026-12-22).
 - **C-04.** The wireframe shows two plus buttons in the zoom control; the spec has one zoom out and one zoom in.
+- **C-06.** Horizontal wraps by width, confirmed again on 2026-12-22: a fixed two-row layout breaks for very short and very
+  long workflows.
 - **C-05.** The wireframe's "Stages" strip above the canvas is the existing step list (`nav.step-list`) and stays.
 
 ## Artifacts not written

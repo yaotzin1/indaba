@@ -7,7 +7,7 @@
 | `packages/web/src/graph-model.ts` | `wrapRows`: after `dagre` has laid out an `LR` graph, group nodes by rank (their x), cut the ranks into rows no wider than `MAX_ROW_WIDTH`, shift each row down by the height of the rows above, and reroute the edges that cross rows (AC-05 to AC-07) |
 | `packages/web/src/view-settings.ts` (new) | the two stored choices, read defensively, written in a `try` (AC-03, AC-09) |
 | `packages/web/src/assistant-api.ts` | `proposedStepIds` (AC-14) |
-| `packages/web/src/ui/GraphView.ts`, `WorkCanvas.ts` | the toolbar, zoom as a CSS transform of the canvas content inside a scroll frame, the cards, the **New** mark |
+| `packages/web/src/ui/GraphView.ts`, `WorkCanvas.ts` | the toolbar, zoom as the canvas library's own viewport, moved by dragging the background, the cards, the **New** mark |
 | `packages/web/src/ui/WorkScreen.ts` | the **Layout** control next to the tabs, visible on the Graph tab only (AC-01) |
 | `packages/web/src/messages.ts`, `styles.css` | sentences and styles (AC-16, AC-15) |
 | `docs/web.md` (or the page that describes the Graph tab), `CHANGELOG.md` | what a person sees; the docs site builds |

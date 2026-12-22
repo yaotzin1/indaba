@@ -277,6 +277,14 @@ The form is shown first when the file can be read as a workflow; otherwise the s
 
 ### As a graph
 
+<p align="center">
+  <picture>
+    <source srcset="assets/web-view-editor-dark.png" media="(prefers-color-scheme: dark)">
+    <img src="assets/web-view-editor-light.png" width="860" alt="The Graph tab of the workflow editor with the canvas expanded: a nine-step example workflow wrapped into two rows, each step card with its type badge, goal and command count, a dashed failure route under the steps, the canvas toolbar with Zoom, Fit, Grid and Auto-layout, the bricks on the left and the selected step's settings on the right.">
+  </picture>
+</p>
+<p align="center"><sub>The Graph tab with the canvas expanded, at 51% zoom, for an invented example workflow. Captured from the built web view in headless Chrome.</sub></p>
+
 - **The canvas** lays out the steps of your draft using the same graph as a run: solid arrows for `depends_on` ("waits
   for") and dashed red routes for `on_failure: retry_step`, each labelled with a sentence such as "If verify_fixes fails:
   retry fix (up to 2 times)", where the count is the step's `max_retries`. Each card shows the step's icon and id, a badge

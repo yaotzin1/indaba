@@ -108,12 +108,12 @@ export function App(props: AppProps): ReactElement {
     [confirmLeave],
   );
   const [route, go] = useRoute(win, mayLeave);
-  // The screen the person came from, so that the editor's link back leads there: the Workflows screen, else the Runs.
+  // The screen the person came from, so that the editor's link back leads there: Runs or a run, else the Workflows screen (also by a direct address).
   const seen = useRef({ now: route.name, before: route.name });
   if (seen.current.now !== route.name) {
     seen.current = { now: route.name, before: seen.current.now };
   }
-  const openedFrom = seen.current.before === 'workflows' ? 'workflows' : 'runs';
+  const openedFrom = seen.current.before === 'runs' || seen.current.before === 'run' ? 'runs' : 'workflows';
   const navigate = useCallback<typeof go>(
     (next, options) => {
       if (leaveGuard.current?.() === true && !confirmLeave(messages.editor.leave)) {

@@ -20,13 +20,21 @@ None in a published package. Inside `@indaba/web` (private):
 | `wrapRows` (`graph-model.ts`) | function | `(graph: RunGraph, maxWidth: number) => RunGraph`, pure; cuts a horizontal graph into rows of whole ranks |
 | `GraphDirection` (`view-settings.ts`) | type | `'horizontal' \| 'vertical'` |
 | `readViewSettings`, `writeViewSettings` (`view-settings.ts`) | functions | read and write `{ direction?: GraphDirection; grid: boolean }`; an invalid stored value reads as absent |
+| `withProposedSteps`, `markNew` (`graph-model.ts`) | functions | `(value, edits) => { value, added }` appends the steps of a pending proposal to a copy of the draft; `(graph, added) => RunGraph` marks them new |
+| `StepKind`, `StepDraftMeta.kind / subtitle / commandCount / isNew`, `GraphEdge.bends` (`graph-model.ts`) | types | the card's badge, subtitle, command pill and New mark; the points of a route that crosses rows |
+| `effectiveDirection`, `DEFAULT_VIEW_SETTINGS` (`view-settings.ts`) | function, const | the direction in force from a choice and the screen width; the default settings |
+| `stepZoom`, `ZOOM_MIN`, `ZOOM_MAX`, `routePath`, `routeLabelAt`, `RunGraphView` (`ui/RunGraph.ts`) | functions, consts, type | zoom on the 25% grid; the path and label place of a wrapped route; the toolbar's grid state |
+| `onPending` (`AssistantPanel`), `from` and `store` (`SourceScreen`) | optional props | the pending proposal's edits; where the person came from; the browser store |
 | `proposedStepIds` (`assistant-api.ts`) | function | `(edits: readonly WorkflowEdit[]) => ReadonlySet<string>`, the ids that `addStep` edits add |
 
 ## Public symbols changed
 
 | Name | Before | After | Impact |
 | :--- | :--- | :--- | :--- |
-| `buildWorkflowGraph` (`graph-model.ts`) | direction chosen by the caller from the screen width | the caller passes the person's choice when there is one; the signature is unchanged | none |
+| `buildWorkflowGraph` (`graph-model.ts`) | `(value, problems, direction = 'LR')` | gains an optional fourth parameter `apiRunners: ReadonlySet<string> = new Set()`, the names of the runners that make a step an **API** step; the caller passes the person's choice of direction | none: existing calls are unchanged |
+
+> The maintainer asked on 2026-12-22 for this contract to match the code. The rows above and below were added after the
+> implementation, not before it.
 
 ## Removed or deprecated
 

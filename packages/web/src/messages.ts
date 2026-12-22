@@ -675,7 +675,9 @@ export const messages = {
       missingRetry: (id: string): string => `retry missing: ${id}`,
       retriedBy: (ids: readonly string[]): string => `runs again if ${ids.join(', ')} fails`,
       edgeRetry: (source: string, target: string, max: number): string =>
-        `If ${source} fails: retry ${target}${max >= 1 ? ` (up to ${max} ${max === 1 ? 'time' : 'times'})` : ''}`,
+        max >= 1
+          ? `If ${source} fails: retry ${target} (up to ${max} ${max === 1 ? 'time' : 'times'})`
+          : `If ${source} fails: return to ${target}`,
       kinds: {
         agent: 'Agent',
         shell: 'Shell',

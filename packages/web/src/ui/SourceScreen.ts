@@ -75,7 +75,7 @@ export interface SourceScreenProps {
   readonly leaveGuard: LeaveGuard;
   /** Asks the person before they lose their changes. */
   readonly confirm: (message: string) => boolean;
-  /** Where the person opened this screen from, for the link back; the Runs screen when it is not known. */
+  /** Where the person opened this screen from, for the link back; the Workflows screen when it is not known. */
   readonly from?: 'runs' | 'workflows';
   /** Where the page keeps what a person chose to see, such as the direction of the graph. */
   readonly store?: Store | undefined;
@@ -511,7 +511,7 @@ export function SourceScreen(props: SourceScreenProps): ReactElement {
   );
 
   const backRoute: Route =
-    props.from === 'workflows' ? { name: 'workflows', showHidden: false } : { name: 'runs' };
+    props.from === 'runs' ? { name: 'runs' } : { name: 'workflows', showHidden: false };
   const leave = (event: MouseEvent<HTMLAnchorElement>): void => {
     if (!isPlainClick(event)) {
       return;
@@ -579,7 +579,7 @@ export function SourceScreen(props: SourceScreenProps): ReactElement {
     h(
       'a',
       { href: hrefOf(backRoute), onClick: leave },
-      `← ${props.from === 'workflows' ? messages.editor.backWorkflows : messages.editor.back}`,
+      `← ${props.from === 'runs' ? messages.editor.back : messages.editor.backWorkflows}`,
     ),
   );
 

@@ -23,6 +23,10 @@ export const MAX_ROW_WIDTH = 1600;
 const ROW_GAP = GAP_Y * 2;
 /** How far a route that crosses rows runs beside a card before it turns. */
 const BEND = 20;
+/** Where the lanes run in the gap under a row, below its bottom, and how far left of the cards a failure route turns. */
+const WAITS_LANE = 20;
+const FAILURE_LANE = 52;
+const FAILURE_MARGIN = 38;
 
 /** The brick kinds the palette offers (spec AC-05, AC-06). */
 export type StepBrickKind = 'agent' | 'api' | 'shell' | 'debate';
@@ -545,8 +549,9 @@ export function wrapRows(graph: RunGraph, maxWidth: number): RunGraph {
   );
   const placed = new Map(nodes.map((node) => [node.id, node]));
   const rows = new Map(graph.nodes.map((node) => [node.id, rowOf(node)]));
-  /** The middle of the gap under a row. */
-  const laneUnder = (row: number): number => (bottoms[row] ?? 0) + ROW_GAP / 2;
+  /** A lane in the gap under a row: a route of waiting and a failure route run on lanes of their own, never one on the other. */
+  const laneUnder = (row: number, failure = false): number =>
+    (bottoms[row] ?? 0) + (failure ? FAILURE_LANE : WAITS_LANE);
   const edges = graph.edges.map((edge): GraphEdge => {
     const from = placed.get(edge.source);
     const to = placed.get(edge.target);
@@ -561,14 +566,14 @@ export function wrapRows(graph: RunGraph, maxWidth: number): RunGraph {
     if (edge.kind === 'failure') {
       const startX = from.x + NODE_WIDTH / 2;
       const endX = to.x + NODE_WIDTH / 2;
-      const away = laneUnder(fromRow);
-      const back = laneUnder(toRow);
+      const away = laneUnder(fromRow, true);
+      const back = laneUnder(toRow, true);
       return {
         ...edge,
         bends: [
           { x: startX, y: away },
-          { x: -BEND, y: away },
-          { x: -BEND, y: back },
+          { x: -FAILURE_MARGIN, y: away },
+          { x: -FAILURE_MARGIN, y: back },
           { x: endX, y: back },
         ],
       };

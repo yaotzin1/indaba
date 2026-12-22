@@ -180,6 +180,11 @@ describe('the wrapped horizontal layout (AC-05 to AC-07)', () => {
         expect(a !== undefined && b !== undefined && !overlaps(graph, a, b)).toBe(true);
       }
     }
+    // A route of waiting and a failure route never share a lane, so neither hides the other.
+    const lanes = (id: string): Set<number> =>
+      new Set((graph.edges.find((e) => e.id === id)?.bends ?? []).map((p) => p.y));
+    const waitsLanes = lanes('waits:s5->s6');
+    expect([...lanes('failure:s13->s1')].some((y) => waitsLanes.has(y))).toBe(false);
     // A step's neighbour in the same row keeps the ordinary edge.
     expect(graph.edges.find((e) => e.id === 'waits:s0->s1')?.bends).toBeUndefined();
   });
@@ -219,7 +224,7 @@ describe('the failure label (AC-07)', () => {
       'If verify_fixes fails: retry fix (up to 2 times)',
     );
     expect(words.edgeRetry('a', 'b', 1)).toBe('If a fails: retry b (up to 1 time)');
-    expect(words.edgeRetry('a', 'b', 0)).toBe('If a fails: retry b');
+    expect(words.edgeRetry('approval_gate', 'review', 0)).toBe('If approval_gate fails: return to review');
   });
 });
 
@@ -421,8 +426,12 @@ describe('the Layout control (AC-01 to AC-04)', () => {
     expect(screen.getByRole('button', { name: 'Vertical' }).getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('leads back to the screen the person came from', async () => {
-    open(client(undefined), undefined, 'workflows');
+  it('leads back to the screen the person came from, and to Workflows when that is not known', async () => {
+    const view = open(client(undefined), undefined, 'runs');
+    await screen.findByLabelText(/^Name/);
+    expect(screen.getByRole('link', { name: '← Runs' })).toBeTruthy();
+    view.unmount();
+    open(client(undefined), undefined);
     await screen.findByLabelText(/^Name/);
     expect(screen.getByRole('link', { name: '← Workflows' })).toBeTruthy();
   });

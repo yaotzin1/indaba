@@ -62,32 +62,52 @@ the light theme and 5.8:1 in the dark theme (the badges use the existing `--run`
 | AC-04 | Done by construction and partly tested: the selection lives in `GraphView` state by step id, so a new layout keeps it; the canvas is remounted at the new direction and fits itself. "In view" was not checked in a browser. |
 | AC-05 to AC-07 | Done and tested in `graph-controls.test.ts`: whole ranks, no split rank, vertical never wraps, deterministic, cross-row routes avoid every card (the test intersects each segment with each card), and the retry label is the specified sentence. |
 | AC-08, AC-09 | Done and tested: zoom 25% to 200% in steps, **Fit** (never above 100%), **Grid** (stored), **Auto-layout**, keys `+`, `=`, `-`, `0`. The zoom is the React Flow viewport; happy-dom has no layout, so the tests observe the buttons, the displayed value and the wiring, not a real viewport change. |
-| AC-10 | Partly met: handles and brick drop stay React Flow's own, which maps pointers through the viewport. The page does not scroll inside the canvas; a zoomed canvas is moved by dragging it, as before (the plan's own fallback of using the library's viewport). The keyboard path of every canvas action is unchanged. **Not checked at 50% and 200% in a real browser** (T-06). |
+| AC-10 | Partly met: handles and brick drop stay React Flow's own, which maps pointers through the viewport. A zoomed canvas is moved by dragging its background, as before; the maintainer decided on 2026-12-22 that the spec follows this implementation (AC-10 was rewritten, and so was the plan). The keyboard path of every canvas action is unchanged. Checked at 50% and 200% in a real browser (section 7). |
 | AC-11 | Done: the hint names the panel beside the canvas, the handles and **Layout**. It says "beside the canvas" where the spec says "below", because the settings panel sits beside the canvas on a wide screen. |
 | AC-12, AC-13 | Done and tested: icon, id, kind badge, one-line goal or role (complete in `title`), command pill, a thicker accent outline for the selected step. |
 | AC-14 | Done and tested: the steps added by the pending proposal are drawn dashed with **New**, listed in the step list, not selectable and not connectable; an id the draft already has is not drawn as new; a discard removes them. Apply makes them ordinary because the applied draft then contains them. |
-| AC-15 | Contrast calculated (section 5); every control has a text label and a focus ring. The three themes use only theme variables. Not looked at in a browser. |
+| AC-15 | Contrast calculated (section 5); every control has a text label and a focus ring. The three themes use only theme variables. Dark and light were captured and read in a browser (section 7). |
 | AC-16 | Done: every new sentence is in `messages.ts`. |
 
 Also done at the maintainer's request: the editor's back link reads **← Workflows** or **← Runs** according to the screen
 the person came from (`App` remembers the previous route), and the failure label reads "If <step> fails: retry <target>
 (up to N times)".
 
-## 7. What was not verified
+## 7. What was verified in a real browser, and what was not
 
-- **No real browser check was made.** T-06 asks for handles and drag and drop at 50% and 200%, T-08 for the three themes
-  by eye, and AC-04 for the selected step staying in view. The tests run in happy-dom, which has no layout, so they prove
-  the model, the controls and the wiring but not the pixels. This needs one pass by a person with `indaba ui`.
-- The wrapped routes are straight segments with square corners; how they look next to the cards was reasoned from the
-  geometry and tested for not crossing a card, not looked at.
+Checked on 2026-12-22 in headless Chrome 159 (Windows, driven over the DevTools protocol with real mouse and key events),
+serving the built web view with `indaba ui` on a scratch project that held a 14-step workflow with retry routes:
+
+- **Layout.** Horizontal wraps the 14 steps into three rows of whole ranks (6, 6 and 2); Vertical gives one column with
+  the handles at the top and bottom; the choice is stored under `indaba.graph-view` and operated by Enter on a focused button.
+- **Routes.** The routes between rows run through the gaps and the left margin. **A defect was found and fixed:** a route of
+  waiting and a failure route shared one lane and one margin, so the failure route hid the other. They now run on lanes of
+  their own (`WAITS_LANE`, `FAILURE_LANE`, `FAILURE_MARGIN`).
+- **Zoom 50% and 200%.** A real drag from a step's output handle to another step's input handle made the dependency at 50%
+  and again at 200% (after disconnecting it in the panel); a brick dropped on the canvas at 200% added a step (real drag
+  events); dragging the background moves the zoomed canvas.
+- **Toolbar.** Zoom out and in with the value, **Fit**, **Grid** (class and stored value change, Space on the focused
+  button), **Auto-layout**, and the keys `+`, `-` and `0` with focus on a toolbar button.
+- **Themes.** Dark and light (the system setting, emulated) were captured and read; the System choice is the default.
+
+Not verified:
+
+- **The New mark in a real browser.** The scratch server had no assistant profile, so no proposal was made; the mark is
+  covered by the tests only.
+- **Dragging between the two failure handles.** The failure-out and failure-in handles of a card sit at the same point, so a
+  press there starts from the top one. That is how the canvas behaved before this change; it was not changed or fixed here, and
+  connecting failure routes by drag is therefore not claimed. The panel and the **Retry a step** brick set a failure route.
+- Drag-and-drop was driven by real drag events, but only with the zoom set by the toolbar; a touch screen was not tried.
+- A route to a step that is in an earlier row than its source, and a card selected by Tab and Enter, were not looked at.
 - The mutation suite was not run.
-- **Screenshots.** `docs/assets/web-view-run-dark.png` and `web-view-run-light.png` (embedded in `README.md` and
-  `docs/web-view.md`) show the Run screen, which this change does not alter (the run graph keeps its cards and its
-  direction), and the `work-graph-*.png` images show the work graph; no existing image shows the editor's Graph tab, so no
-  image is stale and none was replaced. No new screenshot of the Graph tab was captured: no browser session was driven
-  in this environment, and a drawn mock-up would not be a screenshot. A real capture of the Graph tab in the light and dark
-  themes (for example `web-view-editor-dark.png` and `web-view-editor-light.png`) is left for the parent. The caption
-  in `docs/web-view.md` that says "of an earlier version" belongs to the Run screen and was left alone.
+- **Screenshots.** `docs/assets/web-view-editor-dark.png` and `web-view-editor-light.png` are real captures (no pointer) of
+  the editor with the canvas expanded, for an invented nine-step workflow, at 1600 by 760 pixels and a device scale of 2, so
+  the files are 3200 pixels wide (wider than the 1280 of the Run images, which keeps the small card text readable). They are
+  shown in `docs/web-view.md`. The Run images show another screen and are not stale.
+- **A finding for the maintainer.** With three columns, the canvas of a wrapped graph is narrow, so **Fit** gives a small zoom
+  (31% to 51% in these captures) and the card text is small until **Expand the canvas** is used.
+- **A "return to" label** is reachable only for a draft that has a problem, because `retry_step` without `max_retries` of at
+  least 1 is invalid; the label then says only what the file says.
 
 ## 8. Findings of this review
 
