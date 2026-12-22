@@ -201,12 +201,17 @@ function fake(options: {
   return client;
 }
 
-function open(client: Fake, confirm: (message: string) => boolean = () => true, startView?: 'graph') {
+function open(
+  client: Fake,
+  confirm: (message: string) => boolean = () => true,
+  initialView?: 'graph' | 'source',
+) {
   const failures: Failure[] = [];
   render(
     h(SourceScreen, {
       client,
       workflowId: 'w1',
+      ...(initialView === undefined ? {} : { initialView }),
       navigate: () => undefined,
       onFatal: (failure: Failure) => failures.push(failure),
       leaveGuard: { current: undefined },
@@ -215,7 +220,6 @@ function open(client: Fake, confirm: (message: string) => boolean = () => true, 
       noticeSeen: true,
       onNoticeSeen: () => undefined,
       checkDelayMs: 5,
-      ...(startView === undefined ? {} : { startView }),
     }),
   );
   return { failures };
@@ -875,10 +879,14 @@ describe('the screen around the form (spec section 5)', () => {
 });
 
 describe('the graph editor (specs/web-app-editing-graph)', () => {
-  it('opens on the Graph tab when asked to, as the run page does (specs/run-details-redesign, AC-02)', async () => {
-    open(fake({}), undefined, 'graph');
+  it('opens on the tab the Workflows screen asked for (specs/workflows-screen-redesign, AC-09)', async () => {
+    open(fake({}), () => true, 'graph');
     expect(await screen.findByRole('group', { name: 'Step build' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Graph' }).getAttribute('aria-pressed')).toBe('true');
+    cleanup();
+    open(fake({}), () => true, 'source');
+    await screen.findByLabelText('The workflow file');
+    expect(screen.getByRole('button', { name: 'Source' }).getAttribute('aria-pressed')).toBe('true');
   });
 
   it('switches between Form, Graph and Source on one draft, re-reads Source into Graph, and jumps from a problem to Source (AC-01)', async () => {

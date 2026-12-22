@@ -30,6 +30,14 @@ Documentation: what the API, CLI and ACP connections can and cannot do (`docs/ru
   none for an unknown one, and no longer shows a budget. No published option, event or attribute changes, and `RunnerView` gains the optional
   `label` (the span's `indaba.label`, cleaned and cut at 200 characters, so web contract 1.11.0 is not raised, as for
   `requestedModel`), and the command table shows it as the command, with the runner beside it. No dependency added. The screenshots `docs/assets/web-view-run-dark.png` and `web-view-run-light.png` are new captures of the built page in Chrome (1280 by 1140 pixels, with no mouse pointer), and the alt text and caption in the README and `docs/web-view.md` describe the new screen.
+- **The Workflows screen is easier to use with many files** (minor; track `feature`; `specs/workflows-screen-redesign`).
+  Each row shows the path of its file under its name, tags as pills and a state badge. The list has pills for
+  **All**, **Valid**, **Has errors** and **Hidden**, a project list, a tag list and a search that also finds a path. Every
+  row has **Run**, **Edit** (the Graph tab) and a **More** menu with **View source**, **Duplicate**, **Edit metadata** and
+  **Hide from list**, so no row needs selecting first. Checked rows can be given a project, tags or hidden together
+  (at most 50 at a time). When the scan stops at its limit, the screen shows a warning with **Scan again** and
+  **Import a folder**. The address `/workflows/<id>` accepts `?view=graph` and `?view=source`. The HTTP resources and the
+  web contract are unchanged. No screenshot of this screen exists in the documentation, so none was changed.
 - **A new workflow from a goal in the web view** (minor; track `feature`; `specs/assistant-goal-first`). **New
   workflow** names a draft, the assistant asks what you want to achieve, and no file exists until **Save**, which never
   writes over one. The assistant stands beside the editor on a wide screen, the graph canvas can be expanded, and the
@@ -43,6 +51,10 @@ Documentation: what the API, CLI and ACP connections can and cannot do (`docs/ru
 
 ### Changed
 
+- **The registry scan skips `.stryker`** (minor; track `feature`). A mutation-test run leaves copies of the whole project in
+  `.stryker/tmp/`, and the scan listed every workflow in them, so a project showed each workflow many times. The scan now
+  skips that folder as it skips `node_modules` and `.git`, so a project that keeps workflow files under `.stryker` no longer
+  lists them.
 - **The workflow assistant offers the models it finds on your computer** (minor, breaking; track `feature`). It was off
   without an `assistant.yml`; now the panel of `indaba ui` offers `claude`, `agy`, OpenRouter (when its key is set)
   and configured OpenAI-compatible endpoints, with none preselected, and lists other agents it found with the reason they are
@@ -56,6 +68,10 @@ Documentation: what the API, CLI and ACP connections can and cannot do (`docs/ru
 
 ### Fixed
 
+- **The workflow assistant now says why a model call gave no answer** (patch; track `fix`). Every failure was shown as
+  "The model could not be reached", although a call that ran into its 180 second limit (a large request together with
+  the default documentation can take that long with `agy`) had reached the model. The message now names the time limit,
+  a stall or the exit code, and still never repeats what the model printed.
 - **The workflow assistant now proposes changes with a `claude-code` profile** (patch; track `fix`). The call without
   tools was also put in plan mode, so the model described a plan and no proposal appeared.
 - **An `antigravity` call that gives no answer no longer passes its raw event stream on as the answer** (patch; track

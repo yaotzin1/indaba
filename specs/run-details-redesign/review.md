@@ -19,8 +19,8 @@ seconds.
 ## 3. Public surface and semver
 
 Minor, as `api-surface.md` states. No export of a published package, option, workflow field, event or span attribute
-changed; one browser-storage key (`indaba.run.graphCollapsed`) and one address parameter (`?view=graph` on a workflow
-address) were added. **C-03 resolved:** the trace keeps output per command (T-01, recorded in `plan.md`), but the command's text was
+changed; one browser-storage key (`indaba.run.graphCollapsed`) was added, and Edit workflow uses the `?view=graph` address parameter and the `initialView` prop that #272 added (this branch's own copies were removed in the merge
+ with main). **C-03 resolved:** the trace keeps output per command (T-01, recorded in `plan.md`), but the command's text was
 recorded only on the span (`indaba.label`). The maintainer approved one optional field, `RunnerView.label`, a minor change;
 `api-surface.md` and `spec.md` were amended first. `CONTRACT_VERSION` stays 1.11.0, the way `requestedModel` (#201) added an
 optional field of the same view without a bump, so this change does not depend on the order of the merges of #274.

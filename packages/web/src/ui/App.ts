@@ -300,6 +300,10 @@ export function App(props: AppProps): ReactElement {
       onFatal,
       showHidden: route.showHidden,
       canOpen: canEdit,
+      canRun,
+      noticeSeen,
+      onNoticeSeen,
+      ...(props.pollMs === undefined ? {} : { pollMs: props.pollMs }),
       ...(canEdit ? { onNew: startNew } : {}),
     });
   } else if (route.name === 'new' || (route.name === 'workflow' && route.workflowId === made?.id)) {
@@ -324,9 +328,10 @@ export function App(props: AppProps): ReactElement {
     });
   } else if (route.name === 'workflow') {
     content = h(SourceScreen, {
-      key: `${route.workflowId}:${attempt}`,
+      key: `${route.workflowId}:${route.view ?? ''}:${attempt}`,
       client,
       workflowId: route.workflowId,
+      ...(route.view === undefined ? {} : { initialView: route.view }),
       navigate: go,
       onFatal,
       leaveGuard,
@@ -334,7 +339,6 @@ export function App(props: AppProps): ReactElement {
       canRun,
       noticeSeen,
       onNoticeSeen,
-      ...(route.view === undefined ? {} : { startView: route.view }),
       ...(props.checkDelayMs === undefined ? {} : { checkDelayMs: props.checkDelayMs }),
       ...(props.pollMs === undefined ? {} : { pollMs: props.pollMs }),
     });

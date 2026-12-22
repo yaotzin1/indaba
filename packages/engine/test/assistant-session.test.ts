@@ -414,7 +414,7 @@ describe('what is sent is bounded and failures are reported (AC-15, AC-16)', () 
     for (const first of [proposalOf([badEdit]), json(weak)]) {
       const failing = rig(script(first, new RunResult({ exitCode: 1, output: '' })));
       const turn = await failing.session.send('x', DRAFT, never);
-      expect(turn.reply).toMatchObject({ reason: expect.stringContaining('could not be reached') });
+      expect(turn.reply).toMatchObject({ reason: expect.stringContaining('exit code 1') });
       const cancelled = rig((_request, call) => {
         if (call === 1) {
           return ok(first);
@@ -427,6 +427,34 @@ describe('what is sent is bounded and failures are reported (AC-15, AC-16)', () 
         reason: 'The call was cancelled. The draft is unchanged.',
       });
     }
+  });
+
+  it('says a call stopped at its time limit took too long, naming the seconds and never the output', async () => {
+    const slow = rig(
+      script(
+        new RunResult({
+          exitCode: -1,
+          output: 'LEAKED-OUTPUT',
+          errorOutput: 'LEAKED-ERROR\nTimed out after 180 seconds.',
+        }),
+      ),
+    );
+    const turn = await slow.session.send('x', DRAFT, never);
+    expect(turn.reply.kind === 'refusal' && turn.reply.reason).toContain('did not answer within 180 seconds');
+    expect(JSON.stringify(turn)).not.toContain('LEAKED');
+  });
+
+  it('says a stalled call or an empty finish in plain words', async () => {
+    const stalled = rig(script(new RunResult({ exitCode: 1, output: '', stalled: true })));
+    expect((await stalled.session.send('x', DRAFT, never)).reply).toMatchObject({
+      reason: expect.stringContaining('stopped answering'),
+    });
+    const empty = rig(
+      () => ({ succeeded: () => false, exitCode: 0, errorOutput: '' }) as unknown as RunResult,
+    );
+    expect((await empty.session.send('x', DRAFT, never)).reply).toMatchObject({
+      reason: expect.stringContaining('finished without giving an answer'),
+    });
   });
 
   it('reports usage as unknown when the runner gives none, or when one of the calls gave none', async () => {
@@ -443,7 +471,7 @@ describe('what is sent is bounded and failures are reported (AC-15, AC-16)', () 
       script(new RunResult({ exitCode: 1, output: '', errorOutput: 'not logged in: SECRET-DETAIL' })),
     );
     const t1 = await failing.session.send('x', DRAFT, never);
-    expect(t1.reply.kind === 'refusal' && t1.reply.reason).toContain('could not be reached');
+    expect(t1.reply.kind === 'refusal' && t1.reply.reason).toContain('exit code 1');
     expect(JSON.stringify(t1)).not.toContain('SECRET-DETAIL');
     const throwing = rig(() => {
       throw new Error('spawn ENOENT');

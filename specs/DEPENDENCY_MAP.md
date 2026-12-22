@@ -96,6 +96,7 @@ gantt
     web-app-editing-forms  :done, 2026-10-23, 1d
     web-app-editing-graph  :done, 2026-10-24, 1d
     web-app-registry       :done, 2026-10-24, 1d
+    workflows-screen-redesign :done, 2026-12-22, 1d
     workflow-editor        :done, 2026-10-22, 2d
     workflow-registry      :done, 2026-10-23, 1d
     agent-permissions      :done, 2026-10-23, 2026-10-24
@@ -448,6 +449,7 @@ Open for the maintainer: whether to specify this epic, and what to do with `host
 | `web-app-actions` | Implemented (merged, #59), except the real-browser check at 320 px (see its `review.md`) | `@indaba/core` (contract types, `canStop`), `@indaba/server` (`RunControl`, three resources, `Origin` required on writes), `@indaba/web` (Run a workflow panel, Stop), `indaba` (`run-control/`, `kill()` of the run child). No dependency added |
 | `web-app-editing-core` | Implemented (merged, #60), except the real-browser check (see its `review.md`) | `@indaba/core` (source types), `@indaba/server` (`WorkflowStore`, three resources), `@indaba/web` (the source view), `indaba` (`run-control/source.ts`). No dependency added |
 | `web-app-registry` | Implemented on `feat/web-app-registry-screens`, except the real-browser check (see its `review.md`) | `@indaba/core` (registry view types), `@indaba/engine` (`isWorkflowFileName`), `@indaba/server` (`RegistryControl`, seven resources), `@indaba/web` (the Workflows screen and its dialogs), `indaba` (`run-control/registry.ts`, `roots.ts`; `indaba ui` covers the per-user folders). No dependency added |
+| `workflows-screen-redesign` | Implemented on `feat/workflows-screen-redesign`, except the real-browser check (see its `review.md`) | `@indaba/web` (paths, filters, row actions, bulk edits, the scan callout; the route `?view=`), `@indaba/engine` (the scan skips `.stryker`). Parent: `web-app-registry`. No dependency added |
 | `web-app-editing-forms` | Implemented on `feat/web-app-editing-forms`, except the real-browser check (see its `review.md`) | `@indaba/core` (edit and editor types, `WorkflowProblem.path`), `@indaba/server` (`WorkflowEditor`, two resources), `@indaba/web` (the form), `indaba` (`run-control/editor.ts`, `problems.ts`). No dependency added |
 | `web-app-editing-graph` | Implemented on `feat/web-app-editing-graph`, except the real-browser check (see its `review.md`) | `@indaba/web` (`buildWorkflowGraph`, brick and connection edit helpers, edit mode on `RunGraph`, `GraphView`, **Graph** in `SourceScreen`). No dependency added |
 | `workflow-registry` | Implemented: slice 1 (#69, contract, file store, `indaba workflows`) and slice 2 (`feat/workflow-registry-ui`, `indaba ui` and the page) | `@indaba/core` (contract, `PluginHost.registerRegistry`), `@indaba/engine` (`FileWorkflowRegistry`, the walk of workflow files), `indaba` (`workflows`). No dependency added |
