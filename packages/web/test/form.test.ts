@@ -201,7 +201,7 @@ function fake(options: {
   return client;
 }
 
-function open(client: Fake, confirm: (message: string) => boolean = () => true) {
+function open(client: Fake, confirm: (message: string) => boolean = () => true, startView?: 'graph') {
   const failures: Failure[] = [];
   render(
     h(SourceScreen, {
@@ -215,6 +215,7 @@ function open(client: Fake, confirm: (message: string) => boolean = () => true) 
       noticeSeen: true,
       onNoticeSeen: () => undefined,
       checkDelayMs: 5,
+      ...(startView === undefined ? {} : { startView }),
     }),
   );
   return { failures };
@@ -874,6 +875,12 @@ describe('the screen around the form (spec section 5)', () => {
 });
 
 describe('the graph editor (specs/web-app-editing-graph)', () => {
+  it('opens on the Graph tab when asked to, as the run page does (specs/run-details-redesign, AC-02)', async () => {
+    open(fake({}), undefined, 'graph');
+    expect(await screen.findByRole('group', { name: 'Step build' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Graph' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
   it('switches between Form, Graph and Source on one draft, re-reads Source into Graph, and jumps from a problem to Source (AC-01)', async () => {
     const client = fake({
       problems: () => [{ message: 'Bad command', path: '$.steps[0].commands', line: 5, column: 3 }],

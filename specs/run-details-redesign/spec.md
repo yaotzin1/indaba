@@ -1,6 +1,6 @@
 # Specification: Run details redesign (actions, collapsible graph, attempt tabs, bounded log viewer, sticky sidebar)
 
-> **Status**: Draft
+> **Status**: Implemented
 > **Stage entry**: 1
 > **Semver impact**: minor (below 1.0): visible changes to the web view and additive fields of the web contract
 > **Parent**: [`specs/web-app`](../web-app/spec.md). Where this file is silent, that spec rules.

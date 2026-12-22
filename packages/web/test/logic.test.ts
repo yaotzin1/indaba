@@ -24,15 +24,25 @@ import {
   stepBrickEdit,
   unaddressableNodeId,
 } from '../src/graph-model.js';
+import { failurePolicySentence } from '../src/run-model.js';
 import { takeToken, tokenFromFragment } from '../src/session.js';
 import { MAX_PENDING_CHARS, SseParser } from '../src/sse.js';
 import { isActive, runLook, stepLook } from '../src/status.js';
-import { cardLines, flowOf, handlesOf, initialZoom, READABLE_ZOOM, stepTime } from '../src/ui/RunGraph.js';
+import {
+  cardLines,
+  flowOf,
+  GRAPH_PADDING,
+  handlesOf,
+  initialZoom,
+  READABLE_ZOOM,
+  RETRY_ROOM,
+  runGraphHeight,
+  stepTime,
+} from '../src/ui/RunGraph.js';
 import { defaultStep } from '../src/ui/RunScreen.js';
 import { hrefOf, isPlainClick, parseRoute } from '../src/ui/router.js';
-import { failureSentence } from '../src/ui/StepPanel.js';
 import { stepRows } from '../src/ui/StepsGrid.js';
-import { applyTheme, readTheme, saveTheme } from '../src/ui/theme.js';
+import { applyTheme, readGraphCollapsed, readTheme, saveGraphCollapsed, saveTheme } from '../src/ui/theme.js';
 import { attempt, liveRun, STRUCTURE, step, T } from './fixtures.js';
 
 describe('formatting', () => {
@@ -252,20 +262,20 @@ describe('the graph of a run', () => {
     const failure = flow.edges.find((e) => e.className === 'failure');
     expect(failure).toMatchObject({
       type: 'smoothstep',
-      label: 'if verify fails: run code again, 1 of 3 used',
+      label: 'If fails: retry (up to 3 times)',
     });
     expect(flow.edges.filter((e) => e.className === 'waits done')).toHaveLength(2);
   });
 
-  it('says on a card which try it is, or that it runs again when another step fails', () => {
+  it('says on a card how many of the tries failed, or that it runs again when another step fails', () => {
     const graph = buildGraph(liveRun());
     const data = (id: string) => {
       const found = flowOf(graph, undefined, 0).nodes.find((n) => n.id === id);
       if (found === undefined) throw new Error(id);
       return found.data;
     };
-    expect(cardLines(data('verify'))).toEqual({ runner: 'shell', note: 'try 2, 1 failed' });
-    expect(cardLines(data('code'))).toEqual({ runner: 'claude-code', note: 'try 2' });
+    expect(cardLines(data('verify'))).toEqual({ runner: 'shell', note: '1 failed' });
+    expect(cardLines(data('code'))).toEqual({ runner: 'claude-code', note: undefined });
     expect(cardLines(data('review'))).toEqual({ runner: '', note: undefined });
   });
 
@@ -350,19 +360,32 @@ describe('the graph of a run', () => {
   });
 });
 
-describe('what a failure does, in words', () => {
+describe('what a failure does, in words (AC-14)', () => {
   const route = STRUCTURE[2]?.onFailure;
   it.each([
-    [undefined, true, 'No on_failure is set'],
-    [{ action: 'fail', target: undefined, maxRetries: 0 }, true, 'No on_failure is set'],
-    [{ action: 'escalate', target: undefined, maxRetries: 0 }, true, 'ends as escalated at once'],
-    [route, true, 'Up to 3 retries, 1 used'],
-    [{ action: 'retry_step', target: 'code', maxRetries: 1 }, true, 'Up to 1 retry'],
-    [{ action: 'custom', target: undefined, maxRetries: 0 }, true, 'on_failure is custom'],
+    [undefined, true, 'none is set'],
+    [{ action: 'fail', target: undefined, maxRetries: 0 }, true, 'none is set'],
+    [{ action: 'escalate', target: undefined, maxRetries: 0 }, true, 'escalate at once'],
+    [route, true, 'Failure policy: retry up to 3 times, then escalate.'],
+    [{ action: 'retry_step', target: 'code', maxRetries: 1 }, true, 'retry up to 1 time, then escalate.'],
+    [{ action: 'custom', target: undefined, maxRetries: 0 }, true, 'Failure policy: custom.'],
     [route, false, 'did not record'],
   ])('%j', (r, known, text) => {
-    const verify = buildGraph(liveRun()).nodes.find((n) => n.id === 'verify')?.step;
-    expect(failureSentence(r, verify, known)).toContain(text);
+    expect(failurePolicySentence(r, known)).toContain(text);
+  });
+});
+
+describe('the height of the graph of a run (AC-06)', () => {
+  it('follows its rows: one row of nodes is one row tall, with room for a retry route only when there is one', () => {
+    const oneRow = buildGraph(liveRun({ structure: undefined }));
+    expect(runGraphHeight(oneRow)).toBe(oneRow.height + GRAPH_PADDING);
+    const retrying = buildGraph(liveRun());
+    expect(runGraphHeight(retrying)).toBe(retrying.height + RETRY_ROOM);
+    const single = buildGraph(
+      liveRun({ structure: [{ id: 'rfc', dependsOn: [], onFailure: undefined }], steps: [step('rfc')] }),
+    );
+    expect(runGraphHeight(single)).toBeLessThan(200);
+    expect(runGraphHeight(buildGraph(liveRun({ structure: undefined, steps: [] })))).toBe(GRAPH_PADDING);
   });
 });
 
@@ -417,6 +440,30 @@ describe('the theme', () => {
     expect(readTheme(undefined)).toBe('system');
   });
 
+  it('remembers that the graph of a run is collapsed, in this browser only, and forgets it when storage is blocked', () => {
+    const map = new Map<string, string>();
+    const store = {
+      getItem: (k: string) => map.get(k) ?? null,
+      setItem: (k: string, v: string) => void map.set(k, v),
+    };
+    expect(readGraphCollapsed(store)).toBe(false);
+    saveGraphCollapsed(store, true);
+    expect(readGraphCollapsed(store)).toBe(true);
+    saveGraphCollapsed(store, false);
+    expect(readGraphCollapsed(store)).toBe(false);
+    const broken = {
+      getItem: (): string | null => {
+        throw new Error('blocked');
+      },
+      setItem: (): void => {
+        throw new Error('blocked');
+      },
+    };
+    expect(readGraphCollapsed(broken)).toBe(false);
+    expect(() => saveGraphCollapsed(broken, true)).not.toThrow();
+    expect(readGraphCollapsed(undefined)).toBe(false);
+  });
+
   it('is put on the root element, and system removes it', () => {
     const root = { dataset: {} as DOMStringMap };
     applyTheme(root, 'light');
@@ -446,6 +493,17 @@ describe('the source view helpers', () => {
     expect(parseRoute('/workflows/abc123', '')).toEqual({ name: 'workflow', workflowId: 'abc123' });
     expect(parseRoute('/workflows/a%2Fb', '')).toEqual({ name: 'missing' });
     expect(hrefOf({ name: 'workflow', workflowId: 'abc' })).toBe('/workflows/abc');
+  });
+
+  it('routes /workflows/{id}?view=graph to the Graph tab of the editor, and back', async () => {
+    const { parseRoute, hrefOf } = await import('../src/ui/router.js');
+    expect(parseRoute('/workflows/abc', '?view=graph')).toEqual({
+      name: 'workflow',
+      workflowId: 'abc',
+      view: 'graph',
+    });
+    expect(parseRoute('/workflows/abc', '?view=other')).toEqual({ name: 'workflow', workflowId: 'abc' });
+    expect(hrefOf({ name: 'workflow', workflowId: 'abc', view: 'graph' })).toBe('/workflows/abc?view=graph');
   });
 });
 

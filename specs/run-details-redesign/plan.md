@@ -16,3 +16,18 @@ query, the wrap, the expanded dialog).
 
 **Trade-offs.** Search runs in the page over at most 5,000 lines, so it needs no index; a larger output is cut and says so.
 Attempts in tabs trade seeing everything at once for a page that fits the screen, which is the point of the brief.
+
+## T-01 finding: what the trace keeps per command (C-03)
+
+Read on 181 trace files of this repository (`.indaba/traces`, 18,793 output records) on 2026-12-22.
+
+- **Output per command: kept.** Every `output` record carries the `span_id` of the runner span that wrote it, and the run
+  view already builds one `OutputBlockView` per runner span in `StepView.blocks`. In the traces read, 8,928 output records
+  belong to `execute_tool` spans and 9,864 to `invoke_agent` spans. Selecting a command can therefore scroll to its block
+  without any contract change, and an attempt's output is the blocks whose runner started inside the attempt's window
+  (`AttemptView.startedAt` to `endedAt`). C-03 needs no new field for output.
+- **Command text: recorded but not in the view.** The `execute_tool` span carries the redacted command in
+  `indaba.label` (for example `pnpm install --frozen-lockfile --prefer-offline`), but `RunnerView` has no field for it, so
+  the page cannot show it. AC-10 asks for the command text. The contract in `api-surface.md` is immutable during
+  implementation, so the page shows the runner name where the text would be and the gap is reported for stage 3: an
+  optional `label?: string | undefined` on `RunnerView`, filled from `indaba.label` in `packages/engine/src/trace/view.ts`.

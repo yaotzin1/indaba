@@ -10,7 +10,8 @@ export type Route =
   | { readonly name: 'settings' }
   /** The work graph (specs/work-graph-web); `root` is which of the server's folders, kept in the address. */
   | { readonly name: 'graph'; readonly root: number }
-  | { readonly name: 'workflow'; readonly workflowId: string }
+  /** `view: 'graph'` opens the editor on its Graph tab (specs/run-details-redesign, AC-02). */
+  | { readonly name: 'workflow'; readonly workflowId: string; readonly view?: 'graph' }
   /** A new workflow that is not a file yet (specs/assistant-goal-first). No workflow id is `new`. */
   | { readonly name: 'new' }
   /** The Workflows screen (specs/web-app-registry); `showHidden` is its Show hidden choice, kept in the address. */
@@ -48,7 +49,12 @@ export function parseRoute(pathname: string, search: string): Route {
   }
   if (parts.length === 2 && parts[0] === 'workflows') {
     const workflowId = decode(parts[1] ?? '');
-    return workflowId === undefined ? { name: 'missing' } : { name: 'workflow', workflowId };
+    if (workflowId === undefined) {
+      return { name: 'missing' };
+    }
+    return new URLSearchParams(search).get('view') === 'graph'
+      ? { name: 'workflow', workflowId, view: 'graph' }
+      : { name: 'workflow', workflowId };
   }
   if (parts.length === 2 && parts[0] === 'runs') {
     const runId = decode(parts[1] ?? '');
@@ -76,7 +82,7 @@ export function hrefOf(route: Route): string {
     case 'new':
       return '/workflows/new';
     case 'workflow':
-      return `/workflows/${encodeURIComponent(route.workflowId)}`;
+      return `/workflows/${encodeURIComponent(route.workflowId)}${route.view === 'graph' ? '?view=graph' : ''}`;
     case 'run':
       return `/runs/${encodeURIComponent(route.runId)}${
         route.step === undefined ? '' : `?step=${encodeURIComponent(route.step)}`

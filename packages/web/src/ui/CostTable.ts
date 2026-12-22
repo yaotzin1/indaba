@@ -1,103 +1,96 @@
-import {
-  coreAddons,
-  Gridwright,
-  type GridwrightColumn,
-  PAGINATION_ADDON,
-  responsive,
-} from 'apsw-gridwright/react';
 import { createElement as h, type ReactElement, useMemo } from 'react';
-import { type CostRow, costRows, costTip } from '../cost.js';
+import { costRows, costTip } from '../cost.js';
 import { formatRunCost, formatTokens } from '../format.js';
 import type { GraphNode } from '../graph-model.js';
 import { messages } from '../messages.js';
+import { costShares } from '../run-model.js';
 
 export interface CostTableProps {
   readonly nodes: readonly GraphNode[];
 }
 
 /**
- * A run's cost, step by step, as an apsw-gridwright grid: the calls, the tokens and the cost of every step that called
- * a model. Its rows add up to the total above it (both follow the engine's reducer); a step with a call still running
- * says so, because that call's cost is not known yet.
+ * A run's cost, step by step: the calls, the tokens and the cost of every step that called a model, and a bar for the
+ * step's share of the known total (AC-17). Its rows add up to the total above it (both follow the engine's reducer). A step
+ * whose cost is unknown says so and has no bar: unknown is never drawn as zero.
  */
 export function CostTable(props: CostTableProps): ReactElement {
   const rows = useMemo(() => costRows(props.nodes), [props.nodes]);
-  const columns = useMemo(
-    (): GridwrightColumn<CostRow>[] => [
-      { id: 'id', header: messages.run.step },
-      {
-        id: 'calls',
-        header: messages.run.calls,
-        align: 'end',
-        width: 60,
-        accessor: (row) => row.cost.calls,
-        cell: ({ row }) =>
-          row.running > 0
-            ? h(
-                'span',
-                null,
-                String(row.cost.calls),
-                h('span', { className: 'muted' }, ` (${messages.run.callsRunning(row.running)})`),
-              )
-            : String(row.cost.calls),
-      },
-      {
-        id: 'tokens',
-        // "Tokens", not "Tokens in / out": the longer header alone made the table wider than a side panel. Each cell
-        // says which is which to a screen reader and on hover.
-        header: messages.run.tokens,
-        align: 'end',
-        sortable: false,
-        responsive: { hideBelow: 334 },
-        // One "unknown" when neither count was reported, so the column stays narrow enough for a side panel.
-        cell: ({ row }) =>
-          row.inputTokens === undefined && row.outputTokens === undefined
-            ? messages.cost.unknown
-            : h(
-                'span',
-                {
-                  title: messages.run.tokensInOut(
-                    formatTokens(row.inputTokens),
-                    formatTokens(row.outputTokens),
-                  ),
-                  'aria-label': messages.run.tokensInOut(
-                    formatTokens(row.inputTokens),
-                    formatTokens(row.outputTokens),
-                  ),
-                  style: { whiteSpace: 'nowrap' },
-                },
-                `${formatTokens(row.inputTokens)} / ${formatTokens(row.outputTokens)}`,
-              ),
-      },
-      {
-        id: 'cost',
-        header: messages.step.cost,
-        align: 'end',
-        width: 88,
-        accessor: (row) => row.cost.usd,
-        // A step whose only call is still running has no cost yet: unknown, not "no model calls".
-        cell: ({ row }) =>
-          row.cost.calls === 0
-            ? messages.cost.unknown
-            : h('span', { title: costTip(row.cost) }, formatRunCost(row.cost)),
-      },
-    ],
-    [],
-  );
-  // A run has few steps that call a model: the table is read whole, with no paging controls.
-  const core = useMemo(() => coreAddons<CostRow>().filter((addon) => addon.name !== PAGINATION_ADDON), []);
-  const addons = useMemo(() => [responsive<CostRow>()], []);
+  const shares = useMemo(() => costShares(rows), [rows]);
   if (rows.length === 0) {
     return h('p', null, messages.run.noModelCalls);
   }
-  return h(Gridwright<CostRow>, {
-    className: 'ix-grid',
-    'aria-label': messages.run.costTableLabel,
-    columns,
-    data: rows,
-    getRowId: (row: CostRow) => row.id,
-    pageSize: 500,
-    coreAddons: core,
-    addons,
-  });
+  return h(
+    'div',
+    { className: 'table-scroll' },
+    h(
+      'table',
+      { className: 'plain cost-table', 'aria-label': messages.run.costTableLabel },
+      h(
+        'thead',
+        null,
+        h(
+          'tr',
+          null,
+          h('th', { scope: 'col' }, messages.run.step),
+          h('th', { scope: 'col', className: 'num' }, messages.run.calls),
+          h('th', { scope: 'col', className: 'num' }, messages.run.tokens),
+          h('th', { scope: 'col', className: 'num' }, messages.step.cost),
+        ),
+      ),
+      h(
+        'tbody',
+        null,
+        ...rows.map((row, index) => {
+          const share = shares[index]?.share;
+          const bothUnknown = row.inputTokens === undefined && row.outputTokens === undefined;
+          return h(
+            'tr',
+            { key: row.id },
+            h('td', null, row.id),
+            h(
+              'td',
+              { className: 'num' },
+              String(row.cost.calls),
+              row.running > 0
+                ? h('span', { className: 'muted' }, ` (${messages.run.callsRunning(row.running)})`)
+                : null,
+            ),
+            h(
+              'td',
+              {
+                className: 'num',
+                title: bothUnknown
+                  ? undefined
+                  : messages.run.tokensInOut(formatTokens(row.inputTokens), formatTokens(row.outputTokens)),
+              },
+              bothUnknown
+                ? messages.cost.unknown
+                : `${formatTokens(row.inputTokens)} / ${formatTokens(row.outputTokens)}`,
+            ),
+            h(
+              'td',
+              { className: 'num' },
+              // A step whose only call is still running has no cost yet: unknown, not "no model calls".
+              row.cost.calls === 0
+                ? messages.cost.unknown
+                : h('span', { title: costTip(row.cost) }, formatRunCost(row.cost)),
+              share === undefined
+                ? null
+                : h(
+                    'span',
+                    {
+                      className: 'share',
+                      role: 'img',
+                      'aria-label': messages.run.costShare(Math.round(share * 100)),
+                      title: messages.run.costShare(Math.round(share * 100)),
+                    },
+                    h('span', { className: 'bar', style: { width: `${Math.round(share * 100)}%` } }),
+                  ),
+            ),
+          );
+        }),
+      ),
+    ),
+  );
 }

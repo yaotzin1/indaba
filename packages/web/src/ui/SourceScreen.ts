@@ -71,6 +71,8 @@ export interface SourceScreenProps {
   readonly onNoticeSeen: () => void;
   readonly checkDelayMs?: number;
   readonly pollMs?: number;
+  /** The view to open on when the form can be built: the run page's Edit workflow opens the Graph tab. */
+  readonly startView?: 'graph';
 }
 
 interface Loaded {
@@ -134,7 +136,7 @@ function Problems(props: {
  * the saved file is valid.
  */
 export function SourceScreen(props: SourceScreenProps): ReactElement {
-  const { client, navigate, onFatal, leaveGuard, confirm, onCreated } = props;
+  const { client, navigate, onFatal, leaveGuard, confirm, onCreated, startView } = props;
   const draftName = props.draft?.name;
   const isDraft = draftName !== undefined;
   // The id of the file a draft became; from then on the screen is that file's editor.
@@ -163,7 +165,7 @@ export function SourceScreen(props: SourceScreenProps): ReactElement {
   const [running, setRunning] = useState(false);
   // The form (specs/web-app-editing-forms): what it is built from, which view is shown, and what it last read.
   const [info, setInfo] = useState<EditorResponse | undefined | 'none'>(undefined);
-  const [view, setView] = useState<View>('form');
+  const [view, setView] = useState<View>(props.startView ?? 'form');
   const [model, setModel] = useState<Model | undefined>(undefined);
   const [editRefusal, setEditRefusal] = useState<string | undefined>(undefined);
   const [revision, setRevision] = useState(0);
@@ -247,7 +249,7 @@ export function SourceScreen(props: SourceScreenProps): ReactElement {
           }
           if (!chosen.current) {
             chosen.current = true;
-            setView(answer.kind === 'not_editable' ? 'source' : 'form');
+            setView(answer.kind === 'not_editable' ? 'source' : (startView ?? 'form'));
           }
           return answer.kind === 'edited';
         } catch (error) {
@@ -262,7 +264,7 @@ export function SourceScreen(props: SourceScreenProps): ReactElement {
       edits.current = applied.then(() => undefined);
       return applied;
     },
-    [client, onFatal, changeText],
+    [client, onFatal, changeText, startView],
   );
 
   // What is read from the server: the file, or for a draft only what the form is built from.

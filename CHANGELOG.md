@@ -19,6 +19,18 @@ Documentation: what the API, CLI and ACP connections can and cannot do (`docs/ru
 
 ### Added
 
+- **The page of a run, redesigned** (minor; track `feature`; `specs/run-details-redesign`). The header has **Edit workflow**
+  (it opens the editor on its Graph tab), **Re-run** (the same questions as **Run a workflow**, without the inputs of the
+  run) and, for a running run, **Stop run**; the run id is cut to eight characters with a **Copy** button, and a running
+  duration pauses while the tab is hidden. The step graph can be collapsed (kept in the browser only), is as tall as its rows
+  and labels a retry route "If fails: retry (up to N times)". A step that ran more than once shows its tries as tabs, the
+  latest or the failing one first, with only that try's commands and output on the page. The output is in a box of at most
+  560 px with search, wrap, copy and expand, cut at 5,000 lines with the count said. The step list and the cost stay in
+  view in a second column on a wide screen; the step list shows a "3 tries" badge and opens the tries of the selected
+  and the failed steps; the cost card explains a partial or unknown total in words and draws a bar for each known share,
+  none for an unknown one, and no longer shows a budget. No published export, option, event or attribute changes. The text of
+  a command is recorded on the span (`indaba.label`) but is not in `RunnerView` yet, so the table shows the runner's name
+  there; an optional field is the next step. No dependency added. The screenshots `docs/assets/web-view-run-dark.png` and `web-view-run-light.png` are new captures of the built page in Chrome (1130 by 1064 pixels), and the alt text and caption in the README and `docs/web-view.md` describe the new screen.
 - **A new workflow from a goal in the web view** (minor; track `feature`; `specs/assistant-goal-first`). **New
   workflow** names a draft, the assistant asks what you want to achieve, and no file exists until **Save**, which never
   writes over one. The assistant stands beside the editor on a wide screen, the graph canvas can be expanded, and the

@@ -148,8 +148,27 @@ export function App(props: AppProps): ReactElement {
   useEffect(() => applyTheme(root, theme), [root, theme]);
 
   useEffect(() => {
-    const timer = setInterval(() => setNow(clock.now()), props.tickMs ?? 1000);
-    return () => clearInterval(timer);
+    // A hidden tab does not tick: nothing is drawn for it, and it catches up the moment it is shown again.
+    const hidden = (): boolean => typeof document !== 'undefined' && document.hidden;
+    const timer = setInterval(() => {
+      if (!hidden()) {
+        setNow(clock.now());
+      }
+    }, props.tickMs ?? 1000);
+    const shown = (): void => {
+      if (!hidden()) {
+        setNow(clock.now());
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', shown);
+    }
+    return () => {
+      clearInterval(timer);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', shown);
+      }
+    };
   }, [clock, props.tickMs]);
 
   useEffect(() => {
@@ -315,6 +334,7 @@ export function App(props: AppProps): ReactElement {
       canRun,
       noticeSeen,
       onNoticeSeen,
+      ...(route.view === undefined ? {} : { startView: route.view }),
       ...(props.checkDelayMs === undefined ? {} : { checkDelayMs: props.checkDelayMs }),
       ...(props.pollMs === undefined ? {} : { pollMs: props.pollMs }),
     });
@@ -329,6 +349,11 @@ export function App(props: AppProps): ReactElement {
       navigate,
       onFatal,
       onLive,
+      store,
+      canRun,
+      canEdit,
+      noticeSeen,
+      onNoticeSeen,
     });
   } else {
     content = h(RunsScreen, {

@@ -1,4 +1,4 @@
-import type { RunSnapshot } from '@indaba/core';
+import type { RunSnapshot, WorkflowSummary } from '@indaba/core';
 import {
   createElement as h,
   type KeyboardEvent,
@@ -18,11 +18,14 @@ import { messages } from '../messages.js';
 import { isActive, runLook } from '../status.js';
 import { CostTable } from './CostTable.js';
 import { NARROW, useMediaQuery } from './media.js';
+import { COPY_NOTICE_MS } from './OutputViewer.js';
 import { StateChip } from './parts.js';
 import { RunGraph } from './RunGraph.js';
+import { RunPanel } from './RunPanel.js';
 import { hrefOf, isPlainClick, type Navigate } from './router.js';
 import { StepPanel } from './StepPanel.js';
 import { StepsGrid } from './StepsGrid.js';
+import { readGraphCollapsed, type Store, saveGraphCollapsed } from './theme.js';
 
 export interface RunScreenProps {
   readonly client: Client;
@@ -34,6 +37,13 @@ export interface RunScreenProps {
   readonly navigate: Navigate;
   readonly onFatal: (failure: Failure) => void;
   readonly onLive: (state: StreamState) => void;
+  /** Where the choice to collapse the graph is kept, in this browser only. */
+  readonly store?: Store | undefined;
+  /** Whether this server starts runs and opens workflow files: without them Re-run and Edit are disabled with the reason. */
+  readonly canRun?: boolean;
+  readonly canEdit?: boolean;
+  readonly noticeSeen?: boolean;
+  readonly onNoticeSeen?: () => void;
 }
 
 /** The step to open when none is named: the one running, else the last that failed or escalated, else the first. */
@@ -48,18 +58,39 @@ export function defaultStep(nodes: readonly GraphNode[]): string | undefined {
   return troubled?.id ?? nodes[0]?.id;
 }
 
+/** The card of the cost (AC-17): the total in the page's own words, why it is partial or unknown, and the steps' shares. */
 function CostPanel(props: { readonly run: RunSnapshot; readonly nodes: readonly GraphNode[] }): ReactElement {
   const { run, nodes } = props;
   const { cost } = run;
+  const [why, setWhy] = useState(false);
+  const uncertain = cost.calls > 0 && cost.unknown > 0;
   return h(
     'section',
-    { className: 'panel', 'aria-labelledby': 'cost-title' },
+    { className: 'panel cost-card', 'aria-labelledby': 'cost-title' },
     h('h3', { id: 'cost-title' }, messages.run.costTitle),
     h(
       'dl',
       { className: 'facts' },
       h('dt', null, run.status === 'running' ? messages.run.costSoFar : messages.run.costTotal),
-      h('dd', null, h('b', { title: costTip(cost) }, formatRunCost(cost))),
+      h(
+        'dd',
+        null,
+        h('b', { title: costTip(cost) }, formatRunCost(cost)),
+        uncertain
+          ? h(
+              'button',
+              {
+                type: 'button',
+                className: 'info',
+                'aria-label': messages.run.costWhy,
+                'aria-expanded': why,
+                'aria-controls': 'cost-why',
+                onClick: () => setWhy((now) => !now),
+              },
+              h('span', { 'aria-hidden': true }, 'i'),
+            )
+          : null,
+      ),
       h('dt', null, messages.run.modelCalls),
       h(
         'dd',
@@ -69,12 +100,64 @@ function CostPanel(props: { readonly run: RunSnapshot; readonly nodes: readonly 
           ? h('span', { className: 'muted' }, ` (${messages.run.callsWithNoPrice(cost.unknown)})`)
           : null,
       ),
-      h('dt', null, messages.run.budget),
-      h('dd', null, messages.run.noLimit),
     ),
+    uncertain && why
+      ? h(
+          'p',
+          { id: 'cost-why', className: 'note', role: 'note' },
+          cost.unknown >= cost.calls
+            ? messages.run.costWhyUnknown(cost.calls)
+            : messages.run.costWhyPartial(cost.calls, cost.unknown),
+        )
+      : null,
     h(CostTable, { nodes }),
-    h('p', { className: 'muted' }, messages.run.costNote),
+    h('p', { className: 'muted' }, messages.run.costShareNote),
   );
+}
+
+/** The run id, cut to eight characters, with a button that copies the whole id (AC-01). */
+function CopyId(props: { readonly runId: string }): ReactElement {
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const done = (next: 'copied' | 'failed'): void => {
+    clearTimeout(timer.current);
+    setState(next);
+    timer.current = setTimeout(() => setState('idle'), COPY_NOTICE_MS);
+  };
+  const copy = (): void => {
+    const clipboard = typeof navigator === 'undefined' ? undefined : navigator.clipboard;
+    if (clipboard === undefined) {
+      done('failed');
+      return;
+    }
+    clipboard.writeText(props.runId).then(
+      () => done('copied'),
+      () => done('failed'),
+    );
+  };
+  return h(
+    'button',
+    { type: 'button', className: 'quiet copy-id', 'aria-label': messages.run.copyIdLabel, onClick: copy },
+    state === 'copied'
+      ? messages.run.copied
+      : state === 'failed'
+        ? messages.run.copyFailed
+        : messages.run.copyId,
+  );
+}
+
+/** The workflow a run came from, found in the registry of this server by its name; the run's own entry wins a tie. */
+export function workflowOf(
+  list: readonly WorkflowSummary[] | undefined,
+  name: string | undefined,
+  runId: string,
+): WorkflowSummary | undefined {
+  if (list === undefined || name === undefined) {
+    return undefined;
+  }
+  const same = list.filter((workflow) => workflow.name === name);
+  return same.find((workflow) => workflow.lastRun?.runId === runId) ?? same[0];
 }
 
 type StopState =
@@ -181,12 +264,16 @@ function StopControl(props: {
 
 /** One run, live: its graph, the selected step, the step list and the cost, and Stop for a run this server started. */
 export function RunScreen(props: RunScreenProps): ReactElement {
-  const { client, clock, now, runId, step, navigate, onFatal, onLive } = props;
+  const { client, clock, now, runId, step, navigate, onFatal, onLive, store } = props;
   const [run, setRun] = useState<RunSnapshot | undefined>(undefined);
   const [canStop, setCanStop] = useState(false);
   const [stop, setStop] = useState<StopState>({ name: 'idle' });
   const [missing, setMissing] = useState(false);
   const [stream, setStream] = useState<StreamState>('connecting');
+  // The registry's entries, to find the workflow of this run for Edit and Re-run; undefined until asked or when unavailable.
+  const [workflows, setWorkflows] = useState<readonly WorkflowSummary[] | undefined>(undefined);
+  const [collapsed, setCollapsed] = useState(() => readGraphCollapsed(store));
+  const [rerunning, setRerunning] = useState(false);
 
   useEffect(() => {
     let current = true;
@@ -239,6 +326,33 @@ export function RunScreen(props: RunScreenProps): ReactElement {
     );
     return () => controller.abort();
   }, [client, runId, onFatal, onLive]);
+
+  useEffect(() => {
+    let current = true;
+    client.workflows().then(
+      (list) => {
+        if (current) {
+          setWorkflows(list?.workflows);
+        }
+      },
+      () => undefined,
+    );
+    return () => {
+      current = false;
+    };
+  }, [client]);
+
+  const toggleGraph = useCallback(() => {
+    setCollapsed((was) => {
+      saveGraphCollapsed(store, !was);
+      return !was;
+    });
+  }, [store]);
+  const closeRerun = useCallback(() => setRerunning(false), []);
+  const openRun = useCallback(
+    (id: string) => navigate({ name: 'run', runId: id, step: undefined }),
+    [navigate],
+  );
 
   // On a phone the steps run top to bottom, so a long workflow scrolls with the page instead of sideways.
   const direction = useMediaQuery(NARROW) ? 'TB' : 'LR';
@@ -298,6 +412,44 @@ export function RunScreen(props: RunScreenProps): ReactElement {
   const stoppable = canStop && run.status === 'running';
   const name = run.workflow ?? messages.runs.unnamed;
 
+  const workflow = workflowOf(workflows, run.workflow, runId);
+  const running = run.status === 'running';
+  const editReason =
+    props.canEdit !== true || workflow === undefined ? messages.run.editNotInRegistry : undefined;
+  const rerunReason = running
+    ? messages.run.rerunWhileRunning
+    : props.canRun !== true || workflow === undefined
+      ? messages.run.rerunNotInRegistry
+      : workflow.valid
+        ? undefined
+        : messages.run.rerunInvalid;
+  const edit = h(
+    'button',
+    {
+      type: 'button',
+      disabled: editReason !== undefined,
+      title: editReason,
+      onClick: () => {
+        if (workflow !== undefined) {
+          navigate({ name: 'workflow', workflowId: workflow.id, view: 'graph' });
+        }
+      },
+    },
+    messages.run.editWorkflow,
+  );
+  const rerun = h(
+    'button',
+    {
+      type: 'button',
+      className: running ? undefined : 'primary',
+      disabled: rerunReason !== undefined,
+      title: rerunReason ?? messages.run.rerunNoInputs,
+      'aria-haspopup': 'dialog',
+      onClick: () => setRerunning(true),
+    },
+    messages.run.rerun,
+  );
+
   return h(
     'div',
     { className: stale ? 'stale' : undefined },
@@ -306,14 +458,22 @@ export function RunScreen(props: RunScreenProps): ReactElement {
       'div',
       { className: 'title-row' },
       h('h2', { id: 'page-title' }, name, h(StateChip, { look })),
-      stoppable || stop.name === 'refused'
-        ? h(StopControl, { client, runId, name, onFatal, state: stop, setState: setStop })
-        : null,
+      h(
+        'div',
+        { className: 'run-actions' },
+        edit,
+        rerun,
+        stoppable || stop.name === 'refused'
+          ? h(StopControl, { client, runId, name, onFatal, state: stop, setState: setStop })
+          : null,
+      ),
     ),
     h(
       'p',
-      { className: 'muted' },
+      { className: 'muted run-meta' },
       messages.run.meta(formatWhen(run.startedAt, clock), elapsed, shortId(runId)),
+      ' ',
+      h(CopyId, { runId }),
     ),
     activeNames.length > 1
       ? h(
@@ -330,50 +490,95 @@ export function RunScreen(props: RunScreenProps): ReactElement {
         )
       : null,
     stream === 'reconnecting' ? h('p', { className: 'banner', role: 'status' }, messages.reconnecting) : null,
+    rerunning && workflow !== undefined
+      ? h(RunPanel, {
+          client,
+          onClose: closeRerun,
+          onOpenRun: openRun,
+          onFatal,
+          noticeSeen: props.noticeSeen === true,
+          onNoticeSeen: props.onNoticeSeen ?? (() => undefined),
+          startWith: { ...workflow, valid: true, problems: [] },
+          clock,
+        })
+      : null,
     h(
       'section',
       { className: 'panel graph', 'aria-labelledby': 'graph-title' },
       h(
-        'h3',
-        { id: 'graph-title' },
-        messages.run.graphTitle,
-        h('span', { className: 'muted' }, `(${messages.run.graphHint})`),
-      ),
-      graph.structureKnown ? null : h('p', { className: 'note' }, messages.run.structureUnknown),
-      h(RunGraph, { graph, selected, now, onSelect: select }),
-      h(
-        'p',
-        { className: 'legend' },
+        'div',
+        { className: 'graph-head' },
         h(
-          'span',
-          null,
-          h('span', { className: 'swatch', 'aria-hidden': true }),
-          messages.run.legendWaits,
-          ' (',
-          h('code', null, 'depends_on'),
-          ')',
+          'h3',
+          { id: 'graph-title' },
+          messages.run.graphTitle,
+          collapsed ? null : h('span', { className: 'muted' }, `(${messages.run.graphHint})`),
         ),
         h(
-          'span',
-          null,
-          h('span', { className: 'swatch failure', 'aria-hidden': true }),
-          messages.run.legendFailure,
-          ' (',
-          h('code', null, 'on_failure'),
-          ')',
+          'button',
+          {
+            type: 'button',
+            className: 'quiet',
+            'aria-expanded': !collapsed,
+            'aria-controls': 'graph-body',
+            onClick: toggleGraph,
+          },
+          collapsed ? messages.run.expandGraph : messages.run.collapseGraph,
         ),
-        h('span', null, messages.run.legendKeys),
       ),
+      collapsed
+        ? null
+        : h(
+            'div',
+            { id: 'graph-body' },
+            graph.structureKnown ? null : h('p', { className: 'note' }, messages.run.structureUnknown),
+            h(RunGraph, { graph, selected, now, onSelect: select }),
+            h(
+              'p',
+              { className: 'legend' },
+              h(
+                'span',
+                null,
+                h('span', { className: 'swatch', 'aria-hidden': true }),
+                messages.run.legendWaits,
+                ' (',
+                h('code', null, 'depends_on'),
+                ')',
+              ),
+              h(
+                'span',
+                null,
+                h('span', { className: 'swatch failure', 'aria-hidden': true }),
+                messages.run.legendFailure,
+                ' (',
+                h('code', null, 'on_failure'),
+                ')',
+              ),
+              h('span', null, messages.run.legendKeys),
+            ),
+          ),
     ),
     h(
       'div',
-      { className: 'layout' },
+      { className: 'run-layout' },
+      h(
+        'aside',
+        { className: 'run-side', 'aria-label': messages.run.stepsTitle },
+        h(
+          'section',
+          { className: 'panel', 'aria-labelledby': 'steps-title' },
+          h('h3', { id: 'steps-title' }, messages.run.stepsTitle),
+          h(StepsGrid, { nodes: graph.nodes, selected, now, onSelect: select }),
+        ),
+        h(CostPanel, { run, nodes: graph.nodes }),
+      ),
       h(
         'div',
-        null,
+        { className: 'run-main' },
         node === undefined
           ? null
           : h(StepPanel, {
+              key: node.id,
               node,
               structureKnown: graph.structureKnown,
               retriedBy: retriedBy(graph, node.id),
@@ -411,17 +616,6 @@ export function RunScreen(props: RunScreenProps): ReactElement {
               h('h3', null, messages.run.notes),
               h('ul', null, ...run.notes.map((note, i) => h('li', { key: i }, note))),
             ),
-      ),
-      h(
-        'aside',
-        { 'aria-label': messages.run.stepsTitle },
-        h(
-          'section',
-          { className: 'panel', 'aria-labelledby': 'steps-title' },
-          h('h3', { id: 'steps-title' }, messages.run.stepsTitle),
-          h(StepsGrid, { nodes: graph.nodes, selected, now, onSelect: select }),
-        ),
-        h(CostPanel, { run, nodes: graph.nodes }),
       ),
     ),
   );

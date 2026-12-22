@@ -10,10 +10,11 @@ import type {
   WorkflowListResponse,
   WorkflowProblem,
   WorkflowSourceResponse,
+  WorkflowSummary,
 } from '@indaba/core';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { createElement as h } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ApiFailure,
   type Client,
@@ -27,6 +28,7 @@ import { buildGraph } from '../src/graph-model.js';
 import { App, type AppProps } from '../src/ui/App.js';
 import { NARROW, useMediaQuery } from '../src/ui/media.js';
 import { StepCard } from '../src/ui/RunGraph.js';
+import { workflowOf } from '../src/ui/RunScreen.js';
 import { StepPanel } from '../src/ui/StepPanel.js';
 import { attempt, liveRun, runner, step, T } from './fixtures.js';
 
@@ -365,20 +367,26 @@ describe('the Run screen', () => {
     expect(screen.getByText('(1 with no price)')).toBeTruthy();
     const panel = screen.getByRole('article');
     expect(within(panel).getByRole('heading', { level: 3 }).textContent).toContain('verify');
-    expect(within(panel).getByText(/Up to 3 retries, 1 used/)).toBeTruthy();
+    expect(within(panel).getByText('Failure policy: retry up to 3 times, then escalate.')).toBeTruthy();
+    expect(within(panel).getByText('try 2 of 2')).toBeTruthy();
+    // The newest try is open; the reason of the first one is in its own tab.
+    expect(within(panel).queryByText('pnpm typecheck exited with 2')).toBeNull();
+    fireEvent.click(within(panel).getByRole('tab', { name: /Try 1/ }));
     expect(within(panel).getByText('pnpm typecheck exited with 2')).toBeTruthy();
+    expect(within(panel).getByText('try 1 of 2')).toBeTruthy();
+    fireEvent.click(within(panel).getByRole('tab', { name: /Try 2/ }));
     expect(within(panel).getByText('Output (live)')).toBeTruthy();
   });
 
   it('opens a table of the cost of each step that called a model, adding up to the total', async () => {
     render(h(App, appProps(fakeClient({}), '/runs/r1')));
-    const table = await screen.findByRole('grid', { name: 'The cost of each step that called a model' });
+    const table = await screen.findByRole('table', { name: 'The cost of each step that called a model' });
     const rows = within(table)
       .getAllByRole('row')
       .slice(1)
       .map((row) => row.textContent);
     expect(rows).toEqual(['rfc1' + '8.1k / 2.4k' + '$0.21', 'code1' + 'unknown' + 'unknown']);
-    expect(within(table).getByText('8.1k / 2.4k').getAttribute('aria-label')).toBe('8.1k in, 2.4k out');
+    expect(within(table).getByText('8.1k / 2.4k').getAttribute('title')).toBe('8.1k in, 2.4k out');
     expect(screen.getByText('at least $0.21 (partial)').getAttribute('title')).toBe(
       '2 model calls, 1 with no price',
     );
@@ -399,7 +407,7 @@ describe('the Run screen', () => {
       structure: undefined,
     });
     render(h(App, appProps(fakeClient({ run }), '/runs/r1')));
-    const table = await screen.findByRole('grid', { name: 'The cost of each step that called a model' });
+    const table = await screen.findByRole('table', { name: 'The cost of each step that called a model' });
     const rows = within(table)
       .getAllByRole('row')
       .slice(1)
@@ -457,7 +465,7 @@ describe('the Run screen', () => {
 
   it('selects a step from the step list and keeps it in the address', async () => {
     render(h(App, appProps(fakeClient({}), '/runs/r1')));
-    const list = await screen.findByRole('treegrid', { name: /Steps of this run/ });
+    const list = await screen.findByRole('list', { name: /Steps of this run/ });
     fireEvent.click(within(list).getByRole('button', { name: 'rfc' }));
     await waitFor(() =>
       expect(within(screen.getByRole('article')).getByRole('heading', { level: 3 }).textContent).toContain(
@@ -472,7 +480,7 @@ describe('the Run screen', () => {
     render(h(App, appProps(fakeClient({}), '/runs/r1', '?step=review')));
     const panel = await screen.findByRole('article');
     expect(within(panel).getByText('Waits for verify.')).toBeTruthy();
-    expect(within(panel).getByText(/escalated at once/)).toBeTruthy();
+    expect(within(panel).getByText(/escalate at once/)).toBeTruthy();
   });
 
   it('follows the live stream, and greys the run out while reconnecting', async () => {
@@ -564,7 +572,7 @@ describe('the Run screen', () => {
     );
     expect(await screen.findByText(/recorded before Indaba wrote down/)).toBeTruthy();
     expect(screen.getByText('line 4: not JSON')).toBeTruthy();
-    expect(screen.getByText(/did not record where a failure leads/)).toBeTruthy();
+    expect(screen.getByText(/Failure policy: this run did not record it/)).toBeTruthy();
   });
 
   it('treats an address it does not know as the Runs screen', async () => {
@@ -631,8 +639,8 @@ describe('a step', () => {
       h(StepPanel, { node: agent, structureKnown: true, retriedBy: ['verify'], now: NOW }),
     );
     expect(container.querySelector('img')).toBeNull();
-    expect(container.querySelector('pre a')).toBeNull();
-    expect(container.querySelector('pre')?.textContent).toBe(hostile);
+    expect(container.querySelector('.output-box a')).toBeNull();
+    expect(container.querySelector('.output-box .ln')?.textContent).toBe(hostile);
     expect(screen.getByText('Only the last part is shown.')).toBeTruthy();
     expect(screen.getByText('If verify fails, this step runs again.')).toBeTruthy();
     expect(screen.getByText('The debate ended reached after 1 round.')).toBeTruthy();
@@ -646,8 +654,8 @@ describe('a step', () => {
     );
     const card = container.querySelector('.step-card');
     expect(card?.className).toBe('step-card running selected');
-    expect(card?.textContent).toContain('running, 9 s');
-    expect(card?.textContent).toContain('try 2, 1 failed');
+    expect(card?.textContent).toContain('running · 2 tries, 9 s');
+    expect(card?.textContent).toContain('1 failed');
   });
 });
 
@@ -1838,7 +1846,9 @@ describe('the reasoning of a step', () => {
     expect(details?.querySelector('img')).toBeNull();
     expect(details?.querySelector('pre')?.textContent).toBe(`${hostile}\nsecond line\ntail`);
     expect(screen.getByText('Reasoning')).toBeTruthy();
-    expect(container.querySelectorAll('pre')).toHaveLength(2);
+    // The output is in the box of lines, not a pre; the reasoning is the one pre.
+    expect(container.querySelectorAll('pre')).toHaveLength(1);
+    expect(container.querySelector('.output-box')?.textContent).toBe('the answer');
   });
 
   it('draws no section for a step that did not think', () => {
@@ -1883,14 +1893,14 @@ describe('the output of a debate, one call at a time (specs/message-rendering, A
     const { container } = render(
       h(StepPanel, { node: debate, structureKnown: true, retriedBy: [], now: NOW }),
     );
-    const headings = [...container.querySelectorAll('section.call h5')].map((e) => e.textContent);
-    expect(headings).toEqual([
-      'agent1 · claude-code (sonnet) · round 1 · PROPOSAL',
-      'agent2 · claude-code · round 1 · AGREEMENT',
-    ]);
-    expect(container.querySelectorAll('section.call .markdown')[1]?.textContent).toBe(
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Show source' }));
+    const lines = [...container.querySelectorAll('.output-box .ln')].map((e) => e.textContent);
+    expect(lines).toEqual([
+      '── agent1 · claude-code (sonnet) · round 1 · PROPOSAL ──',
+      'PROPOSAL: use a map',
+      '── agent2 · claude-code · round 1 · AGREEMENT ──',
       `AGREEMENT: ${hostile}`,
-    );
+    ]);
     expect(container.querySelector('img')).toBeNull();
     expect(screen.getByText('2 earlier calls were not kept.')).toBeTruthy();
   });
@@ -1911,7 +1921,8 @@ describe('the output of a debate, one call at a time (specs/message-rendering, A
     expect(container.querySelector('section.call')).toBeNull();
     expect(container.querySelector('.markdown')?.textContent).toBe('done');
     fireEvent.click(screen.getByRole('checkbox', { name: 'Show source' }));
-    expect(container.querySelector('pre')?.textContent).toBe('done');
+    expect(container.querySelector('.output-box .ln')?.textContent).toBe('done');
+    expect(container.querySelectorAll('.output-box .ln')).toHaveLength(1);
   });
 });
 
@@ -1959,7 +1970,7 @@ describe('the model notice (specs/model-mismatch-notice, C-02)', () => {
     expect(screen.getByText('Nothing yet.')).toBeTruthy();
   });
 
-  it('puts a debate call notice under that call heading only', () => {
+  it('names the participant of a debate call whose model differs', () => {
     const debate = {
       ...node('code'),
       step: step('code', {
@@ -1988,12 +1999,11 @@ describe('the model notice (specs/model-mismatch-notice, C-02)', () => {
     const { container } = render(
       h(StepPanel, { node: debate, structureKnown: true, retriedBy: [], now: NOW }),
     );
-    const sections = [...container.querySelectorAll('section.call')];
-    expect(sections[0]?.querySelector('p.note')).toBeNull();
-    expect(sections[1]?.querySelector('p.note')?.textContent).toBe(
+    // The notice names the participant, so it stays unambiguous above the one box of output.
+    expect(container.querySelectorAll('p.note')).toHaveLength(1);
+    expect(container.querySelector('p.note')?.textContent).toBe(
       'agent2: asked for haiku; claude-code ran claude-sonnet-5-5',
     );
-    expect(container.querySelectorAll('p.note')).toHaveLength(1);
   });
 
   it('renders ownership change requests on the step panel (AC-16)', () => {
@@ -2016,5 +2026,566 @@ describe('the model notice (specs/model-mismatch-notice, C-02)', () => {
     expect(container.textContent).toContain('Change requests');
     expect(container.textContent).toContain('#2 to owner core: open');
     expect(container.textContent).toContain('#3 to owner core: accepted');
+  });
+});
+
+describe('the run page (specs/run-details-redesign)', () => {
+  const FULL_ID = 'abcdef0123456789abcdef0123456789';
+  const PIPELINE: WorkflowSummary = {
+    id: 'w1',
+    name: 'task-pipeline',
+    path: 'ci/task.workflow.ai.yml',
+    project: 'shop',
+    valid: true,
+    problems: [],
+  };
+  const registry = (...workflows: WorkflowSummary[]) => ({ workflows, truncated: false });
+  const memory = () => {
+    const kept = new Map<string, string>();
+    return {
+      kept,
+      store: {
+        getItem: (key: string) => kept.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          kept.set(key, value);
+        },
+      },
+    };
+  };
+  const heading = () => screen.findByRole('heading', { level: 2, name: /task-pipeline/ });
+
+  describe('the header (AC-01 to AC-04)', () => {
+    it('shows the start, the duration and the id cut to 8 characters, and copies the whole id', async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      vi.stubGlobal('navigator', { clipboard: { writeText } });
+      render(h(App, appProps(fakeClient({}), `/runs/${FULL_ID}`)));
+      await heading();
+      expect(screen.getByText(/Started today 12:00, running for 30 s, run abcdef01…/)).toBeTruthy();
+      expect(screen.getByRole('link', { name: '← Runs' })).toBeTruthy();
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Copy the whole run id' }));
+      });
+      expect(writeText).toHaveBeenCalledWith(FULL_ID);
+      expect(screen.getByRole('button', { name: 'Copy the whole run id' }).textContent).toBe('Copied');
+      vi.unstubAllGlobals();
+    });
+
+    it('says when the id could not be copied', async () => {
+      vi.stubGlobal('navigator', {});
+      render(h(App, appProps(fakeClient({}), `/runs/${FULL_ID}`)));
+      await heading();
+      fireEvent.click(screen.getByRole('button', { name: 'Copy the whole run id' }));
+      expect(screen.getByRole('button', { name: 'Copy the whole run id' }).textContent).toBe(
+        'Could not copy',
+      );
+      vi.unstubAllGlobals();
+    });
+
+    it('stops the duration counting while the tab is hidden, and catches up when it is shown', async () => {
+      let t = NOW;
+      const ticking = { now: () => t, timeZone: 'UTC' };
+      const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+      render(h(App, { ...appProps(fakeClient({}), '/runs/r1'), clock: ticking, tickMs: 10 }));
+      await heading();
+      expect(screen.getByText(/running for 30 s/)).toBeTruthy();
+      t += 60_000;
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      expect(screen.getByText(/running for 30 s/)).toBeTruthy();
+      hidden.mockReturnValue(false);
+      await waitFor(() => expect(screen.getByText(/running for 1 min 30 s/)).toBeTruthy());
+      t += 1000;
+      await waitFor(() => expect(screen.getByText(/running for 1 min 31 s/)).toBeTruthy());
+      hidden.mockReturnValue(true);
+      t += 1000;
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      expect(screen.getByText(/running for 1 min 31 s/)).toBeTruthy();
+      hidden.mockReturnValue(false);
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      await waitFor(() => expect(screen.getByText(/running for 1 min 32 s/)).toBeTruthy());
+      hidden.mockRestore();
+    });
+
+    it('opens the workflow on the Graph tab when the registry has it', async () => {
+      const client = fakeClient({ workflows: registry(PIPELINE), check: () => [] });
+      render(h(App, appProps(client, '/runs/r1')));
+      await heading();
+      const edit = await screen.findByRole('button', { name: 'Edit workflow' });
+      await waitFor(() => expect((edit as HTMLButtonElement).disabled).toBe(false));
+      fireEvent.click(edit);
+      expect(window.location.pathname).toBe('/workflows/w1');
+      expect(window.location.search).toBe('?view=graph');
+    });
+
+    it('disables Edit workflow with the reason when the registry does not have the file or cannot open files', async () => {
+      render(h(App, appProps(fakeClient({ workflows: registry(), check: () => [] }), '/runs/r1')));
+      await heading();
+      const edit = screen.getByRole('button', { name: 'Edit workflow' }) as HTMLButtonElement;
+      expect(edit.disabled).toBe(true);
+      expect(edit.title).toContain('not in the registry');
+      cleanup();
+      render(h(App, appProps(fakeClient({ workflows: registry(PIPELINE) }), '/runs/r1')));
+      await heading();
+      const unopened = screen.getByRole('button', { name: 'Edit workflow' }) as HTMLButtonElement;
+      await waitFor(() => expect(unopened.disabled).toBe(true));
+    });
+
+    it('starts the workflow again through the start panel with its confirmations, and opens the new run', async () => {
+      const client = fakeClient({
+        run: liveRun({ status: 'failed', endedAt: T(31) }),
+        workflows: registry(PIPELINE),
+        readiness: () => undefined,
+      });
+      render(h(App, { ...appProps(client, '/runs/r1'), pollMs: 5 }));
+      await heading();
+      const rerun = (await screen.findByRole('button', { name: 'Re-run' })) as HTMLButtonElement;
+      await waitFor(() => expect(rerun.disabled).toBe(false));
+      expect(rerun.title).toBe('Starts the workflow again without the inputs of this run.');
+      expect(rerun.className).toBe('primary');
+      fireEvent.click(rerun);
+      await waitFor(() => expect(client.starts).toHaveLength(1));
+      expect(client.starts[0]?.workflowId).toBe('w1');
+      await waitFor(() => expect(window.location.pathname).toBe('/runs/newer0000000000'));
+    });
+
+    it('closes the start panel without starting', async () => {
+      const client = fakeClient({
+        run: liveRun({ status: 'failed', endedAt: T(31) }),
+        workflows: registry(PIPELINE),
+        readiness: () => new Promise(() => undefined),
+      });
+      render(h(App, appProps(client, '/runs/r1')));
+      await heading();
+      const rerun = (await screen.findByRole('button', { name: 'Re-run' })) as HTMLButtonElement;
+      await waitFor(() => expect(rerun.disabled).toBe(false));
+      fireEvent.click(rerun);
+      const dialog = await screen.findByRole('dialog');
+      fireEvent.keyDown(dialog, { key: 'Escape' });
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(client.starts).toEqual([]);
+    });
+
+    it.each([
+      ['while the run is running', liveRun(), registry(PIPELINE), 'still running'],
+      [
+        'when the workflow is not in the registry',
+        liveRun({ status: 'failed' }),
+        registry(),
+        'not in the registry',
+      ],
+      [
+        'when the workflow is invalid',
+        liveRun({ status: 'failed' }),
+        registry({ ...PIPELINE, valid: false, problems: ['x'] }),
+        'has problems',
+      ],
+    ])('disables Re-run %s, and says why', async (_name, run, workflows, reason) => {
+      render(h(App, appProps(fakeClient({ run, workflows }), '/runs/r1')));
+      await heading();
+      const rerun = (await screen.findByRole('button', { name: 'Re-run' })) as HTMLButtonElement;
+      await waitFor(() => expect(rerun.title).toContain(reason));
+      expect(rerun.disabled).toBe(true);
+    });
+
+    it('picks the workflow whose last run is this run when several share a name', async () => {
+      const other = { ...PIPELINE, id: 'w2', path: 'other.workflow.ai.yml' };
+      const mine = {
+        ...PIPELINE,
+        id: 'w3',
+        path: 'mine.workflow.ai.yml',
+        lastRun: {
+          runId: 'r1',
+          startedAt: T(0),
+          status: 'failed' as const,
+          workflow: 'task-pipeline',
+          cost: { usd: 0, unknown: 0, calls: 0 },
+        },
+      };
+      expect(workflowOf([other, mine], 'task-pipeline', 'r1')?.id).toBe('w3');
+      expect(workflowOf([other, mine], 'task-pipeline', 'zzz')?.id).toBe('w2');
+      expect(workflowOf([other], 'unknown', 'r1')).toBeUndefined();
+      expect(workflowOf(undefined, 'task-pipeline', 'r1')).toBeUndefined();
+      expect(workflowOf([other], undefined, 'r1')).toBeUndefined();
+    });
+
+    it('makes Stop run the primary action of a running run, and Re-run the primary one afterwards', async () => {
+      const client = fakeClient({ canStop: true, workflows: registry(PIPELINE) });
+      render(h(App, appProps(client, '/runs/r1')));
+      const stop = await screen.findByRole('button', { name: 'Stop the run of task-pipeline' });
+      expect(stop.textContent).toBe('Stop run');
+      expect((screen.getByRole('button', { name: 'Re-run' }) as HTMLButtonElement).className).toBe('');
+      expect(screen.queryByRole('button', { name: /Resume/ })).toBeNull();
+      act(() => client.push(liveRun({ status: 'failed', endedAt: T(31) })));
+      await waitFor(() =>
+        expect((screen.getByRole('button', { name: 'Re-run' }) as HTMLButtonElement).className).toBe(
+          'primary',
+        ),
+      );
+    });
+  });
+
+  describe('the step graph (AC-05 to AC-08)', () => {
+    it('collapses to its heading and a button, remembers it in the browser, and expands again', async () => {
+      const { kept, store } = memory();
+      const first = render(h(App, { ...appProps(fakeClient({}), '/runs/r1'), store }));
+      await heading();
+      const button = screen.getByRole('button', { name: 'Collapse graph' });
+      expect(button.getAttribute('aria-expanded')).toBe('true');
+      expect(document.querySelector('.graph-canvas')).not.toBeNull();
+      fireEvent.click(button);
+      const expand = screen.getByRole('button', { name: 'Expand graph' });
+      expect(expand.getAttribute('aria-expanded')).toBe('false');
+      expect(document.querySelector('.graph-canvas')).toBeNull();
+      expect(kept.get('indaba.run.graphCollapsed')).toBe('true');
+      first.unmount();
+      render(h(App, { ...appProps(fakeClient({}), '/runs/r1'), store }));
+      await heading();
+      expect(document.querySelector('.graph-canvas')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Expand graph' }));
+      expect(document.querySelector('.graph-canvas')).not.toBeNull();
+      expect(kept.get('indaba.run.graphCollapsed')).toBe('false');
+    });
+  });
+
+  describe('the tries of a step (AC-09, AC-11)', () => {
+    const open = async () => {
+      render(h(App, appProps(fakeClient({}), '/runs/r1', '?step=code')));
+      return within(await screen.findByRole('article'));
+    };
+
+    it('shows the tabs with a state word each, the newest open, and one try of the page at a time', async () => {
+      const panel = await open();
+      const tabs = panel.getAllByRole('tab');
+      expect(tabs.map((tab) => tab.textContent)).toEqual(['Try 1, completed', 'Try 2 · latest, completed']);
+      expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toEqual(['false', 'true']);
+      expect(tabs.map((tab) => tab.tabIndex)).toEqual([-1, 0]);
+      expect(panel.getByRole('tabpanel')).toBeTruthy();
+      expect(panel.getByText('try 2 of 2')).toBeTruthy();
+    });
+
+    it('follows the ARIA tab pattern: arrows move and wrap, Home and End jump', async () => {
+      const panel = await open();
+      const [first, second] = panel.getAllByRole('tab');
+      if (first === undefined || second === undefined) throw new Error('tabs');
+      fireEvent.keyDown(second, { key: 'ArrowRight' });
+      expect(first.getAttribute('aria-selected')).toBe('true');
+      expect(document.activeElement).toBe(first);
+      fireEvent.keyDown(first, { key: 'ArrowLeft' });
+      expect(second.getAttribute('aria-selected')).toBe('true');
+      fireEvent.keyDown(second, { key: 'Home' });
+      expect(first.getAttribute('aria-selected')).toBe('true');
+      fireEvent.keyDown(first, { key: 'End' });
+      expect(second.getAttribute('aria-selected')).toBe('true');
+      fireEvent.keyDown(second, { key: 'ArrowUp' });
+      expect(first.getAttribute('aria-selected')).toBe('true');
+      fireEvent.keyDown(first, { key: 'ArrowDown' });
+      expect(second.getAttribute('aria-selected')).toBe('true');
+      fireEvent.keyDown(second, { key: 'x' });
+      expect(second.getAttribute('aria-selected')).toBe('true');
+    });
+
+    it('shows only the output of the shown try', async () => {
+      const run = liveRun({
+        steps: [
+          step('build', {
+            status: 'FAILED',
+            attempts: 2,
+            history: [attempt(1, 'FAILED', 0, 10, 'exit 2'), attempt(2, 'FAILED', 20, 30, 'exit 1')],
+            runners: [
+              runner({
+                spanId: 'a',
+                name: 'shell',
+                operation: 'execute_tool',
+                startedAt: T(1),
+                endedAt: T(3),
+                exitCode: 2,
+              }),
+              runner({
+                spanId: 'b',
+                name: 'shell',
+                operation: 'execute_tool',
+                startedAt: T(21),
+                endedAt: T(25),
+                exitCode: 1,
+              }),
+            ],
+            blocks: [
+              { spanId: 'a', lines: ['first try output'], partialLine: '' },
+              { spanId: 'b', lines: ['second try output'], partialLine: '' },
+            ],
+            output: ['first try output', 'second try output'],
+          }),
+        ],
+        structure: undefined,
+      });
+      render(h(App, appProps(fakeClient({ run }), '/runs/r1')));
+      const panel = within(await screen.findByRole('article'));
+      expect(panel.getByText('second try output')).toBeTruthy();
+      expect(panel.queryByText('first try output')).toBeNull();
+      fireEvent.click(panel.getByRole('tab', { name: /Try 1/ }));
+      expect(panel.getByText('first try output')).toBeTruthy();
+      expect(panel.queryByText('second try output')).toBeNull();
+    });
+
+    it('opens on the try that failed when the newest ended well after several failed', async () => {
+      const run = liveRun({
+        steps: [
+          step('build', {
+            status: 'COMPLETED',
+            attempts: 3,
+            history: [
+              attempt(1, 'FAILED', 0, 4),
+              attempt(2, 'ESCALATED', 5, 9),
+              attempt(3, 'COMPLETED', 10, 12),
+            ],
+          }),
+        ],
+        structure: undefined,
+      });
+      render(h(App, appProps(fakeClient({ run }), '/runs/r1')));
+      const panel = within(await screen.findByRole('article'));
+      expect(panel.getByRole('tab', { name: /Try 2/ }).getAttribute('aria-selected')).toBe('true');
+      expect(panel.getByText('try 2 of 3')).toBeTruthy();
+    });
+
+    it('goes back to the default try when the chosen one is gone from a bounded history', async () => {
+      const client = fakeClient({});
+      render(h(App, appProps(client, '/runs/r1', '?step=code')));
+      const panel = within(await screen.findByRole('article'));
+      fireEvent.click(panel.getByRole('tab', { name: /Try 1/ }));
+      expect(panel.getByText('try 1 of 2')).toBeTruthy();
+      act(() =>
+        client.push(
+          liveRun({
+            steps: [
+              step('code', {
+                status: 'COMPLETED',
+                attempts: 3,
+                history: [attempt(2, 'COMPLETED', 15, 20), attempt(3, 'COMPLETED', 25, 30)],
+              }),
+            ],
+          }),
+        ),
+      );
+      await waitFor(() => expect(panel.getByText('try 3 of 2')).toBeTruthy());
+    });
+  });
+
+  describe('what happened (AC-10)', () => {
+    const shellRun = () =>
+      liveRun({
+        steps: [
+          step('build', {
+            status: 'FAILED',
+            attempts: 1,
+            history: [attempt(1, 'FAILED', 0, 10, 'exit 2')],
+            runners: [
+              runner({
+                spanId: 'a',
+                name: 'shell',
+                operation: 'execute_tool',
+                startedAt: T(1),
+                endedAt: T(3),
+                exitCode: 0,
+              }),
+              runner({
+                spanId: 'b',
+                name: 'shell',
+                operation: 'execute_tool',
+                startedAt: T(4),
+                endedAt: T(9),
+                exitCode: 2,
+              }),
+            ],
+            blocks: [
+              { spanId: 'a', lines: ['> install', 'ok'], partialLine: '' },
+              { spanId: 'b', lines: ['> test', 'FAIL a.test.ts'], partialLine: '' },
+            ],
+            output: ['> install', 'ok', '> test', 'FAIL a.test.ts'],
+          }),
+        ],
+        structure: undefined,
+      });
+
+    it('lists each command with its runner, exit code as a mark and a digit, and time', async () => {
+      render(h(App, appProps(fakeClient({ run: shellRun() }), '/runs/r1')));
+      const panel = within(await screen.findByRole('article'));
+      const rows = panel.getAllByRole('row').slice(1);
+      expect(rows.map((row) => row.textContent)).toEqual([
+        '1shellshell✓ 0succeeded, 02 s',
+        '2shellshell✗ 2failed, 25 s',
+      ]);
+      expect(rows[0]?.querySelector('.exit.ok')).not.toBeNull();
+      expect(rows[1]?.querySelector('.exit.failed')).not.toBeNull();
+      expect(panel.getAllByRole('button', { name: 'shell' })[0]?.title).toBe('shell');
+    });
+
+    it('selects a command and scrolls the output to where it begins', async () => {
+      render(h(App, appProps(fakeClient({ run: shellRun() }), '/runs/r1')));
+      const panel = within(await screen.findByRole('article'));
+      expect(document.querySelector('.ln.focused')).toBeNull();
+      const [, second] = panel.getAllByRole('button', { name: 'shell' });
+      if (second === undefined) throw new Error('row');
+      fireEvent.click(second);
+      expect(second.getAttribute('aria-current')).toBe('true');
+      // The call begins at its heading; its own output follows.
+      expect(document.querySelector('.ln.focused')?.textContent).toBe('── shell ──');
+      expect(document.querySelector('.ln.focused')?.nextElementSibling?.textContent).toBe('> test');
+      expect(document.querySelectorAll('.output-box .ln')).toHaveLength(6);
+    });
+
+    it('says when no commands were recorded for the shown try', async () => {
+      const run = liveRun({
+        steps: [
+          step('build', {
+            status: 'COMPLETED',
+            attempts: 2,
+            history: [attempt(1, 'FAILED', 0, 10), attempt(2, 'COMPLETED', 20, 30)],
+            runners: [runner({ spanId: 'a', startedAt: T(1), endedAt: T(3) })],
+            blocks: [{ spanId: 'a', lines: ['x'], partialLine: '' }],
+          }),
+        ],
+        structure: undefined,
+      });
+      render(h(App, appProps(fakeClient({ run }), '/runs/r1')));
+      const panel = within(await screen.findByRole('article'));
+      expect(panel.getByText('No commands were recorded for this step.')).toBeTruthy();
+    });
+
+    it('selects a call of an agent too, and keeps the failure policy under the output (AC-14)', async () => {
+      const run = liveRun({
+        steps: [
+          step('code', {
+            status: 'COMPLETED',
+            attempts: 1,
+            history: [attempt(1, 'COMPLETED', 0, 10)],
+            runners: [runner({ spanId: 'a', startedAt: T(1), endedAt: T(3) })],
+            blocks: [{ spanId: 'a', lines: ['reply'], partialLine: '' }],
+          }),
+        ],
+        structure: [
+          { id: 'code', dependsOn: [], onFailure: { action: 'retry_step', target: 'code', maxRetries: 2 } },
+        ],
+      });
+      render(h(App, appProps(fakeClient({ run }), '/runs/r1')));
+      const panel = within(await screen.findByRole('article'));
+      fireEvent.click(panel.getByRole('button', { name: 'claude-code' }));
+      expect(panel.getByText('Failure policy: retry up to 2 times, then escalate.')).toBeTruthy();
+    });
+  });
+
+  describe('the step list (AC-16)', () => {
+    it('shows a badge for a step with several tries and keeps them closed unless it is selected or in trouble', async () => {
+      render(h(App, appProps(fakeClient({}), '/runs/r1')));
+      const list = within(await screen.findByRole('list', { name: /Steps of this run/ }));
+      expect(list.getAllByText('2 tries')).toHaveLength(2);
+      // verify is the running step, so it is selected and open; code is neither, so it is closed.
+      const toggles = list.getAllByRole('button', { name: /Show or hide the tries of/ });
+      expect(toggles.map((t) => [t.getAttribute('aria-label'), t.getAttribute('aria-expanded')])).toEqual([
+        ['Show or hide the tries of code', 'false'],
+        ['Show or hide the tries of verify', 'true'],
+      ]);
+      expect(list.getByText('try 1')).toBeTruthy();
+      expect(list.getAllByText(/^try \d$/)).toHaveLength(2);
+      const code = toggles[0];
+      if (code === undefined) throw new Error('toggle');
+      fireEvent.click(code);
+      expect(code.getAttribute('aria-expanded')).toBe('true');
+      expect(list.getAllByText(/^try \d$/)).toHaveLength(4);
+      fireEvent.click(code);
+      expect(code.getAttribute('aria-expanded')).toBe('false');
+      expect(list.getAllByText(/^try \d$/)).toHaveLength(2);
+    });
+
+    it('opens a step that failed or escalated, and shows no badge for a step that ran once', async () => {
+      const run = liveRun({
+        status: 'failed',
+        steps: [
+          step('one', { status: 'COMPLETED', attempts: 1, history: [attempt(1, 'COMPLETED', 0, 1)] }),
+          step('two', {
+            status: 'FAILED',
+            attempts: 2,
+            history: [attempt(1, 'FAILED', 2, 3), attempt(2, 'FAILED', 4, 5)],
+          }),
+        ],
+        structure: undefined,
+      });
+      render(h(App, appProps(fakeClient({ run }), '/runs/r1', '?step=one')));
+      const list = within(await screen.findByRole('list', { name: /Steps of this run/ }));
+      expect(list.getAllByText('2 tries')).toHaveLength(1);
+      expect(list.getAllByRole('button', { name: /Show or hide/ })).toHaveLength(1);
+      expect(
+        list.getByRole('button', { name: /Show or hide the tries of two/ }).getAttribute('aria-expanded'),
+      ).toBe('true');
+    });
+
+    it('selects a step by its name, by keyboard', async () => {
+      render(h(App, appProps(fakeClient({}), '/runs/r1')));
+      const list = within(await screen.findByRole('list', { name: /Steps of this run/ }));
+      const rfc = list.getByRole('button', { name: 'rfc' });
+      rfc.focus();
+      fireEvent.click(rfc);
+      await waitFor(() => expect(window.location.search).toBe('?step=rfc'));
+      expect(rfc.getAttribute('aria-current')).toBe('true');
+    });
+  });
+
+  describe('the cost card (AC-17)', () => {
+    it('explains in words, behind an (i) button, why the total is partial', async () => {
+      render(h(App, appProps(fakeClient({}), '/runs/r1')));
+      await heading();
+      const info = screen.getByRole('button', { name: 'Why is the total partial or unknown?' });
+      expect(info.getAttribute('aria-expanded')).toBe('false');
+      expect(screen.queryByText(/have no price/)).toBeNull();
+      fireEvent.click(info);
+      expect(info.getAttribute('aria-expanded')).toBe('true');
+      expect(
+        screen.getByText(/1 of 2 model calls have no price, so the total counts only the others/),
+      ).toBeTruthy();
+      fireEvent.click(info);
+      expect(screen.queryByText(/have no price/)).toBeNull();
+    });
+
+    it('says the cost is unknown, not zero, when no call had a price', async () => {
+      const run = liveRun({ cost: { usd: 0, unknown: 2, calls: 2 } });
+      render(h(App, appProps(fakeClient({ run }), '/runs/r1')));
+      await heading();
+      expect(screen.getAllByText('unknown').length).toBeGreaterThan(0);
+      fireEvent.click(screen.getByRole('button', { name: 'Why is the total partial or unknown?' }));
+      expect(screen.getByText(/None of the 2 model calls have a price/)).toBeTruthy();
+    });
+
+    it('says the one call has no price in the singular', async () => {
+      const run = liveRun({ cost: { usd: 0, unknown: 1, calls: 1 } });
+      render(h(App, appProps(fakeClient({ run }), '/runs/r1')));
+      await heading();
+      fireEvent.click(screen.getByRole('button', { name: 'Why is the total partial or unknown?' }));
+      expect(screen.getByText(/None of the 1 model call has a price/)).toBeTruthy();
+    });
+
+    it('offers no (i) when every call has a price, and draws no budget', async () => {
+      const run = liveRun({ cost: { usd: 0.5, unknown: 0, calls: 2 } });
+      render(h(App, appProps(fakeClient({ run }), '/runs/r1')));
+      await heading();
+      expect(screen.queryByRole('button', { name: 'Why is the total partial or unknown?' })).toBeNull();
+      expect(screen.queryByText(/Budget/)).toBeNull();
+      expect(screen.getByText('$0.50')).toBeTruthy();
+    });
+
+    it('draws a bar for a step with a known cost and none for a step whose cost is unknown', async () => {
+      render(h(App, appProps(fakeClient({}), '/runs/r1')));
+      const table = within(
+        await screen.findByRole('table', { name: 'The cost of each step that called a model' }),
+      );
+      const rows = table.getAllByRole('row').slice(1);
+      expect(rows[0]?.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe(
+        '100% of the known cost',
+      );
+      expect(rows[1]?.querySelector('[role="img"]')).toBeNull();
+      expect(screen.getByText(/share of the costs that are known/)).toBeTruthy();
+    });
   });
 });
