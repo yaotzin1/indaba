@@ -1,6 +1,6 @@
 # Specification: Workflows screen redesign (paths, filters, row actions, bulk edits)
 
-> **Status**: Draft
+> **Status**: Implemented (see review.md)
 > **Stage entry**: 1
 > **Semver impact**: minor (below 1.0): visible changes to the web view and one additive field of the web contract
 > **Parent**: [`specs/web-app-registry`](../web-app-registry/spec.md). Where this file is silent, that spec rules.
@@ -125,11 +125,11 @@ set). `@indaba/core` only if C-04 needs a count in `RegistryStateView`.
 ## 8. Clarifications
 
 - **C-01.** The brief's **Draft** state is dropped (see Non-goals): a draft is unsaved work and has no row.
-- **C-02. Proposed, awaiting an answer.** The default scan skips `.stryker`, next to `node_modules` and `.git`. This fixes
+- **C-02. Accepted by the maintainer, 2026-12-22.** The default scan skips `.stryker`, next to `node_modules` and `.git`. This fixes
   the duplicates of the screenshot at the source and removes them from the count. Without it AC-01 only makes them
   distinguishable. A skipped folder is a change of what the registry finds, so it is a minor.
 - **C-03.** The row actions replace the per-selection toolbar (AC-11); the checkbox stays for the bulk bar only.
-- **C-04. Proposed.** An invalid state keeps its single message; "N problems" is shown only if the check can count them
+- **C-04. Accepted by the maintainer, 2026-12-22.** An invalid state keeps its single message; "N problems" is shown only if the check can count them
   without a new field. If it cannot, the badge says **invalid** and the message stays in the tooltip, and no contract
   field is added.
 - **C-05.** The bulk limit of 50 is a design choice, not a measurement.
