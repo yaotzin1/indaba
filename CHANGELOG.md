@@ -19,6 +19,10 @@ Documentation: what the API, CLI and ACP connections can and cannot do (`docs/ru
 
 ### Added
 
+- **A specification for resuming a failed or escalated run** (track `feature`; `specs/resume-run`). It describes how a run
+  could continue from the step that stopped it: what a run must record, how the worktree and the board are restored,
+  what happens to the side effects of steps that already completed, and the command, the HTTP resource and the trace
+  link a resume would add. Nothing is implemented, so nothing a consumer installs changes.
 - **The Workflows screen is easier to use with many files** (minor; track `feature`; `specs/workflows-screen-redesign`).
   Each row shows the path of its file under its name, tags as pills and a state badge. The list has pills for
   **All**, **Valid**, **Has errors** and **Hidden**, a project list, a tag list and a search that also finds a path. Every
