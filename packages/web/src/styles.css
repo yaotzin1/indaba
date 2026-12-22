@@ -2251,3 +2251,147 @@ button.brick:hover:not(:disabled) {
     z-index: 11;
   }
 }
+
+/* ---------- Graph view controls: layout switch, canvas toolbar, step cards (specs/graph-view-controls) ---------- */
+.view-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin: 16px 0 4px;
+}
+.view-bar .view-switch {
+  margin: 0;
+}
+.layout-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.view-divider {
+  align-self: stretch;
+  width: 1px;
+  min-height: 28px;
+  background: var(--line-strong);
+}
+.layout-label {
+  font-weight: 700;
+  color: var(--muted);
+}
+.view-switch button:focus-visible,
+.graph-toolbar button:focus-visible {
+  outline: 3px solid var(--brand);
+  outline-offset: 2px;
+}
+.graph-frame {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.graph-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+.graph-toolbar .toolbar-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.graph-toolbar .toolbar-label {
+  font-weight: 700;
+  color: var(--muted);
+}
+.graph-toolbar .zoom-value {
+  min-width: 3.5em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.graph-toolbar button[aria-pressed="true"] {
+  background: var(--brand);
+  color: var(--brand-ink);
+}
+.graph-canvas.grid {
+  background-image: radial-gradient(circle, var(--table-dot) 1px, transparent 1.4px);
+  background-size: 18px 18px;
+  background-position: 9px 9px;
+}
+.step-card .card-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.step-card .card-head .name {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.step-card .card-icon {
+  flex: none;
+  color: var(--muted);
+}
+.step-card .badge {
+  flex: none;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: var(--r-chip);
+  background: var(--pend-bg);
+  color: var(--pend);
+}
+.step-card .badge.agent {
+  background: var(--run-bg);
+  color: var(--run);
+}
+.step-card .badge.shell {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+.step-card .badge.api {
+  background: var(--esc-bg);
+  color: var(--esc);
+}
+.step-card .badge.debate {
+  background: var(--brand-wash);
+  color: var(--brand);
+}
+.step-card .badge.new-mark {
+  background: var(--brand);
+  color: var(--brand-ink);
+}
+.step-card .line .pill {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--well);
+  border: 1px solid var(--line-strong);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+.step-card.new {
+  border-style: dashed;
+  border-color: var(--brand);
+  border-width: 2px;
+}
+.step-card.selected {
+  border-color: var(--brand);
+  border-width: 3px;
+  box-shadow: 0 0 0 2px var(--brand);
+}
+.step-pick.proposed {
+  display: inline-block;
+  padding: 6px 10px;
+  border: 1px dashed var(--brand);
+  border-radius: var(--r-item);
+  color: var(--ink);
+  cursor: default;
+}
+@media (max-width: 639px) {
+  .layout-switch .view-divider {
+    display: none;
+  }
+}

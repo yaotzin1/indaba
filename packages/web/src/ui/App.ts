@@ -108,6 +108,12 @@ export function App(props: AppProps): ReactElement {
     [confirmLeave],
   );
   const [route, go] = useRoute(win, mayLeave);
+  // The screen the person came from, so that the editor's link back leads there: the Workflows screen, else the Runs.
+  const seen = useRef({ now: route.name, before: route.name });
+  if (seen.current.now !== route.name) {
+    seen.current = { now: route.name, before: seen.current.now };
+  }
+  const openedFrom = seen.current.before === 'workflows' ? 'workflows' : 'runs';
   const navigate = useCallback<typeof go>(
     (next, options) => {
       if (leaveGuard.current?.() === true && !confirmLeave(messages.editor.leave)) {
@@ -288,6 +294,7 @@ export function App(props: AppProps): ReactElement {
     content = h(NewWorkflow, {
       key: `new:${made?.turn ?? turn}:${attempt}`,
       client,
+      store,
       onCreated: (id: string) => {
         setMade({ id, turn });
         // Not the asking `navigate`: the person stays on the same screen, which has only just been saved.
@@ -308,6 +315,8 @@ export function App(props: AppProps): ReactElement {
       key: `${route.workflowId}:${attempt}`,
       client,
       workflowId: route.workflowId,
+      from: openedFrom,
+      store,
       navigate: go,
       onFatal,
       leaveGuard,

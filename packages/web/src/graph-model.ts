@@ -17,6 +17,12 @@ export const NODE_WIDTH = 200;
 export const NODE_HEIGHT = 104;
 const GAP_X = 64;
 const GAP_Y = 36;
+/** The widest a row of the horizontal graph may be at zoom 100%, in pixels (specs/graph-view-controls, AC-06). */
+export const MAX_ROW_WIDTH = 1600;
+/** The space between two rows of a wrapped graph: the lanes of the routes that cross rows run in its middle. */
+const ROW_GAP = GAP_Y * 2;
+/** How far a route that crosses rows runs beside a card before it turns. */
+const BEND = 20;
 
 /** The brick kinds the palette offers (spec AC-05, AC-06). */
 export type StepBrickKind = 'agent' | 'api' | 'shell' | 'debate';
@@ -32,6 +38,9 @@ export function unaddressableNodeId(index: number): string {
 }
 
 /** Extra facts shown on a step card when the graph edits a workflow draft (spec AC-03, AC-04). */
+/** What a step does, in the five words of the card's badge (specs/graph-view-controls, AC-12). */
+export type StepKind = 'agent' | 'shell' | 'api' | 'control' | 'debate';
+
 export interface StepDraftMeta {
   /** Index of the step in `steps` (0-based). */
   readonly index: number;
@@ -43,6 +52,14 @@ export interface StepDraftMeta {
   readonly runnerLabel: string;
   /** Permission rule (`read-only`, `writes ...`, `full access`, `old style full access`, `custom permissions`, `runner default`) or command count. */
   readonly ruleLabel: string;
+  /** The kind of the step, for the badge. */
+  readonly kind: StepKind;
+  /** The step's goal on one line, else its role, else empty. */
+  readonly subtitle: string;
+  /** How many commands the step runs, when it is a step with commands. */
+  readonly commandCount?: number;
+  /** True for a step that only an assistant's pending proposal adds: it is not in the draft yet. */
+  readonly isNew?: true;
   /** Whether any problem in `problems` points at this step or a field inside it. */
   readonly hasProblems: boolean;
   /** Step ids in `depends_on` that do not match any addressable step in the draft (spec AC-04). */
@@ -75,6 +92,11 @@ export interface GraphEdge {
   readonly done: boolean;
   /** For `failure`: retries used and allowed. */
   readonly retries?: { readonly used: number; readonly max: number };
+  /**
+   * For a route between two rows of a wrapped graph: the points it turns at, between the handle it leaves and the one
+   * it enters, so that it runs through the gaps and never over a card (specs/graph-view-controls, AC-07).
+   */
+  readonly bends?: readonly { readonly x: number; readonly y: number }[];
 }
 
 /** Which way the steps run: left to right, or top to bottom on a narrow screen (answer 5 of the sketches). */
@@ -235,12 +257,23 @@ const runnerNames = (value: JsonValue | undefined): readonly string[] => {
 
 const uniqueStrings = (items: readonly string[]): readonly string[] => [...new Set(items)];
 
+interface StepSummary {
+  readonly runnerLabel: string;
+  readonly ruleLabel: string;
+  readonly kind: StepKind;
+  readonly subtitle: string;
+  readonly commandCount: number | undefined;
+}
+
+const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
 function summarizeStep(
   raw: JsonValue | undefined,
   roles: JsonObject | undefined,
-): { readonly runnerLabel: string; readonly ruleLabel: string } {
+  apiRunners: ReadonlySet<string>,
+): StepSummary {
   if (!isObject(raw)) {
-    return { runnerLabel: '', ruleLabel: '' };
+    return { runnerLabel: '', ruleLabel: '', kind: 'control', subtitle: '', commandCount: undefined };
   }
   const words = messages.graph.card;
   const roleName = stringAt(raw, 'role') ?? '';
@@ -264,28 +297,41 @@ function summarizeStep(
   const isShell =
     effectiveRunners.includes('shell') ||
     (rawCommands !== undefined && rawPermissions === undefined && effectiveRunners.length === 0);
+  const goal = stringAt(raw, 'goal');
+  const subtitle = oneLine(goal !== undefined && goal.trim() !== '' ? goal : roleName);
+  const base = { runnerLabel, subtitle };
   if (isShell) {
+    const count = strings(rawCommands).length;
     return {
-      runnerLabel,
-      ruleLabel: words.commands(strings(rawCommands).length),
+      ...base,
+      ruleLabel: words.commands(count),
+      kind: isDebate ? 'debate' : 'shell',
+      commandCount: count,
     };
   }
+  const kind: StepKind = isDebate
+    ? 'debate'
+    : effectiveRunners.some((name) => apiRunners.has(name))
+      ? 'api'
+      : effectiveRunners.length > 0 || roleName !== '' || goal !== undefined
+        ? 'agent'
+        : 'control';
   const preset = presetOf(rawPermissions);
-  switch (preset) {
-    case 'none':
-      return { runnerLabel, ruleLabel: words.runnerDefault };
-    case 'read_only':
-      return { runnerLabel, ruleLabel: words.readOnly };
-    case 'folders':
-      return { runnerLabel, ruleLabel: words.writes(writeGlobs(rawPermissions)) };
-    case 'full':
-      return {
-        runnerLabel,
-        ruleLabel: isOldStyle(rawPermissions) ? words.oldStyleFull : words.fullAccess,
-      };
-    case 'custom':
-      return { runnerLabel, ruleLabel: words.customPermissions };
-  }
+  const rule = ((): string => {
+    switch (preset) {
+      case 'none':
+        return words.runnerDefault;
+      case 'read_only':
+        return words.readOnly;
+      case 'folders':
+        return words.writes(writeGlobs(rawPermissions));
+      case 'full':
+        return isOldStyle(rawPermissions) ? words.oldStyleFull : words.fullAccess;
+      case 'custom':
+        return words.customPermissions;
+    }
+  })();
+  return { ...base, ruleLabel: rule, kind, commandCount: undefined };
 }
 
 function stepHasProblems(problems: readonly WorkflowProblem[], index: number): boolean {
@@ -307,6 +353,7 @@ export function buildWorkflowGraph(
   value: JsonObject,
   problems: readonly WorkflowProblem[],
   direction: Direction = 'LR',
+  apiRunners: ReadonlySet<string> = new Set(),
 ): RunGraph {
   const across = direction === 'LR';
   const rawSteps = listAt(value, 'steps') ?? [];
@@ -338,7 +385,7 @@ export function buildWorkflowGraph(
     const addressable = isObject(raw) && rawId !== '' && addressableIds.has(rawId);
     const nodeId = addressable ? rawId : unaddressableNodeId(index);
     const label = rawId !== '' ? rawId : messages.graph.card.noId;
-    const { runnerLabel, ruleLabel } = summarizeStep(raw, roles);
+    const { runnerLabel, ruleLabel, kind, subtitle, commandCount } = summarizeStep(raw, roles, apiRunners);
 
     const rawDeps = uniqueStrings(strings(listAt(raw, 'depends_on')).filter((d) => d !== ''));
     const validDependsOn = addressable
@@ -367,6 +414,9 @@ export function buildWorkflowGraph(
         addressable,
         runnerLabel,
         ruleLabel,
+        kind,
+        subtitle,
+        ...(commandCount === undefined ? {} : { commandCount }),
         hasProblems: stepHasProblems(problems, index),
         missingDependsOn,
         ...(missingFailureTarget === undefined ? {} : { missingFailureTarget }),
@@ -446,7 +496,162 @@ export function buildWorkflowGraph(
     }
   }
 
-  return { direction, nodes, edges, structureKnown: true, width, height };
+  const laid: RunGraph = { direction, nodes, edges, structureKnown: true, width, height };
+  return across ? wrapRows(laid, MAX_ROW_WIDTH) : laid;
+}
+
+/**
+ * Cuts a left-to-right graph into rows of whole ranks no wider than `maxWidth` (specs/graph-view-controls, AC-05 to
+ * AC-07). A rank is never split and the ranks keep their order; each row starts at the left under the first rank of
+ * the row above. A graph that fits, and any graph that runs top to bottom, comes back as it is. A route between two
+ * rows gets `bends` that take it through the gaps between the rows and the margin at the left, never over a card.
+ * Pure: the same graph and width always give the same rows.
+ */
+export function wrapRows(graph: RunGraph, maxWidth: number): RunGraph {
+  if (graph.direction !== 'LR' || graph.nodes.length === 0) {
+    return graph;
+  }
+  const columns = [...new Set(graph.nodes.map((node) => node.x))].sort((a, b) => a - b);
+  const rowStarts: number[] = [];
+  const rowOfColumn = new Map<number, number>();
+  for (const x of columns) {
+    const start = rowStarts.at(-1);
+    if (start === undefined || x + NODE_WIDTH - start > maxWidth) {
+      rowStarts.push(x);
+    }
+    rowOfColumn.set(x, rowStarts.length - 1);
+  }
+  if (rowStarts.length < 2) {
+    return graph;
+  }
+  const rowOf = (node: GraphNode): number => rowOfColumn.get(node.x) ?? 0;
+  const tops: number[] = [];
+  const minY: number[] = [];
+  const bottoms: number[] = [];
+  for (let row = 0; row < rowStarts.length; row += 1) {
+    const inRow = graph.nodes.filter((node) => rowOf(node) === row);
+    const top = Math.min(...inRow.map((node) => node.y));
+    const bottom = Math.max(...inRow.map((node) => node.y + NODE_HEIGHT));
+    minY.push(top);
+    tops.push(row === 0 ? 0 : (bottoms[row - 1] ?? 0) + ROW_GAP);
+    bottoms.push((tops[row] ?? 0) + (bottom - top));
+  }
+  const nodes = graph.nodes.map(
+    (node): GraphNode => ({
+      ...node,
+      x: node.x - (rowStarts[rowOf(node)] ?? 0),
+      y: node.y - (minY[rowOf(node)] ?? 0) + (tops[rowOf(node)] ?? 0),
+    }),
+  );
+  const placed = new Map(nodes.map((node) => [node.id, node]));
+  const rows = new Map(graph.nodes.map((node) => [node.id, rowOf(node)]));
+  /** The middle of the gap under a row. */
+  const laneUnder = (row: number): number => (bottoms[row] ?? 0) + ROW_GAP / 2;
+  const edges = graph.edges.map((edge): GraphEdge => {
+    const from = placed.get(edge.source);
+    const to = placed.get(edge.target);
+    const fromRow = rows.get(edge.source);
+    const toRow = rows.get(edge.target);
+    if (from === undefined || to === undefined || fromRow === undefined || toRow === undefined) {
+      return edge;
+    }
+    if (fromRow === toRow) {
+      return edge;
+    }
+    if (edge.kind === 'failure') {
+      const startX = from.x + NODE_WIDTH / 2;
+      const endX = to.x + NODE_WIDTH / 2;
+      const away = laneUnder(fromRow);
+      const back = laneUnder(toRow);
+      return {
+        ...edge,
+        bends: [
+          { x: startX, y: away },
+          { x: -BEND, y: away },
+          { x: -BEND, y: back },
+          { x: endX, y: back },
+        ],
+      };
+    }
+    if (toRow < fromRow) {
+      return edge;
+    }
+    const startX = from.x + NODE_WIDTH + BEND;
+    const startY = from.y + NODE_HEIGHT / 2;
+    const endX = to.x - BEND;
+    const endY = to.y + NODE_HEIGHT / 2;
+    const away = laneUnder(fromRow);
+    const near = laneUnder(toRow - 1);
+    return {
+      ...edge,
+      bends:
+        toRow - fromRow === 1
+          ? [
+              { x: startX, y: startY },
+              { x: startX, y: away },
+              { x: endX, y: away },
+              { x: endX, y: endY },
+            ]
+          : [
+              { x: startX, y: startY },
+              { x: startX, y: away },
+              { x: -BEND, y: away },
+              { x: -BEND, y: near },
+              { x: endX, y: near },
+              { x: endX, y: endY },
+            ],
+    };
+  });
+  return {
+    ...graph,
+    nodes,
+    edges,
+    width: Math.max(...nodes.map((node) => node.x + NODE_WIDTH)),
+    height: Math.max(...bottoms),
+  };
+}
+
+/**
+ * The draft as the canvas shows it while an assistant's proposal is pending: the steps that its `addStep` edits add are
+ * appended to a copy of the draft, which is never written anywhere, and `added` names them. An id that the draft already
+ * has, or that an earlier edit of the proposal adds, is left out: the proposal's own check reports it (AC-14).
+ */
+export function withProposedSteps(
+  value: JsonObject,
+  edits: readonly WorkflowEdit[],
+): { readonly value: JsonObject; readonly added: ReadonlySet<string> } {
+  const steps = listAt(value, 'steps') ?? [];
+  const known = new Set(steps.map((step) => stringAt(step, 'id')).filter((id) => id !== undefined));
+  const extra: JsonObject[] = [];
+  const added = new Set<string>();
+  for (const edit of edits) {
+    if (edit.op !== 'addStep') {
+      continue;
+    }
+    const id = stringAt(edit.step, 'id');
+    if (id === undefined || id === '' || known.has(id)) {
+      continue;
+    }
+    known.add(id);
+    added.add(id);
+    extra.push(edit.step);
+  }
+  return added.size === 0 ? { value, added } : { value: { ...value, steps: [...steps, ...extra] }, added };
+}
+
+/** The graph with the steps named in `added` marked as new: they are drawn dashed and cannot be connected yet. */
+export function markNew(graph: RunGraph, added: ReadonlySet<string>): RunGraph {
+  if (added.size === 0) {
+    return graph;
+  }
+  return {
+    ...graph,
+    nodes: graph.nodes.map((node) =>
+      node.draft !== undefined && node.draft.addressable && added.has(node.id)
+        ? { ...node, draft: { ...node.draft, isNew: true } }
+        : node,
+    ),
+  };
 }
 
 /** Narrow an unknown string (such as a drag-and-drop transfer payload) to a known `BrickKind`. */

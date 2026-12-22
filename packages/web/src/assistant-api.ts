@@ -227,6 +227,24 @@ function editsOf(value: unknown): readonly WorkflowEdit[] {
   return value as WorkflowEdit[];
 }
 
+/**
+ * The ids of the steps that the `addStep` edits of a proposal add, in the order given and each once. The canvas marks
+ * them as new while the proposal is pending (specs/graph-view-controls, AC-14); an id that the draft already has is
+ * left out by the caller, which knows the draft.
+ */
+export function proposedStepIds(edits: readonly WorkflowEdit[]): ReadonlySet<string> {
+  const ids = new Set<string>();
+  for (const edit of edits) {
+    if (edit.op === 'addStep') {
+      const id = edit.step['id'];
+      if (typeof id === 'string' && id !== '') {
+        ids.add(id);
+      }
+    }
+  }
+  return ids;
+}
+
 export function createAssistantApi(options: AssistantApiOptions): AssistantApi {
   const call = async (
     method: 'GET' | 'POST' | 'PUT' | 'DELETE',
