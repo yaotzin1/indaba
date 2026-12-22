@@ -33,7 +33,7 @@ Documentation: what the API, CLI and ACP connections can and cannot do (`docs/ru
   **Hide from list**, so no row needs selecting first. Checked rows can be given a project, tags or hidden together
   (at most 50 at a time). When the scan stops at its limit, the screen shows a warning with **Scan again** and
   **Import a folder**. The address `/workflows/<id>` accepts `?view=graph` and `?view=source`. The HTTP resources and the
-  web contract are unchanged. No screenshot of this screen exists in the documentation, so none was changed.
+  web contract are unchanged. New real screenshots of the screen, `docs/assets/web-view-workflows-light.png` and `docs/assets/web-view-workflows-dark.png`, are in `docs/web-view.md` and the README.
 - **A new workflow from a goal in the web view** (minor; track `feature`; `specs/assistant-goal-first`). **New
   workflow** names a draft, the assistant asks what you want to achieve, and no file exists until **Save**, which never
   writes over one. The assistant stands beside the editor on a wide screen, the graph canvas can be expanded, and the
@@ -47,9 +47,9 @@ Documentation: what the API, CLI and ACP connections can and cannot do (`docs/ru
 
 ### Changed
 
-- **The registry scan skips `.stryker`** (minor; track `feature`). A mutation-test run leaves copies of the whole project in
-  `.stryker/tmp/`, and the scan listed every workflow in them, so a project showed each workflow many times. The scan now
-  skips that folder as it skips `node_modules` and `.git`, so a project that keeps workflow files under `.stryker` no longer
+- **The registry scan skips `.stryker` and `.stryker-tmp`** (minor; track `feature`). A mutation-test run leaves copies of the whole project in
+  `.stryker/tmp/` (or `.stryker-tmp/`, StrykerJS's default), and the scan listed every workflow in them, so a project showed each workflow many times. The scan now
+  skips that folder as it skips `node_modules` and `.git`, so a project that keeps workflow files under `.stryker` or `.stryker-tmp` no longer
   lists them.
 - **The workflow assistant offers the models it finds on your computer** (minor, breaking; track `feature`). It was off
   without an `assistant.yml`; now the panel of `indaba ui` offers `claude`, `agy`, OpenRouter (when its key is set)

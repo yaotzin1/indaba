@@ -2407,6 +2407,8 @@ body .gw-root.workflows-grid {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  /* A long path is cut with an ellipsis (and complete in its title) so the table fits the panel. */
+  max-width: 280px;
 }
 .row-path {
   font-family: var(--mono);
@@ -2435,11 +2437,13 @@ body .gw-root.workflows-grid {
 }
 .row-actions {
   display: inline-flex;
+  white-space: nowrap;
   gap: 6px;
   align-items: center;
 }
 .row-actions button,
 .row-menu button {
+  white-space: nowrap;
   padding: 3px 10px;
   font-size: 0.88rem;
 }
@@ -2547,4 +2551,17 @@ body .gw-root.workflows-grid {
 .callout-icon {
   font-size: 1.2rem;
   color: var(--brand);
+}
+.filter-search,
+.filter-select select {
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-item);
+  padding: 5px 10px;
+  font: inherit;
+  font-size: 0.92rem;
+}
+.filter-search::placeholder {
+  color: var(--muted);
 }
