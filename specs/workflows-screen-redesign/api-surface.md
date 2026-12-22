@@ -7,7 +7,7 @@
 **minor** (below 1.0).
 
 Reasoning: a person sees new filters, row actions and bulk edits, and (if C-02 is accepted) the registry finds fewer files
-because `.stryker` is skipped. The HTTP resources, the CLI, the workflow file, the events and the span attributes do not
+because `.stryker` and `.stryker-tmp` are skipped. The HTTP resources, the CLI, the workflow file, the events and the span attributes do not
 change. `packages/web` is private. Nothing is added to a published export unless C-04 needs a count.
 
 ## Public symbols added
@@ -24,7 +24,7 @@ change. `packages/web` is private. Nothing is added to a published export unless
 | Name | Before | After | Impact |
 | :--- | :--- | :--- | :--- |
 | `WorkflowRow` (`@indaba/web`) | no path | `readonly path: string` | none outside the private package |
-| `@indaba/engine` registry scan `SKIPPED` | `node_modules`, `.git` | adds `.stryker` (C-02, if accepted) | a project that keeps workflows under `.stryker` no longer lists them |
+| `@indaba/engine` registry scan `SKIPPED` | `node_modules`, `.git` | adds `.stryker` and `.stryker-tmp` (C-02, accepted) | a project that keeps workflows under `.stryker` no longer lists them |
 
 ## Removed or deprecated
 
@@ -40,5 +40,5 @@ None.
 
 | Option | Old default | New default |
 | :--- | :--- | :--- |
-| folders the registry scan skips | `node_modules`, `.git` (and `.indaba` content) | also `.stryker` (C-02, awaiting an answer) |
+| folders the registry scan skips | `node_modules`, `.git` (and `.indaba` content) | also `.stryker` and `.stryker-tmp` (C-02, accepted) |
 | the state filter | none | **All** (hidden excluded, as before) |

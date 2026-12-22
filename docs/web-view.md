@@ -230,6 +230,14 @@ result, the last cost, the last run and its state: **valid**, **invalid** (the f
 **missing**. The name opens the workflow. A long path is cut with an ellipsis and complete in its tooltip. Tags show as
 pills, three at most, and the rest of them are in the tooltip of the "+N" pill.
 
+<p align="center">
+  <picture>
+    <source srcset="assets/web-view-workflows-dark.png" media="(prefers-color-scheme: dark)">
+    <img src="assets/web-view-workflows-light.png" width="860" alt="The Workflows screen over a scratch project of 200 invented workflow files: a warning that the scan stopped at its limit, the filter bar, and rows that each show a name with the path of its file under it, tags as pills, a state badge and the Run, Edit and More buttons.">
+  </picture>
+</p>
+<p align="center"><sub>The Workflows screen in the light and dark themes, captured from the built web view over a scratch project of invented workflows (the scan limit warning is real: the project has more than 200 files).</sub></p>
+
 ### Filter and search
 
 Above the table, one of the state pills is on at a time: **All**, **Valid**, **Has errors** (invalid and missing) and
@@ -272,7 +280,7 @@ shown and unchecks the others.
 
 - **Scan again** looks at every folder now and says what changed. When a scan stops at its limit, a warning with the
   number of workflows found says that some files may be missing, and offers **Scan again** and **Import a folder** at once.
-  The scan does not enter `node_modules`, `.git` or `.stryker` (where a mutation-test run leaves copies of the whole project).
+  The scan does not enter `node_modules`, `.git`, `.stryker` or `.stryker-tmp` (where a mutation-test run leaves copies of the whole project).
 - **Import a folder** adds a folder to the places Indaba looks. Type its path once; Indaba shows the folder it leads to and
   how many workflow files it found there, and adds nothing until you say **Add this folder**. Adding a folder also
   means the page can run its workflows, each after the usual confirmation of what it uses. The folder joins the same list
