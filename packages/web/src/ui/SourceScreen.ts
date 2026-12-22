@@ -80,6 +80,8 @@ export interface SourceScreenProps {
   /** Where the page keeps what a person chose to see, such as the direction of the graph. */
   readonly store?: Store | undefined;
   readonly canRun: boolean;
+  /** The tab to open first, when the form can be read; the Workflows screen's Edit and View source choose it. */
+  readonly initialView?: 'graph' | 'source';
   readonly noticeSeen: boolean;
   readonly onNoticeSeen: () => void;
   readonly checkDelayMs?: number;
@@ -148,6 +150,7 @@ function Problems(props: {
  */
 export function SourceScreen(props: SourceScreenProps): ReactElement {
   const { client, navigate, onFatal, leaveGuard, confirm, onCreated } = props;
+  const initialView = props.initialView;
   const draftName = props.draft?.name;
   const isDraft = draftName !== undefined;
   // The id of the file a draft became; from then on the screen is that file's editor.
@@ -272,7 +275,7 @@ export function SourceScreen(props: SourceScreenProps): ReactElement {
           }
           if (!chosen.current) {
             chosen.current = true;
-            setView(answer.kind === 'not_editable' ? 'source' : 'form');
+            setView(answer.kind === 'not_editable' ? 'source' : (initialView ?? 'form'));
           }
           return answer.kind === 'edited';
         } catch (error) {
@@ -287,7 +290,7 @@ export function SourceScreen(props: SourceScreenProps): ReactElement {
       edits.current = applied.then(() => undefined);
       return applied;
     },
-    [client, onFatal, changeText],
+    [client, onFatal, changeText, initialView],
   );
 
   // What is read from the server: the file, or for a draft only what the form is built from.

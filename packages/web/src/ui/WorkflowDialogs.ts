@@ -217,6 +217,63 @@ export function EditDialog(
   );
 }
 
+/**
+ * Assign a project or add tags to the checked workflows (specs/workflows-screen-redesign, AC-12): one field, checked
+ * against the same limits as the details form before anything is sent. The screen does the sending, one row at a time.
+ */
+export function BulkDialog(props: {
+  readonly kind: 'project' | 'tags';
+  readonly count: number;
+  readonly onApply: (text: string) => void;
+  readonly onClose: () => void;
+}): ReactElement {
+  const [text, setText] = useState('');
+  const m = messages.registry;
+  const isProject = props.kind === 'project';
+  const form: DetailsForm = isProject
+    ? { name: '', project: text, tags: '' }
+    : { name: '', project: '', tags: text };
+  const problems = detailsProblems(form);
+  const submit = (event: FormEvent): void => {
+    event.preventDefault();
+    if (problems.length === 0 && (isProject || text.trim() !== '')) {
+      props.onApply(text);
+    }
+  };
+  return h(
+    Modal,
+    {
+      title: isProject ? m.bulk.projectTitle(props.count) : m.bulk.tagsTitle(props.count),
+      onClose: props.onClose,
+    },
+    h(
+      'form',
+      { onSubmit: submit, noValidate: true },
+      h('p', { className: 'muted' }, isProject ? m.bulk.projectLead : m.bulk.tagsLead),
+      h(TextField, {
+        label: isProject ? m.editDialog.project : m.editDialog.tags,
+        ...(isProject ? {} : { help: m.editDialog.tagsHelp }),
+        value: text,
+        invalid: problems.length > 0,
+        onChange: setText,
+      }),
+      problems.length === 0
+        ? null
+        : h(
+            'ul',
+            { role: 'alert', className: 'field-problem' },
+            ...problems.map((problem) => h('li', { key: problem }, problem)),
+          ),
+      h(
+        'div',
+        { className: 'dialog-actions' },
+        h('button', { type: 'submit', className: 'primary' }, m.bulk.apply),
+        h('button', { type: 'button', onClick: props.onClose }, m.cancel),
+      ),
+    ),
+  );
+}
+
 /** Copy to another project: pick a folder of the list and, if wanted, a name; then see what to review (AC-05). */
 export function CopyDialog(
   props: DialogProps & {
