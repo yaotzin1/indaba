@@ -641,7 +641,7 @@ describe('the graph of a workflow draft (step 3c)', () => {
       ariaLabel: 'implement, claude-code, writes src/**, has problems. Edit step.',
     });
     expect(flow.edges.find((e) => e.className === 'failure')?.label).toBe(
-      'if verify fails: run implement again, up to 2',
+      'If verify fails: retry implement (up to 2 times)',
     );
 
     const tb = buildWorkflowGraph(draft, [], 'TB');

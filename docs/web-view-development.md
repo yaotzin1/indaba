@@ -198,6 +198,10 @@ A gap in the grid is fixed in `apsw-gridwright` and the pin moved, not worked ar
   `onNodesChange`, and `selectionOf` takes the chosen step from those changes. Do not read the canvas's own selection
   back (`onSelectionChange`): the canvas and the address then chase each other in an update loop.
 - **`nodeTypes` is a constant** outside the component; a new object on each render remounts every node.
+- **The horizontal layout wraps by width.** `buildWorkflowGraph` lays the steps out with dagre and then `wrapRows` cuts
+  the ranks into rows no wider than `MAX_ROW_WIDTH` (1,600 px); the routes that cross rows carry `bends` and are drawn by
+  the `wrap` edge type. The direction and the grid are `ViewSettings` in `view-settings.ts`, kept in local storage under
+  one key and never in the workflow file. Zoom is the React Flow viewport (25% to 200%), not part of the layout.
 - **A wide graph opens readable**: `initialZoom` keeps cards at 0.8 or larger and starts from the left edge, and the reader
   pans.
 

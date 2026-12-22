@@ -1,5 +1,8 @@
 import {
+  BaseEdge,
   type BuiltInEdge,
+  type Edge,
+  type EdgeProps,
   Handle,
   MarkerType,
   type Node,
@@ -7,6 +10,7 @@ import {
   type NodeProps,
   Position,
   ReactFlow,
+  type ReactFlowInstance,
   type ReactFlowProps,
 } from '@xyflow/react';
 import {
@@ -16,6 +20,7 @@ import {
   type ReactElement,
   useMemo,
   useRef,
+  useState,
 } from 'react';
 import { between, formatDuration } from '../format.js';
 import {
@@ -27,6 +32,7 @@ import {
   isValidGraphConnection,
   NODE_HEIGHT,
   NODE_WIDTH,
+  type StepKind,
 } from '../graph-model.js';
 import { messages } from '../messages.js';
 import { isActive, stepLook } from '../status.js';
@@ -124,6 +130,14 @@ export function stepTime(
   return ms === undefined ? undefined : formatDuration(ms);
 }
 
+const KIND_ICON: Readonly<Record<StepKind, string>> = {
+  agent: '✦',
+  shell: '❯',
+  api: '☁',
+  control: '⚑',
+  debate: '⇄',
+};
+
 /** One step on the canvas: its name, its runner, its state as a symbol and a word (or its rule in edit mode), and its time or note. */
 export function StepCard(props: { readonly data: StepCardData }): ReactElement {
   const { data } = props;
@@ -131,23 +145,43 @@ export function StepCard(props: { readonly data: StepCardData }): ReactElement {
   const { runner, note } = cardLines(data);
   const stale = useStale();
   if (draft !== undefined) {
+    const words = messages.graph.card;
     const tone = draft.hasProblems ? 'fail has-problem' : 'muted';
     const ruleText = draft.hasProblems
       ? draft.ruleLabel === ''
-        ? messages.graph.card.hasProblems
-        : `${draft.ruleLabel} · ${messages.graph.card.hasProblems}`
+        ? words.hasProblems
+        : `${draft.ruleLabel} · ${words.hasProblems}`
       : draft.ruleLabel;
     const hasMissing = draft.missingDependsOn.length > 0 || draft.missingFailureTarget !== undefined;
+    const classes = ['step-card', tone, `kind-${draft.kind}`];
+    if (data.selected) classes.push('selected');
+    if (draft.isNew === true) classes.push('new');
+    const detail = [
+      runner === '' ? undefined : runner,
+      draft.commandCount === undefined ? ruleText : undefined,
+    ]
+      .filter((part): part is string => part !== undefined && part !== '')
+      .join(' · ');
     return h(
       'div',
-      { className: `step-card ${tone}${data.selected ? ' selected' : ''}` },
-      h('span', { className: 'name', title: draft.label }, draft.label),
-      h('span', { className: 'sub' }, runner === '' ? ' ' : runner),
+      { className: classes.join(' ') },
+      h(
+        'span',
+        { className: 'card-head' },
+        h('span', { className: 'card-icon', 'aria-hidden': true }, KIND_ICON[draft.kind]),
+        h('span', { className: 'name', title: draft.label }, draft.label),
+        h('span', { className: `badge kind ${draft.kind}` }, words.kinds[draft.kind]),
+        draft.isNew === true ? h('span', { className: 'badge new-mark' }, words.newBadge) : null,
+      ),
+      h('span', { className: 'sub', title: draft.subtitle }, draft.subtitle === '' ? ' ' : draft.subtitle),
       h(
         'span',
         { className: 'line', title: ruleText },
         draft.hasProblems ? h('span', { className: 'fail', 'aria-hidden': true }, '✕ ') : null,
-        ruleText === '' ? ' ' : ruleText,
+        detail === '' && draft.commandCount === undefined ? ' ' : detail,
+        draft.commandCount === undefined
+          ? null
+          : h('span', { className: 'pill' }, `${detail === '' ? '' : ' '}${ruleText}`.trimStart()),
       ),
       h('span', { className: hasMissing ? 'sub fail' : 'sub', title: note }, note ?? ' '),
     );
@@ -180,6 +214,55 @@ export function StepCard(props: { readonly data: StepCardData }): ReactElement {
 
 type StepNode = Node<StepCardData, 'step'>;
 
+interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+
+/** A route between two rows of a wrapped graph: the points it turns at are in the data (AC-07). */
+type WrapEdge = Edge<{ readonly bends: readonly Point[] }, 'wrap'>;
+type FlowEdge = BuiltInEdge | WrapEdge;
+
+/** The path through the given points, straight between them. Pure, so the route is tested without a canvas. */
+export function routePath(points: readonly Point[]): string {
+  return points.map((point, i) => `${i === 0 ? 'M' : 'L'} ${point.x} ${point.y}`).join(' ');
+}
+
+/** The middle of the longest horizontal run of a route: where its label sits. */
+export function routeLabelAt(points: readonly Point[]): Point {
+  let best: Point = points[0] ?? { x: 0, y: 0 };
+  let length = -1;
+  for (let i = 1; i < points.length; i += 1) {
+    const a = points[i - 1];
+    const b = points[i];
+    if (a !== undefined && b !== undefined && a.y === b.y && Math.abs(b.x - a.x) > length) {
+      length = Math.abs(b.x - a.x);
+      best = { x: (a.x + b.x) / 2, y: a.y };
+    }
+  }
+  return best;
+}
+
+function WrapEdgeView(props: EdgeProps<WrapEdge>): ReactElement {
+  const bends = props.data?.bends ?? [];
+  const points: Point[] = [
+    { x: props.sourceX, y: props.sourceY },
+    ...bends,
+    { x: props.targetX, y: props.targetY },
+  ];
+  const at = routeLabelAt(points);
+  return h(BaseEdge, {
+    id: props.id,
+    path: routePath(points),
+    labelX: at.x,
+    labelY: at.y,
+    ...(props.label === undefined ? {} : { label: props.label }),
+    ...(props.markerEnd === undefined ? {} : { markerEnd: props.markerEnd }),
+  });
+}
+
+const edgeTypes = { wrap: WrapEdgeView };
+
 /**
  * Where a card's edges meet it. Left to right, "waits for" enters on the left and leaves on the right, and the failure
  * route runs under the cards; top to bottom, it enters at the top and leaves at the bottom, and the failure route runs
@@ -198,7 +281,8 @@ export function handlesOf(direction: Direction): {
 function StepNodeView(props: NodeProps<StepNode>): ReactElement {
   const at = handlesOf(props.data.direction ?? 'LR');
   const edit = props.data.edit;
-  const connectable = edit !== undefined && props.data.node.draft?.addressable === true;
+  const connectable =
+    edit !== undefined && props.data.node.draft?.addressable === true && props.data.node.draft.isNew !== true;
   return h(
     'div',
     connectable
@@ -240,7 +324,7 @@ export function flowOf(
   selected: string | undefined,
   now: number,
   edit?: RunGraphEditProps,
-): { readonly nodes: StepNode[]; readonly edges: BuiltInEdge[] } {
+): { readonly nodes: StepNode[]; readonly edges: FlowEdge[] } {
   const isDraft = graph.nodes.some((n) => n.draft !== undefined);
   const nodes = graph.nodes.map((node): StepNode => {
     const look = stepLook(node.step?.status ?? 'PENDING');
@@ -248,7 +332,7 @@ export function flowOf(
       .filter((edge) => edge.kind === 'failure' && edge.target === node.id)
       .map((edge) => edge.source);
     const draft = node.draft;
-    const connectable = edit !== undefined && draft?.addressable === true;
+    const connectable = edit !== undefined && draft?.addressable === true && draft.isNew !== true;
     return {
       id: node.id,
       type: 'step',
@@ -268,26 +352,45 @@ export function flowOf(
       connectable,
       ariaLabel:
         draft !== undefined
-          ? messages.graph.card.ariaStep(draft.label, draft.runnerLabel, draft.ruleLabel, draft.hasProblems)
+          ? draft.isNew === true
+            ? messages.graph.card.newAria(draft.label)
+            : messages.graph.card.ariaStep(draft.label, draft.runnerLabel, draft.ruleLabel, draft.hasProblems)
           : `${node.id}, ${look.word}. Show details.`,
     };
   });
-  const edges = graph.edges.map((edge): BuiltInEdge => {
+  const edges = graph.edges.map((edge): FlowEdge => {
     if (edge.kind === 'failure') {
       const max = edge.retries?.max ?? 0;
-      return {
+      const label = isDraft
+        ? messages.graph.card.edgeRetry(edge.source, edge.target, max)
+        : messages.run.retryEdge(max);
+      const common = {
         id: edge.id,
         source: edge.source,
         target: edge.target,
         sourceHandle: 'fail-out',
         targetHandle: 'fail-in',
-        type: 'smoothstep',
-        pathOptions: { offset: 34, borderRadius: 10 },
         className: 'failure',
-        label: isDraft
-          ? messages.graph.card.edgeRetry(edge.source, edge.target, max)
-          : messages.run.retryEdge(max),
+        label,
         markerEnd: { type: MarkerType.ArrowClosed, color: 'var(--fail)' },
+        focusable: false,
+        selectable: false,
+      } as const;
+      return edge.bends === undefined
+        ? { ...common, type: 'smoothstep', pathOptions: { offset: 34, borderRadius: 10 } }
+        : { ...common, type: 'wrap', data: { bends: edge.bends } };
+    }
+    if (edge.bends !== undefined) {
+      return {
+        id: edge.id,
+        type: 'wrap',
+        source: edge.source,
+        target: edge.target,
+        sourceHandle: 'out',
+        targetHandle: 'in',
+        className: edge.done ? 'waits done' : 'waits',
+        markerEnd: { type: MarkerType.ArrowClosed, color: edge.done ? 'var(--ok)' : 'var(--line-strong)' },
+        data: { bends: edge.bends },
         focusable: false,
         selectable: false,
       };
@@ -347,6 +450,24 @@ export function selectionOf(changes: readonly NodeChange<StepNode>[]): string | 
   return undefined;
 }
 
+/** The zoom of the editor's canvas runs from 25% to 200% in steps of 25% (specs/graph-view-controls, AC-09). */
+export const ZOOM_MIN = 0.25;
+export const ZOOM_MAX = 2;
+const ZOOM_BY = 0.25;
+
+/** The next zoom a step up (`1`) or down (`-1`) from `current`, on the 25% grid and inside the limits. */
+export function stepZoom(current: number, by: 1 | -1): number {
+  const steps = current / ZOOM_BY;
+  const next = by === 1 ? Math.floor(steps + 1e-6) + 1 : Math.ceil(steps - 1e-6) - 1;
+  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, next * ZOOM_BY));
+}
+
+/** What the canvas toolbar changes besides the zoom: the dot grid, which the page keeps for this browser. */
+export interface RunGraphView {
+  readonly grid: boolean;
+  readonly onGrid: () => void;
+}
+
 export interface RunGraphProps {
   readonly graph: Graph;
   readonly selected: string | undefined;
@@ -355,6 +476,8 @@ export interface RunGraphProps {
   readonly edit?: RunGraphEditProps;
   /** The least height of the canvas, in pixels: an expanded canvas asks for the window's. */
   readonly minHeight?: number;
+  /** Given in the editor: the canvas then has a toolbar of its own (zoom, fit, grid, auto-layout). */
+  readonly view?: RunGraphView;
 }
 
 /**
@@ -367,21 +490,42 @@ export function RunGraph(props: RunGraphProps): ReactElement {
   const height =
     edit === undefined ? runGraphHeight(graph) : Math.max(200, graph.height + 120, props.minHeight ?? 0);
   const box = useRef<HTMLDivElement>(null);
-  const flow: ReactFlowProps<StepNode, BuiltInEdge> = {
+  const instance = useRef<ReactFlowInstance<StepNode, FlowEdge> | undefined>(undefined);
+  const [zoom, setZoom] = useState(1);
+  const { view } = props;
+  const fit = (): Promise<boolean> | undefined =>
+    instance.current?.fitView({ padding: 0.08, minZoom: ZOOM_MIN, maxZoom: 1 });
+  const zoomTo = (next: number): void => {
+    void instance.current?.zoomTo(next);
+    setZoom(next);
+  };
+  const autoLayout = (): void => {
+    void fit()?.then(() => {
+      const now = instance.current?.getViewport();
+      if (now !== undefined) {
+        void instance.current?.setViewport({ ...now, x: 16 });
+      }
+    });
+  };
+  const flow: ReactFlowProps<StepNode, FlowEdge> = {
     nodes,
     edges,
     nodeTypes,
-    onInit: (instance) => {
+    edgeTypes,
+    onInit: (opened) => {
+      instance.current = opened;
       const width = box.current?.clientWidth ?? 0;
-      const zoom = initialZoom(graph.width, width);
-      if (zoom === undefined) {
-        void instance.fitView({ padding: 0.08, maxZoom: 1 });
+      const first = initialZoom(graph.width, width);
+      if (first === undefined) {
+        void opened.fitView({ padding: 0.08, maxZoom: 1 });
       } else {
-        void instance.setViewport({ x: 16, y: (height - graph.height * zoom) / 2 - 10, zoom });
+        void opened.setViewport({ x: 16, y: (height - graph.height * first) / 2 - 10, zoom: first });
+        setZoom(first);
       }
     },
-    minZoom: 0.4,
-    maxZoom: 1.5,
+    onMoveEnd: (_event, viewport) => setZoom(viewport.zoom),
+    minZoom: view === undefined ? 0.4 : ZOOM_MIN,
+    maxZoom: view === undefined ? 1.5 : ZOOM_MAX,
     deleteKeyCode: null,
     nodesDraggable: false,
     nodesConnectable: edit !== undefined,
@@ -419,11 +563,11 @@ export function RunGraph(props: RunGraphProps): ReactElement {
     },
     ariaLabelConfig: { 'node.a11yDescription.default': messages.run.legendKeys },
   };
-  return h(
+  const canvas = h(
     'div',
     {
       ref: box,
-      className: 'graph-canvas',
+      className: view?.grid === true ? 'graph-canvas grid' : 'graph-canvas',
       style: { height },
       role: 'group',
       'aria-label': edit === undefined ? messages.run.graphLabel : messages.graph.canvasLabel,
@@ -454,6 +598,58 @@ export function RunGraph(props: RunGraphProps): ReactElement {
             },
           }),
     },
-    h(ReactFlow<StepNode, BuiltInEdge>, flow),
+    h(ReactFlow<StepNode, FlowEdge>, flow),
+  );
+
+  if (view === undefined) {
+    return canvas;
+  }
+  const words = messages.graph.toolbar;
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (event.ctrlKey || event.metaKey || event.altKey) {
+      return;
+    }
+    if (event.key === '+' || event.key === '=') {
+      zoomTo(stepZoom(zoom, 1));
+    } else if (event.key === '-') {
+      zoomTo(stepZoom(zoom, -1));
+    } else if (event.key === '0') {
+      void fit();
+    } else {
+      return;
+    }
+    event.preventDefault();
+  };
+  return h(
+    'div',
+    { className: 'graph-frame', onKeyDown },
+    h(
+      'div',
+      { className: 'graph-toolbar', role: 'toolbar', 'aria-label': words.label },
+      h(
+        'span',
+        { className: 'toolbar-group', role: 'group', 'aria-label': words.zoom },
+        h('span', { className: 'toolbar-label' }, words.zoom),
+        h(
+          'button',
+          { type: 'button', disabled: zoom <= ZOOM_MIN, onClick: () => zoomTo(stepZoom(zoom, -1)) },
+          words.zoomOut,
+        ),
+        h(
+          'output',
+          { className: 'zoom-value', 'aria-live': 'polite' },
+          words.zoomValue(Math.round(zoom * 100)),
+        ),
+        h(
+          'button',
+          { type: 'button', disabled: zoom >= ZOOM_MAX, onClick: () => zoomTo(stepZoom(zoom, 1)) },
+          words.zoomIn,
+        ),
+      ),
+      h('button', { type: 'button', onClick: () => void fit() }, words.fit),
+      h('button', { type: 'button', 'aria-pressed': view.grid, onClick: view.onGrid }, words.grid),
+      h('button', { type: 'button', onClick: autoLayout }, words.autoLayout),
+    ),
+    canvas,
   );
 }

@@ -26,12 +26,14 @@ import {
   failureBrickEdit,
   isBrickKind,
   isStepBrickKind,
+  markNew,
   type StepBrickKind,
   stepBrickEdit,
+  withProposedSteps,
 } from '../graph-model.js';
 import { messages } from '../messages.js';
+import type { GraphDirection, ViewSettings } from '../view-settings.js';
 import { type FieldContext, MemberFields, ProblemList } from './FormView.js';
-import { NARROW, useMediaQuery } from './media.js';
 import { RunGraph, type RunGraphEditProps } from './RunGraph.js';
 
 const formWords = messages.form;
@@ -52,6 +54,13 @@ export interface GraphViewProps {
   readonly onEdit: (edits: QueuedEdit) => void;
   readonly onShowSource: (path: WorkflowPath) => void;
   readonly confirm: (message: string) => boolean;
+  /** Which way the steps run: the person's choice, or the default of the screen's width (the page decides). */
+  readonly direction: GraphDirection;
+  /** The choices kept for this browser; the canvas toolbar changes the grid. */
+  readonly settings: ViewSettings;
+  readonly onSettings: (settings: ViewSettings) => void;
+  /** The edits of the assistant's proposal that is not applied or rejected yet; its new steps are drawn as New. */
+  readonly proposed?: readonly WorkflowEdit[];
 }
 
 /**
@@ -74,11 +83,30 @@ export function GraphView(props: GraphViewProps): ReactElement {
   const placed = placeProblems(problems, paths);
   const fieldContext: FieldContext = { placed, revision: props.revision, onEdit, onShowSource };
 
-  const narrow = useMediaQuery(NARROW);
-  const graph = useMemo(
-    () => buildWorkflowGraph(value, problems, narrow ? 'TB' : 'LR'),
-    [value, problems, narrow],
+  const apiRunners = useMemo(
+    () =>
+      new Set(
+        info.catalog.runners
+          .filter(
+            (r) =>
+              r.name !== 'shell' &&
+              r.permissions !== undefined &&
+              r.permissions.read.mode !== 'unsupported' &&
+              r.permissions.edit.mode === 'unsupported',
+          )
+          .map((r) => r.name),
+      ),
+    [info.catalog],
   );
+  const proposed = props.proposed;
+  const preview = useMemo(() => withProposedSteps(value, proposed ?? []), [value, proposed]);
+  const direction = props.direction === 'vertical' ? 'TB' : 'LR';
+  const graph = useMemo(
+    () => markNew(buildWorkflowGraph(preview.value, problems, direction, apiRunners), preview.added),
+    [preview, problems, direction, apiRunners],
+  );
+  /** The steps of the draft come first in the graph; the ones a pending proposal adds follow them. */
+  const newNodes = graph.nodes.slice(steps.length).filter((n) => n.draft?.isNew === true);
 
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -103,11 +131,12 @@ export function GraphView(props: GraphViewProps): ReactElement {
   const selectByNodeId = useCallback(
     (nodeId: string): void => {
       const found = graph.nodes.findIndex((n) => n.id === nodeId);
-      if (found >= 0) {
+      // A step that only a pending proposal adds is not in the draft: there is nothing to select or edit yet.
+      if (found >= 0 && found < steps.length) {
         selectIndex(found);
       }
     },
-    [graph.nodes, selectIndex],
+    [graph.nodes, steps.length, selectIndex],
   );
 
   const applyStepBrick = useCallback(
@@ -329,7 +358,7 @@ export function GraphView(props: GraphViewProps): ReactElement {
             `──▸ ${messages.run.legendWaits} · ╌╌▸ ${messages.run.legendFailure}`,
           ),
         ),
-        steps.length === 0
+        graph.nodes.length === 0
           ? null
           : h(
               'nav',
@@ -357,9 +386,16 @@ export function GraphView(props: GraphViewProps): ReactElement {
                     ),
                   );
                 }),
+                ...newNodes.map((node) =>
+                  h(
+                    'li',
+                    { key: `new:${node.id}` },
+                    h('span', { className: 'step-pick proposed' }, graphWords.card.newStep(node.id)),
+                  ),
+                ),
               ),
             ),
-        steps.length === 0
+        graph.nodes.length === 0
           ? h(
               'div',
               {
@@ -381,13 +417,17 @@ export function GraphView(props: GraphViewProps): ReactElement {
             )
           : h(RunGraph, {
               // A new canvas at the new size, so the graph is fitted to it again.
-              key: expanded ? 'expanded' : 'inline',
+              key: `${expanded ? 'expanded' : 'inline'}:${props.direction}`,
               ...(expanded ? { minHeight: Math.max(window.innerHeight - 260, 320) } : {}),
               graph,
               selected: selectedNode?.id,
               now: 0,
               onSelect: selectByNodeId,
               edit: editProps,
+              view: {
+                grid: props.settings.grid,
+                onGrid: () => props.onSettings({ ...props.settings, grid: !props.settings.grid }),
+              },
             }),
         h('p', { className: 'muted small' }, graphWords.canvasHelp),
       ),

@@ -487,6 +487,7 @@ export const messages = {
   /** The source view of a workflow (specs/web-app-editing-core). */
   editor: {
     back: 'Runs',
+    backWorkflows: 'Workflows',
     title: (name: string): string => `Edit ${name}`,
     file: (path: string, project: string): string => `${path} in ${project}`,
     loading: 'Opening the file...',
@@ -681,7 +682,23 @@ export const messages = {
     shrink: 'Back to the page',
     canvasLabel: 'The steps of this workflow as a graph',
     canvasHelp:
-      'Select a step to change its settings on the right. Drag from a step handle to another step to say it waits for it, or from the failure handle to say where a failure leads. Every action is also in the panel on the right.',
+      'Select a step to edit it in the panel beside the canvas. Drag from a handle to another step to connect them, and from the failure handle to say where a failure leads. Choose the direction with Layout in the bar above. Every action is also in the panel beside the canvas.',
+    layout: {
+      label: 'Layout',
+      horizontal: 'Horizontal',
+      vertical: 'Vertical',
+    },
+    toolbar: {
+      label: 'Canvas controls',
+      zoom: 'Zoom',
+      zoomOut: 'Zoom out',
+      zoomIn: 'Zoom in',
+      zoomValue: (percent: number): string => `${percent}%`,
+      fit: 'Fit',
+      grid: 'Grid',
+      autoLayout: 'Auto-layout',
+      keys: 'Plus and minus zoom the canvas and 0 fits the graph, while the canvas has the focus.',
+    },
     emptyCanvas: 'No steps yet. Choose a step brick on the left to add the first step.',
     settingsLabel: 'Step settings',
     noStepSelected: 'Select a step on the canvas or add one from the bricks.',
@@ -720,7 +737,19 @@ export const messages = {
       missingRetry: (id: string): string => `retry missing: ${id}`,
       retriedBy: (ids: readonly string[]): string => `runs again if ${ids.join(', ')} fails`,
       edgeRetry: (source: string, target: string, max: number): string =>
-        `if ${source} fails: run ${target} again${max >= 1 ? `, up to ${max}` : ''}`,
+        max >= 1
+          ? `If ${source} fails: retry ${target} (up to ${max} ${max === 1 ? 'time' : 'times'})`
+          : `If ${source} fails: return to ${target}`,
+      kinds: {
+        agent: 'Agent',
+        shell: 'Shell',
+        api: 'API',
+        control: 'Control',
+        debate: 'Debate',
+      },
+      newBadge: 'New',
+      newStep: (id: string): string => `${id} (new: proposed by the assistant, not applied yet)`,
+      newAria: (id: string): string => `${id}, new, proposed by the assistant and not applied yet.`,
       ariaStep: (id: string, runner: string, rule: string, problems: boolean): string =>
         `${id}${runner === '' ? '' : `, ${runner}`}${rule === '' ? '' : `, ${rule}`}${problems ? ', has problems' : ''}. Edit step.`,
     },

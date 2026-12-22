@@ -220,10 +220,17 @@ function columns(clock: Clock, navigate: Navigate, canOpen: boolean): Gridwright
           h('span', { className: 'row-path', title: row.path }, row.path),
         ),
     },
-    { id: 'project', header: c.project, accessor: (row) => row.project, responsive: { hideBelow: 480 } },
+    {
+      id: 'project',
+      header: c.project,
+      accessor: (row) => row.project,
+      width: 110,
+      responsive: { hideBelow: 480 },
+    },
     {
       id: 'tags',
       header: c.tags,
+      width: 150,
       accessor: (row) => row.tags,
       responsive: { hideBelow: 640 },
       cell: ({ row }) => {
@@ -246,6 +253,7 @@ function columns(clock: Clock, navigate: Navigate, canOpen: boolean): Gridwright
     {
       id: 'lastResult',
       header: c.lastResult,
+      width: 110,
       accessor: (row) => row.lastStatus ?? '',
       cell: ({ row }) =>
         row.lastLook === undefined
@@ -255,6 +263,7 @@ function columns(clock: Clock, navigate: Navigate, canOpen: boolean): Gridwright
     {
       id: 'lastCost',
       header: c.lastCost,
+      width: 90,
       align: 'end',
       accessor: (row) => row.lastCost?.usd ?? -1,
       responsive: { hideBelow: 560 },
@@ -266,6 +275,7 @@ function columns(clock: Clock, navigate: Navigate, canOpen: boolean): Gridwright
     {
       id: 'lastRun',
       header: c.lastRun,
+      width: 100,
       accessor: (row) => row.lastStartedAt ?? '',
       responsive: { hideBelow: 560 },
       cell: ({ row }) =>
@@ -276,6 +286,7 @@ function columns(clock: Clock, navigate: Navigate, canOpen: boolean): Gridwright
     {
       id: 'state',
       header: c.state,
+      width: 100,
       accessor: (row) => row.state.word,
       cell: ({ row }) =>
         h(
@@ -287,6 +298,7 @@ function columns(clock: Clock, navigate: Navigate, canOpen: boolean): Gridwright
     {
       id: 'actions',
       header: c.actions,
+      width: 210,
       sortable: false,
       searchable: false,
       exportable: false,

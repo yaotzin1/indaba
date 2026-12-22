@@ -125,7 +125,7 @@ set). `@indaba/core` only if C-04 needs a count in `RegistryStateView`.
 ## 8. Clarifications
 
 - **C-01.** The brief's **Draft** state is dropped (see Non-goals): a draft is unsaved work and has no row.
-- **C-02. Accepted by the maintainer, 2026-12-22.** The default scan skips `.stryker`, next to `node_modules` and `.git`. This fixes
+- **C-02. Accepted by the maintainer, 2026-12-22.** The default scan skips `.stryker` and `.stryker-tmp` (the maintainer asked for the second name on 2026-12-22), next to `node_modules` and `.git`. This fixes
   the duplicates of the screenshot at the source and removes them from the count. Without it AC-01 only makes them
   distinguishable. A skipped folder is a change of what the registry finds, so it is a minor.
 - **C-03.** The row actions replace the per-selection toolbar (AC-11); the checkbox stays for the bulk bar only.
