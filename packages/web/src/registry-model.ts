@@ -27,6 +27,8 @@ export interface WorkflowRow {
   readonly id: string;
   readonly entry: RegistryEntryView;
   readonly name: string;
+  /** The file's path relative to its root, forward slashes, as the contract gives it. */
+  readonly path: string;
   readonly project: string;
   /** The tags as one string, for sorting and for the search. */
   readonly tags: string;
@@ -70,6 +72,7 @@ export function rowsOf(list: RegistryListResponse, showHidden: boolean): readonl
         id: entry.id,
         entry,
         name: entry.name,
+        path: entry.path,
         project: entry.project,
         tags: entry.tags.join(', '),
         lastStatus: run?.status,
@@ -185,4 +188,93 @@ export function scanSentence(reports: readonly RegistryScanReportView[]): string
 /** The words for a refusal of the registry, with the next action; a code the page does not know gets the general ones. */
 export function refusalWords(code: string): { readonly message: string; readonly next: string } {
   return messages.registry.refusal[code] ?? messages.registry.refusalOther;
+}
+
+/** Which workflows the state pills show; hidden ones are in `hidden` only. */
+export type StateFilter = 'all' | 'valid' | 'errors' | 'hidden';
+
+export interface RowQuery {
+  readonly state: StateFilter;
+  /** Only this project; undefined for every project. */
+  readonly project?: string;
+  /** A workflow must have all of these tags. */
+  readonly tags: readonly string[];
+  /** Matched, case-insensitively, against the name, path, project and tags. */
+  readonly text: string;
+}
+
+/** The rows that pass the state pill, the project, the tags and the search, all together (spec AC-05 to AC-07). */
+export function filterRows(rows: readonly WorkflowRow[], query: RowQuery): readonly WorkflowRow[] {
+  const needle = query.text.trim().toLowerCase();
+  return rows.filter((row) => {
+    const hidden = row.entry.hidden;
+    const valid = row.entry.validation.state === 'valid';
+    if (query.state === 'hidden' ? !hidden : hidden) {
+      return false;
+    }
+    if (query.state === 'valid' && !valid) {
+      return false;
+    }
+    if (query.state === 'errors' && valid) {
+      return false;
+    }
+    if (query.project !== undefined && row.project !== query.project) {
+      return false;
+    }
+    if (!query.tags.every((tag) => row.entry.tags.includes(tag))) {
+      return false;
+    }
+    return (
+      needle === '' ||
+      [row.name, row.path, row.project, row.tags].some((text) => text.toLowerCase().includes(needle))
+    );
+  });
+}
+
+const alphabetical = (a: string, b: string): number => a.localeCompare(b);
+
+/** The projects that occur in the rows, alphabetically, each once. */
+export const projectsOf = (rows: readonly WorkflowRow[]): readonly string[] =>
+  [...new Set(rows.map((row) => row.project).filter((project) => project !== ''))].sort(alphabetical);
+
+/** The tags that occur in the rows, alphabetically, each once. */
+export const tagsOf = (rows: readonly WorkflowRow[]): readonly string[] =>
+  [...new Set(rows.flatMap((row) => row.entry.tags))].sort(alphabetical);
+
+/** How many rows one bulk edit takes at a time; a design choice, not a measurement (spec C-05). */
+export const MAX_BULK = 50;
+
+/**
+ * The checked rows that are on the list, in the list's order. `tooMany` is set above {@link MAX_BULK}, and then the
+ * screen offers no bulk action until some are unchecked.
+ */
+export function bulkPlan(
+  rows: readonly WorkflowRow[],
+  checked: ReadonlySet<string>,
+): { readonly ids: readonly string[]; readonly tooMany: boolean } {
+  const ids = rows.filter((row) => checked.has(row.id)).map((row) => row.id);
+  return { ids, tooMany: ids.length > MAX_BULK };
+}
+
+/** The checked ids that are still among the visible rows: a filter change drops the others (spec AC-14). */
+export const keepVisible = (
+  checked: ReadonlySet<string>,
+  visible: readonly WorkflowRow[],
+): ReadonlySet<string> => {
+  const shown = new Set(visible.map((row) => row.id));
+  return new Set([...checked].filter((id) => shown.has(id)));
+};
+
+/** The tags an entry has after adding the typed ones, each once; undefined when nothing would be added. */
+export function withAddedTags(entry: RegistryEntryView, text: string): readonly string[] | undefined {
+  const added = tagsFromText(text).filter((tag) => !entry.tags.includes(tag));
+  return added.length === 0 ? undefined : [...entry.tags, ...added];
+}
+
+/** The sentence a bulk edit ends with: how many rows changed and, if some failed, how many and why. */
+export function bulkSentence(changed: number, failedCodes: readonly string[]): string {
+  const first = failedCodes[0];
+  return first === undefined
+    ? messages.registry.bulk.done(changed)
+    : messages.registry.bulk.partial(changed, failedCodes.length, refusalWords(first).message);
 }

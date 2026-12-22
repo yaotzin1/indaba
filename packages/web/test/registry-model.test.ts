@@ -2,15 +2,23 @@ import type { RegistryEntryView, RegistryListResponse } from '@indaba/core';
 import { describe, expect, it } from 'vitest';
 import {
   annotationOf,
+  bulkPlan,
+  bulkSentence,
   copyTargets,
   detailsProblems,
+  filterRows,
   formOf,
   hiddenCount,
+  keepVisible,
+  MAX_BULK,
+  projectsOf,
   refusalWords,
   rootOf,
   rowsOf,
   scanSentence,
   tagsFromText,
+  tagsOf,
+  withAddedTags,
 } from '../src/registry-model.js';
 import { parseRoute } from '../src/ui/router.js';
 
@@ -203,5 +211,103 @@ describe('the address of the screen', () => {
       name: 'workflow',
       workflowId: '3f2a9c1d0b7e4a65',
     });
+  });
+});
+
+describe('the filters (specs/workflows-screen-redesign, AC-05 to AC-07)', () => {
+  const rows = rowsOf(
+    list([
+      entry({ id: 'a'.repeat(16), name: 'site', path: 'web/site.workflow.ai.yml', tags: ['weekly', 'blog'] }),
+      entry({
+        id: 'b'.repeat(16),
+        name: 'docs',
+        project: 'shop',
+        path: 'docs.workflow.ai.yml',
+        tags: ['weekly'],
+        validation: { state: 'invalid', message: 'bad' },
+      }),
+      entry({
+        id: 'c'.repeat(16),
+        name: 'old',
+        path: 'old.workflow.ai.yml',
+        validation: { state: 'missing', reason: 'gone' },
+      }),
+      entry({ id: 'd'.repeat(16), name: 'secret', hidden: true, tags: ['weekly'] }),
+    ]),
+    true,
+  );
+  const names = (found: readonly { name: string }[]): string[] => found.map((r) => r.name);
+  const base = { state: 'all' as const, tags: [] as string[], text: '' };
+
+  it('keeps hidden ones out of All, Valid and Has errors, and only they are in Hidden', () => {
+    expect(names(filterRows(rows, base))).toEqual(['site', 'docs', 'old']);
+    expect(names(filterRows(rows, { ...base, state: 'valid' }))).toEqual(['site']);
+    expect(names(filterRows(rows, { ...base, state: 'errors' }))).toEqual(['docs', 'old']);
+    expect(names(filterRows(rows, { ...base, state: 'hidden' }))).toEqual(['secret']);
+  });
+
+  it('narrows by project, and by tags that must all be present', () => {
+    expect(names(filterRows(rows, { ...base, project: 'shop' }))).toEqual(['docs']);
+    expect(names(filterRows(rows, { ...base, tags: ['weekly'] }))).toEqual(['site', 'docs']);
+    expect(names(filterRows(rows, { ...base, tags: ['weekly', 'blog'] }))).toEqual(['site']);
+  });
+
+  it('searches the name, path, project and tags without regard to case, and combines with the rest', () => {
+    expect(names(filterRows(rows, { ...base, text: 'WEB/' }))).toEqual(['site']);
+    expect(names(filterRows(rows, { ...base, text: 'Shop' }))).toEqual(['docs']);
+    expect(names(filterRows(rows, { ...base, text: 'blog' }))).toEqual(['site', 'old']);
+    expect(names(filterRows(rows, { ...base, text: 'weekly', state: 'errors' }))).toEqual(['docs']);
+    expect(names(filterRows(rows, { ...base, text: '  ' }))).toEqual(['site', 'docs', 'old']);
+  });
+
+  it('lists the projects and tags that occur, alphabetically and once', () => {
+    expect(projectsOf(rows)).toEqual(['blog', 'shop']);
+    expect(tagsOf(rows)).toEqual(['blog', 'weekly']);
+  });
+
+  it('carries the path on the row', () => {
+    expect(rows[0]?.path).toBe('web/site.workflow.ai.yml');
+  });
+});
+
+describe('the bulk plan (AC-12 to AC-14)', () => {
+  const many = (n: number) =>
+    rowsOf(
+      list(Array.from({ length: n }, (_, i) => entry({ id: String(i).padStart(16, '0'), name: `w${i}` }))),
+      true,
+    );
+
+  it('takes the checked rows in the list order and ignores ids that are not on the list', () => {
+    const rows = many(3);
+    const plan = bulkPlan(rows, new Set([rows[2]?.id ?? '', rows[0]?.id ?? '', 'unknown']));
+    expect(plan).toEqual({ ids: [rows[0]?.id, rows[2]?.id], tooMany: false });
+  });
+
+  it('allows 50 rows and says too many at 51', () => {
+    const rows = many(MAX_BULK + 1);
+    expect(bulkPlan(rows, new Set(rows.slice(0, MAX_BULK).map((r) => r.id))).tooMany).toBe(false);
+    expect(bulkPlan(rows, new Set(rows.map((r) => r.id))).tooMany).toBe(true);
+  });
+
+  it('keeps only the checked rows that are still visible', () => {
+    const rows = many(3);
+    const kept = keepVisible(new Set(rows.map((r) => r.id)), rows.slice(0, 2));
+    expect([...kept]).toEqual([rows[0]?.id, rows[1]?.id]);
+  });
+
+  it('adds tags to the ones an entry has, and nothing when all are there', () => {
+    const e = entry({ tags: ['a'] });
+    expect(withAddedTags(e, 'b, a, c')).toEqual(['a', 'b', 'c']);
+    expect(withAddedTags(e, 'a')).toBeUndefined();
+    expect(withAddedTags(e, ' ')).toBeUndefined();
+  });
+
+  it('says how many changed, and how many failed and why, in plain words', () => {
+    expect(bulkSentence(3, [])).toBe('Changed 3 workflows.');
+    expect(bulkSentence(1, [])).toBe('Changed 1 workflow.');
+    const partial = bulkSentence(2, ['store_failed', 'not_found']);
+    expect(partial).toContain('Changed 2, but 2 could not be changed');
+    expect(partial).toContain('The list could not be saved.');
+    expect(partial).not.toMatch(/\b[45]\d\d\b/);
   });
 });
