@@ -223,30 +223,64 @@ Its panels **Grouping** and **Your own rules** let you choose how commits are gr
 ## Workflows
 
 **Workflows** in the header lists every workflow Indaba finds in the folders it looks in: the folder you started
-`indaba ui` in (or each `--root`), and the folders you added with `indaba workflows add` or imported here. A table
-shows each workflow's name, project, tags, last result, last cost, last run and state (valid, invalid with the first
-problem, or missing). The name opens the workflow. Sort by any column, search by name, project, tag or state, and
-choose one row to act on it:
+`indaba ui` in (or each `--root`), and the folders you added with `indaba workflows add` or imported here. Under the
+title the screen says which folders it is looking in. A table shows each workflow's name with the path of its file
+beneath it (relative to its folder, so two workflows with one name are told apart), its project, its tags, the last
+result, the last cost, the last run and its state: **valid**, **invalid** (the first problem is in the tooltip) or
+**missing**. The name opens the workflow. A long path is cut with an ellipsis and complete in its tooltip. Tags show as
+pills, three at most, and the rest of them are in the tooltip of the "+N" pill.
 
-- **Edit details** changes the name, the project and the tags Indaba shows. They are kept by Indaba beside the files; the
-  file itself is never changed. Emptying a name or a project brings the default back (the workflow's own name, the
-  folder's name).
-- **Hide** takes a workflow out of the way; **Show hidden** brings the hidden ones back, and the choice is in the address.
-- **Copy to another project** puts a copy of the file in another folder of the list, under a name you choose or the
-  original's. It never overwrites a file, and it lists the places you will usually want to change in the copy (the
-  workflow's name, paths, commands). **Open the copy** goes to it.
+### Filter and search
+
+Above the table, one of the state pills is on at a time: **All**, **Valid**, **Has errors** (invalid and missing) and
+**Hidden**. Hidden workflows are only in **Hidden**, and the choice is in the address. A **Project** list and a **Tags**
+list hold only the values that occur, in alphabetical order; with several tags chosen, a workflow must have all of
+them. The search box finds a name, a path, a project or a tag without regard to case. The pills, the lists and the search
+work together, and the count under the table counts what is left. **Clear filters** starts again.
+
+### Act on a workflow
+
+Every row has its own buttons, so nothing needs selecting first:
+
+- **Run** starts the workflow with the same confirmations as the Run a workflow panel. It is off, and says why in its
+  tooltip and to a screen reader, for a workflow with errors, a missing file or a hidden one, and when the server does not
+  start runs.
+- **Edit** opens the workflow on its **Graph** tab.
+- **More** opens a menu (Enter, Space or the arrow keys open it; the arrow keys, Home and End move; Escape closes it):
+  - **View source** opens the workflow on its **Source** tab.
+  - **Duplicate** puts a copy of the file in another folder of the list, under a name you choose or the original's. It
+    never overwrites a file, and it lists the places you will usually want to change in the copy (the workflow's name,
+    paths, commands). **Open the copy** goes to it.
+  - **Edit metadata** changes the name, the project and the tags Indaba shows. They are kept by Indaba beside the files; the
+    file itself is never changed. Emptying a name or a project brings the default back (the workflow's own name, the
+    folder's name).
+  - **Hide from list** takes a workflow out of the way, and **Show in list** brings it back.
+  - **Remove from the list** takes off a workflow that has gone missing, or one you added by path whose name Indaba would
+    not find by itself. It never deletes a file. For any other workflow, hiding is offered instead, because a scan would
+    bring it back.
+
+### Change several at once
+
+Check the box of a row, and a bar above the table says how many are checked and offers **Assign project**, **Add tags**
+and **Hide selected**. Each applies to every checked row, one after another, and changes only what Indaba keeps beside
+the files, never a workflow file. Tags are added to the ones a workflow already has. If some rows fail, the others stay
+changed, the message says how many failed and why, and the failed rows stay checked. At most 50 rows can be changed
+together; with more checked the bar asks you to uncheck some. Changing a filter keeps the checked rows that are still
+shown and unchecks the others.
+
+### Look again and import
+
+- **Scan again** looks at every folder now and says what changed. When a scan stops at its limit, a warning with the
+  number of workflows found says that some files may be missing, and offers **Scan again** and **Import a folder** at once.
+  The scan does not enter `node_modules`, `.git` or `.stryker` (where a mutation-test run leaves copies of the whole project).
 - **Import a folder** adds a folder to the places Indaba looks. Type its path once; Indaba shows the folder it leads to and
   how many workflow files it found there, and adds nothing until you say **Add this folder**. Adding a folder also
   means the page can run its workflows, each after the usual confirmation of what it uses. The folder joins the same list
   as `indaba workflows add`, so both see it.
-- **Remove from the list** takes off a workflow that has gone missing, or one you added by path whose name Indaba would
-  not find by itself. It never deletes a file. For any other workflow, Hide is offered instead, because a scan would bring
-  it back.
-- **Scan again** looks at every folder now and says what changed.
 
 ## Edit a workflow
 
-**Edit** next to a workflow in the Run a workflow panel, or its name on the Workflows screen, opens it at an address of its own (`/workflows/<id>`), so a
+**Edit** next to a workflow in the Run a workflow panel, **Edit** and **View source** on a row of the Workflows screen, or a workflow's name there, opens it at an address of its own (`/workflows/<id>`), so a
 reload opens it again. It works for a workflow with problems too: that is where they get fixed. **Form**, **Graph** and
 **Source** switch between three views of the same draft; what you change in one is in the others.
 
