@@ -99,7 +99,12 @@ const press = (name: string): void => {
 const node = (container: HTMLElement, id: string): Element =>
   [...container.querySelectorAll('[data-node]')].find((n) => n.getAttribute('data-node') === id) as Element;
 
+const openRules = (): void => {
+  fireEvent.click(screen.getByRole('tab', { name: 'Rules' }));
+};
+
 const assignLoose = (): void => {
+  openRules();
   const box = screen
     .getAllByRole('checkbox')
     .find((b) => b.parentElement?.children[1]?.textContent === 'loose.ts');
@@ -120,29 +125,52 @@ describe('the side pane', () => {
     press('Hide panel');
     expect(screen.queryByRole('complementary')).toBeNull();
     fireEvent.click(node(container, 'feature:login'));
-    expect(screen.getByRole('region', { name: 'Inspected on graph' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Inspect' })).toBeTruthy();
     press('Close details');
     press('Show panel');
     expect(screen.getByRole('button', { name: 'Move to right' })).toBeTruthy();
   });
 
-  it('forgets the selection when the rules are closed', async () => {
+  it('keeps what is ticked in the rules while the view tab is open', async () => {
     show(answer(BEFORE));
     await screen.findByRole('complementary');
+    openRules();
     fireEvent.click(screen.getByRole('checkbox', { name: /loose\.ts/ }));
-    expect(screen.queryByText('2. Selected (0)')).toBeNull();
-    fireEvent.click(screen.getByText('Your own rules'));
-    expect(screen.queryByLabelText('Feature name')).toBeNull();
-    fireEvent.click(screen.getByText('Your own rules'));
-    expect(screen.getByText('2. Selected (0)')).toBeTruthy();
+    expect(screen.getByText('2. Selected (1)')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'View' }));
+    expect(screen.queryByRole('checkbox', { name: /loose\.ts/ })).toBeNull();
+    openRules();
+    expect(screen.getByText('2. Selected (1)')).toBeTruthy();
+  });
+
+  it('moves between the tabs with the arrow keys and shows one panel at a time', async () => {
+    show(answer(BEFORE));
+    await screen.findByRole('complementary');
+    const view = screen.getByRole('tab', { name: 'View' });
+    const rules = screen.getByRole('tab', { name: 'Rules' });
+    expect(view.getAttribute('aria-selected')).toBe('true');
+    expect(rules.getAttribute('aria-selected')).toBe('false');
+    expect(screen.getByRole('tabpanel', { name: 'View' })).toBeTruthy();
+    fireEvent.keyDown(view, { key: 'ArrowRight' });
+    expect(rules.getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(rules);
+    expect(screen.queryByRole('tabpanel', { name: 'View' })).toBeNull();
+    fireEvent.keyDown(rules, { key: 'ArrowRight' });
+    expect(view.getAttribute('aria-selected')).toBe('true');
+    fireEvent.keyDown(view, { key: 'End' });
+    expect(rules.getAttribute('aria-selected')).toBe('true');
+    fireEvent.keyDown(rules, { key: 'Home' });
+    expect(view.getAttribute('aria-selected')).toBe('true');
+    fireEvent.keyDown(view, { key: 'x' });
+    expect(view.getAttribute('aria-selected')).toBe('true');
   });
 
   it('jumps from the unsorted circle to the unsorted items', async () => {
     const { container } = show(answer(BEFORE));
     await screen.findByRole('complementary');
-    fireEvent.click(screen.getByText('Your own rules'));
     fireEvent.click(node(container, 'group:unsorted'));
     press('Pick unsorted items');
+    expect(screen.getByRole('tab', { name: 'Rules' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('heading', { name: 'Unsorted files (1)' })).toBeTruthy();
   });
 });
@@ -219,6 +247,7 @@ describe('the effect of a rule', () => {
   it('says what an undo took away', async () => {
     show(answer(AFTER, CHOSEN), answer(BEFORE));
     await screen.findByRole('complementary');
+    openRules();
     press('Undo');
     expect(
       await screen.findByText('Undid rule for loose.ts: 1 commit and 1 file left "Billing".'),

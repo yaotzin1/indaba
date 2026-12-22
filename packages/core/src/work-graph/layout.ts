@@ -1175,3 +1175,62 @@ export function layoutWorkGraph(summary: WorkGraphSummary, options?: WorkLayoutO
 
   return renderOverviewOrOpen(prepared, options?.open, maxNodes, filesPerFeature);
 }
+
+/** Where a label goes so that it reads left to right: turned over by half a turn, and anchored at its other end. */
+export interface WorkLabelPlacement {
+  readonly rotateDegrees: number;
+  readonly anchor: 'start' | 'end';
+}
+
+/**
+ * The extra turn of a label that runs outwards along `angleRadians` (0 is to the right, angles grow clockwise on the
+ * screen). On the left half of the circle the text would be upside down, so it is turned by 180 degrees and ends at the
+ * node instead of starting there. Exactly 90 and 270 degrees are not turned.
+ */
+export function labelPlacement(angleRadians: number): WorkLabelPlacement {
+  const turned = Math.cos(angleRadians) < -1e-12;
+  return turned ? { rotateDegrees: 180, anchor: 'end' } : { rotateDegrees: 0, anchor: 'start' };
+}
+
+/** The stretch of the outer ring that belongs to one feature, in radians. */
+export interface WorkFileArc {
+  readonly id: string;
+  readonly start: number;
+  readonly end: number;
+}
+
+/**
+ * One arc of the full circle per feature, in the order given, whose length follows the feature's number of files. No
+ * arc is shorter than `minRadians` (when the circle has room for that) and `gapRadians` separates neighbours. The
+ * first arc starts half a gap after angle 0. When the minimums and gaps need more than a circle, every arc is shrunk
+ * by the same factor so that they still fit.
+ */
+export function fileArcs(
+  features: readonly { readonly id: string; readonly files: number }[],
+  gapRadians: number,
+  minRadians: number,
+): readonly WorkFileArc[] {
+  const count = features.length;
+  if (count === 0) {
+    return [];
+  }
+  const full = Math.PI * 2;
+  const gap = Math.max(0, Math.min(gapRadians, full / count / 2));
+  const room = full - gap * count;
+  const floor = Math.max(0, minRadians);
+  const weights = features.map((feature) => Math.max(0, feature.files));
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+  // Every arc has its minimum; what is left over is shared out by the number of files.
+  const spare = Math.max(0, room - floor * count);
+  const lengths = weights.map((weight) => floor + (total === 0 ? spare / count : (spare * weight) / total));
+  const used = lengths.reduce((sum, length) => sum + length, 0);
+  const scale = used > room && used > 0 ? room / used : 1;
+  const arcs: WorkFileArc[] = [];
+  let at = gap / 2;
+  for (const [index, feature] of features.entries()) {
+    const length = (lengths[index] ?? 0) * scale;
+    arcs.push({ id: feature.id, start: at, end: at + length });
+    at += length + gap;
+  }
+  return arcs;
+}

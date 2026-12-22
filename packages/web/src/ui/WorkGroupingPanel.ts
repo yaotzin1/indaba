@@ -36,7 +36,7 @@ export function WorkGroupingPanel(props: {
               'aria-describedby': `work-mode-${choice.mode}`,
               onChange: () => onChange({ ...settings, grouping: choice.mode }),
             }),
-            modes[choice.mode],
+            choice.mode === 'auto' ? messages.work.autoRecommended : modes[choice.mode],
           ),
           h('p', { id: `work-mode-${choice.mode}`, className: 'muted' }, messages.work.choice(choice)),
         ),

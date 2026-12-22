@@ -1,6 +1,6 @@
 # Specification: Work graph screen redesign (compact header, readable labels, outer arcs, colour modes, two-tab pane)
 
-> **Status**: Draft
+> **Status**: Implemented (see review.md)
 > **Stage entry**: 1
 > **Semver impact**: minor (below 1.0): visible changes to the web view; additive fields of the web contract only if C-02 is accepted
 > **Parent**: [`specs/work-graph-web`](../work-graph-web/spec.md) and [`specs/work-graph-feature-rules`](../work-graph-feature-rules/spec.md). Where this
@@ -123,10 +123,16 @@ browser; the endpoint is unchanged unless C-02 adds fields.
 
 ## 8. Clarifications
 
-- **C-01.** Packages in the header is the count of distinct `package` values of the features in view.
-- **C-02. Proposed, to check in stage 3.** **Activity** needs each feature's commits in the period, which the summary may
+- **C-01.** Packages in the header is the count of distinct packages of the features in view (derived, see C-02).
+- **C-02. Settled by T-01 (the model was read).** **Activity** needs each feature's commits in the period, which the summary may
   already carry. **Specs** and **Releases** grouping need release tags and the `specs/` folder in the index, which may not
   be there. The first task reads the model; anything missing is cut from this spec rather than invented.
+  Result: the summary already carries `commits` per feature for the chosen period, so **Activity** needs no new field.
+  The grouping choices of the summary (`grouping.choices`) already include `specs` and `releases` whenever the project
+  has them, so **Group features by** offers them from there and nothing is cut. Features have no `package` field, so the
+  package of a feature is derived in the page from the paths of its files (`packages/<name>/...` is the package
+  `<name>`, any other path is the package of its first folder, a file in the root is `(root)`), and the feature takes the
+  package that holds most of its files. No public field is added and `api-surface.md` stays as it is.
 - **C-03.** The inspector is a section below the tabs; an **Inspect** tab is the alternative if the section does not fit.
 - **C-04.** `FILE_ZOOM` and the 45% dimming are design values, not measurements.
 

@@ -199,7 +199,7 @@ housekeeping branch or scope names, and states why it grouped the files as it di
 In the web view, you can also group by specs, folders, packages or releases, give folders, files and commits to a
 feature by hand, and undo each choice; `indaba graph --group` and `--shared` do the grouping in a terminal.
 
-![The work graph of this repository](docs/assets/work-graph-overview.png)
+![The work graph of this repository, with an arc for the files of each feature](docs/assets/work-graph-overview.png)
 
 ## Runners
 

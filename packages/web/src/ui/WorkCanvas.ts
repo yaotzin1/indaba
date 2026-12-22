@@ -1,4 +1,5 @@
-import type { WorkLayout, WorkLayoutLink, WorkLayoutNode } from '@indaba/core';
+import type { WorkLayout, WorkLayoutNode } from '@indaba/core';
+import { fileArcs } from '@indaba/core';
 import {
   createElement as h,
   type KeyboardEvent,
@@ -9,8 +10,11 @@ import {
   useState,
 } from 'react';
 import { messages } from '../messages.js';
+import type { ColourMode } from '../view-settings.js';
 import {
+  arcPath,
   baseName,
+  FILE_ZOOM,
   HALF,
   HOME,
   labelPlace,
@@ -22,9 +26,11 @@ import {
   turnLayout,
   turnTowards,
   type View,
+  wedgePath,
   ZOOM_STEP,
   zoomAt,
 } from '../work-model.js';
+import { WorkLegend } from './WorkLegend.js';
 
 export interface WorkCanvasProps {
   /** The focused node, if any: a change of it puts the view back. */
@@ -35,6 +41,17 @@ export interface WorkCanvasProps {
   /** The ids a search found; the rest of the picture steps back while there are any. */
   readonly found: ReadonlySet<string>;
   readonly onSelect: (id: string | undefined) => void;
+  /** What the person chose to colour by, and the style class each feature takes in that mode. */
+  readonly colour: ColourMode;
+  readonly paint: ReadonlyMap<string, string>;
+  /** How many files each feature has, by its id, for the arcs of the outer ring. */
+  readonly files: ReadonlyMap<string, number>;
+  /** The features each feature is changed together with, by id. */
+  readonly coupled: ReadonlyMap<string, readonly (readonly [string, number])[]>;
+  /** Whether every dashed line is drawn, and not only those of the node pointed at. */
+  readonly allLines: boolean;
+  /** The id of the node that is opened, if any: its files are drawn. */
+  readonly open?: string | undefined;
   /** The node the last rule changed: it is ringed and badged, and the view is put back so that it can be seen. */
   readonly updated?: string | undefined;
 }
@@ -68,6 +85,26 @@ function step(nodes: readonly WorkLayoutNode[], id: string, by: number): string 
   return nodes[(at + by + nodes.length) % nodes.length]?.id;
 }
 
+/** The ring the arcs of the files are drawn on, outside every node. */
+const ARC_RADIUS = 488;
+/** A design value (C-04): the gap and the least length of an arc, in radians. */
+const ARC_GAP = 0.03;
+const ARC_MIN = 0.06;
+/** How far towards the centre a curved line of features changed together bends. */
+const BEND = 0.35;
+
+const angleOf = (node: { readonly x: number; readonly y: number }): number => Math.atan2(node.y, node.x);
+
+/** The curve of a pair of features changed together, bent towards the middle of the picture. */
+function curve(from: WorkLayoutNode, to: WorkLayoutNode): string {
+  const cx = ((from.x + to.x) / 2) * BEND;
+  const cy = ((from.y + to.y) / 2) * BEND;
+  return `M ${from.x} ${from.y} Q ${cx} ${cy} ${to.x} ${to.y}`;
+}
+
+const isFileNode = (node: WorkLayoutNode): boolean =>
+  node.kind === 'file' || (node.kind === 'more' && node.unit === 'files');
+
 const ARROWS: Readonly<Record<string, readonly [number, number]>> = {
   ArrowLeft: [-1, 0],
   ArrowRight: [1, 0],
@@ -81,7 +118,18 @@ const LABELLED_FILES = 40;
 const RADIAL_FROM = 10;
 
 export function WorkCanvas(props: WorkCanvasProps): ReactElement {
-  const { layout: drawn, project, selected, found, onSelect, updated } = props;
+  const {
+    layout: drawn,
+    project,
+    selected,
+    found,
+    onSelect,
+    updated,
+    colour,
+    paint,
+    allLines,
+    coupled,
+  } = props;
   const [view, setView] = useState<View>(HOME);
   const [turn, setTurn] = useState(0);
   const layout = turnLayout(drawn, turn);
@@ -92,7 +140,6 @@ export function WorkCanvas(props: WorkCanvasProps): ReactElement {
   const turnBy = (steps: number): void => setTurn((now) => now + steps * TURN_STEP);
   const [hovered, setHovered] = useState<string | undefined>(undefined);
   const [focused, setFocused] = useState<string | undefined>(undefined);
-  const [allLines, setAllLines] = useState(false);
   const svg = useRef<SVGSVGElement | null>(null);
   const drag = useRef<{ x: number; y: number; moved: boolean } | undefined>(undefined);
   const dragged = useRef(false);
@@ -124,13 +171,52 @@ export function WorkCanvas(props: WorkCanvasProps): ReactElement {
 
   const byId = new Map(layout.nodes.map((node) => [node.id, node]));
   const active = [hovered, focused, selected].find((id) => id !== undefined && byId.has(id));
-  const near = active === undefined ? undefined : neighbourhood(layout, active);
+  const chosen = selected !== undefined && byId.has(selected) ? selected : undefined;
+  // A selection steps the rest of the picture back; merely pointing at a node does not.
+  const near = chosen === undefined ? undefined : neighbourhood(layout, chosen);
   // Dashed lines are drawn for these nodes only, unless all are asked for.
   const pointed = new Set([hovered, focused, selected, props.focus]);
-  // One node takes the Tab key; the arrows move between the others.
-  const tabStop = [focused, selected].find((id) => id !== undefined && byId.has(id)) ?? layout.nodes[0]?.id;
-  const files = layout.nodes.filter((node) => node.kind === 'file').length;
+  const selectedNode = chosen === undefined ? undefined : byId.get(chosen);
+  // Files are drawn one by one when zoomed in, when the picture is opened or centred on something, or for what is chosen.
+  const everyFile = view.k >= FILE_ZOOM || props.focus !== undefined || props.open !== undefined;
+  const fileShown = (node: WorkLayoutNode): boolean =>
+    everyFile ||
+    found.has(node.id) ||
+    node.id === selected ||
+    (node.parent !== undefined && node.parent === selected);
+  const shown = layout.nodes.filter((node) => !isFileNode(node) || fileShown(node));
+  const shownIds = new Set(shown.map((node) => node.id));
+  // One tab stop; the arrows move between the others.
+  const tabStop = [focused, selected].find((id) => id !== undefined && shownIds.has(id)) ?? shown[0]?.id;
+  const files = shown.filter((node) => node.kind === 'file').length;
   const inner = layout.nodes.filter((node) => node.kind === 'feature' || node.kind === 'group').length;
+  // The outer ring: one arc for each feature, as long as the number of its files, in the order of the circle.
+  const arcs = everyFile
+    ? []
+    : (() => {
+        const features = layout.nodes
+          .filter((node) => node.kind === 'feature')
+          .sort((a, b) => angleOf(a) - angleOf(b) || (a.id < b.id ? -1 : 1));
+        const first = features[0];
+        if (first === undefined) {
+          return [];
+        }
+        const ring = fileArcs(
+          features.map((node) => ({ id: node.id, files: props.files.get(node.id) ?? 0 })),
+          ARC_GAP,
+          ARC_MIN,
+        );
+        const turnedBy = angleOf(first) - ((ring[0]?.start ?? 0) + (ring[0]?.end ?? 0)) / 2;
+        return ring.map((arc) => ({ ...arc, start: arc.start + turnedBy, end: arc.end + turnedBy }));
+      })();
+  const wedge =
+    selectedNode === undefined || selectedNode.kind !== 'feature'
+      ? undefined
+      : (() => {
+          const arc = arcs.find((item) => item.id === selectedNode.id);
+          const mid = angleOf(selectedNode);
+          return wedgePath(ARC_RADIUS, arc?.start ?? mid - 0.12, arc?.end ?? mid + 0.12);
+        })();
 
   /** How many units of the drawing one pixel of the screen is, and the pointer's place in those units. */
   const measure = (clientX: number, clientY: number) => {
@@ -220,13 +306,13 @@ export function WorkCanvas(props: WorkCanvasProps): ReactElement {
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
-    if (event.ctrlKey || event.metaKey || event.altKey) {
+    if (event.ctrlKey || event.metaKey || event.altKey || !svg.current?.contains(event.target as Node)) {
       return;
     }
     const arrow = ARROWS[event.key];
     const node = (event.target as Element).getAttribute('data-node') ?? undefined;
     if (arrow !== undefined && node !== undefined && !event.shiftKey) {
-      moveFocus(step(layout.nodes, node, arrow[0] + arrow[1]));
+      moveFocus(step(shown, node, arrow[0] + arrow[1]));
     } else if (arrow !== undefined) {
       setView((now) => panBy(now, -arrow[0] * PAN_STEP, -arrow[1] * PAN_STEP));
     } else if (event.key === '+' || event.key === '=') {
@@ -249,21 +335,27 @@ export function WorkCanvas(props: WorkCanvasProps): ReactElement {
     event.preventDefault();
   };
 
-  const link = (item: WorkLayoutLink): ReactElement | null => {
+  const line = (item: { from: string; to: string; kind: string }): ReactElement | null => {
     const from = byId.get(item.from);
     const to = byId.get(item.to);
-    if (from === undefined || to === undefined) {
+    if (from === undefined || to === undefined || !shownIds.has(item.from) || !shownIds.has(item.to)) {
       return null;
     }
-    if (item.kind !== 'primary' && !allLines && !pointed.has(item.from) && !pointed.has(item.to)) {
+    const dashed = item.kind !== 'primary';
+    if (dashed && !allLines && !pointed.has(item.from) && !pointed.has(item.to)) {
       return null;
     }
     const lit = active !== undefined && (item.from === active || item.to === active);
     const state = lit ? ' lit' : active === undefined ? '' : ' dim';
     const changed = item.kind === 'primary' && (item.from === updated || item.to === updated);
+    const className = `work-link ${item.kind}${state}${changed ? ' updated' : ''}`;
+    const key = `${item.from}>${item.to}>${item.kind}`;
+    if (item.kind === 'cochange') {
+      return h('path', { key, className, d: curve(from, to), fill: 'none' });
+    }
     return h('line', {
-      key: `${item.from}>${item.to}>${item.kind}`,
-      className: `work-link ${item.kind}${state}${changed ? ' updated' : ''}`,
+      key,
+      className,
       x1: 0,
       y1: 0,
       x2: 1,
@@ -271,6 +363,15 @@ export function WorkCanvas(props: WorkCanvasProps): ReactElement {
       style: { transform: linkTransform(from, to) },
     });
   };
+  // Features changed together are joined by the same curved dashed line as the links of the layout.
+  const together = new Map<string, { from: string; to: string; kind: string }>();
+  for (const [id, partners] of coupled) {
+    for (const [partner] of partners) {
+      const [from, to] = id < partner ? [id, partner] : [partner, id];
+      together.set(`${from}>${to}`, { from, to, kind: 'cochange' });
+    }
+  }
+  const links = [...layout.links, ...together.values()];
 
   const draw = (node: WorkLayoutNode): ReactElement => {
     const name = nodeName(node, project);
@@ -282,6 +383,7 @@ export function WorkCanvas(props: WorkCanvasProps): ReactElement {
       'work-node',
       node.kind,
       node.guessed ? 'guessed' : '',
+      node.kind === 'feature' ? (paint.get(node.id) ?? '') : '',
       out ? 'dim' : '',
       selected === node.id ? 'selected' : '',
       found.has(node.id) ? 'found' : '',
@@ -351,15 +453,42 @@ export function WorkCanvas(props: WorkCanvasProps): ReactElement {
       sign,
     );
 
+  const arcOut = (id: string): boolean =>
+    near !== undefined ? !near.has(id) : found.size > 0 && !found.has(id);
+  const arcNodes = arcs.map((arc) => {
+    const node = byId.get(arc.id);
+    const name = node === undefined ? arc.id : nodeName(node, project);
+    return h(
+      'path',
+      {
+        key: `arc:${arc.id}`,
+        className: [
+          'work-arc',
+          paint.get(arc.id) ?? '',
+          node?.guessed === true ? 'guessed' : '',
+          arcOut(arc.id) ? 'dim' : '',
+          selected === arc.id ? 'selected' : '',
+        ]
+          .filter((c) => c !== '')
+          .join(' '),
+        d: arcPath(ARC_RADIUS, arc.start, arc.end),
+        fill: 'none',
+        'data-arc': arc.id,
+        onClick: () => {
+          if (!dragged.current) {
+            onSelect(arc.id);
+          }
+        },
+        onPointerEnter: () => setHovered(arc.id),
+        onPointerLeave: () => setHovered(undefined),
+      },
+      h('title', null, messages.work.arcTitle(name, props.files.get(arc.id) ?? 0)),
+    );
+  });
+
   return h(
     'div',
     { className: 'work-canvas', onKeyDown },
-    h(
-      'label',
-      { className: 'work-lines' },
-      h('input', { type: 'checkbox', checked: allLines, onChange: () => setAllLines(!allLines) }),
-      messages.work.allLines,
-    ),
     h(
       'svg',
       {
@@ -376,13 +505,21 @@ export function WorkCanvas(props: WorkCanvasProps): ReactElement {
       h(
         'g',
         { className: 'work-world', transform: `translate(${view.x} ${view.y}) scale(${view.k})` },
-        h('g', { 'aria-hidden': true }, ...layout.links.map(link)),
-        ...layout.nodes.map(draw),
+        wedge === undefined ? null : h('path', { className: 'work-wedge', d: wedge, 'aria-hidden': true }),
+        h('g', { 'aria-hidden': true }, ...arcNodes),
+        h('g', { 'aria-hidden': true }, ...links.map(line)),
+        ...shown.map(draw),
       ),
     ),
+    h(WorkLegend, { colour }),
     h(
       'div',
-      { className: 'work-zoom' },
+      { className: 'work-zoom', role: 'group', 'aria-label': messages.work.zoomBar },
+      h(
+        'span',
+        { className: 'work-zoom-value', 'aria-label': messages.work.zoomLabel },
+        messages.work.zoomValue(Math.round(view.k * 100)),
+      ),
       button(messages.work.zoomIn, '+', () => setView((now) => zoomAt(now, ZOOM_STEP))),
       button(messages.work.zoomOut, '−', () => setView((now) => zoomAt(now, 1 / ZOOM_STEP))),
       button(messages.work.turnLeft, '↺', () => turnBy(-1)),

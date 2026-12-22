@@ -7,11 +7,18 @@ import {
 import { createElement as h, type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiFailure, type Client, type Failure } from '../client.js';
 import { messages } from '../messages.js';
+import type { ColourMode } from '../view-settings.js';
+import { readAllLines, readColourMode, saveAllLines, saveColourMode } from '../view-settings.js';
 import {
   ALL_TIME,
+  coupledFeatures,
   featureId,
+  featurePackages,
+  isGuessed,
   movedBetween,
   type Period,
+  packageNames,
+  paintOf,
   type Span,
   search,
   spanOf,
@@ -113,47 +120,6 @@ function effectOf(
   };
 }
 
-function legendMark(kind: string): ReactElement {
-  if (kind.startsWith('link ')) {
-    return h('line', { className: `work-link ${kind.slice('link '.length)}`, x1: -9, y1: 0, x2: 9, y2: 0 });
-  }
-  return h(
-    'g',
-    { className: `work-node ${kind}` },
-    h('circle', { className: 'dot', r: kind === 'file' ? 4 : 7 }),
-    kind.endsWith('guessed')
-      ? h('text', { className: 'work-text mark', dy: '0.36em', fontSize: 11 }, '?')
-      : null,
-  );
-}
-
-function Legend(): ReactElement {
-  const { legend } = messages.work;
-  const item = (kind: string, text: string): ReactElement =>
-    h(
-      'li',
-      { key: kind, className: 'work-key' },
-      h('svg', { viewBox: '-10 -10 20 20', width: 18, height: 18, 'aria-hidden': true }, legendMark(kind)),
-      text,
-    );
-  return h(
-    'div',
-    { className: 'work-legend' },
-    h(
-      'ul',
-      { className: 'work-keylist', 'aria-label': legend.label },
-      item('feature', legend.recorded),
-      item('feature guessed', legend.guessed),
-      item('file', legend.file),
-      item('group', legend.group),
-      item('link secondary', legend.secondary),
-      item('link cochange', legend.cochange),
-    ),
-    h('p', { className: 'muted work-note' }, legend.size),
-    h('p', { className: 'muted work-note' }, legend.dashed),
-  );
-}
-
 const notice = (title: string, text: string, action?: ReactElement): ReactElement =>
   h('div', { className: 'panel empty' }, h('h3', null, title), h('p', null, text), action);
 
@@ -165,6 +131,8 @@ interface BoardProps {
   readonly change: Change;
   readonly onPeriod: (period: Period) => void;
   readonly onChange: (settings: WorkSettings) => void;
+  /** The choice of folder, when the server has several; it shares the row of the title. */
+  readonly picker: ReactElement | null;
 }
 
 /** The summary strip, the toolbar, the picture or the list, and the one side pane. */
@@ -179,6 +147,8 @@ function Board(props: BoardProps): ReactElement {
   const [hidden, setHidden] = useState(false);
   const [picking, setPicking] = useState(0);
   const [updated, setUpdated] = useState<string | undefined>(undefined);
+  const [colour, setColour] = useState(readColourMode);
+  const [allLines, setAllLines] = useState(readAllLines);
   const [dismissed, setDismissed] = useState(0);
   const [seen, setSeen] = useState(0);
   const { effect } = change;
@@ -202,6 +172,16 @@ function Board(props: BoardProps): ReactElement {
   );
   const matches = useMemo(() => search(summary, query), [summary, query]);
   const found = useMemo(() => new Set(matches.map((match) => match.id)), [matches]);
+  const paint = useMemo(
+    () => paintOf(summary, colour, (name) => isGuessed(summary, name)),
+    [summary, colour],
+  );
+  const fileCounts = useMemo(
+    () => new Map(summary.features.map((feature) => [featureId(feature.name), feature.fileCount] as const)),
+    [summary],
+  );
+  const coupled = useMemo(() => coupledFeatures(summary), [summary]);
+  const packages = useMemo(() => packageNames(featurePackages(summary)).length, [summary]);
   const node = layout.nodes.find((n) => n.id === selected);
   const onInnerRing =
     node !== undefined &&
@@ -235,10 +215,24 @@ function Board(props: BoardProps): ReactElement {
           graph.commitCount,
           graph.files.length,
         );
+  const { pills } = messages.work;
+  const pill = (text: string, title: string): ReactElement =>
+    h('li', { key: title, className: 'work-count', title }, text);
 
+  // The title, the counts, the search and the list switch share one row.
   const toolbar = h(
     'div',
-    { className: 'work-toolbar' },
+    { className: 'work-toolbar work-bar' },
+    h('h2', null, messages.work.title),
+    h(
+      'ul',
+      { className: 'work-counts', 'aria-label': status },
+      pill(pills.commits(graph.commitCount), pills.commitsTitle),
+      pill(pills.files(graph.files.length), pills.filesTitle),
+      pill(pills.packages(packages), pills.packagesTitle),
+    ),
+    h('span', { className: 'work-bar-fill' }),
+    props.picker,
     hidden ? h('button', { type: 'button', onClick: () => setHidden(false) }, messages.work.showPane) : null,
     h(
       'label',
@@ -303,15 +297,18 @@ function Board(props: BoardProps): ReactElement {
         selected,
         found,
         focus,
+        open,
+        colour,
+        paint,
+        files: fileCounts,
+        coupled,
+        allLines,
         updated: updated === undefined ? undefined : featureId(updated),
         onSelect: select,
       }),
-      h('p', { className: 'muted work-folded' }, messages.work.hint),
-      h('p', { className: 'muted work-folded' }, messages.work.keys),
       folded.features + folded.files + folded.shared === 0
         ? null
         : h('p', { className: 'muted work-folded' }, messages.work.folded(folded)),
-      h(Legend),
     );
   }
 
@@ -322,6 +319,7 @@ function Board(props: BoardProps): ReactElement {
           summary,
           id: selected,
           node,
+          coupled,
           drawn: new Set(layout.nodes.map((n) => n.id)),
           open,
           focus,
@@ -346,6 +344,17 @@ function Board(props: BoardProps): ReactElement {
       period,
       effect: effect !== undefined && effect.id !== dismissed ? effect.text : undefined,
       inspected,
+      status,
+      colour,
+      allLines,
+      onColour: (next: ColourMode) => {
+        setColour(next);
+        saveColourMode(next);
+      },
+      onAllLines: (next: boolean) => {
+        setAllLines(next);
+        saveAllLines(next);
+      },
       pickUnsorted: picking,
       onPeriod: props.onPeriod,
       onChange: props.onChange,
@@ -368,13 +377,11 @@ function Board(props: BoardProps): ReactElement {
   return h(
     'div',
     null,
-    h('p', { className: 'work-period-line' }, status),
-    h('p', { className: 'muted work-grouping' }, messages.work.grouping(graph.grouping)),
+    toolbar,
     response.settingsState === 'unreadable' ? h('p', { className: 'note' }, messages.work.unreadable) : null,
     response.settingsState === 'unsaved' ? h('p', { className: 'note' }, messages.work.unsaved) : null,
     change.busy ? h('p', { role: 'status', className: 'muted' }, messages.work.saving) : null,
     change.error === undefined ? null : h('p', { role: 'alert', className: 'note' }, change.error),
-    toolbar,
     matchRow,
     h('div', { className: classes }, ...(side === 'left' ? [aside, main] : [main, aside])),
   );
@@ -387,6 +394,7 @@ interface ContentProps {
   readonly onRetry: () => void;
   readonly onPeriod: (period: Period) => void;
   readonly onChange: (settings: WorkSettings) => void;
+  readonly picker: ReactElement | null;
 }
 
 function contentOf(props: ContentProps): ReactElement {
@@ -423,6 +431,7 @@ function contentOf(props: ContentProps): ReactElement {
       change: props.change,
       onPeriod: props.onPeriod,
       onChange: props.onChange,
+      picker: props.picker,
     }),
   );
 }
@@ -555,15 +564,17 @@ export function WorkScreen(props: WorkScreenProps): ReactElement {
           ),
         );
 
+  // Once the graph is loaded its own row carries the title and the folder; before that, this row stands alone.
+  const head =
+    loaded.state === 'loaded' &&
+    loaded.response.graph !== undefined &&
+    loaded.response.state !== 'not_git_repository'
+      ? null
+      : h('div', { className: 'work-head' }, h('h2', null, messages.work.title), picker);
   return h(
     'div',
     { className: 'work' },
-    h(
-      'div',
-      { className: 'work-head' },
-      h('div', null, h('h2', null, messages.work.title), h('p', { className: 'muted' }, messages.work.lead)),
-      picker,
-    ),
-    contentOf({ loaded, period, change, onRetry, onPeriod, onChange }),
+    head,
+    contentOf({ loaded, period, change, onRetry, onPeriod, onChange, picker }),
   );
 }

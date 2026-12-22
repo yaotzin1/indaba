@@ -19,6 +19,17 @@ Documentation: what the API, CLI and ACP connections can and cannot do (`docs/ru
 
 ### Added
 
+- **A Graph screen that reads better** (minor; track `feature`; `specs/work-graph-screen-redesign`). The header is one
+  row with the title, the counts of commits, files and packages, the search and **Show as list**. Names never run upside
+  down. The outer ring is one arc per feature, as long as its number of files, and single files appear when you zoom in
+  or select a feature. **Color by** offers Package, Activity / Hotspots and Recorded vs Guessed, and the browser
+  remembers it. Folded groups have a muted fill and a dashed border. Selecting a node washes its wedge, steps the rest
+  back and draws curved dashed lines to the features it changes together with. The side pane has the tabs **View** and
+  **Rules** and an **Inspect** section, and the legend and the zoom controls are one bar each. `@indaba/core` adds
+  `labelPlacement` and `fileArcs`; nothing in the HTTP resource, the CLI or the workflow file changes. The three
+  screenshots `docs/assets/work-graph-overview.png`, `work-graph-feature.png` (dark) and `work-graph-light.png` are
+  new captures of the built web view, taken with headless Chrome on this repository's history, and the captions in
+  `docs/work-graph.md` and the alt text in the README describe them.
 - **A new workflow from a goal in the web view** (minor; track `feature`; `specs/assistant-goal-first`). **New
   workflow** names a draft, the assistant asks what you want to achieve, and no file exists until **Save**, which never
   writes over one. The assistant stands beside the editor on a wide screen, the graph canvas can be expanded, and the

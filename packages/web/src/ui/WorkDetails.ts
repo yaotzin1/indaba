@@ -1,7 +1,7 @@
 import type { WorkGraphSummary, WorkLayoutNode, WorkRuleName, WorkSummaryFeature } from '@indaba/core';
-import { createElement as h, type ReactElement, type ReactNode } from 'react';
+import { createElement as h, type ReactElement, type ReactNode, useState } from 'react';
 import { messages } from '../messages.js';
-import { dayOf, featureId, fileId, ruleKind } from '../work-model.js';
+import { dayOf, featureId, fileId, isGuessed, ruleKind } from '../work-model.js';
 
 /** The rules that put a feature's commits there; a guess is drawn dashed and carries a '?', never colour alone. */
 export function Rules(props: { readonly rules: WorkSummaryFeature['rules'] }): ReactElement {
@@ -26,6 +26,8 @@ export interface WorkDetailsProps {
   readonly id: string | undefined;
   /** The node as drawn, when it is drawn. */
   readonly node: WorkLayoutNode | undefined;
+  /** The features each feature is changed together with, by id. */
+  readonly coupled?: ReadonlyMap<string, readonly (readonly [string, number])[]>;
   /** The ids of every node in the picture. */
   readonly drawn: ReadonlySet<string>;
   readonly open: string | undefined;
@@ -61,18 +63,23 @@ interface Entry {
 /** At most this many related names in the panel; the list view holds all of them. */
 const SHOWN = 12;
 
-function related(
-  title: string,
-  entries: readonly Entry[],
-  onSelect: (id: string) => void,
-  shown: number = SHOWN,
-): ReactNode {
+function Related(props: {
+  readonly title: string;
+  readonly entries: readonly Entry[];
+  readonly onSelect: (id: string) => void;
+  readonly shown: number;
+  /** When set, the list grows by this many names at a time, and a button asks for them. */
+  readonly page?: number;
+}): ReactElement | null {
+  const { title, entries, onSelect, page } = props;
+  const [shown, setShown] = useState(props.shown);
   if (entries.length === 0) {
     return null;
   }
+  const rest = entries.length - shown;
   return h(
     'section',
-    { key: title },
+    null,
     h('h4', null, title),
     h(
       'ul',
@@ -92,11 +99,30 @@ function related(
           ),
         ),
     ),
-    entries.length > shown
-      ? h('p', { className: 'muted' }, messages.work.andMore(entries.length - shown))
-      : null,
+    rest <= 0
+      ? null
+      : page === undefined
+        ? h('p', { className: 'muted' }, messages.work.andMore(rest))
+        : h(
+            'button',
+            { type: 'button', onClick: () => setShown(shown + page) },
+            messages.work.showMoreFiles(Math.min(page, rest)),
+          ),
   );
 }
+
+function related(
+  title: string,
+  entries: readonly Entry[],
+  onSelect: (id: string) => void,
+  shown: number = SHOWN,
+  page?: number,
+): ReactNode {
+  return h(Related, { key: title, title, entries, onSelect, shown, ...(page === undefined ? {} : { page }) });
+}
+
+/** How many changed files a feature lists before its Show more button. */
+const FILES_PAGE = 50;
 
 interface Body {
   readonly title: string;
@@ -115,10 +141,15 @@ function featureBody(props: WorkDetailsProps, feature: WorkSummaryFeature): Body
         .map(([, count]) => ({ id: fileId(file.path), label: file.path, count })),
     )
     .sort((a, b) => b.count - a.count);
+  const names = new Map(summary.features.map((f) => [featureId(f.name), f.name] as const));
+  const together = (props.coupled?.get(featureId(feature.name)) ?? []).flatMap(([id, count]) => {
+    const name = names.get(id);
+    return name === undefined ? [] : [{ id, label: name, count }];
+  });
   return {
     title: feature.name,
     parts: [
-      kindLine(messages.work.feature),
+      kindLine(messages.work.kindFeature(props.node?.guessed ?? isGuessed(summary, feature.name))),
       facts([
         [messages.work.facts.commits, feature.commits],
         [messages.work.facts.files, feature.fileCount],
@@ -132,7 +163,8 @@ function featureBody(props: WorkDetailsProps, feature: WorkSummaryFeature): Body
       ]),
       h('h4', { key: 'rules-title' }, messages.work.rulesTitle),
       h(Rules, { key: 'rules', rules: feature.rules }),
-      related(messages.work.filesChanged, files, props.onSelect),
+      related(messages.work.filesChanged, files, props.onSelect, FILES_PAGE, FILES_PAGE),
+      related(messages.work.changedWith, together, props.onSelect),
     ],
   };
 }
@@ -210,7 +242,14 @@ function body(props: WorkDetailsProps, id: string): Body {
     title =
       node.kind === 'group' ? messages.work.group(id, node.count) : messages.work.more(node.count, node.unit);
   }
-  return { title, parts: [h('p', { key: 'about' }, messages.work.aboutFolded(id)), leftOut(props, id)] };
+  return {
+    title,
+    parts: [
+      kindLine(messages.work.kindGroup),
+      h('p', { key: 'about' }, messages.work.aboutFolded(id)),
+      leftOut(props, id),
+    ],
+  };
 }
 
 const button = (label: string, act: () => void): ReactElement =>
