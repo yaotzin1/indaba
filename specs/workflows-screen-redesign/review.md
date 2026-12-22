@@ -25,7 +25,7 @@ and stops the loop. Nothing reads a clock or the environment.
 ## 3. Public surface and semver
 
 Minor below 1.0, as in `api-surface.md`. **Differences from the contract, all inside the private package**
-(`api-surface.md` was not edited):
+(`api-surface.md` was edited once, only to list `.stryker-tmp` beside `.stryker` in the skipped-folders rows, at the maintainer's request):
 
 - Besides `StateFilter`, `filterRows`, `MAX_BULK`, `bulkPlan` and `WorkflowRow.path`, `registry-model.ts` also exports `RowQuery`,
   `projectsOf`, `tagsOf`, `keepVisible`, `withAddedTags` and `bulkSentence`, and the page's `Route` for a workflow gained an
@@ -75,23 +75,44 @@ keyboard path for every control) is implemented and tested for names and the key
 
 ### A real browser
 
-**Not done, and not claimed.** The delegated agent had no way to drive a real browser with 204 rows. So these are unchecked:
-the look of the two-line row (the row height is set to 60 px for this grid), the placement of the **More** menu (a fixed
-position computed from the button) and of the **Tags** list in the light and dark themes, the narrow layout (the grid hides
-columns below its widths, and the actions column stays), and a keyboard-and-screen-reader pass by a person. The maintainer
-should look at the screen against the 204-row case before merging.
+Done 2026-12-22 on Windows in headless Chrome driven over its remote-debugging port (no mouse pointer is drawn), against the
+built `indaba ui` over a scratch project of 214 invented workflow files (eight names repeated in eight folders, 150 more
+files, some invalid), with the per-user configuration folder redirected to a scratch one.
+
+**Checked, and what it found:**
+
+- **The two-line row, 1280 px, both themes.** The path line reads well. Real defects, now fixed: the table was wider than its
+  panel, so **More** was cut off and wrapped (fixed with column widths, `white-space: nowrap` and a 280 px limit on the name
+  cell, so a long path ends in an ellipsis and is complete in its title), and the search box and the project list were
+  unstyled and nearly invisible in the dark theme (now styled with the page's tokens). Both are style-only, so they have no
+  unit test; the screenshots are the evidence.
+- **The scan limit warning.** With more than 200 files it shows the amber callout with the count and both buttons (real,
+  not simulated).
+- **The More menu**, dark and light: it opens under its button, inside the viewport, with the page's panel colours.
+- **Bulk bar.** Checking rows shows "3 workflows checked" and the three actions; **Add tags** (6 rows), **Assign project** and
+  **Hide selected** each answered "Changed N workflows." and persisted; the Hidden pill showed the two hidden rows; **Has
+  errors** listed the invalid ones; the Tags list showed `platform` and `weekly`, and choosing one narrowed the list.
+- **Keyboard**, with real key events: Tab order is search, the four pills, project, Tags, the sort headers, then each row's
+  checkbox and buttons; **Enter** and **Space** open the More menu, the arrow keys move, **Enter** chooses (the metadata dialog
+  opened with focus on its heading), **Escape** in the dialog returned focus to the row's More button, and **Escape** in the menu
+  closed it and kept focus.
+- **A phone width (390 px).** The grid stacks each row as a card (name and path, last result, state, actions), with no
+  horizontal scroll of the page. The path is shortened to the same 280 px limit.
+- **Screenshots** `docs/assets/web-view-workflows-light.png` and `-dark.png` (1280 x 900) are real captures of this scratch
+  project, with invented names only.
+
+**Not checked:** a missing file in the browser (the deleted file lay beyond the scan limit, so no row became missing; it is
+tested under happy-dom), the Run button through to a real run, the Tags list at a phone width, 320 px, macOS, Linux, and a
+screen-reader pass by a person.
 
 ### Screenshots and their references
 
-`grep` over `README.md`, `docs/`, `scripts/build-site.mjs` and `site/` finds only four screenshots: `docs/assets/web-view-run-*.png`
-(the Run screen, embedded in `README.md` and `docs/web-view.md`) and `docs/assets/work-graph-*.png` (the work graph). **No
-image shows the Workflows screen**, so none became stale and none was touched. **No new screenshot of the redesigned
-screen was captured**, because a real-browser session was not possible here (see "A real browser"); nothing was drawn or
-mocked up instead. The maintainer may add `docs/assets/web-view-workflows-{dark,light}.png` after looking at the screen, and
-then embed them in `docs/web-view.md`. `node scripts/build-site.mjs --check` passes (34 pages, no broken reference).
+The two new images are embedded in `docs/web-view.md` and `README.md` with alt text and a caption. The existing images
+(`web-view-run-*.png`, `work-graph-*.png`) show other screens and were not touched. `node scripts/build-site.mjs --check`
+passes and `node scripts/build-site.mjs` wrote 36 pages with both images in `_site/assets/`.
 
 ## Open
 
-- The real-browser check above.
+- The items listed under "Not checked" above.
 - Whether the fifth menu item stays.
 - The tag list is a native `details` element holding checkboxes, not a menu; the spec says only "dropdown".
