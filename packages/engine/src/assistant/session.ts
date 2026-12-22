@@ -126,6 +126,26 @@ interface Sum {
 /** The sentence for a model that could not give an answer: plain words, no output of the model. */
 const UNREACHABLE =
   'The model could not be reached or did not answer. Check that it is installed, that you are logged in and that its key is set.';
+/** The fixed sentence the runners add to `errorOutput` when they stop a call at its time limit. */
+const TIMED_OUT = /Timed out after (\d{1,6}) seconds\./;
+
+/**
+ * Why a call that ended without success gave no answer, in plain words. It reads only what the runner itself wrote (a fixed
+ * sentence and the exit code), never what the model printed, so no text of the model reaches the person.
+ */
+function whyNoAnswer(result: RunResult): string {
+  const timeout = result.errorOutput.match(TIMED_OUT)?.[1];
+  if (timeout !== undefined) {
+    return `The model did not answer within ${timeout} seconds, so the call was stopped. A long request or the default documentation can take that long: shorten the request or turn the documentation off, then send it again.`;
+  }
+  if (result.stalled === true) {
+    return 'The model stopped answering, so the call was stopped. Send the request again.';
+  }
+  return result.exitCode === 0
+    ? 'The model finished without giving an answer. Send the request again.'
+    : `The model's program stopped with exit code ${result.exitCode} before it answered. Check that it is installed and that you are logged in.`;
+}
+
 /** AC-10: a runner that cannot make a call without tools is never called. */
 const HAS_TOOLS = "This profile's runner cannot run the model without tools, so it was not called.";
 
@@ -308,7 +328,7 @@ export class AssistantSession {
       logger.info('assistant', 'A model call ended', { ok: result.succeeded() });
       return result.succeeded()
         ? { result, failure: undefined }
-        : { result: undefined, failure: UNREACHABLE };
+        : { result: undefined, failure: whyNoAnswer(result) };
     } catch {
       sum.calls += 1;
       sum.tokensKnown = false;
