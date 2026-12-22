@@ -19,6 +19,10 @@ Documentation: what the API, CLI and ACP connections can and cannot do (`docs/ru
 
 ### Added
 
+- **A specification for resuming a failed or escalated run** (track `feature`; `specs/resume-run`). It describes how a run
+  could continue from the step that stopped it: what a run must record, how the worktree and the board are restored,
+  what happens to the side effects of steps that already completed, and the command, the HTTP resource and the trace
+  link a resume would add. Nothing is implemented, so nothing a consumer installs changes.
 - **Graph view controls in the web view** (minor; track `feature`; `specs/graph-view-controls`). The Graph tab of the
   workflow editor gains a **Layout** control (**Horizontal** or **Vertical**, kept in the browser only), a horizontal
   layout that wraps a long chain into rows, a canvas toolbar (zoom from 25% to 200%, **Fit**, **Grid**, **Auto-layout**,
