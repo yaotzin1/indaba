@@ -125,14 +125,14 @@ export const messages = {
     copied: 'Copied',
     copyLabel: (id: string): string => `Copy the run id ${id}`,
     copyFailed: 'The run id could not be copied.',
-    rerun: 'Re-run',
+    rerun: 'Run again',
     rerunLabel: (name: string): string => `Run ${name} again`,
     rerunNoWorkflow: 'This workflow is no longer in the registry, so it cannot be run again from here.',
     rerunInvalid: 'This workflow has problems, so it cannot be run again until they are fixed.',
     rerunAmbiguous:
       'More than one workflow has this name, so open the Workflows screen to choose which to run.',
     rerunNote:
-      'It starts the workflow again with its confirmations; the inputs of the earlier run are not reused.',
+      'It starts the workflow again with its confirmations; the inputs of the earlier run are not replayed.',
     stopNotHere: 'Only a run this server started can be stopped here.',
   },
 

@@ -22,7 +22,7 @@ no total of what is running or what the last week cost, and acting on a run (sto
 - **US-02.** As that person, I filter the list by state and by workflow, and search by run id, workflow or goal.
 - **US-03.** As that person, a run that is running, failed or escalated shows the step it is at or stopped at, and a
   running run shows how long it has been going.
-- **US-04.** As that person, I **Stop** a running run, and **Re-run** a finished one, from its row.
+- **US-04.** As that person, I **Stop** a running run, and **Run again** a finished one, from its row.
 - **US-05.** As that person, I read a cost as the page's own words say it: complete, partial ("at least") or unknown, and
   I see why when I point at it.
 
@@ -49,7 +49,7 @@ no total of what is running or what the last week cost, and acting on a run (sto
 **Columns**
 
 - [ ] AC-05. **Workflow** shows the name in bold and, under it, one muted line: the run's goal when it recorded one
-  (AC-08), else nothing. **State** shows the badge and, for a running, failed or escalated run, the step in monospace
+  (AC-08), else nothing: a run with no goal shows the workflow name alone, with no empty line and no reserved height. **State** shows the badge and, for a running, failed or escalated run, the step in monospace
   after "@" (AC-06).
 - [ ] AC-06. The step is the one that was running (running), the one that failed (failed) or the one that escalated
   (escalated), as the run's own trace says; when the trace does not say, nothing is shown, never a guess.
@@ -68,9 +68,9 @@ no total of what is running or what the last week cost, and acting on a run (sto
 **Row actions**
 
 - [ ] AC-11. A row has **Stop** for a running run the server started (the rule of `web-app-actions`: only a run this
-  server started can be stopped), and **Re-run** for a finished run whose workflow is still in the registry and valid.
-  **Re-run** starts the workflow again through the existing start action with its confirmations; it does not reuse
-  inputs of the earlier run (C-02). Otherwise the button is absent or disabled with the reason in `title`.
+  server started can be stopped), and **Run again** for a finished run whose workflow is still in the registry and valid.
+  **Run again** starts the workflow again through the existing start action with its confirmations; it does not reuse
+  inputs of the earlier run (C-02). Its `title` says that the earlier inputs are not replayed. If a workflow declares `inputs`, **Run again** is meant to open a launch form, empty and with nothing prefilled from the earlier run, instead of starting at once; the page has no such form today (see plan.md). Otherwise the button is absent or disabled with the reason in `title`.
 - [ ] AC-12. The actions are shown on hover and on keyboard focus of the row, and are always in the tab order and
   available to a screen reader.
 - [ ] AC-13. **Resume** (continue from the failed step) is not part of this spec (C-03).
@@ -95,7 +95,7 @@ no total of what is running or what the last week cost, and acting on a run (sto
 | :--- | :--- |
 | the server cannot list runs | the existing error state |
 | a trace is unreadable or has no step | the step and duration show a dash; the row stays |
-| **Stop** or **Re-run** is refused | the message of the existing action; the row is unchanged |
+| **Stop** or **Run again** is refused | the message of the existing action; the row is unchanged |
 | no run matches the filters | "No run matches." and **Clear filters** |
 | clock skew makes a duration negative | a dash |
 
@@ -103,7 +103,7 @@ no total of what is running or what the last week cost, and acting on a run (sto
 
 The goal and the step id come from a trace and a workflow file, so they are untrusted text, drawn as text and bounded
 (80 characters, the step-id pattern). The run id is shown whole only in `title` and copied with the browser's clipboard
-call on a click. No path of the machine is added. **Stop** and **Re-run** keep their origin checks and confirmations.
+call on a click. No path of the machine is added. **Stop** and **Run again** keep their origin checks and confirmations.
 
 ## 7. Where it lives
 
@@ -115,7 +115,7 @@ fills them from the trace it already reads. `packages/web`: a pure `runs-model.t
 
 - **C-01. Proposed.** The subtitle is the goal only. A branch or PR number is not recorded by a run; adding it is a
   separate feature.
-- **C-02. Proposed.** **Re-run** starts the workflow as **Run** does today, with the same confirmations, and does not
+- **C-02. Proposed.** **Run again** starts the workflow as **Run** does today, with the same confirmations, and does not
   carry the inputs. A run's inputs are not stored in a form the page can resubmit.
 - **C-03.** **Resume** needs the engine to continue a run from a step; no such capability exists, so it is out of scope.
 - **C-04.** The brief's "live ticking counter" is done in the page from the start time, so the server sends no tick.

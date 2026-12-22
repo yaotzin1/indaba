@@ -116,7 +116,7 @@ opening the browser, but read-only: Runs and Run only, with no Run, Stop, Edit, 
     <img src="assets/web-view-runs-light.png" width="860" alt="The Runs screen: a strip with active runs, runs that need attention, the success rate and the cost of the last seven days, state pills, a workflow dropdown and a search box above a table with the workflow, state and step, start time, duration, cost and run id of each run.">
   </picture>
 </p>
-<p align="center"><sub>The Runs screen, captured in Chrome from the runs of this repository's own development; some runs that ended without a recorded end still count as active.</sub></p>
+<p align="center"><sub>The Runs screen with invented workflows, captured in headless Chrome; the row under the pointer shows its <b>Copy</b> and <b>Run again</b> buttons.</sub></p>
 
 The runs on this machine, newest first. Above the list a strip shows four figures: **Active runs** (running now),
 **Needs attention** (escalated), **Success rate (7 days)** and **Total cost (7 days)**. The last two cover the runs that
@@ -138,8 +138,8 @@ running one, and it stays still while the tab is hidden; a run that died with no
 monospace, and hovering it shows what it is made of (`3 model calls, 1 with no price`). The run id is shortened, with the
 whole id in a tooltip and a **Copy** button that copies it. **Started**, **Duration**, **State** and **Cost** sort the list.
 
-A running row has **Stop**, for a run this server started, and a finished row has **Re-run**, when its workflow is still in
-the registry and valid. **Stop** asks first, as on the run's own screen. **Re-run** opens the Run panel on that workflow with
+A running row has **Stop**, for a run this server started, and a finished row has **Run again**, when its workflow is still in
+the registry and valid. **Stop** asks first, as on the run's own screen. **Run again** opens the Run panel on that workflow with
 the same confirmations as **Run**; it does not reuse the inputs of the earlier run, and a **Resume** from the failed step
 does not exist. Where an action is not possible the button is disabled and its tooltip says why. The buttons appear when the
 row is hovered or focused, and they are always reachable with `Tab` and read by a screen reader. Click a row or the

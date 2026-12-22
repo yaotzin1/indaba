@@ -2227,6 +2227,20 @@ describe('the Runs screen, redesigned (specs/runs-screen-redesign)', () => {
       expect(client.stops).toEqual(['newer0000000000']);
     });
 
+    it('takes "Stopping..." away when the run is no longer running', async () => {
+      const client = runnable({ canStop: true });
+      render(h(App, appProps(client)));
+      fireEvent.click(await screen.findByRole('button', { name: 'Stop the run of task-pipeline' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Stop the run' }));
+      expect(await screen.findByText('Stopping...')).toBeTruthy();
+      client.runs = async () =>
+        withStep.map((run) =>
+          run.runId === 'newer0000000000' ? { ...run, status: 'cancelled' as const, endedAt: T(25) } : run,
+        );
+      act(() => client.announce({ id: 2, kind: 'run_ended', run: withStep[1] as RunSummary }));
+      await waitFor(() => expect(screen.queryByText('Stopping...')).toBeNull());
+    });
+
     it('disables Stop with the reason for a run this server did not start, and shows a refusal', async () => {
       render(h(App, appProps(runnable({ canStop: false }))));
       const stop = await screen.findByRole('button', { name: 'Stop the run of task-pipeline' });
@@ -2286,7 +2300,32 @@ describe('the Runs screen, redesigned (specs/runs-screen-redesign)', () => {
       expect(same.getAttribute('title')).toContain('More than one workflow');
     });
 
-    it('offers no Re-run for a run that did not name its workflow', async () => {
+    it('says on Run again that the earlier inputs are not replayed, and goes through the Run panel', async () => {
+      const client = runnable();
+      render(h(App, { ...appProps(client), pollMs: 5 }));
+      const again = await screen.findByRole('button', { name: 'Run release-notes again' });
+      expect(again.textContent).toBe('Run again');
+      expect(again.getAttribute('title')).toContain('not replayed');
+      fireEvent.click(again);
+      await screen.findByRole('dialog');
+      // The same path as Run: the panel looks at what the workflow needs, and nothing of the earlier run is sent.
+      await waitFor(() => expect(client.looks.map((look) => look.id)).toContain('w1'));
+      expect(client.starts.every((start) => start.workflowId === 'w1' && start.confirmed === undefined)).toBe(
+        true,
+      );
+    });
+
+    it('shows a run with no goal as the workflow name alone, with no empty subtitle line', async () => {
+      render(h(App, appProps(fakeClient({ runs: withStep }))));
+      const grid = await screen.findByRole('grid');
+      const plain = within(grid).getByText('task-pipeline').closest('.run-name');
+      expect(plain?.querySelector('.run-goal')).toBeNull();
+      expect(plain?.children).toHaveLength(1);
+      const withGoal = within(grid).getByText('release-notes').closest('.run-name');
+      expect(withGoal?.querySelector('.run-goal')?.textContent).toBe('Write the release notes');
+    });
+
+    it('offers no Run again for a run that did not name its workflow', async () => {
       render(h(App, appProps(runnable())));
       await screen.findByRole('button', { name: 'Run release-notes again' });
       expect(screen.queryByRole('button', { name: 'Run unnamed again' })).toBeNull();

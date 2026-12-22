@@ -55,7 +55,7 @@ export interface RunsScreenProps {
 /** The time the running rows count from: the screen's one clock, so no row owns a timer (plan.md, seams). */
 const NowContext = createContext<number>(0);
 
-/** How a row's Re-run stands: a workflow to start, or the reason it cannot be started from here. */
+/** How a row's Run again stands: a workflow to start, or the reason it cannot be started from here. */
 type RerunChoice = { readonly workflow: WorkflowSummary } | { readonly reason: string };
 
 interface RowActions {
@@ -334,9 +334,9 @@ export function RunsScreen(props: RunsScreenProps): ReactElement {
   const [panelOpen, setPanelOpen] = useState(false);
   const [rerun, setRerun] = useState<WorkflowSummary | undefined>(undefined);
   const [stopAsk, setStopAsk] = useState<RunSummary | undefined>(undefined);
-  const [stopNote, setStopNote] = useState<{ readonly text: string; readonly fail: boolean } | undefined>(
-    undefined,
-  );
+  const [stopNote, setStopNote] = useState<
+    { readonly text: string; readonly fail: boolean; readonly runId: string } | undefined
+  >(undefined);
   const [workflows, setWorkflows] = useState<readonly WorkflowSummary[] | undefined>(undefined);
   const [stoppable, setStoppable] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [filter, setFilter] = useState<RunFilter>(NO_FILTER);
@@ -488,7 +488,7 @@ export function RunsScreen(props: RunsScreenProps): ReactElement {
     if (run === undefined) {
       return;
     }
-    setStopNote({ text: messages.actions.stopping, fail: false });
+    setStopNote({ text: messages.actions.stopping, fail: false, runId: run.runId });
     client.stopRun(run.runId).then(
       (answer) => {
         setStopNote(
@@ -499,8 +499,9 @@ export function RunsScreen(props: RunsScreenProps): ReactElement {
                     ? messages.actions.notStartedHere
                     : messages.actions.stopFailed,
                 fail: true,
+                runId: run.runId,
               }
-            : { text: messages.actions.stopping, fail: false },
+            : { text: messages.actions.stopping, fail: false, runId: run.runId },
         );
       },
       (error: unknown) => {
@@ -511,6 +512,13 @@ export function RunsScreen(props: RunsScreenProps): ReactElement {
       },
     );
   };
+
+  // "Stopping..." goes when the run is no longer running, as the run's own screen does.
+  useEffect(() => {
+    if (stopNote !== undefined && !stopNote.fail && !running.includes(stopNote.runId)) {
+      setStopNote(undefined);
+    }
+  }, [stopNote, running]);
 
   const actions = useMemo<RowActions>(
     () => ({

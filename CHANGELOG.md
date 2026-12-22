@@ -23,8 +23,8 @@ Documentation: what the API, CLI and ACP connections can and cannot do (`docs/ru
   the active runs, the runs that need attention, the success rate of the last seven days and their cost, which reads "at
   least" or "unknown" instead of inventing a number. Pills, a workflow dropdown and a search filter the list. Each row
   shows the step a running, failed or escalated run is at, a duration that counts up while it runs, the whole run id on a
-  **Copy** button, and **Stop** or **Re-run**. `RunSummary` gains the optional `endedAt`, `stoppedAt` and `goal` (web
-  contract 1.12). Two real screenshots of the screen, `docs/assets/web-view-runs-light.png` and `-dark.png`, are on the web view page and in the README. No run records its goal yet, so the goal line stays empty until the engine writes it.
+  **Copy** button, and **Stop** or **Run again**. `RunSummary` gains the optional `endedAt`, `stoppedAt` and `goal` (web
+  contract 1.12). Two real screenshots of the screen, taken in headless Chrome from invented runs, `docs/assets/web-view-runs-light.png` and `-dark.png`, are on the web view page and in the README. No run records its goal yet, so the goal line stays empty until the engine writes it.
 - **A new workflow from a goal in the web view** (minor; track `feature`; `specs/assistant-goal-first`). **New
   workflow** names a draft, the assistant asks what you want to achieve, and no file exists until **Save**, which never
   writes over one. The assistant stands beside the editor on a wide screen, the graph canvas can be expanded, and the

@@ -37,3 +37,11 @@ change, so a project with thousands of runs would still pay the full read; cappi
   to record it (a span attribute, which the spec classes as outside this change), so it is left for a follow-up spec.
 - **Run a workflow keeps opening the Run panel.** AC-14 says the button goes to the Workflows screen, but that screen has no
   Run action in this branch, so going there would remove the only way to start a run from the page.
+- **Run again and inputs.** The maintainer asked that a workflow declaring `inputs` opens the existing launch form, empty,
+  instead of starting at once. The page has no launch form: `WorkflowSummary` does not carry `inputs`, `StartRunRequest`
+  has no field for them, and the Run panel only confirms what a workflow will use before it starts. **Run again** therefore
+  goes through the same Run panel path as **Run**, which is the only path that exists. A launch form needs a contract change
+  (the workflow's inputs on `WorkflowSummary`, values on `StartRunRequest`), which `api-surface.md` does not allow in this
+  change, so it is left for its own spec.
+- **The header button.** **Run a workflow** keeps opening the Run panel for now. Once the Workflows screen change (#272)
+  has merged, it should link to the Workflows screen, as AC-14 says.
