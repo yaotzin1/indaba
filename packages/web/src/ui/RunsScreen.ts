@@ -331,7 +331,6 @@ function Strip(props: { readonly runs: readonly RunSummary[]; readonly now: numb
 export function RunsScreen(props: RunsScreenProps): ReactElement {
   const { client, clock, navigate, onFatal, onLive } = props;
   const [runs, setRuns] = useState<readonly RunSummary[] | undefined>(undefined);
-  const [panelOpen, setPanelOpen] = useState(false);
   const [rerun, setRerun] = useState<WorkflowSummary | undefined>(undefined);
   const [stopAsk, setStopAsk] = useState<RunSummary | undefined>(undefined);
   const [stopNote, setStopNote] = useState<
@@ -341,16 +340,11 @@ export function RunsScreen(props: RunsScreenProps): ReactElement {
   const [stoppable, setStoppable] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [filter, setFilter] = useState<RunFilter>(NO_FILTER);
   const [now, setNow] = useState(() => clock.now());
-  const opener = useRef<HTMLButtonElement | null>(null);
   const closePanel = useCallback(() => {
-    setPanelOpen(false);
     setRerun(undefined);
-    // Focus goes back where it was before the dialog opened.
-    opener.current?.focus();
   }, []);
   const openRun = useCallback(
     (runId: string) => {
-      setPanelOpen(false);
       setRerun(undefined);
       navigate({ name: 'run', runId, step: undefined });
     },
@@ -558,11 +552,9 @@ export function RunsScreen(props: RunsScreenProps): ReactElement {
           ? h(
               'button',
               {
-                ref: opener,
                 type: 'button',
                 className: 'primary',
-                'aria-haspopup': 'dialog',
-                onClick: () => setPanelOpen(true),
+                onClick: () => navigate({ name: 'workflows', showHidden: false }),
               },
               messages.runs.runWorkflow,
             )
@@ -579,7 +571,7 @@ export function RunsScreen(props: RunsScreenProps): ReactElement {
             },
             stopNote.text,
           ),
-      panelOpen || rerun !== undefined
+      rerun !== undefined
         ? h(RunPanel, {
             client,
             onClose: closePanel,

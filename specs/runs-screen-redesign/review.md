@@ -15,8 +15,8 @@ did not redo stages 1 to 5. `api-surface.md` was not changed.
 3. **Public surface and semver.** `RunSummary` gains three optional fields, which is a minor below 1.0, as
    `api-surface.md` classifies it. The server's contract version moves from 1.11.0 to 1.12.0 and the tests that assert it
    were updated. `summaryOf`, `filterRuns` and `durationMs` are in the private `@indaba/web`. Two deviations from the
-   specification are recorded in `plan.md`: `goal` is declared and rendered but no run records one, and **Run a workflow**
-   still opens the Run panel because the Workflows screen has no Run action in this branch.
+   specification are recorded in `plan.md`: `goal` is declared and rendered but no run records one, and **Run again** has
+   no launch form for a workflow with `inputs`, because the page has none. **Run a workflow** goes to the Workflows screen.
 4. **Security.** The goal and the step id are drawn as React text. The server runs `sanitize` over both, and the step id
    is also held to the step-id pattern before it is read. The run id is shown whole only in `title` and in the clipboard
    call. No path is added, and **Stop** and **Run again** reuse the existing origin checks and confirmations.

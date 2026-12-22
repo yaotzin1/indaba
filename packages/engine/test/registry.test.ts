@@ -90,6 +90,7 @@ describe('a scan (AC-04 to AC-07)', () => {
       'deep/a/b/c/review.workflow.ai.yaml': workflow('review'),
       'deep/a/b/c/d/too-deep.workflow.ai.yml': workflow('deep'),
       'node_modules/x.workflow.ai.yml': workflow('dep'),
+      '.stryker/tmp/sandbox/copy.workflow.ai.yml': workflow('sandbox'),
       '.indaba/workflow.ai.yml': workflow('default'),
       '.indaba/run-inputs/copy.workflow.ai.yml': workflow('copy'),
       'notes.yml': 'a: 1\n',

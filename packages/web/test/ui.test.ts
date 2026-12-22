@@ -12,7 +12,7 @@ import type {
   WorkflowSourceResponse,
 } from '@indaba/core';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
-import { createElement as h } from 'react';
+import { createElement as h, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ApiFailure,
@@ -27,6 +27,7 @@ import { buildGraph } from '../src/graph-model.js';
 import { App, type AppProps } from '../src/ui/App.js';
 import { NARROW, useMediaQuery } from '../src/ui/media.js';
 import { StepCard } from '../src/ui/RunGraph.js';
+import { RunPanel } from '../src/ui/RunPanel.js';
 import { StepPanel } from '../src/ui/StepPanel.js';
 import { attempt, liveRun, runner, step, T } from './fixtures.js';
 
@@ -910,6 +911,51 @@ describe('the graph on a phone (answer 5)', () => {
   });
 });
 
+/**
+ * The Run panel on its own, as the Workflows screen and the rows of the Runs screen open it: the header button of the
+ * Runs screen goes to the Workflows screen. Opening a run or the editor moves the address, as the App does.
+ */
+function PanelHarness(props: {
+  readonly client: FakeClient;
+  readonly closed: { count: number };
+  readonly edit: boolean;
+  readonly seen: boolean;
+}) {
+  const [seen, setSeen] = useState(props.seen);
+  const [fatal, setFatal] = useState<string | undefined>(undefined);
+  return h(
+    'div',
+    null,
+    h('a', { href: '#outside' }, 'Settings'),
+    fatal === undefined ? null : h('p', { role: 'alert' }, fatal),
+    h(RunPanel, {
+      client: props.client,
+      onClose: () => {
+        props.closed.count += 1;
+      },
+      onOpenRun: (runId: string) => window.history.pushState(null, '', `/runs/${runId}`),
+      onFatal: (failure) => setFatal(failure.kind === 'unreachable' ? 'The server stopped' : failure.kind),
+      noticeSeen: seen,
+      onNoticeSeen: () => setSeen(true),
+      pollMs: 5,
+      clock,
+      ...(props.edit
+        ? { onEdit: (id: string) => window.history.pushState(null, '', `/workflows/${id}`) }
+        : {}),
+    }),
+  );
+}
+
+async function openPanel(
+  client: FakeClient,
+  options: { readonly edit?: boolean; readonly seen?: boolean } = {},
+) {
+  window.history.replaceState(null, '', '/');
+  const closed = { count: 0 };
+  render(h(PanelHarness, { client, closed, edit: options.edit === true, seen: options.seen === true }));
+  return { closed, dialog: await screen.findByRole('dialog', { name: 'Run a workflow' }) };
+}
+
 describe('Run a workflow (T-16, AC-07, AC-13, AC-14)', () => {
   const VALID = {
     id: 'w1',
@@ -940,13 +986,6 @@ describe('Run a workflow (T-16, AC-07, AC-13, AC-14)', () => {
     return fakeClient({ runs: RUNS, workflows: { workflows: [VALID, BROKEN], truncated: false }, ...extra });
   }
 
-  async function openPanel(client: FakeClient) {
-    render(h(App, { ...appProps(client), pollMs: 5 }));
-    const button = await screen.findByRole('button', { name: 'Run a workflow' });
-    fireEvent.click(button);
-    return { button, dialog: await screen.findByRole('dialog', { name: 'Run a workflow' }) };
-  }
-
   it('offers no Run button and says read-only when the server starts no runs', async () => {
     render(h(App, appProps(fakeClient({ runs: RUNS }))));
     await screen.findByRole('grid');
@@ -957,8 +996,6 @@ describe('Run a workflow (T-16, AC-07, AC-13, AC-14)', () => {
   it('lists the workflows; one with problems cannot be run and says why', async () => {
     const client = runnable();
     const { dialog } = await openPanel(client);
-    expect(screen.queryByText('Read-only')).toBeNull();
-    expect(screen.getByText('Runs and stops')).toBeTruthy();
     const list = await within(dialog).findByRole('list', { name: 'Workflows found in the projects served' });
     expect(within(list).getByText('demo.workflow.ai.yml in shop')).toBeTruthy();
     const broken = within(dialog).getByRole('button', { name: 'Run broken' }) as HTMLButtonElement;
@@ -1015,12 +1052,19 @@ describe('Run a workflow (T-16, AC-07, AC-13, AC-14)', () => {
     expect(within(dialog).getByRole('button', { name: 'Run demo' })).toBeTruthy();
   });
 
-  it('closes on Escape and gives focus back to the button that opened it', async () => {
-    const { button, dialog } = await openPanel(runnable());
+  it('closes on Escape', async () => {
+    const { closed, dialog } = await openPanel(runnable());
     await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
     fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(closed.count).toBe(1);
+  });
+
+  it('goes from the Runs header to the Workflows screen, where each row has Run', async () => {
+    render(h(App, appProps(runnable())));
+    fireEvent.click(await screen.findByRole('button', { name: 'Run a workflow' }));
+    await screen.findByRole('heading', { name: 'Workflows', level: 2 });
+    expect(window.location.pathname).toBe('/workflows');
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(document.activeElement).toBe(button);
   });
 
   it('keeps focus inside the dialog', async () => {
@@ -1059,7 +1103,6 @@ describe('Run a workflow (T-16, AC-07, AC-13, AC-14)', () => {
     await within(dialog).findByRole('status');
     expect(within(dialog).getByText('Starting demo...')).toBeTruthy();
     await waitFor(() => expect(window.location.pathname).toBe('/runs/newer0000000000'));
-    expect(screen.queryByRole('dialog')).toBeNull();
     expect(client.starts).toEqual([{ workflowId: 'w1' }, { workflowId: 'w1', confirmedHash: HASH }]);
     expect(client.statuses.length).toBe(3);
   });
@@ -1309,19 +1352,18 @@ describe('Run a workflow (T-16, AC-07, AC-13, AC-14)', () => {
     const { dialog } = await openPanel(client);
     fireEvent.click(await within(dialog).findByRole('button', { name: 'Run demo' }));
     await within(dialog).findByText('Starting demo...');
-    fireEvent.keyDown(dialog, { key: 'Escape' });
-    fireEvent.click(screen.getByRole('button', { name: 'Run a workflow' }));
-    const again = await screen.findByRole('dialog');
-    await within(again).findByRole('button', { name: 'Run demo' });
-    expect(within(again).queryByText(/cancels them/)).toBeNull();
+    cleanup();
+    const again = await openPanel(runnable(), { seen: true });
+    await within(again.dialog).findByRole('button', { name: 'Run demo' });
+    expect(within(again.dialog).queryByText(/cancels them/)).toBeNull();
   });
 
   it('says so when no workflow was found, or the search stopped at its limit', async () => {
     const client = fakeClient({ runs: [], workflows: { workflows: [], truncated: true } });
     render(h(App, appProps(client)));
     expect(await screen.findByText(/Run a workflow from here, or start one in a terminal/)).toBeTruthy();
-    fireEvent.click(await screen.findByRole('button', { name: 'Run a workflow' }));
-    const dialog = await screen.findByRole('dialog');
+    cleanup();
+    const { dialog } = await openPanel(client);
     expect(await within(dialog).findByText(/No workflow file was found/)).toBeTruthy();
     expect(within(dialog).getByText(/the search stopped at its limit/)).toBeTruthy();
   });
@@ -1417,20 +1459,15 @@ describe('the source view (T-10, T-11, AC-09 to AC-13)', () => {
   const editor = async () => (await screen.findByLabelText('The workflow file')) as HTMLTextAreaElement;
 
   it('opens from Edit in the Run panel, by an address of its own', async () => {
-    const client = editable();
-    render(h(App, appProps(client)));
-    fireEvent.click(await screen.findByRole('button', { name: 'Run a workflow' }));
-    const dialog = await screen.findByRole('dialog');
+    const { dialog } = await openPanel(editable(), { edit: true });
     fireEvent.click(await within(dialog).findByRole('button', { name: 'Edit demo' }));
     expect(window.location.pathname).toBe('/workflows/w1');
-    expect(await screen.findByRole('heading', { name: 'Edit demo' })).toBeTruthy();
-    expect((await editor()).value).toBe(TEXT);
   });
 
   it('offers no Edit when the server does not open files', async () => {
-    render(h(App, appProps(fakeClient({ runs: RUNS, workflows: { workflows: [WF], truncated: false } }))));
-    fireEvent.click(await screen.findByRole('button', { name: 'Run a workflow' }));
-    const dialog = await screen.findByRole('dialog');
+    const { dialog } = await openPanel(
+      fakeClient({ runs: RUNS, workflows: { workflows: [WF], truncated: false } }),
+    );
     await within(dialog).findByRole('button', { name: 'Run demo' });
     expect(within(dialog).queryByRole('button', { name: 'Edit demo' })).toBeNull();
   });
@@ -1778,29 +1815,21 @@ describe('the source view and the Run panel when things go wrong (test gaps)', (
     client.startRun = async () => {
       throw gone;
     };
-    render(h(App, { ...appProps(client), pollMs: 5 }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Run a workflow' }));
-    fireEvent.click(
-      await within(await screen.findByRole('dialog')).findByRole('button', { name: 'Run demo' }),
-    );
+    const first = await openPanel(client);
+    fireEvent.click(await within(first.dialog).findByRole('button', { name: 'Run demo' }));
     expect((await screen.findByRole('alert')).textContent).toContain('The server stopped');
     cleanup();
     const asking = editable();
     asking.startStatus = async () => {
       throw gone;
     };
-    render(h(App, { ...appProps(asking), pollMs: 5 }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Run a workflow' }));
-    fireEvent.click(
-      await within(await screen.findByRole('dialog')).findByRole('button', { name: 'Run demo' }),
-    );
+    const second = await openPanel(asking);
+    fireEvent.click(await within(second.dialog).findByRole('button', { name: 'Run demo' }));
     expect((await screen.findByRole('alert')).textContent).toContain('The server stopped');
   });
 
   it('brings focus back into the dialog with Shift+Tab when it has gone outside', async () => {
-    render(h(App, { ...appProps(editable()), pollMs: 5 }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Run a workflow' }));
-    const dialog = await screen.findByRole('dialog');
+    const { dialog } = await openPanel(editable());
     await within(dialog).findByRole('button', { name: 'Run demo' });
     const outside = screen.getByRole('link', { name: 'Settings' });
     outside.focus();

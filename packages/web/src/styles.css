@@ -2252,6 +2252,159 @@ button.brick:hover:not(:disabled) {
   }
 }
 
+/* ---------- The Workflows screen (specs/workflows-screen-redesign) ---------- */
+body .gw-root.workflows-grid {
+  --gw-row-height: 60px;
+}
+.workflows-grid .gw-row {
+  cursor: default;
+}
+.name-cell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.row-path {
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.pill {
+  background: var(--pend-bg);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0 8px;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.pill.more {
+  color: var(--muted);
+}
+.row-actions {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.row-actions button,
+.row-menu button {
+  padding: 3px 10px;
+  font-size: 0.88rem;
+}
+.row-menu-list {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-item);
+  padding: 4px;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.2);
+}
+.row-menu-list button {
+  border: 0;
+  background: transparent;
+  text-align: start;
+  padding: 7px 10px;
+  border-radius: var(--r-chip);
+  font-size: 0.92rem;
+}
+.row-menu-list button:hover:not(:disabled),
+.row-menu-list button:focus-visible {
+  background: var(--brand-wash);
+}
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 10px 0;
+}
+.filter-search {
+  min-width: 220px;
+}
+.pill-group {
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.pill-group button[aria-pressed="true"] {
+  border-style: solid;
+  border-color: var(--brand);
+  background: var(--brand-wash);
+  color: var(--ink);
+}
+.filter-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.filter-tags {
+  position: relative;
+}
+.filter-tags summary {
+  cursor: pointer;
+  padding: 4px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-item);
+}
+.filter-tags fieldset {
+  position: absolute;
+  z-index: 20;
+  margin: 4px 0 0;
+  padding: 8px 12px;
+  max-height: 240px;
+  overflow: auto;
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-item);
+}
+.filter-tag {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.bulk-bar {
+  background: var(--brand-wash);
+  border: 1px solid var(--line);
+  border-radius: var(--r-item);
+  padding: 8px 12px;
+}
+.callout {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  border: 1px solid var(--line);
+  border-radius: var(--r-item);
+  padding: 10px 14px;
+  margin: 10px 0;
+  max-width: 78ch;
+}
+.callout.warn {
+  border-color: var(--brand);
+  border-left-width: 4px;
+  background: var(--brand-wash);
+}
+.callout p {
+  margin: 0 0 6px;
+}
+.callout-icon {
+  font-size: 1.2rem;
+  color: var(--brand);
+}
+
 /* ---------- The Runs screen: strip, filters, row actions (specs/runs-screen-redesign) ---------- */
 .strip {
   display: grid;
