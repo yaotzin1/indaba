@@ -23,6 +23,13 @@ Documentation: what the API, CLI and ACP connections can and cannot do (`docs/ru
   could continue from the step that stopped it: what a run must record, how the worktree and the board are restored,
   what happens to the side effects of steps that already completed, and the command, the HTTP resource and the trace
   link a resume would add. Nothing is implemented, so nothing a consumer installs changes.
+- **Graph view controls in the web view** (minor; track `feature`; `specs/graph-view-controls`). The Graph tab of the
+  workflow editor gains a **Layout** control (**Horizontal** or **Vertical**, kept in the browser only), a horizontal
+  layout that wraps a long chain into rows, a canvas toolbar (zoom from 25% to 200%, **Fit**, **Grid**, **Auto-layout**,
+  and the keys `+`, `-` and `0`), step cards with a type badge, a subtitle and a command pill, a thicker outline for the
+  selected step, and a **New** mark on the steps that the assistant's pending proposal would add. A failure route reads
+  "If verify_fixes fails: retry fix (up to 2 times)". The editor's link back leads to **Workflows** or **Runs**,
+  whichever the person came from. No published package, workflow field, command or event changes. Documentation: new screenshots of the editor's Graph tab, `docs/assets/web-view-editor-dark.png` and `web-view-editor-light.png`, shown in `docs/web-view.md`.
 - **The Workflows screen is easier to use with many files** (minor; track `feature`; `specs/workflows-screen-redesign`).
   Each row shows the path of its file under its name, tags as pills and a state badge. The list has pills for
   **All**, **Valid**, **Has errors** and **Hidden**, a project list, a tag list and a search that also finds a path. Every
