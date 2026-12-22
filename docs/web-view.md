@@ -261,6 +261,14 @@ result, the last cost, the last run and its state: **valid**, **invalid** (the f
 **missing**. The name opens the workflow. A long path is cut with an ellipsis and complete in its tooltip. Tags show as
 pills, three at most, and the rest of them are in the tooltip of the "+N" pill.
 
+<p align="center">
+  <picture>
+    <source srcset="assets/web-view-workflows-dark.png" media="(prefers-color-scheme: dark)">
+    <img src="assets/web-view-workflows-light.png" width="860" alt="The Workflows screen over a scratch project of 200 invented workflow files: a warning that the scan stopped at its limit, the filter bar, and rows that each show a name with the path of its file under it, tags as pills, a state badge and the Run, Edit and More buttons.">
+  </picture>
+</p>
+<p align="center"><sub>The Workflows screen in the light and dark themes, captured from the built web view over a scratch project of invented workflows (the scan limit warning is real: the project has more than 200 files).</sub></p>
+
 ### Filter and search
 
 Above the table, one of the state pills is on at a time: **All**, **Valid**, **Has errors** (invalid and missing) and
@@ -303,7 +311,7 @@ shown and unchecks the others.
 
 - **Scan again** looks at every folder now and says what changed. When a scan stops at its limit, a warning with the
   number of workflows found says that some files may be missing, and offers **Scan again** and **Import a folder** at once.
-  The scan does not enter `node_modules`, `.git` or `.stryker` (where a mutation-test run leaves copies of the whole project).
+  The scan does not enter `node_modules`, `.git`, `.stryker` or `.stryker-tmp` (where a mutation-test run leaves copies of the whole project).
 - **Import a folder** adds a folder to the places Indaba looks. Type its path once; Indaba shows the folder it leads to and
   how many workflow files it found there, and adds nothing until you say **Add this folder**. Adding a folder also
   means the page can run its workflows, each after the usual confirmation of what it uses. The folder joins the same list
@@ -342,10 +350,33 @@ The form is shown first when the file can be read as a workflow; otherwise the s
 
 ### As a graph
 
-- **The canvas** lays out the steps of your draft left to right (top to bottom below 640 px) using the same graph as a
-  run: solid arrows for `depends_on` ("waits for") and dashed red routes for `on_failure: retry_step`. Each card shows the
-  step's id, its runner or debate roles, its permission rule or command count, and whether it has problems or missing
-  references.
+<p align="center">
+  <picture>
+    <source srcset="assets/web-view-editor-dark.png" media="(prefers-color-scheme: dark)">
+    <img src="assets/web-view-editor-light.png" width="860" alt="The Graph tab of the workflow editor with the canvas expanded: a nine-step example workflow wrapped into two rows, each step card with its type badge, goal and command count, a dashed failure route under the steps, the canvas toolbar with Zoom, Fit, Grid and Auto-layout, the bricks on the left and the selected step's settings on the right.">
+  </picture>
+</p>
+<p align="center"><sub>The Graph tab with the canvas expanded, at 51% zoom, for an invented example workflow. Captured from the built web view in headless Chrome.</sub></p>
+
+- **The canvas** lays out the steps of your draft using the same graph as a run: solid arrows for `depends_on` ("waits
+  for") and dashed red routes for `on_failure: retry_step`, each labelled with a sentence such as "If verify_fixes fails:
+  retry fix (up to 2 times)", where the count is the step's `max_retries`. Each card shows the step's icon and id, a badge
+  with its type (**Agent**, **Shell**, **API**, **Control** or **Debate**), one line with its goal or else its role, its
+  runner or debate roles, and a pill with the number of commands for a step that has commands. The selected step has a
+  thick outline in the accent colour, and a step with problems keeps its problem marker.
+- **Layout** sits in the bar next to **Form**, **Graph** and **Source**, and shows while the **Graph** tab is open. Choose
+  **Horizontal** or **Vertical**. Horizontal runs left to right and wraps a long chain into rows of whole stages no wider
+  than 1,600 px, so that a workflow of fourteen steps is not one row to scroll; a route that joins two rows leaves the end
+  of its row and enters the start of the next one without crossing a card. Until you choose, the graph is horizontal on a
+  wide screen and vertical below 640 px; after you choose, your choice holds on every width. The choice is kept in this
+  browser only (local storage, under one key) and is never written to the workflow file.
+- **The canvas toolbar** has **Zoom out** and **Zoom in** with the current value (25% to 200% in steps of 25%), **Fit**
+  (the whole graph in view, never above 100%), **Grid** (shows or hides the dot grid; the choice is kept in this browser)
+  and **Auto-layout** (fits the graph and moves to its start). While the canvas has the focus, the keys `+`, `-` and `0`
+  zoom in, zoom out and fit. The connecting handles and dragging a brick onto the canvas work at every zoom.
+- **A proposal of the assistant** that is waiting for your answer shows the steps it would add on the canvas, dashed and
+  marked **New**, and lists them with the other steps. **Apply** makes them ordinary steps; discarding the proposal or
+  forgetting the conversation removes them. Nothing is added to your draft before you apply.
 - **Bricks** on the left add an **Agent step**, an **API step**, a **Shell step** or a **Debate**, or set what happens if
   the selected step fails (**Retry a step**, **Escalate**, **Fail**). Every brick works when clicked or activated with
   **Enter** or **Space**, and can also be dragged onto the canvas or onto a step card.

@@ -32,6 +32,11 @@ export interface AssistantPanelProps {
    */
   readonly onApply: (edits: readonly WorkflowEdit[], draft: string) => Promise<boolean>;
   readonly onClose: () => void;
+  /**
+   * Told the edits of the proposal that is waiting to be applied or rejected, and an empty list when there is none, so the
+   * canvas can mark the steps it would add (specs/graph-view-controls, AC-14).
+   */
+  readonly onPending?: (edits: readonly WorkflowEdit[]) => void;
   /** A workflow that is new: the message box asks for the goal (specs/assistant-goal-first). */
   readonly goal?: boolean;
 }
@@ -56,6 +61,8 @@ type Entry =
   | { readonly kind: 'you'; readonly text: string }
   | { readonly kind: 'note'; readonly text: string }
   | { readonly kind: 'turn'; readonly turn: AssistantTurnResponse; readonly draft: string };
+
+const NO_EDITS: readonly WorkflowEdit[] = [];
 
 const pathText = (path: readonly (string | number)[]): string => path.join('.');
 
@@ -532,6 +539,22 @@ export function AssistantPanel(props: AssistantPanelProps): ReactElement {
           h('p', null, m.offProblems(problems.length)),
           h('ul', null, ...problems.map((p, i) => h('li', { key: i }, p))),
         );
+
+  // The proposal that waits to be applied or rejected: the canvas draws the steps it adds as New.
+  const waiting = [...entries].reverse().find((e) => e.kind === 'turn');
+  const pendingEdits =
+    waiting?.kind === 'turn' && waiting.turn.reply.kind === 'proposal' ? waiting.turn.reply.edits : NO_EDITS;
+  const told = useRef(props.onPending);
+  told.current = props.onPending;
+  useEffect(() => {
+    told.current?.(pendingEdits);
+  }, [pendingEdits]);
+  useEffect(
+    () => () => {
+      told.current?.(NO_EDITS);
+    },
+    [],
+  );
 
   if (phase.kind === 'loading') {
     return h('section', { className: 'panel assistant', role: 'status' }, m.loading);

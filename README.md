@@ -177,6 +177,13 @@ rules for developing Indaba itself.
 </p>
 <p align="center"><sub>The Runs screen with invented workflows, captured in headless Chrome; the row under the pointer shows its <b>Copy</b> and <b>Run again</b> buttons.</sub></p>
 
+<p align="center">
+  <picture>
+    <source srcset="docs/assets/web-view-workflows-dark.png" media="(prefers-color-scheme: dark)">
+    <img src="docs/assets/web-view-workflows-light.png" width="760" alt="The Workflows screen over a scratch project of invented files: a warning that the scan stopped at its limit, filters, and rows with the path of each file, tags, a state badge and Run, Edit and More buttons.">
+  </picture>
+</p>
+
 A page on your own machine that lists your runs and follows one live: every step as a graph (including the ones that
 have not run yet), where a failure leads and how many retries are left, what each step did and printed, its tries, and
 the cost of each run and of each step, with anything unknown shown as unknown. It has light and dark themes, works with

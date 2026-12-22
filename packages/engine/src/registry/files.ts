@@ -24,10 +24,10 @@ export const DEFAULT_WORKFLOW = '.indaba/workflow.ai.yml';
 export const isWorkflowFileName = (name: string): boolean => /\.workflow\.ai\.ya?ml$/.test(name);
 
 /**
- * Folders the walk never enters: dependencies and history, both large, and `.stryker`, where a mutation-test run leaves
+ * Folders the walk never enters: dependencies and history, both large, and `.stryker` and `.stryker-tmp` (StrykerJS's own and default folders), where a mutation-test run leaves
  * copies of the whole project; none is a place for a workflow.
  */
-const SKIPPED = new Set(['node_modules', '.git', '.stryker']);
+const SKIPPED = new Set(['node_modules', '.git', '.stryker', '.stryker-tmp']);
 
 export interface WorkflowFile {
   readonly root: string;
@@ -70,7 +70,7 @@ export async function regularFileSize(file: string): Promise<number | undefined>
 
 /**
  * Lists the workflow files of each root: `*.workflow.ai.yml` and `*.workflow.ai.yaml` up to {@link SCAN_MAX_DEPTH}
- * folders down, and the default `.indaba/workflow.ai.yml`. No `node_modules`, no `.git`, no `.stryker`, no other `.indaba/` content
+ * folders down, and the default `.indaba/workflow.ai.yml`. No `node_modules`, no `.git`, no `.stryker`, no `.stryker-tmp`, no other `.indaba/` content
  * (worktrees and run copies live there), and no link is followed, to a folder or to a file.
  */
 export async function scanWorkflowFiles(roots: readonly string[]): Promise<WorkflowFileScan> {
