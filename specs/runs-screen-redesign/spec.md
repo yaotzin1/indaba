@@ -1,6 +1,6 @@
 # Specification: Runs screen redesign (summary strip, filters, step and duration, row actions)
 
-> **Status**: Draft
+> **Status**: Implemented (goal not recorded yet, see plan.md)
 > **Stage entry**: 1
 > **Semver impact**: minor (below 1.0): additive fields of the web contract and visible changes to the web view
 > **Parent**: [`specs/web-app`](../web-app/spec.md) and [`specs/web-app-actions`](../web-app-actions/spec.md). Where this file is silent, those rule.

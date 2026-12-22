@@ -2251,3 +2251,119 @@ button.brick:hover:not(:disabled) {
     z-index: 11;
   }
 }
+
+/* ---------- The Runs screen: strip, filters, row actions (specs/runs-screen-redesign) ---------- */
+.strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  margin: 14px 0;
+}
+.figure {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-item);
+}
+.figure-label {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.figure-value {
+  font-size: 1.4rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.figure.attention .figure-value {
+  color: var(--esc);
+}
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin: 0 0 12px;
+}
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+button.pill {
+  padding: 6px 12px;
+  border-radius: 999px;
+}
+button.pill[aria-pressed="true"] {
+  background: var(--brand-wash);
+  border-color: var(--brand);
+  color: var(--brand);
+}
+.filter-field select,
+.filter-search {
+  font: inherit;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-item);
+  padding: 8px 10px;
+}
+.filter-search {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.run-name,
+.run-state,
+.run-id {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+.run-id {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.run-goal {
+  max-width: 28ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.run-step {
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.ix-grid .mono {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+/* Hidden until the row is hovered or focused, but still in the tab order and read by a screen reader. */
+.ix-grid .row-actions,
+.ix-grid .copy-id {
+  opacity: 0;
+}
+.ix-grid .gw-row:hover .row-actions,
+.ix-grid .gw-row:hover .copy-id,
+.ix-grid .gw-row:focus-within .row-actions,
+.ix-grid .gw-row:focus-within .copy-id,
+.ix-grid .row-actions:focus-within,
+.ix-grid .copy-id:focus-visible {
+  opacity: 1;
+}
+button.row-action {
+  padding: 4px 10px;
+  font-size: 0.85rem;
+}
+@media (hover: none) {
+  .ix-grid .row-actions,
+  .ix-grid .copy-id {
+    opacity: 1;
+  }
+}

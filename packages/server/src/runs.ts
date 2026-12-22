@@ -89,7 +89,12 @@ export function snapshotOf(state: RunState): RunSnapshot {
 
 /** A run of the list, with the one text it carries cleaned. */
 export function summaryOf(run: RunSummary): RunSummary {
-  return { ...run, workflow: cleanOptional(run.workflow) };
+  return {
+    ...run,
+    workflow: cleanOptional(run.workflow),
+    ...(run.stoppedAt === undefined ? {} : { stoppedAt: clean(run.stoppedAt) }),
+    ...(run.goal === undefined ? {} : { goal: clean(run.goal) }),
+  };
 }
 
 /** The runs of the project roots, read from the trace files each one's engine writes. */

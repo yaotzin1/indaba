@@ -169,6 +169,14 @@ rules for developing Indaba itself.
   </picture>
 </p>
 
+<p align="center">
+  <picture>
+    <source srcset="docs/assets/web-view-runs-dark.png" media="(prefers-color-scheme: dark)">
+    <img src="docs/assets/web-view-runs-light.png" width="760" alt="The Runs screen: a strip with active runs, runs that need attention, the success rate and the cost of the last seven days, state pills, a workflow dropdown and a search box above a table with the workflow, state and step, start time, duration, cost and run id of each run.">
+  </picture>
+</p>
+<p align="center"><sub>The Runs screen, captured in Chrome from the runs of this repository's own development; some runs that ended without a recorded end still count as active.</sub></p>
+
 A page on your own machine that lists your runs and follows one live: every step as a graph (including the ones that
 have not run yet), where a failure leads and how many retries are left, what each step did and printed, its tries, and
 the cost of each run and of each step, with anything unknown shown as unknown. It has light and dark themes, works with
