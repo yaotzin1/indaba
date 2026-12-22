@@ -2141,11 +2141,11 @@ describe('the run page (specs/run-details-redesign)', () => {
       });
       render(h(App, { ...appProps(client, '/runs/r1'), pollMs: 5 }));
       await heading();
-      const rerun = (await screen.findByRole('button', { name: 'Re-run' })) as HTMLButtonElement;
-      await waitFor(() => expect(rerun.disabled).toBe(false));
-      expect(rerun.title).toBe('Starts the workflow again without the inputs of this run.');
-      expect(rerun.className).toBe('primary');
-      fireEvent.click(rerun);
+      const runAgain = (await screen.findByRole('button', { name: 'Run again' })) as HTMLButtonElement;
+      await waitFor(() => expect(runAgain.disabled).toBe(false));
+      expect(runAgain.title).toBe('Starts the workflow again. The inputs of earlier runs are not replayed.');
+      expect(runAgain.className).toBe('primary');
+      fireEvent.click(runAgain);
       await waitFor(() => expect(client.starts).toHaveLength(1));
       expect(client.starts[0]?.workflowId).toBe('w1');
       await waitFor(() => expect(window.location.pathname).toBe('/runs/newer0000000000'));
@@ -2159,9 +2159,9 @@ describe('the run page (specs/run-details-redesign)', () => {
       });
       render(h(App, appProps(client, '/runs/r1')));
       await heading();
-      const rerun = (await screen.findByRole('button', { name: 'Re-run' })) as HTMLButtonElement;
-      await waitFor(() => expect(rerun.disabled).toBe(false));
-      fireEvent.click(rerun);
+      const runAgain = (await screen.findByRole('button', { name: 'Run again' })) as HTMLButtonElement;
+      await waitFor(() => expect(runAgain.disabled).toBe(false));
+      fireEvent.click(runAgain);
       const dialog = await screen.findByRole('dialog');
       fireEvent.keyDown(dialog, { key: 'Escape' });
       expect(screen.queryByRole('dialog')).toBeNull();
@@ -2182,12 +2182,12 @@ describe('the run page (specs/run-details-redesign)', () => {
         registry({ ...PIPELINE, valid: false, problems: ['x'] }),
         'has problems',
       ],
-    ])('disables Re-run %s, and says why', async (_name, run, workflows, reason) => {
+    ])('disables Run again %s, and says why', async (_name, run, workflows, reason) => {
       render(h(App, appProps(fakeClient({ run, workflows }), '/runs/r1')));
       await heading();
-      const rerun = (await screen.findByRole('button', { name: 'Re-run' })) as HTMLButtonElement;
-      await waitFor(() => expect(rerun.title).toContain(reason));
-      expect(rerun.disabled).toBe(true);
+      const runAgain = (await screen.findByRole('button', { name: 'Run again' })) as HTMLButtonElement;
+      await waitFor(() => expect(runAgain.title).toContain(reason));
+      expect(runAgain.disabled).toBe(true);
     });
 
     it('picks the workflow whose last run is this run when several share a name', async () => {
@@ -2211,16 +2211,16 @@ describe('the run page (specs/run-details-redesign)', () => {
       expect(workflowOf([other], undefined, 'r1')).toBeUndefined();
     });
 
-    it('makes Stop run the primary action of a running run, and Re-run the primary one afterwards', async () => {
+    it('makes Stop run the primary action of a running run, and Run again the primary one afterwards', async () => {
       const client = fakeClient({ canStop: true, workflows: registry(PIPELINE) });
       render(h(App, appProps(client, '/runs/r1')));
       const stop = await screen.findByRole('button', { name: 'Stop the run of task-pipeline' });
       expect(stop.textContent).toBe('Stop run');
-      expect((screen.getByRole('button', { name: 'Re-run' }) as HTMLButtonElement).className).toBe('');
+      expect((screen.getByRole('button', { name: 'Run again' }) as HTMLButtonElement).className).toBe('');
       expect(screen.queryByRole('button', { name: /Resume/ })).toBeNull();
       act(() => client.push(liveRun({ status: 'failed', endedAt: T(31) })));
       await waitFor(() =>
-        expect((screen.getByRole('button', { name: 'Re-run' }) as HTMLButtonElement).className).toBe(
+        expect((screen.getByRole('button', { name: 'Run again' }) as HTMLButtonElement).className).toBe(
           'primary',
         ),
       );

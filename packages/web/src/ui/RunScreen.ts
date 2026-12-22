@@ -39,7 +39,7 @@ export interface RunScreenProps {
   readonly onLive: (state: StreamState) => void;
   /** Where the choice to collapse the graph is kept, in this browser only. */
   readonly store?: Store | undefined;
-  /** Whether this server starts runs and opens workflow files: without them Re-run and Edit are disabled with the reason. */
+  /** Whether this server starts runs and opens workflow files: without them Run again and Edit are disabled with the reason. */
   readonly canRun?: boolean;
   readonly canEdit?: boolean;
   readonly noticeSeen?: boolean;
@@ -270,10 +270,10 @@ export function RunScreen(props: RunScreenProps): ReactElement {
   const [stop, setStop] = useState<StopState>({ name: 'idle' });
   const [missing, setMissing] = useState(false);
   const [stream, setStream] = useState<StreamState>('connecting');
-  // The registry's entries, to find the workflow of this run for Edit and Re-run; undefined until asked or when unavailable.
+  // The registry's entries, to find the workflow of this run for Edit and Run again; undefined until asked or when unavailable.
   const [workflows, setWorkflows] = useState<readonly WorkflowSummary[] | undefined>(undefined);
   const [collapsed, setCollapsed] = useState(() => readGraphCollapsed(store));
-  const [rerunning, setRerunning] = useState(false);
+  const [again, setAgain] = useState(false);
 
   useEffect(() => {
     let current = true;
@@ -348,7 +348,7 @@ export function RunScreen(props: RunScreenProps): ReactElement {
       return !was;
     });
   }, [store]);
-  const closeRerun = useCallback(() => setRerunning(false), []);
+  const closeAgain = useCallback(() => setAgain(false), []);
   const openRun = useCallback(
     (id: string) => navigate({ name: 'run', runId: id, step: undefined }),
     [navigate],
@@ -416,13 +416,13 @@ export function RunScreen(props: RunScreenProps): ReactElement {
   const running = run.status === 'running';
   const editReason =
     props.canEdit !== true || workflow === undefined ? messages.run.editNotInRegistry : undefined;
-  const rerunReason = running
-    ? messages.run.rerunWhileRunning
+  const runAgainReason = running
+    ? messages.run.runAgainWhileRunning
     : props.canRun !== true || workflow === undefined
-      ? messages.run.rerunNotInRegistry
+      ? messages.run.runAgainNotInRegistry
       : workflow.valid
         ? undefined
-        : messages.run.rerunInvalid;
+        : messages.run.runAgainInvalid;
   const edit = h(
     'button',
     {
@@ -437,17 +437,17 @@ export function RunScreen(props: RunScreenProps): ReactElement {
     },
     messages.run.editWorkflow,
   );
-  const rerun = h(
+  const runAgain = h(
     'button',
     {
       type: 'button',
       className: running ? undefined : 'primary',
-      disabled: rerunReason !== undefined,
-      title: rerunReason ?? messages.run.rerunNoInputs,
+      disabled: runAgainReason !== undefined,
+      title: runAgainReason ?? messages.run.runAgainNoInputs,
       'aria-haspopup': 'dialog',
-      onClick: () => setRerunning(true),
+      onClick: () => setAgain(true),
     },
-    messages.run.rerun,
+    messages.run.runAgain,
   );
 
   return h(
@@ -462,7 +462,7 @@ export function RunScreen(props: RunScreenProps): ReactElement {
         'div',
         { className: 'run-actions' },
         edit,
-        rerun,
+        runAgain,
         stoppable || stop.name === 'refused'
           ? h(StopControl, { client, runId, name, onFatal, state: stop, setState: setStop })
           : null,
@@ -490,10 +490,10 @@ export function RunScreen(props: RunScreenProps): ReactElement {
         )
       : null,
     stream === 'reconnecting' ? h('p', { className: 'banner', role: 'status' }, messages.reconnecting) : null,
-    rerunning && workflow !== undefined
+    again && workflow !== undefined
       ? h(RunPanel, {
           client,
-          onClose: closeRerun,
+          onClose: closeAgain,
           onOpenRun: openRun,
           onFatal,
           noticeSeen: props.noticeSeen === true,

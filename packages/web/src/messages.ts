@@ -822,12 +822,12 @@ export const messages = {
     copyFailed: 'Could not copy',
     editWorkflow: 'Edit workflow',
     editNotInRegistry: 'This run’s workflow is not in the registry of this server, so it cannot be opened.',
-    rerun: 'Re-run',
-    rerunWhileRunning: 'This run is still running.',
-    rerunNotInRegistry:
+    runAgain: 'Run again',
+    runAgainWhileRunning: 'This run is still running.',
+    runAgainNotInRegistry:
       'This run’s workflow is not in the registry of this server, so it cannot be started again.',
-    rerunInvalid: 'This run’s workflow file has problems, so it cannot be started again.',
-    rerunNoInputs: 'Starts the workflow again without the inputs of this run.',
+    runAgainInvalid: 'This run’s workflow file has problems, so it cannot be started again.',
+    runAgainNoInputs: 'Starts the workflow again. The inputs of earlier runs are not replayed.',
     collapseGraph: 'Collapse graph',
     expandGraph: 'Expand graph',
     triesBadge: (n: number): string => `${n} tries`,

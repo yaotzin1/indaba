@@ -106,12 +106,13 @@ export function cutCommand(command: string, limit: number = COMMAND_CHARS): stri
 }
 
 /**
- * The commands of an attempt, in the order they started (AC-10). The page is given the name of the runner, not the text of
- * the command, so the name stands where the text would be.
+ * The commands of an attempt, in the order they started (AC-10). The text is the call's recorded label (a shell command's
+ * command line), or the runner's name when the trace recorded none.
  */
 export function commandRows(step: StepView, tab: AttemptTab | undefined): readonly CommandRow[] {
   return runnersOfAttempt(step, tab).map((runner, index): CommandRow => {
-    const full = runner.name;
+    // The command line the span recorded; the runner's name stands in for a trace that did not record one.
+    const full = runner.label ?? runner.name;
     return {
       spanId: runner.spanId,
       number: index + 1,

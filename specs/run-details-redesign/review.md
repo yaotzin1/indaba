@@ -4,9 +4,10 @@
 
 ## 1. Boundary and layering
 
-All changes are in `@indaba/web` (the page) and one change of `docs/` and `CHANGELOG.md`. The new `run-model.ts` is pure and
-imports only `@indaba/core` functions and the page's own modules; the layers test of the web package passes. Nothing in
-`@indaba/core`, the engine or the server changed.
+The changes are in `@indaba/web` (the page), `docs/` and `CHANGELOG.md`, plus the one approved optional field: `label` on
+`RunnerView` in `@indaba/core`, filled in `packages/engine/src/trace/view.ts` and cleaned again in `packages/server/src/runs.ts`.
+The new `run-model.ts` is pure and imports only `@indaba/core` functions and the page's own modules; the layers test of the
+web package passes.
 
 ## 2. Determinism and failure isolation
 
@@ -19,10 +20,10 @@ seconds.
 
 Minor, as `api-surface.md` states. No export of a published package, option, workflow field, event or span attribute
 changed; one browser-storage key (`indaba.run.graphCollapsed`) and one address parameter (`?view=graph` on a workflow
-address) were added. **Gap against the contract (C-03):** the trace keeps output per command (T-01, recorded in `plan.md`),
-so selecting a command needs no change, but the command's text is recorded only on the span (`indaba.label`) and is not in
-`RunnerView`. AC-10 asks for the text; the page shows the runner's name there. `api-surface.md` was not edited, as the rule
-requires.
+address) were added. **C-03 resolved:** the trace keeps output per command (T-01, recorded in `plan.md`), but the command's text was
+recorded only on the span (`indaba.label`). The maintainer approved one optional field, `RunnerView.label`, a minor change;
+`api-surface.md` and `spec.md` were amended first. `CONTRACT_VERSION` stays 1.11.0, the way `requestedModel` (#201) added an
+optional field of the same view without a bump, so this change does not depend on the order of the merges of #274.
 
 ## 4. Security
 
@@ -50,8 +51,18 @@ None added. The cost table and the step list no longer use `apsw-gridwright` (st
   git-worktree tests under load; `worktree-refs.test.ts` passed when run alone. No file of the engine changed.
 - `node scripts/check-workflow.mjs`, `node scripts/security-audit.mjs --source`, `node scripts/build-site.mjs --check`,
   `node scripts/sync-agent-docs.mjs --check` and `node --test scripts/*.test.mjs` pass.
-- Screenshots: `docs/assets/web-view-run-dark.png` and `web-view-run-light.png` were replaced by real captures of the built page (Chrome, 1130 by 1064 pixels, converted from the browser's JPEG to PNG); no image is drawn or generated. The README and `docs/web-view.md` alt text and caption were rewritten; `node scripts/build-site.mjs` wrote 36 pages. The Work graph images are of another screen and were not touched.
-- Real browser (T-08, partly done): the built page was served with `scripts/try-ui.mjs --demo` and opened in Chrome in the
+- Screenshots: `docs/assets/web-view-run-dark.png` and `web-view-run-light.png` are real captures of the built page from the demo run, taken with headless Chrome over the DevTools protocol (1280 by 1140 pixels, PNG, no mouse pointer).; no image is drawn or generated. The README and `docs/web-view.md` alt text and caption were rewritten; `node scripts/build-site.mjs` wrote 36 pages. The Work graph images are of another screen and were not touched.
+- Real browser, second pass (2026-12-22, demo run, `scripts/try-ui.mjs --demo`): **checked** in the light theme the page, the
+  tries as tabs (ArrowLeft moved the selection and the output), search (1 of 2, Enter moves to the next, 0 of 0 for no match),
+  the **Expand** dialog (focus moves in, Escape closes it and returns focus), widths of 1280, 760 and 420 px in both themes
+  (no horizontal overflow of the page at any of them), and the sticky column in a window 420 px high (it stays inside the
+  window and scrolls inside itself). The command table shows the recorded command with the runner beside it. **Found, not
+  fixed:** at 420 px the dashed retry label "If fails: retry (up to 2 times)" is cut by the graph card's edge (the graph can be
+  panned). **Not checked in a browser:** a long failing run with several tries, and a cost card with a partial cost (both
+  covered by jsdom tests only; the demo has one retry and no model calls), keyboard use of the Tab key through the whole page,
+  and a window resized by the operating system (the Chrome extension's window resize did not change the viewport, so widths
+  were set by device emulation).
+- Real browser (T-08, first pass, partly done): the built page was served with `scripts/try-ui.mjs --demo` and opened in Chrome in the
   dark theme at one window size. Checked by eye and by script: the header actions, **Copy**, the graph at the height of
   its rows with the dashed retry label, the badges in the step list, the output box, the sticky `position` of the right
   column. Not checked in a browser: the light theme, a long failing run, narrow widths, the **Expand** dialog, scrolling of
@@ -59,8 +70,9 @@ None added. The cost table and the step list no longer use `apsw-gridwright` (st
 
 ## Known gaps
 
-- AC-10: the text of a command (see section 3). It needs an optional `label` on `RunnerView`, filled from `indaba.label` in
-  `packages/engine/src/trace/view.ts`; the contract must be amended at stage 3 first.
-- The browser checks listed in section 7.
-- **Re-run** finds the workflow in the registry by its name (the run's own entry wins a tie), because a run records the
+- **Run again** with a workflow that declares inputs cannot open an inputs form: the page has none yet ("Not there yet" in
+  `docs/web-view.md`), and the start request carries no inputs. It uses the start panel, and its tooltip says earlier inputs
+  are not replayed.
+- The retry label is cut at 420 px, and the browser checks listed as not done in section 7.
+- **Run again** finds the workflow in the registry by its name (the run's own entry wins a tie), because a run records the
   name and not the file.

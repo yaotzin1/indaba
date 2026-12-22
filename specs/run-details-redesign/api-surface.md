@@ -7,13 +7,16 @@
 **minor** (below 1.0).
 
 Reasoning: the page of a run changes for the person who uses it. No published export, HTTP resource, CLI option, workflow
-field, event or span attribute changes, unless task T-01 finds that the trace does not keep output per command (C-03). In
-that case a field of the run view in `@indaba/core` is added as optional, which is still a minor, and this file is updated
-at stage 3 before any code.
+field, event or span attribute changes. Task T-01 found that the trace keeps output per command but not the command text
+(C-03), so one optional field of the run view in `@indaba/core` is added, which is still a minor; the maintainer approved
+it at stage 3.
 
 ## Public symbols added
 
-None in a published package. Inside `@indaba/web` (private), pure and tested: `attemptsOf`, `commandRows`, `costShares`,
+One optional field in the web contract of `@indaba/core`: `RunnerView.label?: string | undefined`, the call's recorded
+label (`indaba.label`: a shell command's command line), redacted by the engine, cleaned and cut at 200 characters, and
+untrusted, so a view draws it as text only. Absent in a trace that did not record it. `CONTRACT_VERSION` stays as it is,
+the way `requestedModel` was added in #201. Inside `@indaba/web` (private), pure and tested: `attemptsOf`, `commandRows`, `costShares`,
 `failurePolicySentence`, `visibleOutput`, and a `OutputViewer` component.
 
 ## Public symbols changed
@@ -28,7 +31,7 @@ None.
 
 | Surface | Name | Change |
 | :--- | :--- | :--- |
-| workflow file, CLI, HTTP, events, spans | all | none (C-03 may add one optional field) |
+| workflow file, CLI, HTTP, events, spans | all | none (C-03 adds one optional field to the run view; no span attribute changes, `indaba.label` already exists) |
 | browser storage | graph collapsed | one new key with a boolean |
 
 ## Defaults introduced or changed

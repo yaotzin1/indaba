@@ -10,7 +10,7 @@ also lists and organises the workflows Indaba knows (the Workflows screen) and c
 <p align="center">
   <picture>
     <source srcset="assets/web-view-run-dark.png" media="(prefers-color-scheme: dark)">
-    <img src="assets/web-view-run-light.png" width="860" alt="The Run screen of a run with a retry: the header with Edit workflow and Re-run, four steps as a graph with the dashed retry route from verify back to code, the selected step with its tries as tabs, its command table and bounded output, and the step list and cost in a column on the right.">
+    <img src="assets/web-view-run-light.png" width="860" alt="The Run screen of a run with a retry: the header with Edit workflow and Run again, four steps as a graph with the dashed retry route from verify back to code, the selected step with its tries as tabs, its command table and bounded output, and the step list and cost in a column on the right.">
   </picture>
 </p>
 <p align="center"><sub>The Run screen of a finished run whose <code>verify</code> step failed once and then passed.</sub></p>
@@ -124,11 +124,11 @@ says **Could not copy** for three seconds. The actions are beside the name:
 
 - **Edit workflow** opens the workflow on the **Graph** tab of the editor. It is disabled, with the reason in its tooltip,
   when this server's registry does not have the file or does not open files.
-- **Re-run** starts the workflow again, through the same questions as **Run a workflow** (what it needs, what it will use).
-  It does not carry the inputs of this run. It is disabled
+- **Run again** starts the workflow again, through the same questions as **Run a workflow** (what it needs, what it will use).
+  It does not replay the inputs of earlier runs, and its tooltip says so. The page has no form for a workflow's inputs yet; once it has one, **Run again** will open it empty for a workflow that declares inputs. It is disabled
   while the run is running, and when the workflow is not in the registry or has problems.
 - **Stop run** is the main button while a run that this page started is running (see "Run and Stop"). Once the run has
-  ended, **Re-run** is the main button. There is no **Resume**: Indaba cannot continue a run from a step.
+  ended, **Run again** is the main button. There is no **Resume**: Indaba cannot continue a run from a step.
 
 | Part | Shows |
 | :--- | :--- |
@@ -146,10 +146,9 @@ and its state in words. The page opens on the latest try, or on the try that fai
 badly and the latest ended well. Only the shown try's commands and output are on the page. The arrow keys move between
 the tabs, and `Home` and `End` jump to the first and the last.
 
-**What happened** lists the commands of the shown try: their number, the runner, the exit code (`✓ 0` for success and
+**What happened** lists the commands of the shown try: their number, the command (the first line of its text cut at 80 characters, with the whole text as the tooltip), the runner, the exit code (`✓ 0` for success and
 `✗ 2` for a failure, with the digit, so colour is not the only sign) and the time. Selecting a command scrolls the output
-to where that command's output begins. The text of a command is not recorded in the run yet, so the runner's name stands
-where the text will be.
+to where that command's output begins. A call whose span recorded no text shows the runner's name in its place.
 
 **Output** is in a box that is at most 560 px tall and scrolls inside itself. Its toolbar has:
 

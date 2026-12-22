@@ -40,9 +40,12 @@ reads a long log. From the page a person can only read: to try again or to edit 
   whole id. A running run's duration counts up in the page, once a second, and stops when the tab is hidden.
 - [ ] AC-02. **Edit workflow** opens the workflow on the Graph tab of the editor when the registry has the file and it is
   readable; otherwise it is disabled with the reason in its `title`.
-- [ ] AC-03. **Re-run** starts the workflow again through the existing start action with its confirmations. It is disabled
+- [ ] AC-03. **Run again** starts the workflow again through the existing start action with its confirmations. It is disabled
   while the run is running, and when the workflow is not in the registry or is invalid. It does not carry the inputs of this
-  run (C-01).
+  run (C-01). Its `title` says so: "Starts the workflow again. The inputs of earlier runs are not replayed." When the
+  page has a form for a workflow's inputs, **Run again** opens that form empty for a workflow that declares `inputs`
+  instead of starting at once. The page has no such form yet (`docs/web-view.md`, "Not there yet"), so today it goes
+  through the same start panel as **Run**; no test of the form is possible until it exists.
 - [ ] AC-04. For a running run the primary button is **Stop run**, with the rule of `web-app-actions` (only a run the server
   started). **Resume from a step** is not offered (C-02).
 
@@ -91,12 +94,13 @@ reads a long log. From the page a person can only read: to try again or to edit 
   an **(i)** button, reachable by keyboard, explains in words why it is partial or unknown (how many calls have no price);
   then **Model calls** and the runners. A table lists step, calls, tokens and cost with a bar for each step's share of the
   known total. A step whose cost is unknown shows "unknown" and no bar, never zero. The share is of the known costs, and
-  the card says so.
+  the card says so. The card has no **Budget** row: the old row held the fixed words "no limit" and no data of the contract
+  stood behind it, so it is removed, and a test proves the page never draws it.
 - [ ] AC-18. New texts are in `messages.ts`. The themes work, every control has a name, a focus ring and a keyboard path.
 
 ## 4. Non-goals
 
-- **Resume from a step**, and re-run with the same inputs (C-01, C-02): engine capabilities that do not exist.
+- **Resume from a step**, and running again with the same inputs (C-01, C-02): engine capabilities that do not exist.
 - Editing a run, deleting a run, comparing two runs, streaming a log line by line beyond what the page does today.
 - A change to the trace format beyond C-03.
 
@@ -108,7 +112,7 @@ reads a long log. From the page a person can only read: to try again or to edit 
 | a step has no recorded commands | "No commands were recorded for this step." |
 | output is very large | the box holds the first `MAX_OUTPUT_LINES` (5,000) lines and says how many were not shown; **Copy** still copies the whole text the server sent |
 | the clipboard is refused | the **Copy** button says "Could not copy" for three seconds |
-| **Stop** or **Re-run** is refused | the message of the existing action |
+| **Stop** or **Run again** is refused | the message of the existing action |
 | the sticky column is taller than the screen | it scrolls inside itself |
 
 ## 6. Security and data handling
@@ -125,10 +129,14 @@ web contract only for C-03.
 
 ## 8. Clarifications
 
-- **C-01. Proposed.** **Re-run** is **Run** again. The inputs of a run are not stored in a form the page can resubmit.
+- **C-01. Proposed.** **Run again** is **Run** again. The inputs of a run are not stored in a form the page can resubmit.
 - **C-02.** **Resume from a step** needs the engine to continue a run from a step with its earlier outputs; nothing like
-  it exists. The brief's primary button is therefore **Stop run** for a running run and **Re-run** otherwise.
-- **C-03. Proposed, to verify in stage 3.** Per-command output: if the trace stores each command's output on its own span,
+  it exists. The brief's primary button is therefore **Stop run** for a running run and **Run again** otherwise.
+- **C-03. Decided at stage 3.** The command text: the span records it as the redacted `indaba.label`, but `RunnerView` did
+  not carry it. The maintainer approved one optional field, `label?: string | undefined` on `RunnerView` (a minor, additive;
+  `CONTRACT_VERSION` is not raised, as for `requestedModel` in #201). The engine fills it from `indaba.label`, cleaned like
+  other trace text and cut at 200 characters; the page draws it as text only, the first line cut at 80 characters with the
+  whole text in the row's `title`, and falls back to the runner's name when the span has none. Per-command output: if the trace stores each command's output on its own span,
   selecting a command jumps to it. If not, the contract is unchanged and the row only selects. The check is the first task.
 - **C-04.** The "Estimated based on partial model tokens" note of the screenshot is shown only when the cost is partial, in
   the words of AC-17, and is never a number the page made up (`no-invented-numbers`).

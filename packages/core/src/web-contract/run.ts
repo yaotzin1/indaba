@@ -31,6 +31,12 @@ export interface RunSummary {
 export interface RunnerView {
   readonly spanId: string;
   readonly name: string;
+  /**
+   * What the call was asked to do, as the span recorded it (`indaba.label`): for a shell command its command line, for an
+   * agent call the runner's name. Redacted by the engine, cleaned and cut at 200 characters, and still untrusted, so a view
+   * draws it as text only. Absent in a trace that did not record it.
+   */
+  readonly label?: string | undefined;
   /** `invoke_agent` for an agent, `execute_tool` for a shell command. */
   readonly operation: string;
   readonly status: 'running' | 'ok' | 'error';

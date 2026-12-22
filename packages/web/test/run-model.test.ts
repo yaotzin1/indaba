@@ -66,6 +66,7 @@ describe('the commands of an attempt (AC-10)', () => {
       runner({
         spanId: 'x1',
         name: 'shell',
+        label: 'pnpm test --run\nsecond line',
         operation: 'execute_tool',
         startedAt: T(1),
         endedAt: T(3),
@@ -106,6 +107,15 @@ describe('the commands of an attempt (AC-10)', () => {
       [1, 'ok', 0, 5000],
       [2, 'unknown', undefined, undefined],
     ]);
+  });
+
+  it('shows the recorded label as the command, and the runner name when there is none', () => {
+    const [first, second] = attemptsOf(calls).tabs;
+    const [row] = commandRows(calls, first);
+    expect(row?.text).toBe('pnpm test --run …');
+    expect(row?.full).toBe('pnpm test --run\nsecond line');
+    expect(row?.runner).toBe('shell');
+    expect(commandRows(calls, second)[0]).toMatchObject({ text: 'shell', full: 'shell', runner: 'shell' });
   });
 
   it('cuts a command to its first line and 80 characters, and keeps the whole text', () => {

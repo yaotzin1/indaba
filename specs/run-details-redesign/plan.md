@@ -29,5 +29,6 @@ Read on 181 trace files of this repository (`.indaba/traces`, 18,793 output reco
 - **Command text: recorded but not in the view.** The `execute_tool` span carries the redacted command in
   `indaba.label` (for example `pnpm install --frozen-lockfile --prefer-offline`), but `RunnerView` has no field for it, so
   the page cannot show it. AC-10 asks for the command text. The contract in `api-surface.md` is immutable during
-  implementation, so the page shows the runner name where the text would be and the gap is reported for stage 3: an
-  optional `label?: string | undefined` on `RunnerView`, filled from `indaba.label` in `packages/engine/src/trace/view.ts`.
+  implementation, so the page showed the runner name where the text would be and the gap was reported for stage 3. **Resolved
+  at stage 3 (maintainer approval):** an optional `label?: string | undefined` on `RunnerView`, filled from `indaba.label`
+  in `packages/engine/src/trace/view.ts`, cleaned and cut at 200 characters, drawn by the page as the command preview.
