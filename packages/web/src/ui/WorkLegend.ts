@@ -1,7 +1,7 @@
 /** The one-line legend of the Graph picture and the popover that lists its keys (specs/work-graph-screen-redesign, AC-02). */
 import { createElement as h, type KeyboardEvent, type ReactElement, useRef, useState } from 'react';
 import { messages } from '../messages.js';
-import type { ColourMode } from '../view-settings.js';
+import type { ColourMode } from '../work-view-settings.js';
 
 function swatch(className: string): ReactElement {
   return h(

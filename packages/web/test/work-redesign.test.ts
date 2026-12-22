@@ -12,7 +12,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Client } from '../src/client.js';
 import { messages } from '../src/messages.js';
 import { WorkScreen } from '../src/ui/WorkScreen.js';
-import { readAllLines, readColourMode, saveAllLines, saveColourMode } from '../src/view-settings.js';
 import {
   activitySteps,
   arcPath,
@@ -25,6 +24,7 @@ import {
   paintOf,
   wedgePath,
 } from '../src/work-model.js';
+import { readAllLines, readColourMode, saveAllLines, saveColourMode } from '../src/work-view-settings.js';
 
 const layout = vi.hoisted(() => vi.fn());
 vi.mock('@indaba/core', async (original) => ({

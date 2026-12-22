@@ -7,8 +7,6 @@ import {
 import { createElement as h, type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiFailure, type Client, type Failure } from '../client.js';
 import { messages } from '../messages.js';
-import type { ColourMode } from '../view-settings.js';
-import { readAllLines, readColourMode, saveAllLines, saveColourMode } from '../view-settings.js';
 import {
   ALL_TIME,
   coupledFeatures,
@@ -25,6 +23,8 @@ import {
   withHandMade,
 } from '../work-model.js';
 import { rulesMessages } from '../work-rules-messages.js';
+import type { ColourMode } from '../work-view-settings.js';
+import { readAllLines, readColourMode, saveAllLines, saveColourMode } from '../work-view-settings.js';
 import type { Navigate } from './router.js';
 import { WorkCanvas } from './WorkCanvas.js';
 import { WorkDetails } from './WorkDetails.js';

@@ -446,6 +446,21 @@ describe('the source view helpers', () => {
     expect(parseRoute('/workflows/abc123', '')).toEqual({ name: 'workflow', workflowId: 'abc123' });
     expect(parseRoute('/workflows/a%2Fb', '')).toEqual({ name: 'missing' });
     expect(hrefOf({ name: 'workflow', workflowId: 'abc' })).toBe('/workflows/abc');
+    expect(parseRoute('/workflows/abc123', '?view=graph')).toEqual({
+      name: 'workflow',
+      workflowId: 'abc123',
+      view: 'graph',
+    });
+    expect(parseRoute('/workflows/abc123', '?view=source')).toEqual({
+      name: 'workflow',
+      workflowId: 'abc123',
+      view: 'source',
+    });
+    expect(parseRoute('/workflows/abc123', '?view=other')).toEqual({
+      name: 'workflow',
+      workflowId: 'abc123',
+    });
+    expect(hrefOf({ name: 'workflow', workflowId: 'abc', view: 'graph' })).toBe('/workflows/abc?view=graph');
   });
 });
 
@@ -579,7 +594,7 @@ describe('the graph of a workflow draft (step 3c)', () => {
       ariaLabel: 'implement, claude-code, writes src/**, has problems. Edit step.',
     });
     expect(flow.edges.find((e) => e.className === 'failure')?.label).toBe(
-      'if verify fails: run implement again, up to 2',
+      'If verify fails: retry implement (up to 2 times)',
     );
 
     const tb = buildWorkflowGraph(draft, [], 'TB');

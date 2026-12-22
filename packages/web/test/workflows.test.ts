@@ -240,7 +240,7 @@ function fake(initial: readonly RegistryEntryView[], options: { unavailable?: bo
 
 function screenFor(
   client: Client,
-  over: { showHidden?: boolean; canOpen?: boolean; navigate?: () => void } = {},
+  over: { showHidden?: boolean; canOpen?: boolean; canRun?: boolean; navigate?: () => void } = {},
 ) {
   const navigate = over.navigate ?? vi.fn();
   const failures: unknown[] = [];
@@ -252,6 +252,7 @@ function screenFor(
       onFatal: (failure) => failures.push(failure),
       showHidden: over.showHidden ?? false,
       canOpen: over.canOpen ?? true,
+      canRun: over.canRun ?? false,
     }),
   );
   return { navigate, failures, view };
@@ -264,9 +265,15 @@ const rowOf = (name: string): HTMLElement => {
   }
   return row;
 };
-const select = async (name: string): Promise<void> => {
-  fireEvent.click(within(rowOf(name)).getByRole('checkbox'));
-  await screen.findByText(`Selected: ${name}`);
+const check = (name: string): void => {
+  fireEvent.click(within(rowOf(name)).getByRole('checkbox', { name: `Select ${name}` }));
+};
+const openMenu = (name: string): void => {
+  fireEvent.click(within(rowOf(name)).getByRole('button', { name: `More actions for ${name}` }));
+};
+const menuItem = async (name: string, item: string): Promise<void> => {
+  openMenu(name);
+  fireEvent.click(await screen.findByRole('menuitem', { name: item }));
 };
 const ready = async (): Promise<void> => {
   await screen.findByRole('grid', { name: 'Workflows in your folders' });
@@ -302,19 +309,21 @@ describe('the list', () => {
     expect(within(rowOf('site')).queryByRole('link')).toBeNull();
   });
 
-  it('leaves hidden entries out and counts them; Show hidden is a change of address', async () => {
+  it('leaves hidden entries out of All; the Hidden pill shows them and changes the address', async () => {
     const { navigate } = screenFor(fake([SITE, SECRET]));
     await ready();
     expect(screen.queryByText('secret')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Show hidden (1)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hidden' }));
     expect(navigate).toHaveBeenCalledWith({ name: 'workflows', showHidden: true }, { replace: true });
+    expect(await screen.findByText('secret')).toBeDefined();
+    expect(screen.queryByText('site')).toBeNull();
   });
 
   it('shows hidden entries, marked, when the address asks for them', async () => {
     screenFor(fake([SITE, SECRET]), { showHidden: true });
     await ready();
     expect(within(rowOf('secret')).getByText('(hidden)')).toBeDefined();
-    expect(screen.getByRole('button', { name: 'Show hidden (1)' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Hidden' }).getAttribute('aria-pressed')).toBe('true');
   });
 
   it('says so when there is nothing, and when the server has no list', async () => {
@@ -347,23 +356,24 @@ describe('the list', () => {
 });
 
 describe('acting on one workflow', () => {
-  it('offers the actions only for a selected workflow, and names it', async () => {
+  it('offers every action on the row itself, with no selection first', async () => {
     screenFor(fake([SITE, DOCS]));
     await ready();
-    expect(screen.getByText('Select a workflow to act on it.')).toBeDefined();
-    expect(screen.queryByRole('button', { name: 'Edit details' })).toBeNull();
-    await select('docs');
-    for (const name of ['Edit details', 'Hide', 'Copy to another project', 'Remove from the list']) {
-      expect(screen.getByRole('button', { name })).toBeDefined();
-    }
+    expect(screen.queryByText('Select a workflow to act on it.')).toBeNull();
+    openMenu('docs');
+    const menu = await screen.findByRole('menu', { name: 'More actions for docs' });
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent),
+    ).toEqual(['View source', 'Duplicate', 'Edit metadata', 'Hide from list', 'Remove from the list']);
   });
 
   it('hides and shows with one press, announcing it', async () => {
     const client = fake([SITE]);
     screenFor(client);
     await ready();
-    await select('site');
-    fireEvent.click(screen.getByRole('button', { name: 'Hide' }));
+    await menuItem('site', 'Hide from list');
     await waitFor(() => expect(client.calls.annotate).toEqual([{ id: SITE.id, request: { hidden: true } }]));
     await waitFor(() =>
       expect(screen.getByRole('status', { name: '' }).textContent).toContain('site is hidden'),
@@ -376,8 +386,7 @@ describe('acting on one workflow', () => {
     const client = fake([SECRET]);
     screenFor(client, { showHidden: true });
     await ready();
-    await select('secret');
-    fireEvent.click(screen.getByRole('button', { name: 'Show' }));
+    await menuItem('secret', 'Show in list');
     await waitFor(() =>
       expect(client.calls.annotate).toEqual([{ id: SECRET.id, request: { hidden: false } }]),
     );
@@ -388,8 +397,7 @@ describe('acting on one workflow', () => {
     client.next.annotate = { kind: 'refused', code: 'store_failed' };
     screenFor(client);
     await ready();
-    await select('site');
-    fireEvent.click(screen.getByRole('button', { name: 'Hide' }));
+    await menuItem('site', 'Hide from list');
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('The list could not be saved.');
     expect(alert.textContent).toContain('Check that the folder can be written to');
@@ -400,10 +408,9 @@ describe('acting on one workflow', () => {
     const client = fake([SITE]);
     screenFor(client);
     await ready();
-    await select('site');
     client.entries = [];
     const before = client.calls.lists;
-    fireEvent.click(screen.getByRole('button', { name: 'Hide' }));
+    await menuItem('site', 'Hide from list');
     await waitFor(() => expect(client.calls.lists).toBeGreaterThan(before));
     expect((await screen.findByRole('alert')).textContent).toContain('no longer in the list');
   });
@@ -414,8 +421,7 @@ describe('Edit details', () => {
     const client = fake([DOCS]);
     screenFor(client);
     await ready();
-    await select('docs');
-    fireEvent.click(screen.getByRole('button', { name: 'Edit details' }));
+    await menuItem('docs', 'Edit metadata');
     const dialog = await screen.findByRole('dialog', { name: 'Details of docs' });
     fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Weekly docs' } });
     fireEvent.change(within(dialog).getByLabelText('Tags'), { target: { value: 'weekly, team' } });
@@ -434,8 +440,7 @@ describe('Edit details', () => {
     const client = fake([DOCS]);
     screenFor(client);
     await ready();
-    await select('docs');
-    fireEvent.click(screen.getByRole('button', { name: 'Edit details' }));
+    await menuItem('docs', 'Edit metadata');
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: '  ' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
@@ -446,8 +451,7 @@ describe('Edit details', () => {
     const client = fake([DOCS]);
     screenFor(client);
     await ready();
-    await select('docs');
-    fireEvent.click(screen.getByRole('button', { name: 'Edit details' }));
+    await menuItem('docs', 'Edit metadata');
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     expect(within(dialog).getByText('Nothing changed.')).toBeDefined();
@@ -462,8 +466,7 @@ describe('Edit details', () => {
     client.next.annotate = { kind: 'refused', code: 'invalid_request' };
     screenFor(client);
     await ready();
-    await select('docs');
-    fireEvent.click(screen.getByRole('button', { name: 'Edit details' }));
+    await menuItem('docs', 'Edit metadata');
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'x' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
@@ -474,10 +477,8 @@ describe('Edit details', () => {
   it('closes on Escape and gives focus back to the button that opened it', async () => {
     screenFor(fake([DOCS]));
     await ready();
-    await select('docs');
-    const opener = screen.getByRole('button', { name: 'Edit details' });
-    opener.focus();
-    fireEvent.click(opener);
+    const opener = within(rowOf('docs')).getByRole('button', { name: 'More actions for docs' });
+    await menuItem('docs', 'Edit metadata');
     const dialog = await screen.findByRole('dialog');
     expect(document.activeElement?.textContent).toBe('Details of docs');
     fireEvent.keyDown(dialog, { key: 'Escape' });
@@ -490,8 +491,7 @@ describe('a dialog keeps focus inside', () => {
   it('moves from the last control to the first on Tab, and back on Shift+Tab', async () => {
     screenFor(fake([DOCS]));
     await ready();
-    await select('docs');
-    fireEvent.click(screen.getByRole('button', { name: 'Edit details' }));
+    await menuItem('docs', 'Edit metadata');
     const dialog = await screen.findByRole('dialog');
     const buttons = within(dialog).getAllByRole('button');
     const first = within(dialog).getByRole('button', { name: 'Close' });
@@ -513,8 +513,7 @@ describe('Copy to another project', () => {
     const client = fake([SITE]);
     const { navigate } = screenFor(client);
     await ready();
-    await select('site');
-    fireEvent.click(screen.getByRole('button', { name: 'Copy to another project' }));
+    await menuItem('site', 'Duplicate');
     const dialog = await screen.findByRole('dialog', { name: 'Copy site to another project' });
     // The folder the original is not in comes first.
     expect((within(dialog).getByLabelText('Copy into') as HTMLSelectElement).value).toBe(SHOP);
@@ -536,8 +535,7 @@ describe('Copy to another project', () => {
     const client = fake([SITE]);
     screenFor(client);
     await ready();
-    await select('site');
-    fireEvent.click(screen.getByRole('button', { name: 'Copy to another project' }));
+    await menuItem('site', 'Duplicate');
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Copy' }));
     await waitFor(() => expect(client.calls.copy).toEqual([{ id: SITE.id, request: { rootId: SHOP } }]));
@@ -548,8 +546,7 @@ describe('Copy to another project', () => {
     const client = fake([SITE]);
     screenFor(client);
     await ready();
-    await select('site');
-    fireEvent.click(screen.getByRole('button', { name: 'Copy to another project' }));
+    await menuItem('site', 'Duplicate');
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(within(dialog).getByLabelText('File name (optional)'), { target: { value: '../x' } });
     expect(within(dialog).getByRole('alert').textContent).toContain('cannot be used');
@@ -562,8 +559,7 @@ describe('Copy to another project', () => {
     client.next.copy = { kind: 'refused', code: 'exists' };
     screenFor(client);
     await ready();
-    await select('site');
-    fireEvent.click(screen.getByRole('button', { name: 'Copy to another project' }));
+    await menuItem('site', 'Duplicate');
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Copy' }));
     const alert = await within(dialog).findByRole('alert');
@@ -660,8 +656,7 @@ describe('Remove from the list', () => {
     const client = fake([GONE]);
     screenFor(client);
     await ready();
-    await select('gone');
-    fireEvent.click(screen.getByRole('button', { name: 'Remove from the list' }));
+    await menuItem('gone', 'Remove from the list');
     const dialog = await screen.findByRole('dialog', { name: 'Remove gone from the list?' });
     expect(within(dialog).getByText(/The file is not deleted/)).toBeDefined();
     expect(client.calls.remove).toEqual([]);
@@ -676,8 +671,7 @@ describe('Remove from the list', () => {
     const client = fake([ODD]);
     screenFor(client);
     await ready();
-    await select('odd');
-    fireEvent.click(screen.getByRole('button', { name: 'Remove from the list' }));
+    await menuItem('odd', 'Remove from the list');
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -688,8 +682,7 @@ describe('Remove from the list', () => {
     const client = fake([SITE]);
     screenFor(client);
     await ready();
-    await select('site');
-    fireEvent.click(screen.getByRole('button', { name: 'Remove from the list' }));
+    await menuItem('site', 'Remove from the list');
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/cannot be removed/)).toBeDefined();
     expect(within(dialog).queryByRole('button', { name: 'Remove from the list' })).toBeNull();
@@ -703,8 +696,7 @@ describe('Remove from the list', () => {
     client.next.remove = { kind: 'refused', code: 'would_return' };
     screenFor(client);
     await ready();
-    await select('odd');
-    fireEvent.click(screen.getByRole('button', { name: 'Remove from the list' }));
+    await menuItem('odd', 'Remove from the list');
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Remove from the list' }));
     expect((await within(dialog).findByRole('alert')).textContent).toContain('Hide it instead.');
@@ -770,8 +762,497 @@ describe('in the page', () => {
   it('keeps Show hidden in the address', async () => {
     inPage(fake([SITE, SECRET]), '/workflows');
     await ready();
-    fireEvent.click(screen.getByRole('button', { name: 'Show hidden (1)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hidden' }));
     await waitFor(() => expect(window.location.search).toBe('?hidden=1'));
     expect(await screen.findByText('secret')).toBeDefined();
+  });
+});
+
+describe('the redesigned rows (specs/workflows-screen-redesign, AC-01 to AC-04)', () => {
+  it('tells two workflows with one name apart by the path under it, and cuts nothing from its title', async () => {
+    const one = entry({ id: 'a'.repeat(16), name: 'api-only', path: 'one/api-only.workflow.ai.yml' });
+    const two = entry({ id: 'b'.repeat(16), name: 'api-only', path: 'two/api-only.workflow.ai.yml' });
+    screenFor(fake([one, two]));
+    await ready();
+    const first = screen.getByText('one/api-only.workflow.ai.yml');
+    expect(first.getAttribute('title')).toBe('one/api-only.workflow.ai.yml');
+    expect(first.className).toBe('row-path');
+    expect(screen.getByText('two/api-only.workflow.ai.yml')).toBeDefined();
+  });
+
+  it('shows at most three tags as pills, then +N with the rest in its title', async () => {
+    const tagged = entry({ id: 'a'.repeat(16), name: 'tagged', tags: ['a', 'b', 'c', 'd', 'e'] });
+    screenFor(fake([tagged]));
+    await ready();
+    const row = rowOf('tagged');
+    expect(within(row).getByText('c')).toBeDefined();
+    expect(within(row).queryByText('d')).toBeNull();
+    expect(within(row).getByText('+2').getAttribute('title')).toBe('d, e');
+  });
+
+  it('says valid, invalid or missing in the state badge, with the reason as its title', async () => {
+    const bad = entry({
+      id: 'a'.repeat(16),
+      name: 'bad',
+      validation: { state: 'invalid', message: 'step one has no runner' },
+    });
+    screenFor(fake([SITE, bad, GONE]));
+    await ready();
+    expect(within(rowOf('site')).getByText(/valid/)).toBeDefined();
+    expect(
+      within(rowOf('bad'))
+        .getByText(/invalid/)
+        .closest('[title]')
+        ?.getAttribute('title'),
+    ).toBe('step one has no runner');
+    expect(within(rowOf('gone')).getByText(/missing/)).toBeDefined();
+  });
+});
+
+describe('filters and search (AC-05 to AC-07)', () => {
+  const BAD = entry({
+    id: '6'.repeat(16),
+    name: 'bad',
+    project: 'shop',
+    path: 'tools/bad.workflow.ai.yml',
+    validation: { state: 'invalid', message: 'broken' },
+  });
+  const pressed = (name: string): string | null =>
+    screen.getByRole('button', { name }).getAttribute('aria-pressed');
+
+  it('has one state pill on at a time, All at the start', async () => {
+    screenFor(fake([SITE, BAD, SECRET]));
+    await ready();
+    expect(pressed('All')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Has errors' }));
+    expect(pressed('All')).toBe('false');
+    expect(pressed('Has errors')).toBe('true');
+    expect(screen.queryByText('site')).toBeNull();
+    expect(screen.getByText('bad')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Valid' }));
+    expect(screen.getByText('site')).toBeDefined();
+    expect(screen.queryByText('bad')).toBeNull();
+  });
+
+  it('lists the projects that occur and narrows by one', async () => {
+    screenFor(fake([SITE, BAD, DOCS]));
+    await ready();
+    const select = screen.getByLabelText('Project');
+    expect(
+      within(select)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['All projects', 'blog', 'shop']);
+    fireEvent.change(select, { target: { value: 'blog' } });
+    expect(screen.getByText('site')).toBeDefined();
+    expect(screen.queryByText('docs')).toBeNull();
+  });
+
+  it('narrows by tags, all of them, from the list of tags that occur', async () => {
+    const both = entry({ id: 'a'.repeat(16), name: 'both', tags: ['weekly', 'blog'] });
+    screenFor(fake([SITE, DOCS, both]));
+    await ready();
+    fireEvent.click(screen.getByText('Tags', { selector: 'summary' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'weekly' }));
+    expect(screen.getByText('Tags (1)')).toBeDefined();
+    expect(screen.queryByText('site')).toBeNull();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'blog' }));
+    expect(screen.queryByText('docs')).toBeNull();
+    expect(screen.getByText('both')).toBeDefined();
+  });
+
+  it('says there are no tags when none exist', async () => {
+    screenFor(fake([SITE]));
+    await ready();
+    expect(screen.getByText('No tags yet.')).toBeDefined();
+  });
+
+  it('searches the path, and counts only what is left', async () => {
+    screenFor(fake([SITE, BAD, DOCS]));
+    await ready();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'TOOLS/' } });
+    expect(screen.getByText('bad')).toBeDefined();
+    expect(screen.queryByText('site')).toBeNull();
+    expect(screen.getAllByText(/1 to 1 of 1/).length).toBeGreaterThan(0);
+  });
+
+  it('says so when nothing matches, and Clear filters brings everything back', async () => {
+    screenFor(fake([SITE, DOCS]));
+    await ready();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'zzz' } });
+    expect(screen.getByText('No workflow matches.')).toBeDefined();
+    expect(screen.getByText(/2 workflows are on the list/)).toBeDefined();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Clear filters' })[0] as HTMLElement);
+    expect(screen.getByText('site')).toBeDefined();
+    expect(screen.getByText('docs')).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
+  });
+});
+
+describe('the row actions (AC-08 to AC-11)', () => {
+  it('opens a workflow on its Graph tab with Edit, and on the source with View source', async () => {
+    const { navigate } = screenFor(fake([SITE]));
+    await ready();
+    fireEvent.click(within(rowOf('site')).getByRole('button', { name: 'Edit site' }));
+    expect(navigate).toHaveBeenCalledWith({ name: 'workflow', workflowId: SITE.id, view: 'graph' });
+    await menuItem('site', 'View source');
+    expect(navigate).toHaveBeenCalledWith({ name: 'workflow', workflowId: SITE.id, view: 'source' });
+  });
+
+  it('turns Edit and View source off for a missing file or a server that opens no files, saying why', async () => {
+    screenFor(fake([GONE]));
+    await ready();
+    const edit = within(rowOf('gone')).getByRole('button', { name: 'Edit gone' }) as HTMLButtonElement;
+    expect(edit.disabled).toBe(true);
+    expect(edit.title).toBe('The file is gone, so it cannot be edited.');
+    openMenu('gone');
+    expect((await screen.findByRole('menuitem', { name: 'View source' })).hasAttribute('disabled')).toBe(
+      true,
+    );
+    cleanup();
+    screenFor(fake([SITE]), { canOpen: false });
+    await ready();
+    expect(
+      (within(rowOf('site')).getByRole('button', { name: 'Edit site' }) as HTMLButtonElement).title,
+    ).toBe('This server does not open workflow files.');
+  });
+
+  it('turns Run off with its reason in the title and in text, for each case', async () => {
+    const bad = entry({
+      id: 'a'.repeat(16),
+      name: 'bad',
+      validation: { state: 'invalid', message: 'broken' },
+    });
+    screenFor(fake([SITE, bad, GONE, SECRET]), { canRun: true });
+    await ready();
+    const run = (name: string) =>
+      within(rowOf(name)).getByRole('button', { name: `Run ${name}` }) as HTMLButtonElement;
+    expect(run('site').disabled).toBe(false);
+    expect(run('bad').disabled).toBe(true);
+    expect(run('bad').title).toBe('This workflow has errors, so it cannot run. Edit it first.');
+    expect(run('gone').title).toBe('The file is gone, so this workflow cannot run.');
+    fireEvent.click(screen.getByRole('button', { name: 'Hidden' }));
+    expect((await screen.findByRole('button', { name: 'Run secret' })).getAttribute('title')).toBe(
+      'This workflow is hidden. Show it in the list to run it.',
+    );
+  });
+
+  it('says in text a screen reader reads why Run is off when the server starts no runs', async () => {
+    screenFor(fake([SITE]), { canRun: false });
+    await ready();
+    const run = within(rowOf('site')).getByRole('button', { name: 'Run site' });
+    expect(run.getAttribute('title')).toBe('This server does not start runs.');
+    const described = run.getAttribute('aria-describedby');
+    expect(document.getElementById(described ?? '')?.textContent).toBe('This server does not start runs.');
+  });
+
+  it('starts a valid workflow through the run panel, with its confirmation first', async () => {
+    const client = fake([SITE]);
+    const asked: string[] = [];
+    const runner: Client = {
+      ...client,
+      readiness: async (id) => {
+        asked.push(id);
+        return { items: [] } as never;
+      },
+      startRun: async () => ({
+        kind: 'confirm',
+        contentHash: 'h'.repeat(64),
+        use: { runners: ['claude'], commands: [], permissions: [], needsPerson: [], fullAccessSteps: [] },
+      }),
+    };
+    screenFor(runner, { canRun: true });
+    await ready();
+    fireEvent.click(within(rowOf('site')).getByRole('button', { name: 'Run site' }));
+    expect(await screen.findByRole('heading', { name: /site/ })).toBeDefined();
+    expect(asked).toEqual([SITE.id]);
+    expect(screen.getByText('claude')).toBeDefined();
+  });
+
+  it('hides from the menu and shows a hidden one again, without a selection', async () => {
+    const client = fake([SITE, SECRET]);
+    screenFor(client, { showHidden: true });
+    await ready();
+    await menuItem('secret', 'Show in list');
+    await waitFor(() =>
+      expect(client.calls.annotate).toEqual([{ id: SECRET.id, request: { hidden: false } }]),
+    );
+  });
+
+  it('closes the menu with Escape and gives focus back, and moves with the arrow keys', async () => {
+    screenFor(fake([SITE]));
+    await ready();
+    const more = within(rowOf('site')).getByRole('button', { name: 'More actions for site' });
+    fireEvent.keyDown(more, { key: 'ArrowDown' });
+    const menu = await screen.findByRole('menu');
+    const items = within(menu).getAllByRole('menuitem');
+    expect(document.activeElement).toBe(items[0]);
+    fireEvent.keyDown(menu, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(items[1]);
+    fireEvent.keyDown(menu, { key: 'End' });
+    expect(document.activeElement).toBe(items[items.length - 1]);
+    fireEvent.keyDown(menu, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(items[0]);
+    fireEvent.keyDown(menu, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(items[items.length - 1]);
+    fireEvent.keyDown(menu, { key: 'Home' });
+    expect(document.activeElement).toBe(items[0]);
+    fireEvent.keyDown(menu, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(more);
+  });
+
+  it('closes the menu on a press outside and on Tab, and again on the button', async () => {
+    screenFor(fake([SITE]));
+    await ready();
+    const more = within(rowOf('site')).getByRole('button', { name: 'More actions for site' });
+    fireEvent.click(more);
+    await screen.findByRole('menu');
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole('menu')).toBeNull();
+    fireEvent.click(more);
+    const menu = await screen.findByRole('menu');
+    fireEvent.keyDown(menu, { key: 'Tab' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    fireEvent.click(more);
+    await screen.findByRole('menu');
+    fireEvent.click(more);
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+});
+
+describe('edits of several rows (AC-12 to AC-14)', () => {
+  const many = (n: number): RegistryEntryView[] =>
+    Array.from({ length: n }, (_, i) =>
+      entry({
+        id: String(i + 1).padStart(16, '0'),
+        name: `w${String(i).padStart(2, '0')}`,
+        path: `w${String(i).padStart(2, '0')}.workflow.ai.yml`,
+      }),
+    );
+
+  it('shows no bar until a row is checked, then the count and the three actions', async () => {
+    screenFor(fake([SITE, DOCS]));
+    await ready();
+    expect(screen.queryByRole('toolbar', { name: 'Actions on the checked workflows' })).toBeNull();
+    check('site');
+    check('docs');
+    const bar = screen.getByRole('toolbar', { name: 'Actions on the checked workflows' });
+    expect(within(bar).getByText('2 workflows checked')).toBeDefined();
+    for (const name of ['Assign project', 'Add tags', 'Hide selected']) {
+      expect(within(bar).getByRole('button', { name })).toBeDefined();
+    }
+    fireEvent.click(within(bar).getByRole('button', { name: 'Uncheck all' }));
+    expect(screen.queryByRole('toolbar', { name: 'Actions on the checked workflows' })).toBeNull();
+  });
+
+  it('assigns a project to every checked row, one request each, and unchecks them', async () => {
+    const client = fake([SITE, DOCS]);
+    screenFor(client);
+    await ready();
+    check('site');
+    check('docs');
+    fireEvent.click(screen.getByRole('button', { name: 'Assign project' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Assign a project to 2 workflows' });
+    fireEvent.change(within(dialog).getByLabelText('Project'), { target: { value: 'launch' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
+    await waitFor(() =>
+      expect(client.calls.annotate).toEqual([
+        { id: SITE.id, request: { project: 'launch' } },
+        { id: DOCS.id, request: { project: 'launch' } },
+      ]),
+    );
+    expect(await screen.findByText('Changed 2 workflows.')).toBeDefined();
+    expect(screen.queryByRole('toolbar', { name: 'Actions on the checked workflows' })).toBeNull();
+  });
+
+  it('asks for the default project when the field is empty, and skips a row that already has it', async () => {
+    const client = fake([SITE, DOCS]);
+    screenFor(client);
+    await ready();
+    check('site');
+    check('docs');
+    fireEvent.click(screen.getByRole('button', { name: 'Assign project' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Project'), { target: { value: 'blog' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
+    await waitFor(() =>
+      expect(client.calls.annotate).toEqual([{ id: DOCS.id, request: { project: 'blog' } }]),
+    );
+    await screen.findByText('Changed 2 workflows.');
+    check('site');
+    fireEvent.click(screen.getByRole('button', { name: 'Assign project' }));
+    const again = await screen.findByRole('dialog');
+    fireEvent.click(within(again).getByRole('button', { name: 'Apply' }));
+    await waitFor(() =>
+      expect(client.calls.annotate.at(-1)).toEqual({ id: SITE.id, request: { project: null } }),
+    );
+  });
+
+  it('adds tags to the tags each row has, and leaves a row alone that has them all', async () => {
+    const client = fake([SITE, DOCS]);
+    screenFor(client);
+    await ready();
+    check('site');
+    check('docs');
+    fireEvent.click(screen.getByRole('button', { name: 'Add tags' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add tags to 2 workflows' });
+    fireEvent.change(within(dialog).getByLabelText('Tags'), { target: { value: 'weekly, new' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
+    await waitFor(() =>
+      expect(client.calls.annotate).toEqual([
+        { id: SITE.id, request: { tags: ['weekly', 'new'] } },
+        { id: DOCS.id, request: { tags: ['weekly', 'new'] } },
+      ]),
+    );
+  });
+
+  it('refuses a tag that is too long, and an empty tag list, before sending anything', async () => {
+    const client = fake([SITE]);
+    screenFor(client);
+    await ready();
+    check('site');
+    fireEvent.click(screen.getByRole('button', { name: 'Add tags' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
+    fireEvent.change(within(dialog).getByLabelText('Tags'), { target: { value: 'x'.repeat(41) } });
+    expect(within(dialog).getByRole('alert').textContent).toContain('at most 40 characters');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
+    expect(client.calls.annotate).toEqual([]);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('hides the checked rows at once', async () => {
+    const client = fake([SITE, DOCS]);
+    screenFor(client);
+    await ready();
+    check('site');
+    check('docs');
+    fireEvent.click(screen.getByRole('button', { name: 'Hide selected' }));
+    await waitFor(() =>
+      expect(client.calls.annotate).toEqual([
+        { id: SITE.id, request: { hidden: true } },
+        { id: DOCS.id, request: { hidden: true } },
+      ]),
+    );
+    expect(await screen.findByText('Changed 2 workflows.')).toBeDefined();
+  });
+
+  it('keeps the rows that failed checked and names how many failed and why', async () => {
+    const client = fake([SITE, DOCS]);
+    const answer = client.annotateEntry;
+    client.annotateEntry = async (id, request) =>
+      id === DOCS.id ? { kind: 'refused', code: 'store_failed' } : answer(id, request);
+    screenFor(client);
+    await ready();
+    check('site');
+    check('docs');
+    fireEvent.click(screen.getByRole('button', { name: 'Hide selected' }));
+    const sentence = await screen.findByText(/could not be changed/);
+    expect(sentence.textContent).toContain('Changed 1, but 1 could not be changed');
+    expect(sentence.textContent).toContain('The list could not be saved.');
+    await waitFor(() => expect(screen.getByText('1 workflow checked')).toBeDefined());
+    const box = within(rowOf('docs')).getByRole('checkbox') as HTMLInputElement;
+    expect(box.checked).toBe(true);
+  });
+
+  it('skips a hidden row when hiding, and counts it as done', async () => {
+    const client = fake([SITE, SECRET]);
+    screenFor(client, { showHidden: true });
+    await ready();
+    check('secret');
+    fireEvent.click(screen.getByRole('button', { name: 'Hide selected' }));
+    expect(await screen.findByText('Changed 1 workflow.')).toBeDefined();
+    expect(client.calls.annotate).toEqual([]);
+  });
+
+  it('passes a failure that retrying cannot fix on, and reads the list again', async () => {
+    const client = fake([SITE]);
+    client.annotateEntry = async () => {
+      throw new ApiFailure({ kind: 'unauthorized' });
+    };
+    const { failures } = screenFor(client);
+    await ready();
+    check('site');
+    fireEvent.click(screen.getByRole('button', { name: 'Hide selected' }));
+    await waitFor(() => expect(failures).toEqual([{ kind: 'unauthorized' }]));
+  });
+
+  it('offers nothing above 50 checked rows, and says so', async () => {
+    screenFor(fake(many(51)));
+    await ready();
+    const page = (from: number, to: number): void => {
+      for (let i = from; i < to; i += 1) {
+        check(`w${String(i).padStart(2, '0')}`);
+      }
+    };
+    page(0, 25);
+    fireEvent.click(screen.getByRole('button', { name: /next/i }));
+    await screen.findByText('w25');
+    page(25, 50);
+    expect(screen.getByText('50 workflows checked')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Hide selected' })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: /next/i }));
+    await screen.findByText('w50');
+    page(50, 51);
+    expect(screen.getByText('51 workflows checked')).toBeDefined();
+    expect(screen.getByText(/More than 50 workflows are checked/)).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Hide selected' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Assign project' })).toBeNull();
+    fireEvent.click(within(rowOf('w50')).getByRole('checkbox'));
+    expect(screen.getByRole('button', { name: 'Hide selected' })).toBeDefined();
+  });
+
+  it('keeps a checked row that stays visible after a filter change, and drops the others', async () => {
+    screenFor(fake([SITE, DOCS]));
+    await ready();
+    check('site');
+    check('docs');
+    expect(screen.getByText('2 workflows checked')).toBeDefined();
+    fireEvent.change(screen.getByLabelText('Project'), { target: { value: 'blog' } });
+    expect(screen.getByText('1 workflow checked')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(screen.getByText('1 workflow checked')).toBeDefined();
+    expect((within(rowOf('docs')).getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
+  });
+});
+
+describe('the scan banner (AC-15, AC-16)', () => {
+  const truncatedClient = (entries: readonly RegistryEntryView[]): Client => {
+    const client = fake(entries);
+    return {
+      ...client,
+      registry: async () => ({ entries: client.entries, roots, truncated: true }),
+    };
+  };
+
+  it('is a status with the count and the two actions when the scan stopped at its limit', async () => {
+    screenFor(truncatedClient([SITE, DOCS]));
+    await ready();
+    const banner = screen
+      .getByText('The scan stopped at its limit, so some files may be missing')
+      .closest('[role="status"]');
+    expect(banner?.className).toContain('warn');
+    expect(within(banner as HTMLElement).getByText(/Found 2 workflows so far/)).toBeDefined();
+    expect(within(banner as HTMLElement).getByRole('button', { name: 'Scan again' })).toBeDefined();
+    fireEvent.click(within(banner as HTMLElement).getByRole('button', { name: 'Import a folder' }));
+    expect(await screen.findByRole('dialog')).toBeDefined();
+  });
+
+  it('scans again from the banner', async () => {
+    const client = truncatedClient([SITE]);
+    screenFor(client);
+    await ready();
+    fireEvent.click(screen.getByRole('button', { name: 'Scan again' }));
+    await screen.findByText(/Found 4 workflow files/);
+  });
+
+  it('is not there without a limit, and the folders stay under the title', async () => {
+    screenFor(fake([SITE]));
+    await ready();
+    expect(screen.queryByText(/The scan stopped at its limit/)).toBeNull();
+    expect(screen.getByText('Looking in: blog, shop.')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Scan again' })).toBeDefined();
   });
 });

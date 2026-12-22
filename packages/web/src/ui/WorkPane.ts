@@ -16,9 +16,9 @@ import {
   useState,
 } from 'react';
 import { messages } from '../messages.js';
-import type { ColourMode } from '../view-settings.js';
 import { COLOUR_MODES, choosePeriod, PERIODS, type Period } from '../work-model.js';
 import { rulesMessages } from '../work-rules-messages.js';
+import type { ColourMode } from '../work-view-settings.js';
 import { WorkGroupingPanel } from './WorkGroupingPanel.js';
 import { WorkRules } from './WorkRules.js';
 

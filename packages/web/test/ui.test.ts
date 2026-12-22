@@ -1627,16 +1627,16 @@ describe('the source view (T-10, T-11, AC-09 to AC-13)', () => {
       return answer;
     });
     const area = await editor();
-    fireEvent.click(screen.getByRole('link', { name: '← Runs' }));
+    fireEvent.click(screen.getByRole('link', { name: '← Workflows' }));
     expect(asked).toEqual([]);
-    expect(window.location.pathname).toBe('/');
+    expect(window.location.pathname).toBe('/workflows');
     cleanup();
     open(editable(), (message) => {
       asked.push(message);
       return answer;
     });
     fireEvent.change(await editor(), { target: { value: 'changed' } });
-    fireEvent.click(screen.getByRole('link', { name: '← Runs' }));
+    fireEvent.click(screen.getByRole('link', { name: '← Workflows' }));
     expect(asked).toHaveLength(1);
     expect(window.location.pathname).toBe('/workflows/w1');
     fireEvent.click(screen.getByRole('link', { name: 'Settings' }));
@@ -1744,14 +1744,14 @@ describe('the source view and the Run panel when things go wrong (test gaps)', (
   it('lets a Ctrl+click on Back open a new tab instead of leaving', async () => {
     open(editable());
     await editor();
-    const back = screen.getByRole('link', { name: '← Runs' });
+    const back = screen.getByRole('link', { name: '← Workflows' });
     // The page leaves a modified click to the browser (a new tab): it does not prevent its default.
     expect(fireEvent.click(back, { ctrlKey: true })).toBe(true);
     // A plain click it handles itself.
     cleanup();
     open(editable());
     await editor();
-    expect(fireEvent.click(screen.getByRole('link', { name: '← Runs' }))).toBe(false);
+    expect(fireEvent.click(screen.getByRole('link', { name: '← Workflows' }))).toBe(false);
   });
 
   it('scrolls the line numbers with the text', async () => {

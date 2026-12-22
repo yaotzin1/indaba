@@ -30,6 +30,25 @@ Documentation: what the API, CLI and ACP connections can and cannot do (`docs/ru
   screenshots `docs/assets/work-graph-overview.png`, `work-graph-feature.png` (dark) and `work-graph-light.png` are
   new captures of the built web view, taken with headless Chrome on this repository's history, and the captions in
   `docs/work-graph.md` and the alt text in the README describe them.
+- **A specification for resuming a failed or escalated run** (track `feature`; `specs/resume-run`). It describes how a run
+  could continue from the step that stopped it: what a run must record, how the worktree and the board are restored,
+  what happens to the side effects of steps that already completed, and the command, the HTTP resource and the trace
+  link a resume would add. Nothing is implemented, so nothing a consumer installs changes.
+- **Graph view controls in the web view** (minor; track `feature`; `specs/graph-view-controls`). The Graph tab of the
+  workflow editor gains a **Layout** control (**Horizontal** or **Vertical**, kept in the browser only), a horizontal
+  layout that wraps a long chain into rows, a canvas toolbar (zoom from 25% to 200%, **Fit**, **Grid**, **Auto-layout**,
+  and the keys `+`, `-` and `0`), step cards with a type badge, a subtitle and a command pill, a thicker outline for the
+  selected step, and a **New** mark on the steps that the assistant's pending proposal would add. A failure route reads
+  "If verify_fixes fails: retry fix (up to 2 times)". The editor's link back leads to **Workflows** or **Runs**,
+  whichever the person came from. No published package, workflow field, command or event changes. Documentation: new screenshots of the editor's Graph tab, `docs/assets/web-view-editor-dark.png` and `web-view-editor-light.png`, shown in `docs/web-view.md`.
+- **The Workflows screen is easier to use with many files** (minor; track `feature`; `specs/workflows-screen-redesign`).
+  Each row shows the path of its file under its name, tags as pills and a state badge. The list has pills for
+  **All**, **Valid**, **Has errors** and **Hidden**, a project list, a tag list and a search that also finds a path. Every
+  row has **Run**, **Edit** (the Graph tab) and a **More** menu with **View source**, **Duplicate**, **Edit metadata** and
+  **Hide from list**, so no row needs selecting first. Checked rows can be given a project, tags or hidden together
+  (at most 50 at a time). When the scan stops at its limit, the screen shows a warning with **Scan again** and
+  **Import a folder**. The address `/workflows/<id>` accepts `?view=graph` and `?view=source`. The HTTP resources and the
+  web contract are unchanged. New real screenshots of the screen, `docs/assets/web-view-workflows-light.png` and `docs/assets/web-view-workflows-dark.png`, are in `docs/web-view.md` and the README.
 - **A new workflow from a goal in the web view** (minor; track `feature`; `specs/assistant-goal-first`). **New
   workflow** names a draft, the assistant asks what you want to achieve, and no file exists until **Save**, which never
   writes over one. The assistant stands beside the editor on a wide screen, the graph canvas can be expanded, and the
@@ -43,6 +62,10 @@ Documentation: what the API, CLI and ACP connections can and cannot do (`docs/ru
 
 ### Changed
 
+- **The registry scan skips `.stryker` and `.stryker-tmp`** (minor; track `feature`). A mutation-test run leaves copies of the whole project in
+  `.stryker/tmp/` (or `.stryker-tmp/`, StrykerJS's default), and the scan listed every workflow in them, so a project showed each workflow many times. The scan now
+  skips that folder as it skips `node_modules` and `.git`, so a project that keeps workflow files under `.stryker` or `.stryker-tmp` no longer
+  lists them.
 - **The workflow assistant offers the models it finds on your computer** (minor, breaking; track `feature`). It was off
   without an `assistant.yml`; now the panel of `indaba ui` offers `claude`, `agy`, OpenRouter (when its key is set)
   and configured OpenAI-compatible endpoints, with none preselected, and lists other agents it found with the reason they are

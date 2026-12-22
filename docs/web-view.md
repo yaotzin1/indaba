@@ -223,30 +223,72 @@ Its panels **Grouping** and **Your own rules** let you choose how commits are gr
 ## Workflows
 
 **Workflows** in the header lists every workflow Indaba finds in the folders it looks in: the folder you started
-`indaba ui` in (or each `--root`), and the folders you added with `indaba workflows add` or imported here. A table
-shows each workflow's name, project, tags, last result, last cost, last run and state (valid, invalid with the first
-problem, or missing). The name opens the workflow. Sort by any column, search by name, project, tag or state, and
-choose one row to act on it:
+`indaba ui` in (or each `--root`), and the folders you added with `indaba workflows add` or imported here. Under the
+title the screen says which folders it is looking in. A table shows each workflow's name with the path of its file
+beneath it (relative to its folder, so two workflows with one name are told apart), its project, its tags, the last
+result, the last cost, the last run and its state: **valid**, **invalid** (the first problem is in the tooltip) or
+**missing**. The name opens the workflow. A long path is cut with an ellipsis and complete in its tooltip. Tags show as
+pills, three at most, and the rest of them are in the tooltip of the "+N" pill.
 
-- **Edit details** changes the name, the project and the tags Indaba shows. They are kept by Indaba beside the files; the
-  file itself is never changed. Emptying a name or a project brings the default back (the workflow's own name, the
-  folder's name).
-- **Hide** takes a workflow out of the way; **Show hidden** brings the hidden ones back, and the choice is in the address.
-- **Copy to another project** puts a copy of the file in another folder of the list, under a name you choose or the
-  original's. It never overwrites a file, and it lists the places you will usually want to change in the copy (the
-  workflow's name, paths, commands). **Open the copy** goes to it.
+<p align="center">
+  <picture>
+    <source srcset="assets/web-view-workflows-dark.png" media="(prefers-color-scheme: dark)">
+    <img src="assets/web-view-workflows-light.png" width="860" alt="The Workflows screen over a scratch project of 200 invented workflow files: a warning that the scan stopped at its limit, the filter bar, and rows that each show a name with the path of its file under it, tags as pills, a state badge and the Run, Edit and More buttons.">
+  </picture>
+</p>
+<p align="center"><sub>The Workflows screen in the light and dark themes, captured from the built web view over a scratch project of invented workflows (the scan limit warning is real: the project has more than 200 files).</sub></p>
+
+### Filter and search
+
+Above the table, one of the state pills is on at a time: **All**, **Valid**, **Has errors** (invalid and missing) and
+**Hidden**. Hidden workflows are only in **Hidden**, and the choice is in the address. A **Project** list and a **Tags**
+list hold only the values that occur, in alphabetical order; with several tags chosen, a workflow must have all of
+them. The search box finds a name, a path, a project or a tag without regard to case. The pills, the lists and the search
+work together, and the count under the table counts what is left. **Clear filters** starts again.
+
+### Act on a workflow
+
+Every row has its own buttons, so nothing needs selecting first:
+
+- **Run** starts the workflow with the same confirmations as the Run a workflow panel. It is off, and says why in its
+  tooltip and to a screen reader, for a workflow with errors, a missing file or a hidden one, and when the server does not
+  start runs.
+- **Edit** opens the workflow on its **Graph** tab.
+- **More** opens a menu (Enter, Space or the arrow keys open it; the arrow keys, Home and End move; Escape closes it):
+  - **View source** opens the workflow on its **Source** tab.
+  - **Duplicate** puts a copy of the file in another folder of the list, under a name you choose or the original's. It
+    never overwrites a file, and it lists the places you will usually want to change in the copy (the workflow's name,
+    paths, commands). **Open the copy** goes to it.
+  - **Edit metadata** changes the name, the project and the tags Indaba shows. They are kept by Indaba beside the files; the
+    file itself is never changed. Emptying a name or a project brings the default back (the workflow's own name, the
+    folder's name).
+  - **Hide from list** takes a workflow out of the way, and **Show in list** brings it back.
+  - **Remove from the list** takes off a workflow that has gone missing, or one you added by path whose name Indaba would
+    not find by itself. It never deletes a file. For any other workflow, hiding is offered instead, because a scan would
+    bring it back.
+
+### Change several at once
+
+Check the box of a row, and a bar above the table says how many are checked and offers **Assign project**, **Add tags**
+and **Hide selected**. Each applies to every checked row, one after another, and changes only what Indaba keeps beside
+the files, never a workflow file. Tags are added to the ones a workflow already has. If some rows fail, the others stay
+changed, the message says how many failed and why, and the failed rows stay checked. At most 50 rows can be changed
+together; with more checked the bar asks you to uncheck some. Changing a filter keeps the checked rows that are still
+shown and unchecks the others.
+
+### Look again and import
+
+- **Scan again** looks at every folder now and says what changed. When a scan stops at its limit, a warning with the
+  number of workflows found says that some files may be missing, and offers **Scan again** and **Import a folder** at once.
+  The scan does not enter `node_modules`, `.git`, `.stryker` or `.stryker-tmp` (where a mutation-test run leaves copies of the whole project).
 - **Import a folder** adds a folder to the places Indaba looks. Type its path once; Indaba shows the folder it leads to and
   how many workflow files it found there, and adds nothing until you say **Add this folder**. Adding a folder also
   means the page can run its workflows, each after the usual confirmation of what it uses. The folder joins the same list
   as `indaba workflows add`, so both see it.
-- **Remove from the list** takes off a workflow that has gone missing, or one you added by path whose name Indaba would
-  not find by itself. It never deletes a file. For any other workflow, Hide is offered instead, because a scan would bring
-  it back.
-- **Scan again** looks at every folder now and says what changed.
 
 ## Edit a workflow
 
-**Edit** next to a workflow in the Run a workflow panel, or its name on the Workflows screen, opens it at an address of its own (`/workflows/<id>`), so a
+**Edit** next to a workflow in the Run a workflow panel, **Edit** and **View source** on a row of the Workflows screen, or a workflow's name there, opens it at an address of its own (`/workflows/<id>`), so a
 reload opens it again. It works for a workflow with problems too: that is where they get fixed. **Form**, **Graph** and
 **Source** switch between three views of the same draft; what you change in one is in the others.
 
@@ -277,10 +319,33 @@ The form is shown first when the file can be read as a workflow; otherwise the s
 
 ### As a graph
 
-- **The canvas** lays out the steps of your draft left to right (top to bottom below 640 px) using the same graph as a
-  run: solid arrows for `depends_on` ("waits for") and dashed red routes for `on_failure: retry_step`. Each card shows the
-  step's id, its runner or debate roles, its permission rule or command count, and whether it has problems or missing
-  references.
+<p align="center">
+  <picture>
+    <source srcset="assets/web-view-editor-dark.png" media="(prefers-color-scheme: dark)">
+    <img src="assets/web-view-editor-light.png" width="860" alt="The Graph tab of the workflow editor with the canvas expanded: a nine-step example workflow wrapped into two rows, each step card with its type badge, goal and command count, a dashed failure route under the steps, the canvas toolbar with Zoom, Fit, Grid and Auto-layout, the bricks on the left and the selected step's settings on the right.">
+  </picture>
+</p>
+<p align="center"><sub>The Graph tab with the canvas expanded, at 51% zoom, for an invented example workflow. Captured from the built web view in headless Chrome.</sub></p>
+
+- **The canvas** lays out the steps of your draft using the same graph as a run: solid arrows for `depends_on` ("waits
+  for") and dashed red routes for `on_failure: retry_step`, each labelled with a sentence such as "If verify_fixes fails:
+  retry fix (up to 2 times)", where the count is the step's `max_retries`. Each card shows the step's icon and id, a badge
+  with its type (**Agent**, **Shell**, **API**, **Control** or **Debate**), one line with its goal or else its role, its
+  runner or debate roles, and a pill with the number of commands for a step that has commands. The selected step has a
+  thick outline in the accent colour, and a step with problems keeps its problem marker.
+- **Layout** sits in the bar next to **Form**, **Graph** and **Source**, and shows while the **Graph** tab is open. Choose
+  **Horizontal** or **Vertical**. Horizontal runs left to right and wraps a long chain into rows of whole stages no wider
+  than 1,600 px, so that a workflow of fourteen steps is not one row to scroll; a route that joins two rows leaves the end
+  of its row and enters the start of the next one without crossing a card. Until you choose, the graph is horizontal on a
+  wide screen and vertical below 640 px; after you choose, your choice holds on every width. The choice is kept in this
+  browser only (local storage, under one key) and is never written to the workflow file.
+- **The canvas toolbar** has **Zoom out** and **Zoom in** with the current value (25% to 200% in steps of 25%), **Fit**
+  (the whole graph in view, never above 100%), **Grid** (shows or hides the dot grid; the choice is kept in this browser)
+  and **Auto-layout** (fits the graph and moves to its start). While the canvas has the focus, the keys `+`, `-` and `0`
+  zoom in, zoom out and fit. The connecting handles and dragging a brick onto the canvas work at every zoom.
+- **A proposal of the assistant** that is waiting for your answer shows the steps it would add on the canvas, dashed and
+  marked **New**, and lists them with the other steps. **Apply** makes them ordinary steps; discarding the proposal or
+  forgetting the conversation removes them. Nothing is added to your draft before you apply.
 - **Bricks** on the left add an **Agent step**, an **API step**, a **Shell step** or a **Debate**, or set what happens if
   the selected step fails (**Retry a step**, **Escalate**, **Fail**). Every brick works when clicked or activated with
   **Enter** or **Space**, and can also be dragged onto the canvas or onto a step card.

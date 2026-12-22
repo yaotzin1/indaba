@@ -7,7 +7,7 @@ clarify or analyze pass ran, and no second agent reviewed the change.
 
 1. **Boundary and layering.** `labelPlacement` and `fileArcs` are pure functions in `@indaba/core` with no import from
    `node:` or another package, and the web page draws from them without a rule of its own. The browser storage lives in
-   `view-settings.ts`. The derivation of a feature's package is in the page, not in the core.
+   `work-view-settings.ts`. The derivation of a feature's package is in the page, not in the core.
 2. **Determinism and failure isolation.** Arcs, colours and the package of a feature depend only on the summary, with
    ties broken by name. A stored colour mode that is not one of the three falls back to Package, and blocked storage
    only means the choice is forgotten.

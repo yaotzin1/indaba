@@ -18,7 +18,7 @@ is updated at stage 3, before any code.
 | `@indaba/core` `work-graph/layout.ts` `labelPlacement` | function | `(angleRadians: number) => { rotateDegrees: number; anchor: 'start' \| 'end' }` |
 | `@indaba/core` `work-graph/layout.ts` `fileArcs` | function | `(features: readonly { id: string; files: number }[], gapRadians: number, minRadians: number) => readonly { id: string; start: number; end: number }[]` |
 | `@indaba/web` `work-model.ts` `activitySteps` | function | `(counts: ReadonlyMap<string, number>) => ReadonlyMap<string, 0 \| 1 \| 2 \| 3 \| 4>` |
-| `@indaba/web` `view-settings.ts` colour mode | type and functions | `'package' \| 'activity' \| 'recorded'`, read and written like the editor's view settings |
+| `@indaba/web` `work-view-settings.ts` colour mode | type and functions | `'package' \| 'activity' \| 'recorded'`, read and written like the editor's view settings |
 
 ## Public symbols changed
 

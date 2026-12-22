@@ -20,11 +20,20 @@ import {
 import { ApiFailure, type Client, type Failure } from '../client.js';
 import { lineOfPath } from '../form-model.js';
 import { messages } from '../messages.js';
+import {
+  effectiveDirection,
+  type GraphDirection,
+  readViewSettings,
+  type ViewSettings,
+  writeViewSettings,
+} from '../view-settings.js';
 import { AssistantPanel } from './AssistantPanel.js';
 import { FormView } from './FormView.js';
 import { GraphView, type QueuedEdit } from './GraphView.js';
+import { NARROW, useMediaQuery } from './media.js';
 import { RunPanel } from './RunPanel.js';
-import { hrefOf, isPlainClick, type Navigate } from './router.js';
+import { hrefOf, isPlainClick, type Navigate, type Route } from './router.js';
+import type { Store } from './theme.js';
 
 /** How long the person pauses before a draft is checked; the Settings screen's value. */
 export const CHECK_DELAY_MS = 250;
@@ -66,7 +75,13 @@ export interface SourceScreenProps {
   readonly leaveGuard: LeaveGuard;
   /** Asks the person before they lose their changes. */
   readonly confirm: (message: string) => boolean;
+  /** Where the person opened this screen from, for the link back; the Workflows screen when it is not known. */
+  readonly from?: 'runs' | 'workflows';
+  /** Where the page keeps what a person chose to see, such as the direction of the graph. */
+  readonly store?: Store | undefined;
   readonly canRun: boolean;
+  /** The tab to open first, when the form can be read; the Workflows screen's Edit and View source choose it. */
+  readonly initialView?: 'graph' | 'source';
   readonly noticeSeen: boolean;
   readonly onNoticeSeen: () => void;
   readonly checkDelayMs?: number;
@@ -135,6 +150,7 @@ function Problems(props: {
  */
 export function SourceScreen(props: SourceScreenProps): ReactElement {
   const { client, navigate, onFatal, leaveGuard, confirm, onCreated } = props;
+  const initialView = props.initialView;
   const draftName = props.draft?.name;
   const isDraft = draftName !== undefined;
   // The id of the file a draft became; from then on the screen is that file's editor.
@@ -197,6 +213,18 @@ export function SourceScreen(props: SourceScreenProps): ReactElement {
   );
   const closeRun = useCallback(() => setRunning(false), []);
   const [assistantOpen, setAssistantOpen] = useState(isDraft);
+  // What the person chose to see of the graph; kept for this browser only, never in the file (specs/graph-view-controls).
+  const [viewSettings, setViewSettings] = useState<ViewSettings>(() => readViewSettings(props.store));
+  const changeViewSettings = useCallback(
+    (next: ViewSettings): void => {
+      setViewSettings(next);
+      writeViewSettings(props.store, next);
+    },
+    [props.store],
+  );
+  const direction = effectiveDirection(viewSettings, useMediaQuery(NARROW));
+  // The edits of the assistant's proposal that waits for an answer: the graph marks the steps they would add.
+  const [proposed, setProposed] = useState<readonly WorkflowEdit[]>([]);
   const closeAssistant = useCallback(() => setAssistantOpen(false), []);
   const changeText = useCallback((next: string) => {
     textRef.current = next;
@@ -247,7 +275,7 @@ export function SourceScreen(props: SourceScreenProps): ReactElement {
           }
           if (!chosen.current) {
             chosen.current = true;
-            setView(answer.kind === 'not_editable' ? 'source' : 'form');
+            setView(answer.kind === 'not_editable' ? 'source' : (initialView ?? 'form'));
           }
           return answer.kind === 'edited';
         } catch (error) {
@@ -262,7 +290,7 @@ export function SourceScreen(props: SourceScreenProps): ReactElement {
       edits.current = applied.then(() => undefined);
       return applied;
     },
-    [client, onFatal, changeText],
+    [client, onFatal, changeText, initialView],
   );
 
   // What is read from the server: the file, or for a draft only what the form is built from.
@@ -485,6 +513,8 @@ export function SourceScreen(props: SourceScreenProps): ReactElement {
     [client, workflowId, loaded, onFatal, notAFileYet, fileName, onCreated],
   );
 
+  const backRoute: Route =
+    props.from === 'runs' ? { name: 'runs' } : { name: 'workflows', showHidden: false };
   const leave = (event: MouseEvent<HTMLAnchorElement>): void => {
     if (!isPlainClick(event)) {
       return;
@@ -492,7 +522,7 @@ export function SourceScreen(props: SourceScreenProps): ReactElement {
     event.preventDefault();
     if (!dirty || confirm(messages.editor.leave)) {
       leaveGuard.current = undefined;
-      navigate({ name: 'runs' });
+      navigate(backRoute);
     }
   };
 
@@ -549,7 +579,11 @@ export function SourceScreen(props: SourceScreenProps): ReactElement {
   const backLink = h(
     'p',
     { className: 'back' },
-    h('a', { href: hrefOf({ name: 'runs' }), onClick: leave }, `← ${messages.editor.back}`),
+    h(
+      'a',
+      { href: hrefOf(backRoute), onClick: leave },
+      `← ${props.from === 'runs' ? messages.editor.back : messages.editor.backWorkflows}`,
+    ),
   );
 
   if (refusal !== undefined) {
@@ -570,6 +604,7 @@ export function SourceScreen(props: SourceScreenProps): ReactElement {
       ? null
       : assistantOpen
         ? h(AssistantPanel, {
+            onPending: setProposed,
             api: client.assistant,
             client,
             text,
@@ -621,7 +656,15 @@ export function SourceScreen(props: SourceScreenProps): ReactElement {
       onShowSource: showPath,
       confirm,
     };
-    return which === 'graph' ? h(GraphView, common) : h(FormView, common);
+    return which === 'graph'
+      ? h(GraphView, {
+          ...common,
+          direction,
+          settings: viewSettings,
+          onSettings: changeViewSettings,
+          proposed,
+        })
+      : h(FormView, common);
   };
 
   return h(
@@ -686,24 +729,53 @@ export function SourceScreen(props: SourceScreenProps): ReactElement {
     hasForm
       ? h(
           'div',
-          { className: 'view-switch', role: 'group', 'aria-label': messages.form.viewLabel },
-          ...(['form', 'graph', 'source'] as const).map((which) =>
-            h(
-              'button',
-              {
-                key: which,
-                type: 'button',
-                'aria-pressed': shown === which,
-                className: shown === which ? 'selected' : undefined,
-                onClick: () => setView(which),
-              },
-              which === 'form'
-                ? messages.form.viewForm
-                : which === 'graph'
-                  ? messages.form.viewGraph
-                  : messages.form.viewSource,
+          { className: 'view-bar' },
+          h(
+            'div',
+            { className: 'view-switch', role: 'group', 'aria-label': messages.form.viewLabel },
+            ...(['form', 'graph', 'source'] as const).map((which) =>
+              h(
+                'button',
+                {
+                  key: which,
+                  type: 'button',
+                  'aria-pressed': shown === which,
+                  className: shown === which ? 'selected' : undefined,
+                  onClick: () => setView(which),
+                },
+                which === 'form'
+                  ? messages.form.viewForm
+                  : which === 'graph'
+                    ? messages.form.viewGraph
+                    : messages.form.viewSource,
+              ),
             ),
           ),
+          shown === 'graph'
+            ? h(
+                'div',
+                { className: 'layout-switch' },
+                h('span', { className: 'view-divider', 'aria-hidden': true }),
+                h('span', { id: 'layout-label', className: 'layout-label' }, messages.graph.layout.label),
+                h(
+                  'div',
+                  { className: 'view-switch', role: 'group', 'aria-labelledby': 'layout-label' },
+                  ...(['horizontal', 'vertical'] as const).map((which: GraphDirection) =>
+                    h(
+                      'button',
+                      {
+                        key: which,
+                        type: 'button',
+                        'aria-pressed': direction === which,
+                        className: direction === which ? 'selected' : undefined,
+                        onClick: () => changeViewSettings({ ...viewSettings, direction: which }),
+                      },
+                      messages.graph.layout[which],
+                    ),
+                  ),
+                ),
+              )
+            : null,
         )
       : null,
     shown === 'form' || shown === 'graph' ? structuredArea(shown) : null,

@@ -10,7 +10,6 @@ import {
   useState,
 } from 'react';
 import { messages } from '../messages.js';
-import type { ColourMode } from '../view-settings.js';
 import {
   arcPath,
   baseName,
@@ -30,6 +29,7 @@ import {
   ZOOM_STEP,
   zoomAt,
 } from '../work-model.js';
+import type { ColourMode } from '../work-view-settings.js';
 import { WorkLegend } from './WorkLegend.js';
 
 export interface WorkCanvasProps {
