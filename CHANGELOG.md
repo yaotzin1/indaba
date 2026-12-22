@@ -52,6 +52,10 @@ Documentation: what the API, CLI and ACP connections can and cannot do (`docs/ru
 
 ### Fixed
 
+- **The workflow assistant now says why a model call gave no answer** (patch; track `fix`). Every failure was shown as
+  "The model could not be reached", although a call that ran into its 180 second limit (a large request together with
+  the default documentation can take that long with `agy`) had reached the model. The message now names the time limit,
+  a stall or the exit code, and still never repeats what the model printed.
 - **The workflow assistant now proposes changes with a `claude-code` profile** (patch; track `fix`). The call without
   tools was also put in plan mode, so the model described a plan and no proposal appeared.
 - **An `antigravity` call that gives no answer no longer passes its raw event stream on as the answer** (patch; track
