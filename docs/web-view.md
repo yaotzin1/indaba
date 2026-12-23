@@ -10,10 +10,10 @@ also lists and organises the workflows Indaba knows (the Workflows screen) and c
 <p align="center">
   <picture>
     <source srcset="assets/web-view-run-dark.png" media="(prefers-color-scheme: dark)">
-    <img src="assets/web-view-run-light.png" width="860" alt="The Run screen of an earlier version: four steps left to right, the failure route from verify back to code drawn under them, the selected step's panel and the step list with each step's tries.">
+    <img src="assets/web-view-run-light.png" width="860" alt="The Run screen of a run with a retry: the header with Edit workflow and Run again, four steps as a graph with the dashed retry route from verify back to code, the selected step with its tries as tabs, its command table and bounded output, and the step list and cost in a column on the right.">
   </picture>
 </p>
-<p align="center"><sub>The Run screen as an earlier version showed it; the header now also has Workflows and Settings.</sub></p>
+<p align="center"><sub>The Run screen of a finished run whose <code>verify</code> step failed once and then passed.</sub></p>
 
 > **Status.** In `indaba` `0.8.0-alpha.0` and `@indaba/server` `0.8.0-alpha.0`, on npm under the `next` tag: the Runs,
 > Run, Workflows and Settings screens, Run and Stop ([`specs/web-app-actions`](../specs/web-app-actions/spec.md)), and
@@ -110,28 +110,93 @@ opening the browser, but read-only: Runs and Run only, with no Run, Stop, Edit, 
 
 ### Runs
 
-The runs on this machine, newest first: the workflow's name, its state, when it started, what it cost and its id. Hold
-the pointer over a cost to see what it is made of (`3 model calls, 1 with no price`). Click a row or
-the workflow's name to open the run. The list updates by itself when a run starts or ends. On a narrow screen each run
-becomes a card.
+<p align="center">
+  <picture>
+    <source srcset="assets/web-view-runs-dark.png" media="(prefers-color-scheme: dark)">
+    <img src="assets/web-view-runs-light.png" width="860" alt="The Runs screen: a strip with active runs, runs that need attention, the success rate and the cost of the last seven days, state pills, a workflow dropdown and a search box above a table with the workflow, state and step, start time, duration, cost and run id of each run.">
+  </picture>
+</p>
+<p align="center"><sub>The Runs screen with invented workflows, captured in headless Chrome; the row under the pointer shows its <b>Copy</b> and <b>Run again</b> buttons.</sub></p>
+
+The runs on this machine, newest first. Above the list a strip shows four figures: **Active runs** (running now),
+**Needs attention** (escalated), **Success rate (7 days)** and **Total cost (7 days)**. The last two cover the runs that
+started in the last seven days. The success rate is the completed runs divided by the finished ones (completed, failed and
+escalated) and reads "no finished runs" when there is none, never 0%. The cost adds up the costs that are known: it reads
+"at least" when some run in the window has a partial or unknown cost, and "unknown" when none is known, never $0.00. The
+strip is read from the runs of the workflow chosen in the dropdown, and it does not follow the state pills, so it does not
+empty itself when you filter. It reads at most the newest 500 runs and says "at least" when older runs of the seven days
+were left out.
+
+Under the strip, the pills **All**, **Running**, **Escalated**, **Failed** and **Completed** filter by state, one at a time.
+The **Workflow** dropdown lists the workflow names that occur, and the search box matches any part of a run id, the
+workflow's name and the goal, ignoring case. The three combine, and the count under the list is the count after them.
+
+Each row shows the workflow's name and, under it, the goal the run recorded, when it did. The state is followed by the
+step in monospace (`@ review`) for a run that is running, failed or escalated, when the run's own trace says which step;
+the page never guesses one. **Duration** is the time from start to end of a finished run and counts up each second for a
+running one, and it stays still while the tab is hidden; a run that died with no recorded end shows a dash. The cost is in
+monospace, and hovering it shows what it is made of (`3 model calls, 1 with no price`). The run id is shortened, with the
+whole id in a tooltip and a **Copy** button that copies it. **Started**, **Duration**, **State** and **Cost** sort the list.
+
+A running row has **Stop**, for a run this server started, and a finished row has **Run again**, when its workflow is still in
+the registry and valid. **Stop** asks first, as on the run's own screen. **Run again** opens the Run panel on that workflow with
+the same confirmations as **Run**; it does not reuse the inputs of the earlier run, and a **Resume** from the failed step
+does not exist. Where an action is not possible the button is disabled and its tooltip says why. The buttons appear when the
+row is hovered or focused, and they are always reachable with `Tab` and read by a screen reader. Click a row or the
+workflow's name to open the run. The list updates by itself when a run starts or ends. On a narrow screen each run becomes a
+card.
 
 ### A run
 
+The header has the back link **Runs**, the workflow's name with the run's state, and a line in a monospace font with the
+start time, the duration (it counts up once a second while the run is running, and pauses while the tab is hidden) and
+the first eight characters of the run id. **Copy** puts the whole id on the clipboard; if the browser refuses, the button
+says **Could not copy** for three seconds. The actions are beside the name:
+
+- **Edit workflow** opens the workflow on the **Graph** tab of the editor. It is disabled, with the reason in its tooltip,
+  when this server's registry does not have the file or does not open files.
+- **Run again** starts the workflow again, through the same questions as **Run a workflow** (what it needs, what it will use).
+  It does not replay the inputs of earlier runs, and its tooltip says so. The page has no form for a workflow's inputs yet; once it has one, **Run again** will open it empty for a workflow that declares inputs. It is disabled
+  while the run is running, and when the workflow is not in the registry or has problems.
+- **Stop run** is the main button while a run that this page started is running (see "Run and Stop"). Once the run has
+  ended, **Run again** is the main button. There is no **Resume**: Indaba cannot continue a run from a step.
+
 | Part | Shows |
 | :--- | :--- |
-| The heading | The workflow, the run's state, when it started, how long it has run or took, and its id |
-| **Steps** (the graph) | Every step of the workflow, left to right in the order they wait for each other (top to bottom below 640 px), including steps that have not run yet. A grey arrow is "waits for" (`depends_on`); it turns green when the step it comes from has completed. A red dashed line under the steps is where a failure leads (`on_failure: retry_step`), with how many retries are used |
-| The step panel | The selected step: what happened in it (its runner, model, tokens and cost, or its commands and exit codes), what happens if it fails, its tries with the reason each one failed, its output (an agent's reply drawn from its Markdown, with a **Show source** box that switches to the text as it was written; for a debate, each call under a heading that names who spoke, the runner and model, the round and the kind of message, and a note when the agent tool ran another model than the one asked for), and, when the runner streamed it, the model's reasoning in a section of its own that starts shut |
-| **Steps** (the list) | The same steps as a table; a step that ran more than once opens to show each try |
-| **Cost** | What the run cost so far, the number of model calls, the budget, and a table of each step that called a model: its calls (and any still running), its tokens in and out (on a phone, in the step's own panel), and its cost. The rows add up to the total, which is the same number the Runs screen shows |
+| **Steps** (the graph) | Every step of the workflow, left to right in the order they wait for each other (top to bottom below 640 px), including steps that have not run yet. A grey arrow is "waits for" (`depends_on`); it turns green when the step it comes from has completed. A dashed line under the steps is where a failure leads, labelled **If fails: retry (up to 3 times)**. Each step says its state with a symbol and a word, and how many tries it took (`completed · 3 tries`). The graph is as tall as its rows, so a workflow of one step does not take the height of a big one. **Collapse graph** shrinks the card to its heading; the choice is kept in this browser only |
+| The step panel | The selected step: its name, state, time and which try is shown (`try 3 of 3`); **What happened**; the output; and a line with the failure policy (`Failure policy: retry up to 2 times, then escalate.`) |
+| **Steps** (the list) | Each step with its state and time. A step that ran more than once has a badge (`3 tries`) and its tries are closed, except for the selected step and any that failed or escalated; the arrow in front of the row opens and closes them, also from the keyboard |
+| **Cost** | See "Costs" |
+
+On a screen 1,100 px wide or more the page has two columns: the step panel on the left, and the step list and the cost on
+the right, which stay in view while you read a long log and scroll inside themselves when they are taller than the
+window. On a narrower screen the columns stack, the step list first.
+
+**Tries.** A step that ran more than once shows a row of tabs, **Try 1**, **Try 2**, **Try 3 · latest**, each with a dot
+and its state in words. The page opens on the latest try, or on the try that failed or escalated when several ended
+badly and the latest ended well. Only the shown try's commands and output are on the page. The arrow keys move between
+the tabs, and `Home` and `End` jump to the first and the last.
+
+**What happened** lists the commands of the shown try: their number, the command (the first line of its text cut at 80 characters, with the whole text as the tooltip), the runner, the exit code (`✓ 0` for success and
+`✗ 2` for a failure, with the digit, so colour is not the only sign) and the time. Selecting a command scrolls the output
+to where that command's output begins. A call whose span recorded no text shows the runner's name in its place.
+
+**Output** is in a box that is at most 560 px tall and scrolls inside itself. Its toolbar has:
+
+- **Search output**: marks every match, says `2 of 5` and moves with `Enter` and `Shift+Enter`. It runs on the text in
+  the page and sends nothing.
+- **Wrap lines**, on by default.
+- **Copy**: copies the whole output of the try, also the part the box does not show.
+- **Expand**: opens the same output, with the same toolbar, in a dialog that `Escape` closes.
+
+The box holds the first 5,000 lines and says how many were left out. Lines that start with `+` or `-` in a diff,
+the lines `Expected` and `Received`, and error lines get their own style, and the marker stays in the text. An agent's
+reply is drawn from its Markdown until you search or tick **Show source**. Output is only ever drawn as text.
 
 Select a step by clicking it in the graph or in the list, or by pressing `Tab` until it is focused and then `Enter`.
 The selected step is part of the address (`?step=verify`), so a reload or a copied link opens the same step. When
 nothing is selected, the page opens the step that is running, otherwise the last one that failed, otherwise the first.
-
-Each card in the graph says the step's runner, its state as a symbol and a word, its time, and either its try
-(`try 2, 1 failed`) or that it runs again if another step fails. Drag the canvas to move it; the page's own scroll
-never zooms it.
+Drag the canvas to move it; the page's own scroll never zooms it.
 
 ### What the states mean
 
@@ -149,8 +214,13 @@ Colour repeats the symbol and the word and is never the only sign of a state.
 ### Costs
 
 A cost the page cannot compute is shown as **unknown**, never as zero. A total that includes a model call with no price
-says **at least $0.42 (partial)**. A run with no model calls (only commands) says **$0.00 (no model calls)**. A step
-with no budget says **no limit**.
+says **at least $0.42 (partial)**. A run with no model calls (only commands) says **$0.00 (no model calls)**.
+
+The **Cost** card shows the total (**So far** while the run runs), the number of model calls, and a table of each step that
+called a model: its calls (and any still running), its tokens in and out and its cost. When the total is partial or
+unknown, the **(i)** button beside it explains in words how many calls have no price. A bar under each step's cost is its
+share of the costs that are known; a step whose cost is unknown has no bar. The rows add up to the total, which is the same
+number the Runs screen shows.
 
 ### When the connection drops
 
@@ -162,7 +232,7 @@ claims to be live while it is not.
 
 ## Run and Stop
 
-**Run a workflow** on the Runs screen opens a panel with the workflow files of the projects served and of the folders
+**Run a workflow** on the Runs screen goes to the Workflows screen, where each row has **Run**, and **Run again** on a finished row of the Runs screen opens the same panel on that workflow. The panel shows the workflow files of the projects served and of the folders
 added with `indaba workflows add` or imported on the Workflows screen: files named
 `*.workflow.ai.yml` or `*.workflow.ai.yaml` up to four folders down, and the project's default
 `.indaba/workflow.ai.yml`. Folders `node_modules`, `.git` and the rest of `.indaba/` are not searched, and links are not
@@ -206,7 +276,7 @@ and `indaba watch` follows it. At most four runs started from the page are alive
 The run has no terminal, so a step that needs a person (a login, or `arbiter: human`) ends **escalated**; the panel lists
 such steps before you run. Run those workflows in a terminal.
 
-**Stop** is on the Run screen of a run the page started, while it runs. It asks first, then stops the run as `Ctrl+C`
+**Stop run** is on the Run screen of a run the page started, while it runs. It asks first, then stops the run as `Ctrl+C`
 would: the running step is cancelled and its worktree removed. A run started in a terminal has no Stop on the page.
 
 **Closing `indaba ui`** (`Ctrl+C`, or closing its terminal) stops every run it started the same way, waits up to five

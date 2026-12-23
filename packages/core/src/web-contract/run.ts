@@ -26,11 +26,23 @@ export interface RunSummary {
   readonly workflow: string | undefined;
   /** The same cost the run's own view adds up, so the list and the run cannot disagree. */
   readonly cost: RunCost;
+  /** The end time of a finished run; absent for a running run and for a trace with no end (specs/runs-screen-redesign). */
+  readonly endedAt?: string | undefined;
+  /** The id of the step that was running, failed or escalated; absent when the trace does not say. */
+  readonly stoppedAt?: string | undefined;
+  /** At most 80 characters of the goal the run recorded; absent when it recorded none. */
+  readonly goal?: string | undefined;
 }
 
 export interface RunnerView {
   readonly spanId: string;
   readonly name: string;
+  /**
+   * What the call was asked to do, as the span recorded it (`indaba.label`): for a shell command its command line, for an
+   * agent call the runner's name. Redacted by the engine, cleaned and cut at 200 characters, and still untrusted, so a view
+   * draws it as text only. Absent in a trace that did not record it.
+   */
+  readonly label?: string | undefined;
   /** `invoke_agent` for an agent, `execute_tool` for a shell command. */
   readonly operation: string;
   readonly status: 'running' | 'ok' | 'error';

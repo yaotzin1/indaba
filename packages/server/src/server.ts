@@ -68,7 +68,7 @@ import {
 } from './workflow-store.js';
 
 /** The contract between the page and the server; the major is what the page checks. */
-export const CONTRACT_VERSION = '1.11.0';
+export const CONTRACT_VERSION = '1.12.0';
 
 const API = '/api/v1';
 const SETTINGS_PATH = `${API}/settings/logging`;

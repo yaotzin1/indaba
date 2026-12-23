@@ -38,6 +38,7 @@ function run(): RunState {
             spanId: 's',
             name: dirty('claude'),
             operation: dirty('invoke_agent'),
+            label: dirty('pnpm test'),
             status: 'ok',
             startedAt: 'x',
             endedAt: 'y',
@@ -74,6 +75,7 @@ describe('what the page receives of a run', () => {
     expect(step?.runners[0]).toMatchObject({
       name: 'claude',
       operation: 'invoke_agent',
+      label: 'pnpm test',
       model: 'some/model',
       costUsd: 0.5,
     });
@@ -113,6 +115,22 @@ describe('what the page receives of a run', () => {
     expect(
       summaryOf({ runId: 'a', startedAt: undefined, status: 'running', workflow: undefined, cost }).workflow,
     ).toBeUndefined();
+  });
+
+  it('a summary carries the end, the step and the goal, cleaned, and leaves them out when absent', () => {
+    const cost = { usd: 0, unknown: 0, calls: 0 };
+    const base = { runId: 'a', startedAt: undefined, status: 'failed' as const, workflow: 'w', cost };
+    const full = summaryOf({
+      ...base,
+      endedAt: '2026-01-01T00:00:00.000Z',
+      stoppedAt: dirty('test'),
+      goal: dirty('Ship it'),
+    });
+    expect(full.endedAt).toBe('2026-01-01T00:00:00.000Z');
+    expect(full.stoppedAt).toBe('test');
+    expect(full.goal).toBe('Ship it');
+    expect(Object.keys(summaryOf(base))).not.toContain('stoppedAt');
+    expect(Object.keys(summaryOf(base))).not.toContain('goal');
   });
 
   it('a step is looked up only by an id a workflow could name', () => {

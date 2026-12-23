@@ -489,6 +489,54 @@ describe('TraceReader.listRuns', () => {
     expect(byId.get(priced)).toEqual(reduceAll(records).cost);
   });
 
+  it('says when a run ended and at which step it is or stopped, only as far as its records say (runs-screen-redesign)', async () => {
+    const dir = await makeTempDir();
+    const move = (trace: string, step: string, to: string): Writable => ({
+      type: 'step_status',
+      at: AT,
+      traceId: trace,
+      taskId: 'task',
+      stepId: step,
+      from: 'PENDING',
+      to,
+      reason: undefined,
+    });
+    const ids = { done: '6', failed: '7', escalated: '8', live: '9', cut: 'a', odd: 'b' };
+    const id = (key: keyof typeof ids): string => ids[key].repeat(32);
+    await runFile(dir, id('done'), [
+      started(id('done')),
+      move(id('done'), 'build', 'COMPLETED'),
+      ended(id('done'), ROOT, 'COMPLETED'),
+    ]);
+    await runFile(dir, id('failed'), [
+      started(id('failed')),
+      move(id('failed'), 'one', 'COMPLETED'),
+      move(id('failed'), 'test', 'FAILED'),
+      ended(id('failed'), ROOT, 'FAILED'),
+    ]);
+    await runFile(dir, id('escalated'), [
+      started(id('escalated')),
+      move(id('escalated'), 'review', 'ESCALATED'),
+      ended(id('escalated'), ROOT, 'ESCALATED'),
+    ]);
+    await runFile(dir, id('live'), [started(id('live')), move(id('live'), 'write', 'RUNNING')]);
+    await runFile(dir, id('cut'), [started(id('cut'))]);
+    await runFile(dir, id('odd'), [started(id('odd')), move(id('odd'), 'bad id with spaces', 'RUNNING')]);
+
+    const runs = await new TraceReader(dir).listRuns();
+    const by = new Map(runs.map((run) => [run.runId, run]));
+    expect(by.get(id('done'))?.endedAt).toBe(AT);
+    expect(by.get(id('done'))?.stoppedAt).toBeUndefined();
+    expect(by.get(id('failed'))?.stoppedAt).toBe('test');
+    expect(by.get(id('escalated'))?.stoppedAt).toBe('review');
+    expect(by.get(id('live'))?.stoppedAt).toBe('write');
+    expect(by.get(id('live'))?.endedAt).toBeUndefined();
+    expect(by.get(id('cut'))?.stoppedAt).toBeUndefined();
+    expect(by.get(id('cut'))?.endedAt).toBeUndefined();
+    expect(by.get(id('odd'))?.stoppedAt).toBeUndefined();
+    expect(Object.keys(by.get(id('cut')) ?? {})).not.toContain('goal');
+  });
+
   it('lists a run that has only a trace file, and ignores everything that is not a run', async () => {
     const dir = await makeTempDir();
     const legacy = 'a'.repeat(32);

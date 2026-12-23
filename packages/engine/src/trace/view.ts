@@ -11,6 +11,7 @@ import {
   Tracer,
 } from '@indaba/core';
 import type { RunRecord, SpanEndedRecord, SpanStartedRecord } from './records.js';
+import { sanitize } from './sanitize.js';
 import { EXPANSION_STRUCTURE_ATTRIBUTE, readStructure, WORKFLOW_STRUCTURE_ATTRIBUTE } from './structure.js';
 
 export type {
@@ -131,6 +132,21 @@ function text(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined;
 }
 
+/** The most characters of a call's label kept in the run view. */
+const MAX_LABEL_CHARS = 200;
+
+/** The label of a call, cleaned the way output is and cut: a command line from a trace is untrusted text. */
+function label(value: unknown): string | undefined {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  const clean = sanitize(value).trim();
+  if (clean === '') {
+    return undefined;
+  }
+  return clean.length > MAX_LABEL_CHARS ? `${clean.slice(0, MAX_LABEL_CHARS - 1)}…` : clean;
+}
+
 function number(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 }
@@ -225,9 +241,11 @@ function startedSpan(state: RunState, record: SpanStartedRecord): RunState {
     const operation = space < 0 ? record.name : record.name.slice(0, space);
     const named =
       text(record.attributes['indaba.runner']) ?? (space < 0 ? record.name : record.name.slice(space + 1));
+    const labelled = label(record.attributes['indaba.label']);
     const runner: RunnerView = {
       spanId: record.spanId,
       name: named,
+      ...(labelled === undefined ? {} : { label: labelled }),
       operation,
       status: 'running',
       startedAt: record.at,

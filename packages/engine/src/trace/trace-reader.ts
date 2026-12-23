@@ -74,6 +74,29 @@ export function summariseRun(records: readonly RunRecord[]): {
   return { startedAt, status, workflow };
 }
 
+const STEP_ID = /^[A-Za-z0-9_.-]{1,128}$/;
+const STOPPED_STATE: Readonly<Partial<Record<RunStatus, string>>> = {
+  running: 'RUNNING',
+  failed: 'FAILED',
+  escalated: 'ESCALATED',
+};
+
+/**
+ * The step a run is at or stopped at: the last step in the state that names the run's status (running, failed,
+ * escalated), as the run's own steps say. Undefined when no step is in that state or its id is not a step id; never a guess.
+ */
+export function stoppedStep(
+  status: RunStatus,
+  steps: readonly { readonly id: string; readonly status: string }[],
+): string | undefined {
+  const state = STOPPED_STATE[status];
+  if (state === undefined) {
+    return undefined;
+  }
+  const found = steps.filter((step) => step.status === state).at(-1)?.id;
+  return found !== undefined && STEP_ID.test(found) ? found : undefined;
+}
+
 /**
  * Records from a trace file written before the event stream existed: its lines are spans that have ended, so each
  * becomes a start and an end. There are no step states and no output in such a run.
@@ -248,9 +271,21 @@ export class TraceReader {
       }
       const { startedAt, status, workflow } = summariseRun(records);
       // The reducer the run's own view uses, so the cost in the list is the cost on the run's screen.
-      const { cost } = reduceAll(records);
+      const { cost, endedAt, steps } = reduceAll(records);
+      const stoppedAt = stoppedStep(status, steps);
       const time = (await modified(this.eventsFile(runId))) ?? (await modified(this.traceFile(runId))) ?? 0;
-      runs.push({ summary: { runId, startedAt, status, workflow, cost }, time });
+      runs.push({
+        summary: {
+          runId,
+          startedAt,
+          status,
+          workflow,
+          cost,
+          ...(endedAt === undefined ? {} : { endedAt }),
+          ...(stoppedAt === undefined ? {} : { stoppedAt }),
+        },
+        time,
+      });
     }
     return runs
       .sort((a, b) => b.time - a.time || a.summary.runId.localeCompare(b.summary.runId))

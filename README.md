@@ -165,9 +165,17 @@ rules for developing Indaba itself.
 <p align="center">
   <picture>
     <source srcset="docs/assets/web-view-run-dark.png" media="(prefers-color-scheme: dark)">
-    <img src="docs/assets/web-view-run-light.png" width="760" alt="A run in the web view: four steps as a graph with the retry route from verify back to code, the selected step's details and the list of steps with their tries.">
+    <img src="docs/assets/web-view-run-light.png" width="760" alt="A run in the web view: four steps as a graph with the retry route from verify back to code, the selected step with its tries as tabs, its commands and output, and the list of steps and the cost beside it.">
   </picture>
 </p>
+
+<p align="center">
+  <picture>
+    <source srcset="docs/assets/web-view-runs-dark.png" media="(prefers-color-scheme: dark)">
+    <img src="docs/assets/web-view-runs-light.png" width="760" alt="The Runs screen: a strip with active runs, runs that need attention, the success rate and the cost of the last seven days, state pills, a workflow dropdown and a search box above a table with the workflow, state and step, start time, duration, cost and run id of each run.">
+  </picture>
+</p>
+<p align="center"><sub>The Runs screen with invented workflows, captured in headless Chrome; the row under the pointer shows its <b>Copy</b> and <b>Run again</b> buttons.</sub></p>
 
 <p align="center">
   <picture>

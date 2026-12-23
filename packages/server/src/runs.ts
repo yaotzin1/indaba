@@ -19,6 +19,7 @@ function cleanRunner(runner: RunnerView): RunnerView {
     name: clean(runner.name),
     operation: clean(runner.operation),
     model: cleanOptional(runner.model),
+    ...(runner.label === undefined ? {} : { label: clean(runner.label) }),
     ...(runner.requestedModel === undefined ? {} : { requestedModel: clean(runner.requestedModel) }),
     ...(runner.participant === undefined ? {} : { participant: clean(runner.participant) }),
   };
@@ -89,7 +90,12 @@ export function snapshotOf(state: RunState): RunSnapshot {
 
 /** A run of the list, with the one text it carries cleaned. */
 export function summaryOf(run: RunSummary): RunSummary {
-  return { ...run, workflow: cleanOptional(run.workflow) };
+  return {
+    ...run,
+    workflow: cleanOptional(run.workflow),
+    ...(run.stoppedAt === undefined ? {} : { stoppedAt: clean(run.stoppedAt) }),
+    ...(run.goal === undefined ? {} : { goal: clean(run.goal) }),
+  };
 }
 
 /** The runs of the project roots, read from the trace files each one's engine writes. */

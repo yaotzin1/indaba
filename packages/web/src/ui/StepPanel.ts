@@ -1,60 +1,81 @@
 import {
   type DiscussionView,
-  formatOutputBlockHeader,
   type ModelNotice,
   modelNotices,
   type OwnershipRequestView,
-  outputBlockHeaders,
-  type StepFailureRoute,
+  type RunnerView,
   type StepView,
 } from '@indaba/core';
-import { createElement as h, type ReactElement, type ReactNode, useState } from 'react';
+import {
+  createElement as h,
+  type KeyboardEvent,
+  type ReactElement,
+  type ReactNode,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { between, formatCallCost, formatDuration, formatTokens } from '../format.js';
-import { type GraphNode, retriesUsed } from '../graph-model.js';
+import type { GraphNode } from '../graph-model.js';
 import { messages } from '../messages.js';
+import {
+  type AttemptTab,
+  attemptOutput,
+  attemptsOf,
+  type CommandRow,
+  commandRows,
+  failurePolicySentence,
+  runnersOfAttempt,
+} from '../run-model.js';
 import { stepLook } from '../status.js';
 import { Discussion } from './Discussion.js';
-import { Markdown, SourceToggle } from './Markdown.js';
+import { OutputViewer } from './OutputViewer.js';
 import { Section, StateChip } from './parts.js';
 import { stepTime } from './RunGraph.js';
 
-/** Lines of output shown in the panel; the rest stays in the server's log. */
-export const OUTPUT_LINES_SHOWN = 200;
-
-/** What happens if the step fails, in plain words, from the route the run recorded. */
-export function failureSentence(
-  route: StepFailureRoute | undefined,
-  step: StepView | undefined,
-  structureKnown: boolean,
-): string {
-  if (!structureKnown) {
-    return messages.step.failUnknown;
+/** The exit code as a mark and the digit, so a failure is never told by colour alone. */
+function ExitCell(props: { readonly row: CommandRow }): ReactElement {
+  const { row } = props;
+  if (row.exitCode === undefined) {
+    return h('td', { className: 'num' }, '–');
   }
-  if (route === undefined || route.action === 'fail') {
-    return messages.step.failFails;
-  }
-  if (route.action === 'escalate') {
-    return messages.step.failEscalates;
-  }
-  if (route.action === 'retry_step' && route.target !== undefined) {
-    return messages.step.failRetry(route.target, route.maxRetries, retriesUsed(step, route));
-  }
-  return messages.step.failOther(route.action);
+  return h(
+    'td',
+    { className: `num exit ${row.outcome}` },
+    h(
+      'span',
+      { 'aria-hidden': true },
+      row.outcome === 'ok' ? messages.step.exitOk(row.exitCode) : messages.step.exitFailed(row.exitCode),
+    ),
+    h(
+      'span',
+      { className: 'sr-only' },
+      `${row.outcome === 'ok' ? messages.step.exitOkWord : messages.step.exitFailedWord}, ${row.exitCode}`,
+    ),
+  );
 }
 
-function CommandsTable(props: { readonly step: StepView }): ReactElement {
+interface TableProps {
+  readonly rows: readonly CommandRow[];
+  readonly runners: readonly RunnerView[];
+  readonly selected: string | undefined;
+  readonly onSelect: (spanId: string) => void;
+}
+
+function CommandsTable(props: TableProps): ReactElement {
   return h(
     'div',
     { className: 'table-scroll' },
     h(
       'table',
-      { className: 'plain' },
+      { className: 'plain commands', 'aria-label': messages.step.commandsLabel },
       h(
         'thead',
         null,
         h(
           'tr',
           null,
+          h('th', { scope: 'col', className: 'num' }, messages.step.number),
           h('th', { scope: 'col' }, messages.step.command),
           h('th', { scope: 'col', className: 'narrow-hide' }, messages.step.runner),
           h('th', { scope: 'col', className: 'num' }, messages.step.exitCode),
@@ -64,24 +85,38 @@ function CommandsTable(props: { readonly step: StepView }): ReactElement {
       h(
         'tbody',
         null,
-        ...props.step.runners.map((runner, index) => {
-          const ms = between(runner.startedAt, runner.endedAt);
-          return h(
+        ...props.rows.map((row) =>
+          h(
             'tr',
-            { key: runner.spanId },
-            h('td', null, String(index + 1)),
-            h('td', { className: 'narrow-hide' }, runner.name),
-            h('td', { className: 'num' }, runner.exitCode === undefined ? '–' : String(runner.exitCode)),
-            h('td', { className: 'num' }, ms === undefined ? '–' : formatDuration(ms)),
-          );
-        }),
+            { key: row.spanId, className: row.spanId === props.selected ? 'selected' : undefined },
+            h('td', { className: 'num' }, String(row.number)),
+            h(
+              'td',
+              null,
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'row-link command',
+                  title: row.full,
+                  'aria-current': row.spanId === props.selected ? true : undefined,
+                  onClick: () => props.onSelect(row.spanId),
+                },
+                row.text,
+              ),
+            ),
+            h('td', { className: 'narrow-hide' }, row.runner),
+            h(ExitCell, { row }),
+            h('td', { className: 'num' }, row.ms === undefined ? '–' : formatDuration(row.ms)),
+          ),
+        ),
       ),
     ),
   );
 }
 
-function RunnersTable(props: { readonly step: StepView }): ReactElement {
-  if (props.step.runners.every((runner) => runner.operation === 'execute_tool')) {
+function RunnersTable(props: TableProps): ReactElement {
+  if (props.runners.every((runner) => runner.operation === 'execute_tool')) {
     return h(CommandsTable, props);
   }
   return h(
@@ -105,11 +140,24 @@ function RunnersTable(props: { readonly step: StepView }): ReactElement {
       h(
         'tbody',
         null,
-        ...props.step.runners.map((runner) =>
+        ...props.runners.map((runner) =>
           h(
             'tr',
-            { key: runner.spanId },
-            h('td', null, runner.name),
+            { key: runner.spanId, className: runner.spanId === props.selected ? 'selected' : undefined },
+            h(
+              'td',
+              null,
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'row-link command',
+                  'aria-current': runner.spanId === props.selected ? true : undefined,
+                  onClick: () => props.onSelect(runner.spanId),
+                },
+                runner.name,
+              ),
+            ),
             h(
               'td',
               { className: 'narrow-hide' },
@@ -134,33 +182,12 @@ function RunnersTable(props: { readonly step: StepView }): ReactElement {
   );
 }
 
-/**
- * The tries of a step, as a list: each try's result and time on one line, and why it failed under it. A reason can be
- * long (a command's last output), so it gets the full width rather than a table column, on a phone as on a desktop.
- */
-function TriesList(props: { readonly step: StepView }): ReactElement {
-  return h(
-    'ol',
-    { className: 'tries' },
-    ...props.step.history.map((attempt) => {
-      const ms = between(attempt.startedAt, attempt.endedAt);
-      return h(
-        'li',
-        { key: attempt.attempt },
-        h(
-          'p',
-          { className: 'try-line' },
-          h('b', null, messages.run.tryLabel(attempt.attempt)),
-          h(StateChip, { look: stepLook(attempt.outcome) }),
-          h('span', { className: 'muted' }, ms === undefined ? '–' : formatDuration(ms)),
-        ),
-        attempt.reason === undefined ? null : h('p', { className: 'try-reason' }, attempt.reason),
-      );
-    }),
-  );
-}
-
-function happened(node: GraphNode): ReactNode[] {
+function happened(
+  node: GraphNode,
+  tab: AttemptTab | undefined,
+  selected: string | undefined,
+  onSelect: (spanId: string) => void,
+): ReactNode[] {
   const step = node.step;
   const parts: ReactNode[] = [];
   if (step === undefined || step.status === 'PENDING') {
@@ -174,10 +201,19 @@ function happened(node: GraphNode): ReactNode[] {
       ),
     );
   }
-  if (step !== undefined && step.runners.length > 0) {
-    parts.push(h(RunnersTable, { key: 'runners', step }));
+  const runners = step === undefined ? [] : runnersOfAttempt(step, tab);
+  if (step !== undefined && runners.length > 0) {
+    parts.push(
+      h(RunnersTable, { key: 'runners', rows: commandRows(step, tab), runners, selected, onSelect }),
+    );
   } else if (step !== undefined && step.status !== 'PENDING') {
-    parts.push(h('p', { key: 'none', className: 'muted' }, messages.step.noRunnerYet));
+    parts.push(
+      h(
+        'p',
+        { key: 'none', className: 'muted' },
+        step.runners.length === 0 ? messages.step.noRunnerYet : messages.step.noCommands,
+      ),
+    );
   }
   if (step !== undefined) {
     const notes: string[] = [];
@@ -213,135 +249,121 @@ function noticesOf(notices: readonly ModelNotice[]): ReactElement[] {
 }
 
 /** What the output of a step is: an agent's reply is Markdown, a command's output is not. */
-const isReply = (step: StepView): boolean =>
-  step.runners.some((runner) => runner.operation === 'invoke_agent');
+const isReply = (runners: readonly RunnerView[]): boolean =>
+  runners.some((runner) => runner.operation === 'invoke_agent');
 
-/** Text from a run, drawn from its Markdown or, when `source` is on, shown as written. React escapes both. */
-function textOf(text: string, drawn: boolean): ReactElement {
-  return drawn ? h(Markdown, { text }) : h('pre', { 'aria-live': 'off', tabIndex: 0 }, text);
-}
-
-/**
- * The newest lines of a reply, for drawing. A cut that drops the opening line of a code fence would make the closing line
- * open one that swallows the rest, so an odd number of fence lines gets one in front.
- */
-export function tailForMarkdown(lines: readonly string[], limit: number): string[] {
-  const kept = lines.slice(-limit);
-  if (kept.length === lines.length) {
-    return [...kept];
-  }
-  const fences = kept.filter((line) => /^ {0,3}(```|~~~)/u.test(line)).length;
-  return fences % 2 === 1 ? ['```', ...kept] : [...kept];
-}
-
-/** The output of the selected step, with the switch between its drawn and its source view (AC-13). */
-function Output(props: { readonly step: StepView | undefined }): ReactElement {
-  const [source, setSource] = useState(false);
-  return outputOf(props.step, source, setSource);
-}
-
-function outputOf(
-  step: StepView | undefined,
-  source = true,
-  onSource: (source: boolean) => void = () => undefined,
-): ReactElement {
+/** The output of the shown try, in the bounded box (AC-12); Indaba's own notices stay above it. */
+function OutputOf(props: {
+  readonly step: StepView | undefined;
+  readonly tab: AttemptTab | undefined;
+  readonly title: string;
+  readonly focus: { readonly line: number; readonly token: number } | undefined;
+}): ReactElement {
+  const { step, tab, title } = props;
   if (step === undefined) {
     return h('p', { className: 'muted' }, messages.step.outputNothing);
   }
-  if (step.output.length === 0 && step.partialLine === '') {
+  const runners = runnersOfAttempt(step, tab);
+  const out = attemptOutput(step, tab);
+  const ids = new Set(runners.map((runner) => runner.spanId));
+  const notices = noticesOf(modelNotices(step).filter((n) => ids.has(n.spanId)));
+  if (out.lines.every((line) => line.trim() === '')) {
     // A call that printed nothing can still have run another model than the one asked for.
-    return h(
-      'div',
-      null,
-      ...noticesOf(modelNotices(step)),
-      h('p', { className: 'muted' }, messages.step.outputNothing),
-    );
+    return h('div', null, ...notices, h('p', { className: 'muted' }, messages.step.outputNothing));
   }
-  const headers = outputBlockHeaders(step);
-  if (headers.some((header) => header !== undefined)) {
-    return callsOf(step, headers, source, onSource);
-  }
-  const lines = step.output.slice(-OUTPUT_LINES_SHOWN);
-  const cut = step.outputTruncated || step.output.length > lines.length;
-  const shownLines = isReply(step) && !source ? tailForMarkdown(step.output, OUTPUT_LINES_SHOWN) : lines;
-  const text = [...shownLines, ...(step.partialLine === '' ? [] : [step.partialLine])].join('\n');
-  return h(
+  const above = h(
     'div',
     null,
-    ...noticesOf(modelNotices(step)),
-    cut ? h('p', { className: 'muted' }, messages.step.outputCut) : null,
-    isReply(step) ? h(SourceToggle, { source, onChange: onSource }) : null,
-    // Text from a run is shown as text: React escapes it, and the server has already dropped escape sequences (AC-16).
-    textOf(text, isReply(step) && !source),
+    ...notices,
+    out.dropped > 0 ? h('p', { className: 'muted' }, messages.step.callsDropped(out.dropped)) : null,
+    step.outputTruncated ? h('p', { className: 'muted' }, messages.step.outputCut) : null,
   );
-}
-
-/**
- * The output of a step of several calls, a debate: each call under a heading that names its participant, runner, model,
- * round and message type (specs/message-rendering, AC-05). The newest `OUTPUT_LINES_SHOWN` lines are shown, counted
- * across the calls.
- */
-function callsOf(
-  step: StepView,
-  headers: ReturnType<typeof outputBlockHeaders>,
-  source: boolean,
-  onSource: (source: boolean) => void,
-): ReactElement {
-  const blocks = step.blocks ?? [];
-  const notices = modelNotices(step);
-  let room = OUTPUT_LINES_SHOWN;
-  const shown: ReactElement[] = [];
-  for (let index = blocks.length - 1; index >= 0 && room > 0; index -= 1) {
-    const block = blocks[index];
-    const header = headers[index];
-    if (block === undefined || header === undefined) {
-      continue;
-    }
-    const all = [...block.lines, ...(block.partialLine === '' ? [] : [block.partialLine])];
-    if (all.every((line) => line.trim() === '')) {
-      continue;
-    }
-    const lines = isReply(step) && !source ? tailForMarkdown(all, room) : all.slice(-room);
-    room -= Math.min(room, all.length);
-    shown.unshift(
-      h(
-        'section',
-        { key: block.spanId, className: 'call' },
-        // Text from a run is shown as text: React escapes it, and the server has already dropped escape sequences.
-        h('h5', null, formatOutputBlockHeader(header, false)),
-        ...noticesOf(notices.filter((n) => n.spanId === block.spanId)),
-        textOf(lines.join('\n'), isReply(step) && !source),
-      ),
-    );
-  }
-  const dropped = step.blocksDropped ?? 0;
-  const cut = step.outputTruncated || room <= 0;
-  // A notice whose call is not shown here stays visible above the calls.
-  const placed = new Set(shown.map((section) => section.key));
-  return h(
-    'div',
-    null,
-    isReply(step) ? h(SourceToggle, { source, onChange: onSource }) : null,
-    ...noticesOf(notices.filter((n) => !placed.has(n.spanId))),
-    dropped > 0 ? h('p', { className: 'muted' }, messages.step.callsDropped(dropped)) : null,
-    cut ? h('p', { className: 'muted' }, messages.step.outputCut) : null,
-    ...shown,
-  );
+  return h(OutputViewer, {
+    lines: out.lines,
+    title,
+    focus: props.focus,
+    markdown: isReply(runners),
+    above,
+  });
 }
 
 /** The model's reasoning, shut by default and apart from the output. Plain text only, like the output. */
-function thoughtOf(step: StepView | undefined): ReactElement | null {
-  if (step === undefined || (step.thoughts.length === 0 && step.partialThought === '')) {
+function thoughtOf(text: string): ReactElement | null {
+  if (text === '') {
     return null;
   }
-  const lines = step.thoughts.slice(-OUTPUT_LINES_SHOWN);
-  const text = [...lines, ...(step.partialThought === '' ? [] : [step.partialThought])].join('\n');
   return h(
     'details',
     { className: 'reasoning' },
     h('summary', null, messages.step.reasoning),
     h('p', { className: 'muted' }, messages.step.reasoningHint),
     h('pre', { 'aria-live': 'off', tabIndex: 0 }, text),
+  );
+}
+
+/** The tab bar of a step with several tries, following the ARIA tab pattern: arrows move, Home and End jump. */
+function TryTabs(props: {
+  readonly tabs: readonly AttemptTab[];
+  readonly shown: number | undefined;
+  readonly panelId: string;
+  readonly onChange: (attempt: number) => void;
+}): ReactElement {
+  const { tabs, shown, panelId, onChange } = props;
+  const refs = useRef(new Map<number, HTMLButtonElement>());
+  const move = (event: KeyboardEvent<HTMLButtonElement>, index: number): void => {
+    const last = tabs.length - 1;
+    const to =
+      event.key === 'ArrowRight' || event.key === 'ArrowDown'
+        ? index === last
+          ? 0
+          : index + 1
+        : event.key === 'ArrowLeft' || event.key === 'ArrowUp'
+          ? index === 0
+            ? last
+            : index - 1
+          : event.key === 'Home'
+            ? 0
+            : event.key === 'End'
+              ? last
+              : undefined;
+    const next = to === undefined ? undefined : tabs[to];
+    if (next === undefined) {
+      return;
+    }
+    event.preventDefault();
+    onChange(next.attempt);
+    refs.current.get(next.attempt)?.focus();
+  };
+  return h(
+    'div',
+    { className: 'try-tabs', role: 'tablist', 'aria-label': messages.step.attemptTabs },
+    ...tabs.map((tab, index) =>
+      h(
+        'button',
+        {
+          key: tab.attempt,
+          ref: (element: HTMLButtonElement | null) => {
+            if (element === null) {
+              refs.current.delete(tab.attempt);
+            } else {
+              refs.current.set(tab.attempt, element);
+            }
+          },
+          id: `${panelId}-tab-${tab.attempt}`,
+          type: 'button',
+          role: 'tab',
+          className: `try-tab${tab.attempt === shown ? ' active' : ''}`,
+          'aria-selected': tab.attempt === shown,
+          'aria-controls': panelId,
+          tabIndex: tab.attempt === shown ? 0 : -1,
+          onClick: () => onChange(tab.attempt),
+          onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => move(event, index),
+        },
+        h('span', { className: `dot ${tab.look.tone}`, 'aria-hidden': true }),
+        messages.step.tabLabel(tab.attempt, tab.latest),
+        h('span', { className: 'sr-only' }, messages.step.tabState(tab.look.word)),
+      ),
+    ),
   );
 }
 
@@ -356,7 +378,10 @@ export interface StepPanelProps {
   readonly loadDiscussion?: () => Promise<DiscussionView | undefined>;
 }
 
-/** A selected step: what happened in it, what happens if it fails, its tries and its output. */
+/**
+ * A selected step: its header, the tries in tabs, what happened in the shown try, its output in a bounded box and what
+ * happens if it fails (AC-09 to AC-14). The panel is keyed by step, so a new step starts on its own default try.
+ */
 export function StepPanel(props: StepPanelProps): ReactElement {
   const { node, structureKnown, retriedBy, now, ownershipRequests, loadDiscussion } = props;
   const step = node.step;
@@ -371,6 +396,59 @@ export function StepPanel(props: StepPanelProps): ReactElement {
         : messages.step.happened;
   const live = look.tone === 'running';
 
+  const attempts = step === undefined ? { tabs: [], shown: undefined } : attemptsOf(step);
+  const [chosen, setChosen] = useState<number | undefined>(undefined);
+  const shown = attempts.tabs.some((tab) => tab.attempt === chosen) ? chosen : attempts.shown;
+  const tab = attempts.tabs.find((candidate) => candidate.attempt === shown);
+  const [jump, setJump] = useState<{ readonly spanId: string; readonly token: number } | undefined>(
+    undefined,
+  );
+  const panelId = `try-panel-${node.id}`;
+  const out = step === undefined ? undefined : attemptOutput(step, tab);
+  const line = jump === undefined ? undefined : out?.anchors[jump.spanId];
+  const token = jump?.token ?? 0;
+  const focus = useMemo(() => (line === undefined ? undefined : { line, token }), [line, token]);
+  const outputTitle = messages.viewer.region;
+  const thought =
+    tab === undefined
+      ? step === undefined
+        ? ''
+        : [...step.thoughts, ...(step.partialThought === '' ? [] : [step.partialThought])].join('\n')
+      : (tab.thought ?? '');
+
+  const content = [
+    h(
+      Section,
+      { key: 'happened', title: heading },
+      ...happened(node, tab, jump?.spanId, (spanId) =>
+        setJump((now) => ({ spanId, token: (now?.token ?? 0) + 1 })),
+      ),
+    ),
+    tab?.reason === undefined
+      ? null
+      : h(
+          Section,
+          { key: 'reason', title: messages.step.reason },
+          h('p', { className: 'try-reason' }, tab.reason),
+        ),
+    h(
+      Section,
+      {
+        key: 'output',
+        title:
+          live && tab?.latest !== false
+            ? `${messages.step.output} (${messages.step.outputLive})`
+            : messages.step.output,
+      },
+      h(OutputOf, { step, tab, title: outputTitle, focus }),
+      thoughtOf(thought),
+    ),
+    h('p', { key: 'policy', className: 'policy' }, failurePolicySentence(node.onFailure, structureKnown)),
+    retriedBy.length > 0
+      ? h('p', { key: 'retried', className: 'muted' }, messages.step.targetOf(retriedBy.join(', ')))
+      : null,
+  ];
+
   return h(
     'article',
     { className: 'panel inspector', 'aria-labelledby': 'step-title' },
@@ -380,11 +458,23 @@ export function StepPanel(props: StepPanelProps): ReactElement {
       node.id,
       h(StateChip, { look }),
       time === undefined ? null : h('span', { className: 'muted' }, time),
-      step !== undefined && step.attempts > 1
-        ? h('span', { className: 'muted' }, messages.run.tryLabel(step.attempts))
+      tab !== undefined && attempts.tabs.length > 0
+        ? h('span', { className: 'muted' }, messages.step.tryOf(tab.attempt, attempts.tabs.length))
         : null,
     ),
-    h(Section, { title: heading }, ...happened(node)),
+    attempts.tabs.length > 1
+      ? h(TryTabs, { tabs: attempts.tabs, shown, panelId, onChange: setChosen })
+      : null,
+    h(
+      'div',
+      {
+        id: panelId,
+        ...(attempts.tabs.length > 1
+          ? { role: 'tabpanel', 'aria-labelledby': `${panelId}-tab-${shown ?? ''}`, tabIndex: -1 }
+          : {}),
+      },
+      ...content,
+    ),
     ownershipRequests !== undefined && ownershipRequests.length > 0
       ? h(
           Section,
@@ -401,22 +491,5 @@ export function StepPanel(props: StepPanelProps): ReactElement {
     step?.consensus !== undefined && loadDiscussion !== undefined
       ? h(Discussion, { key: node.id, load: loadDiscussion })
       : null,
-    h(
-      Section,
-      { title: messages.step.ifFails },
-      h('p', null, failureSentence(node.onFailure, step, structureKnown)),
-      retriedBy.length > 0
-        ? h('p', { className: 'muted' }, messages.step.targetOf(retriedBy.join(', ')))
-        : null,
-    ),
-    step !== undefined && step.history.length > 1
-      ? h(Section, { title: messages.step.tries }, h(TriesList, { step }))
-      : null,
-    h(
-      Section,
-      { title: live ? `${messages.step.output} (${messages.step.outputLive})` : messages.step.output },
-      h(Output, { step }),
-      thoughtOf(step),
-    ),
   );
 }
