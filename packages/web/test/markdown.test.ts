@@ -5,12 +5,15 @@ import { createElement as h } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildGraph } from '../src/graph-model.js';
 import { Markdown, safeAddress } from '../src/ui/Markdown.js';
-import { StepPanel, tailForMarkdown } from '../src/ui/StepPanel.js';
+import { StepPanel } from '../src/ui/StepPanel.js';
 import { liveRun, runner, step, T } from './fixtures.js';
 
 afterEach(cleanup);
 
 const NOW = Date.parse(T(30));
+/** The lines of the output box as the text a person would copy. */
+const shownText = (c: HTMLElement): string =>
+  [...c.querySelectorAll('.output-box .ln')].map((line) => line.textContent).join('\n');
 const draw = (text: string): HTMLElement => render(h(Markdown, { text })).container;
 /** Pieces of hostile text are built from fragments, so this file holds no working payload. */
 const IMG = `<img src=x on${'error'}=alert(1)>`;
@@ -85,16 +88,6 @@ describe('Markdown in the web view (specs/message-rendering, AC-11)', () => {
   });
 });
 
-describe('the newest lines of a reply', () => {
-  it('gives a cut that starts inside a code fence its fence back, so the rest is not one block of code', () => {
-    const lines = ['```', 'a', 'b', '```', 'after', '```', 'c', '```'];
-    expect(tailForMarkdown(lines, 8)).toEqual(lines);
-    expect(tailForMarkdown(lines, 6)).toEqual(['```', ...lines.slice(2)]);
-    expect(tailForMarkdown(lines, 4)).toEqual(lines.slice(4));
-    expect(tailForMarkdown(lines, 2)).toEqual(['```', ...lines.slice(6)]);
-  });
-});
-
 describe('Show source (AC-13)', () => {
   const graph = buildGraph(liveRun());
   const base = graph.nodes.find((n) => n.id === 'code');
@@ -125,7 +118,7 @@ describe('Show source (AC-13)', () => {
     expect(container.querySelector('.markdown h2')?.textContent).toBe('Title');
     fireEvent.click(screen.getByRole('checkbox', { name: 'Show source' }));
     expect(container.querySelector('.markdown')).toBeNull();
-    expect(container.querySelector('pre')?.textContent).toBe('# Title\n- **one**');
+    expect(shownText(container)).toBe('# Title\n- **one**');
     fireEvent.click(screen.getByRole('checkbox', { name: 'Show source' }));
     expect(container.querySelector('.markdown h2')).not.toBeNull();
   });
@@ -133,7 +126,7 @@ describe('Show source (AC-13)', () => {
   it('shows the output of a command as written and offers no switch', () => {
     const { container } = panel(agentStep(['# not markdown'], 'execute_tool'));
     expect(container.querySelector('.markdown')).toBeNull();
-    expect(container.querySelector('pre')?.textContent).toBe('# not markdown');
+    expect(shownText(container)).toBe('# not markdown');
     expect(screen.queryByRole('checkbox', { name: 'Show source' })).toBeNull();
   });
 

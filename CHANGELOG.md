@@ -19,6 +19,17 @@ Documentation: what the API, CLI and ACP connections can and cannot do (`docs/ru
 
 ### Added
 
+- **The page of a run, redesigned** (minor; track `feature`; `specs/run-details-redesign`). The header has **Edit workflow**
+  (it opens the editor on its Graph tab), **Run again** (the same questions as **Run a workflow**; its tooltip says that the inputs of earlier runs are not replayed) and, for a running run, **Stop run**; the run id is cut to eight characters with a **Copy** button, and a running
+  duration pauses while the tab is hidden. The step graph can be collapsed (kept in the browser only), is as tall as its rows
+  and labels a retry route "If fails: retry (up to N times)". A step that ran more than once shows its tries as tabs, the
+  latest or the failing one first, with only that try's commands and output on the page. The output is in a box of at most
+  560 px with search, wrap, copy and expand, cut at 5,000 lines with the count said. The step list and the cost stay in
+  view in a second column on a wide screen; the step list shows a "3 tries" badge and opens the tries of the selected
+  and the failed steps; the cost card explains a partial or unknown total in words and draws a bar for each known share,
+  none for an unknown one, and no longer shows a budget. No published option, event or attribute changes, and `RunnerView` gains the optional
+  `label` (the span's `indaba.label`, cleaned and cut at 200 characters, so the web contract version is not raised for it, as for
+  `requestedModel`), and the command table shows it as the command, with the runner beside it. No dependency added. The screenshots `docs/assets/web-view-run-dark.png` and `web-view-run-light.png` are new captures of the built page in Chrome (1280 by 1140 pixels, with no mouse pointer), and the alt text and caption in the README and `docs/web-view.md` describe the new screen.
 - **A Runs screen that says which run needs you** (minor; track `feature`; `specs/runs-screen-redesign`). A strip shows
   the active runs, the runs that need attention, the success rate of the last seven days and their cost, which reads "at
   least" or "unknown" instead of inventing a number. Pills, a workflow dropdown and a search filter the list. Each row

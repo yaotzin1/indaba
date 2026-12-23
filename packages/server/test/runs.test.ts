@@ -38,6 +38,7 @@ function run(): RunState {
             spanId: 's',
             name: dirty('claude'),
             operation: dirty('invoke_agent'),
+            label: dirty('pnpm test'),
             status: 'ok',
             startedAt: 'x',
             endedAt: 'y',
@@ -74,6 +75,7 @@ describe('what the page receives of a run', () => {
     expect(step?.runners[0]).toMatchObject({
       name: 'claude',
       operation: 'invoke_agent',
+      label: 'pnpm test',
       model: 'some/model',
       costUsd: 0.5,
     });

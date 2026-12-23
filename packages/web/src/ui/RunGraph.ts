@@ -88,10 +88,8 @@ export function cardLines(data: StepCardData): {
   const runner = step?.runners.at(-1)?.name ?? '';
   const failedTries = step?.history.filter((attempt) => attempt.outcome === 'FAILED').length ?? 0;
   if (step !== undefined && step.attempts > 1) {
-    return {
-      runner,
-      note: failedTries > 0 ? `try ${step.attempts}, ${failedTries} failed` : `try ${step.attempts}`,
-    };
+    // The number of tries is in the state line; the note says how many of them failed.
+    return { runner, note: failedTries > 0 ? messages.run.triesFailed(failedTries) : undefined };
   }
   if (data.retriedBy.length > 0) {
     return { runner, note: `runs again if ${data.retriedBy.join(', ')} fails` };
@@ -190,7 +188,9 @@ export function StepCard(props: { readonly data: StepCardData }): ReactElement {
   }
   const look = stepLook(data.node.step?.status ?? 'PENDING');
   const time = elapsed(data);
-  const state = `${look.word}${time === undefined ? '' : `, ${time}`}`;
+  const tries = data.node.step?.attempts ?? 0;
+  const word = tries > 1 ? messages.run.stateTries(look.word, tries) : look.word;
+  const state = `${word}${time === undefined ? '' : `, ${time}`}`;
   // While the stream is down the card says so on its last line, which has room on a phone where the state line has not.
   const last = stale
     ? note === undefined
@@ -360,11 +360,10 @@ export function flowOf(
   });
   const edges = graph.edges.map((edge): FlowEdge => {
     if (edge.kind === 'failure') {
-      const used = edge.retries?.used ?? 0;
       const max = edge.retries?.max ?? 0;
       const label = isDraft
         ? messages.graph.card.edgeRetry(edge.source, edge.target, max)
-        : `if ${edge.source} fails: run ${edge.target} again, ${used} of ${max} used`;
+        : messages.run.retryEdge(max);
       const common = {
         id: edge.id,
         source: edge.source,
@@ -411,6 +410,20 @@ export function flowOf(
   });
   return { nodes, edges };
 }
+
+/**
+ * The height of the canvas of a run (AC-06): the rows of nodes it has and the room the labels of a retry route need under
+ * them, so a workflow of one row is as tall as one row and does not reserve the height of a big graph.
+ */
+export function runGraphHeight(graph: Graph): number {
+  const route = graph.edges.some((edge) => edge.kind === 'failure');
+  return Math.ceil(graph.height + (route ? RETRY_ROOM : GRAPH_PADDING));
+}
+
+/** The room above and below a graph with no retry route, in pixels. */
+export const GRAPH_PADDING = 40;
+/** The room a retry route and its label need beside the nodes, in pixels. */
+export const RETRY_ROOM = 104;
 
 /** The smallest zoom at which a card is still read without effort. */
 export const READABLE_ZOOM = 0.8;
@@ -474,7 +487,8 @@ export interface RunGraphProps {
 export function RunGraph(props: RunGraphProps): ReactElement {
   const { graph, selected, now, onSelect, edit } = props;
   const { nodes, edges } = useMemo(() => flowOf(graph, selected, now, edit), [graph, selected, now, edit]);
-  const height = Math.max(200, graph.height + 120, props.minHeight ?? 0);
+  const height =
+    edit === undefined ? runGraphHeight(graph) : Math.max(200, graph.height + 120, props.minHeight ?? 0);
   const box = useRef<HTMLDivElement>(null);
   const instance = useRef<ReactFlowInstance<StepNode, FlowEdge> | undefined>(undefined);
   const [zoom, setZoom] = useState(1);

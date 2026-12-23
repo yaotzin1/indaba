@@ -38,3 +38,22 @@ export function applyTheme(root: { readonly dataset: DOMStringMap }, theme: Them
     root.dataset.theme = theme;
   }
 }
+
+const GRAPH_KEY = 'indaba.run.graphCollapsed';
+
+/** Whether the person collapsed the step graph of the run page; kept in this browser only, like the theme. */
+export function readGraphCollapsed(store: Store | undefined): boolean {
+  try {
+    return store?.getItem(GRAPH_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function saveGraphCollapsed(store: Store | undefined, collapsed: boolean): void {
+  try {
+    store?.setItem(GRAPH_KEY, collapsed ? 'true' : 'false');
+  } catch {
+    // Storage is blocked: the choice lasts until the page is closed.
+  }
+}

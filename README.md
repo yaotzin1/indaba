@@ -165,7 +165,7 @@ rules for developing Indaba itself.
 <p align="center">
   <picture>
     <source srcset="docs/assets/web-view-run-dark.png" media="(prefers-color-scheme: dark)">
-    <img src="docs/assets/web-view-run-light.png" width="760" alt="A run in the web view: four steps as a graph with the retry route from verify back to code, the selected step's details and the list of steps with their tries.">
+    <img src="docs/assets/web-view-run-light.png" width="760" alt="A run in the web view: four steps as a graph with the retry route from verify back to code, the selected step with its tries as tabs, its commands and output, and the list of steps and the cost beside it.">
   </picture>
 </p>
 

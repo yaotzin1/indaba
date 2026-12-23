@@ -387,6 +387,31 @@ describe('reduceRun: runners, cost and ACP events', () => {
     expect(stepOf(older, 'a').runners[0]?.requestedModel).toBeUndefined();
   });
 
+  it('reads the label of a call, cleaned and cut, and leaves it out when there is none', () => {
+    const start = (attributes: Attributes) =>
+      stepOf(reduceAll([root(), stepStart('a'), runnerStart('a', 'shell', 'execute_tool', attributes)]), 'a')
+        .runners[0];
+    expect(start({ 'indaba.runner': 'shell', 'indaba.label': 'pnpm test --run' })?.label).toBe(
+      'pnpm test --run',
+    );
+    // Escape sequences and controls are dropped, the text is trimmed, and a long line is cut with an ellipsis.
+    const esc = String.fromCharCode(27);
+    expect(start({ 'indaba.runner': 'shell', 'indaba.label': `  ${esc}[31mred${esc}[0m cmd ` })?.label).toBe(
+      'red cmd',
+    );
+    const long = start({ 'indaba.runner': 'shell', 'indaba.label': 'x'.repeat(500) })?.label;
+    expect(long).toHaveLength(200);
+    expect(long?.endsWith('…')).toBe(true);
+    // No label, an empty one, or one that is not text: the field is absent and the page falls back to the runner's name.
+    for (const attributes of [
+      { 'indaba.runner': 'shell' },
+      { 'indaba.runner': 'shell', 'indaba.label': '   ' },
+      { 'indaba.runner': 'shell', 'indaba.label': 42 },
+    ]) {
+      expect(start(attributes)).not.toHaveProperty('label');
+    }
+  });
+
   it('marks a runner span that ended in error', () => {
     const state = reduceAll([
       root(),
