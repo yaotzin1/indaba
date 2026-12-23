@@ -110,10 +110,41 @@ opening the browser, but read-only: Runs and Run only, with no Run, Stop, Edit, 
 
 ### Runs
 
-The runs on this machine, newest first: the workflow's name, its state, when it started, what it cost and its id. Hold
-the pointer over a cost to see what it is made of (`3 model calls, 1 with no price`). Click a row or
-the workflow's name to open the run. The list updates by itself when a run starts or ends. On a narrow screen each run
-becomes a card.
+<p align="center">
+  <picture>
+    <source srcset="assets/web-view-runs-dark.png" media="(prefers-color-scheme: dark)">
+    <img src="assets/web-view-runs-light.png" width="860" alt="The Runs screen: a strip with active runs, runs that need attention, the success rate and the cost of the last seven days, state pills, a workflow dropdown and a search box above a table with the workflow, state and step, start time, duration, cost and run id of each run.">
+  </picture>
+</p>
+<p align="center"><sub>The Runs screen with invented workflows, captured in headless Chrome; the row under the pointer shows its <b>Copy</b> and <b>Run again</b> buttons.</sub></p>
+
+The runs on this machine, newest first. Above the list a strip shows four figures: **Active runs** (running now),
+**Needs attention** (escalated), **Success rate (7 days)** and **Total cost (7 days)**. The last two cover the runs that
+started in the last seven days. The success rate is the completed runs divided by the finished ones (completed, failed and
+escalated) and reads "no finished runs" when there is none, never 0%. The cost adds up the costs that are known: it reads
+"at least" when some run in the window has a partial or unknown cost, and "unknown" when none is known, never $0.00. The
+strip is read from the runs of the workflow chosen in the dropdown, and it does not follow the state pills, so it does not
+empty itself when you filter. It reads at most the newest 500 runs and says "at least" when older runs of the seven days
+were left out.
+
+Under the strip, the pills **All**, **Running**, **Escalated**, **Failed** and **Completed** filter by state, one at a time.
+The **Workflow** dropdown lists the workflow names that occur, and the search box matches any part of a run id, the
+workflow's name and the goal, ignoring case. The three combine, and the count under the list is the count after them.
+
+Each row shows the workflow's name and, under it, the goal the run recorded, when it did. The state is followed by the
+step in monospace (`@ review`) for a run that is running, failed or escalated, when the run's own trace says which step;
+the page never guesses one. **Duration** is the time from start to end of a finished run and counts up each second for a
+running one, and it stays still while the tab is hidden; a run that died with no recorded end shows a dash. The cost is in
+monospace, and hovering it shows what it is made of (`3 model calls, 1 with no price`). The run id is shortened, with the
+whole id in a tooltip and a **Copy** button that copies it. **Started**, **Duration**, **State** and **Cost** sort the list.
+
+A running row has **Stop**, for a run this server started, and a finished row has **Run again**, when its workflow is still in
+the registry and valid. **Stop** asks first, as on the run's own screen. **Run again** opens the Run panel on that workflow with
+the same confirmations as **Run**; it does not reuse the inputs of the earlier run, and a **Resume** from the failed step
+does not exist. Where an action is not possible the button is disabled and its tooltip says why. The buttons appear when the
+row is hovered or focused, and they are always reachable with `Tab` and read by a screen reader. Click a row or the
+workflow's name to open the run. The list updates by itself when a run starts or ends. On a narrow screen each run becomes a
+card.
 
 ### A run
 
@@ -162,7 +193,7 @@ claims to be live while it is not.
 
 ## Run and Stop
 
-**Run a workflow** on the Runs screen opens a panel with the workflow files of the projects served and of the folders
+**Run a workflow** on the Runs screen goes to the Workflows screen, where each row has **Run**, and **Run again** on a finished row of the Runs screen opens the same panel on that workflow. The panel shows the workflow files of the projects served and of the folders
 added with `indaba workflows add` or imported on the Workflows screen: files named
 `*.workflow.ai.yml` or `*.workflow.ai.yaml` up to four folders down, and the project's default
 `.indaba/workflow.ai.yml`. Folders `node_modules`, `.git` and the rest of `.indaba/` are not searched, and links are not

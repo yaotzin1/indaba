@@ -26,6 +26,12 @@ export interface RunSummary {
   readonly workflow: string | undefined;
   /** The same cost the run's own view adds up, so the list and the run cannot disagree. */
   readonly cost: RunCost;
+  /** The end time of a finished run; absent for a running run and for a trace with no end (specs/runs-screen-redesign). */
+  readonly endedAt?: string | undefined;
+  /** The id of the step that was running, failed or escalated; absent when the trace does not say. */
+  readonly stoppedAt?: string | undefined;
+  /** At most 80 characters of the goal the run recorded; absent when it recorded none. */
+  readonly goal?: string | undefined;
 }
 
 export interface RunnerView {

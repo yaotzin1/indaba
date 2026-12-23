@@ -19,6 +19,12 @@ Documentation: what the API, CLI and ACP connections can and cannot do (`docs/ru
 
 ### Added
 
+- **A Runs screen that says which run needs you** (minor; track `feature`; `specs/runs-screen-redesign`). A strip shows
+  the active runs, the runs that need attention, the success rate of the last seven days and their cost, which reads "at
+  least" or "unknown" instead of inventing a number. Pills, a workflow dropdown and a search filter the list. Each row
+  shows the step a running, failed or escalated run is at, a duration that counts up while it runs, the whole run id on a
+  **Copy** button, and **Stop** or **Run again**. `RunSummary` gains the optional `endedAt`, `stoppedAt` and `goal` (web
+  contract 1.12). Two real screenshots of the screen, taken in headless Chrome from invented runs, `docs/assets/web-view-runs-light.png` and `-dark.png`, are on the web view page and in the README. No run records its goal yet, so the goal line stays empty until the engine writes it.
 - **A specification for resuming a failed or escalated run** (track `feature`; `specs/resume-run`). It describes how a run
   could continue from the step that stopped it: what a run must record, how the worktree and the board are restored,
   what happens to the side effects of steps that already completed, and the command, the HTTP resource and the trace
