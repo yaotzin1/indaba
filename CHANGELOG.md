@@ -17,6 +17,13 @@ port". The PHP prototype that preceded them was never published.
 
 Documentation: what the API, CLI and ACP connections can and cannot do (`docs/runners.md`, README, the docs index, the site's landing page and runners tile).
 
+### Fixed
+
+- **Five defects of the web view** (patch; track `fix`). Turning **Grid** off in the workflow editor leaves no dots. The
+  expanded canvas has the **Layout** control. After the direction changes or the canvas is expanded, the canvas pans
+  sideways to the selected step when it would be cut off (a step far down a tall graph can still be out of view). The expand button no longer reports a pressed state next to its changing label. An
+  attempt tab of a step shows the status symbol as well as the coloured dot.
+
 ### Added
 
 - **A Graph screen that reads better** (minor; track `feature`; `specs/work-graph-screen-redesign`). The header is one

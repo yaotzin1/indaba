@@ -3,9 +3,9 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { EditorResponse, JsonObject, WorkflowEdit } from '@indaba/core';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createElement as h } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type AssistantApi, proposedStepIds } from '../src/assistant-api.js';
 import type { Client } from '../src/client.js';
 import {
@@ -19,7 +19,7 @@ import {
   wrapRows,
 } from '../src/graph-model.js';
 import { messages } from '../src/messages.js';
-import { routeLabelAt, routePath, stepZoom, ZOOM_MAX, ZOOM_MIN } from '../src/ui/RunGraph.js';
+import { openingX, routeLabelAt, routePath, stepZoom, ZOOM_MAX, ZOOM_MIN } from '../src/ui/RunGraph.js';
 import { SourceScreen } from '../src/ui/SourceScreen.js';
 import type { Store } from '../src/ui/theme.js';
 import {
@@ -480,6 +480,79 @@ describe('the canvas toolbar (AC-08 to AC-10)', () => {
     const into = screen.getByRole('button', { name: 'Zoom in' }) as HTMLButtonElement;
     for (let i = 0; i < 8; i += 1) fireEvent.click(into);
     expect(into.disabled).toBe(true);
+  });
+});
+
+describe('the dot grid of the editor (AC-08)', () => {
+  const styles = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../src/styles.css'), 'utf8');
+
+  it('is painted by the canvas only, so that Grid off leaves no dots', () => {
+    const panel = /\n\.graph-panel \{[^}]*\}/.exec(styles)?.[0] ?? '';
+    expect(panel).toContain('background-color');
+    expect(panel).not.toContain('gradient');
+    expect(styles).toMatch(/\n\.graph-canvas\.grid \{[^}]*radial-gradient/);
+  });
+});
+
+describe('the expanded canvas (AC-02, AC-04)', () => {
+  const expand = (): void => {
+    fireEvent.click(screen.getByRole('button', { name: 'Expand the canvas' }));
+  };
+  const expanded = () => within(document.querySelector('.graph-editor.expanded') as HTMLElement);
+
+  it('has the Layout control, which changes the direction', async () => {
+    const store = memoryStore();
+    open(client(undefined), store);
+    await showGraph();
+    expand();
+    const layout = within(expanded().getByRole('group', { name: 'Layout' }));
+    fireEvent.click(layout.getByRole('button', { name: 'Vertical' }));
+    expect(layout.getByRole('button', { name: 'Vertical' }).getAttribute('aria-pressed')).toBe('true');
+    expect(store.data.get('indaba.graph-view')).toBe('{"direction":"vertical","grid":true}');
+  });
+
+  it('names the expand button by its label alone, with no pressed state', async () => {
+    open(client(undefined), memoryStore());
+    await showGraph();
+    expect(screen.getByRole('button', { name: 'Expand the canvas' }).getAttribute('aria-pressed')).toBeNull();
+    expand();
+    expect(screen.getByRole('button', { name: 'Back to the page' }).getAttribute('aria-pressed')).toBeNull();
+  });
+});
+
+describe('the selected step after the canvas is laid out again (AC-04)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('keeps the left edge while the card fits there, and else centres the card', () => {
+    expect(openingX(undefined, 0.8, 300)).toBe(16);
+    expect(openingX(0, 0.8, 300)).toBe(16);
+    expect(openingX(1000, 0.8, 600)).toBe(300 - (1000 + NODE_WIDTH / 2) * 0.8);
+  });
+
+  it('pans to the selected step when expanding and when the direction changes', async () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300);
+    open(client(undefined), memoryStore({ 'indaba.graph-view': '{"direction":"horizontal"}' }));
+    await showGraph();
+    fireEvent.click(
+      within(screen.getByRole('navigation', { name: messages.form.stepListLabel })).getByRole('button', {
+        name: 'b',
+      }),
+    );
+    const x = buildWorkflowGraph(DOC, [], 'LR').nodes[1]?.x ?? 0;
+    const want = `translate(${openingX(x, 0.8, 300)}px`;
+    const transform = (): string =>
+      (document.querySelector('.react-flow__viewport') as HTMLElement).style.transform;
+    fireEvent.click(screen.getByRole('button', { name: 'Expand the canvas' }));
+    await waitFor(() => expect(transform()).toContain(want));
+    const layout = () =>
+      within(
+        within(document.querySelector('.graph-editor') as HTMLElement).getByRole('group', { name: 'Layout' }),
+      );
+    fireEvent.click(layout().getByRole('button', { name: 'Vertical' }));
+    fireEvent.click(layout().getByRole('button', { name: 'Horizontal' }));
+    await waitFor(() => expect(transform()).toContain(want));
   });
 });
 
