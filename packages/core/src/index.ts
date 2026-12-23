@@ -341,7 +341,8 @@ export type {
   WorkSummaryFeature,
   WorkSummaryFile,
 } from './web-contract/index.js';
-export { layoutWorkGraph } from './work-graph/layout.js';
+export type { WorkFileArc, WorkLabelPlacement } from './work-graph/layout.js';
+export { fileArcs, labelPlacement, layoutWorkGraph } from './work-graph/layout.js';
 export type {
   WorkLayout,
   WorkLayoutLink,

@@ -92,8 +92,14 @@ const DRAWN: WorkLayout = {
     node('feature:login', 'feature', { x: 235 }),
     node('feature:<b>search</b>', 'feature', { x: -235, guessed: true }),
     node('group:shared', 'group', { y: 235, count: 3 }),
-    node('file:src/a.ts', 'file', { x: 425 }),
-    node('more:files:feature:login', 'more', { x: 400, y: 100, count: 7, unit: 'files' }),
+    node('file:src/a.ts', 'file', { x: 425, parent: 'feature:login' }),
+    node('more:files:feature:login', 'more', {
+      x: 400,
+      y: 100,
+      count: 7,
+      unit: 'files',
+      parent: 'feature:login',
+    }),
   ],
   links: [
     { from: 'feature:login', to: 'file:src/a.ts', weight: 3, kind: 'primary' },
@@ -107,6 +113,7 @@ beforeEach(() => layout.mockReturnValue(DRAWN));
 afterEach(() => {
   cleanup();
   layout.mockReset();
+  localStorage.clear();
 });
 
 const OK: WorkGraphResponse = {
@@ -130,6 +137,12 @@ function show(answer: () => Promise<WorkGraphResponse | undefined>, patch: Parti
   return { props, ...render(h(WorkScreen, props)) };
 }
 
+/** Zooms in until the files are drawn one by one. */
+const zoomToFiles = (): void => {
+  fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+};
+
 const nodeOf = (container: HTMLElement, id: string): Element => {
   const found = [...container.querySelectorAll('[data-node]')].find(
     (n) => n.getAttribute('data-node') === id,
@@ -144,9 +157,14 @@ describe('the Graph screen', () => {
   it('draws the nodes and links of the layout, with repository names as text only', async () => {
     const { container } = show(async () => OK);
     await screen.findByRole('group', { name: 'Graph of demo' });
+    // The outer ring is one arc per feature; the files are not drawn until zoomed in or a feature is chosen.
+    expect(container.querySelectorAll('[data-node]')).toHaveLength(4);
+    expect(container.querySelectorAll('.work-arc')).toHaveLength(2);
+    zoomToFiles();
     expect(container.querySelectorAll('[data-node]')).toHaveLength(6);
+    expect(container.querySelectorAll('.work-arc')).toHaveLength(0);
     // The dashed line of the layout is not drawn while no node is pointed at.
-    expect(container.querySelectorAll('.work-canvas line')).toHaveLength(1);
+    expect(container.querySelectorAll('.work-world line')).toHaveLength(1);
     expect(container.querySelector('b')).toBeNull();
     expect(container.querySelector('.work-canvas a')).toBeNull();
     const guessed = nodeOf(container, 'feature:<b>search</b>');
@@ -165,7 +183,7 @@ describe('the Graph screen', () => {
     const line = () => container.querySelector('.work-grouping');
     expect(line()?.textContent).toBe(said);
     // The radio group inside carries the same name for screen readers, so ask for the section heading.
-    expect(screen.getByText('How features are grouped', { selector: 'summary' })).toBeTruthy();
+    expect(screen.getByText('Group features by', { selector: 'legend' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Show as list' }));
     expect(line()?.textContent).toBe(said);
   });
@@ -274,6 +292,7 @@ describe('the Graph screen', () => {
   it('draws dashed lines for a hovered, focused or selected node, or all when asked', async () => {
     const { container } = show(async () => OK);
     await screen.findByRole('group', { name: 'Graph of demo' });
+    zoomToFiles();
     const dashed = () => container.querySelectorAll('.work-canvas line.secondary').length;
     const file = nodeOf(container, 'file:src/a.ts');
     expect(dashed()).toBe(0);
@@ -346,26 +365,33 @@ describe('the Graph screen', () => {
     expect(Math.abs(y)).toBeLessThan(0.1);
   });
 
-  it('highlights the neighbours of a hovered or focused node', async () => {
+  it('steps the rest back when a node is selected, and not when one is only pointed at', async () => {
     const { container } = show(async () => OK);
     await screen.findByRole('group', { name: 'Graph of demo' });
     fireEvent.pointerEnter(nodeOf(container, 'feature:login'));
+    expect(container.querySelectorAll('.work-node.dim, .work-arc.dim')).toHaveLength(0);
+    // The curved dashed line to the feature it is changed together with shows for the node pointed at only.
+    expect(container.querySelectorAll('path.work-link.cochange.lit')).toHaveLength(1);
+    fireEvent.pointerLeave(nodeOf(container, 'feature:login'));
+    expect(container.querySelectorAll('path.work-link.cochange')).toHaveLength(0);
+    // Choosing a feature draws its files, dims what is not next to it, and washes its wedge.
+    fireEvent.click(nodeOf(container, 'feature:login'));
     expect(nodeOf(container, 'file:src/a.ts').classList.contains('dim')).toBe(false);
     expect(nodeOf(container, 'group:shared').classList.contains('dim')).toBe(true);
-    expect(container.querySelectorAll('.work-link.lit')).toHaveLength(1);
-    fireEvent.pointerLeave(nodeOf(container, 'feature:login'));
-    expect(container.querySelectorAll('.dim')).toHaveLength(0);
-    fireEvent.focus(nodeOf(container, 'group:shared'));
-    expect(nodeOf(container, 'feature:login').classList.contains('dim')).toBe(true);
-    fireEvent.blur(nodeOf(container, 'group:shared'));
-    expect(container.querySelectorAll('.dim')).toHaveLength(0);
+    expect(container.querySelectorAll('line.work-link.lit')).toHaveLength(1);
+    expect(container.querySelector('.work-wedge')).toBeTruthy();
+    expect(container.querySelector('.work-arc.selected')).toBeTruthy();
+    expect(container.querySelectorAll('.work-arc.dim')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Close details' }));
+    expect(container.querySelectorAll('.work-node.dim, .work-arc.dim')).toHaveLength(0);
+    expect(container.querySelector('.work-wedge')).toBeNull();
   });
 
   it('shows the details of a clicked node, and opens and focuses through the layout options', async () => {
     const { container } = show(async () => OK);
     await screen.findByRole('group', { name: 'Graph of demo' });
     fireEvent.click(nodeOf(container, 'feature:login'));
-    const panel = screen.getByRole('region', { name: 'Inspected on graph' });
+    const panel = screen.getByRole('region', { name: 'Inspect' });
     expect(within(panel).getByText('Indaba-Feature trailer, recorded: 4').className).toBe(
       'work-rule recorded',
     );
@@ -387,18 +413,19 @@ describe('the Graph screen', () => {
     // src/b.ts is not drawn, so it is brought to the centre.
     expect(layout).toHaveBeenLastCalledWith(SUMMARY, { focus: 'file:src/b.ts' });
     fireEvent.click(within(panel).getByText('Close details'));
-    expect(screen.queryByRole('region', { name: 'Inspected on graph' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Inspect' })).toBeNull();
   });
 
   it('describes the project and the folded nodes', async () => {
     const { container } = show(async () => OK);
     await screen.findByRole('group', { name: 'Graph of demo' });
     fireEvent.click(nodeOf(container, 'project'));
-    const panel = screen.getByRole('region', { name: 'Inspected on graph' });
+    const panel = screen.getByRole('region', { name: 'Inspect' });
     expect(within(panel).getByText('Commits too large to link files')).toBeTruthy();
     expect(within(panel).queryByText('Focus on this')).toBeNull();
     fireEvent.click(nodeOf(container, 'group:shared'));
     expect(within(panel).getByRole('heading', { name: 'Shared files (3)' })).toBeTruthy();
+    zoomToFiles();
     fireEvent.click(nodeOf(container, 'more:files:feature:login'));
     expect(within(panel).getByRole('heading', { name: '7 more files' })).toBeTruthy();
     expect(within(panel).getByRole('heading', { name: 'Files not in the picture (1)' })).toBeTruthy();

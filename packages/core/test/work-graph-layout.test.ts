@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildWorkGraph,
+  fileArcs,
+  labelPlacement,
   layoutWorkGraph,
   summarizeWorkGraph,
   type WorkCommit,
@@ -763,5 +765,102 @@ describe('layoutWorkGraph maxNodes capping and determinism', () => {
     const second = layoutWorkGraph(makeSummary(features, files), { open: 'feature:branch-2' });
 
     expect(first).toEqual(second);
+  });
+});
+
+describe('labelPlacement', () => {
+  const deg = (degrees: number): number => (degrees * Math.PI) / 180;
+  it.each([
+    [0, 0, 'start'],
+    [90, 0, 'start'],
+    [270, 0, 'start'],
+    [-90, 0, 'start'],
+    [45, 0, 'start'],
+    [180, 180, 'end'],
+    [91, 180, 'end'],
+    [269, 180, 'end'],
+    [-135, 180, 'end'],
+  ] as const)('at %i degrees turns by %i and anchors at %s', (angle, rotate, anchor) => {
+    expect(labelPlacement(deg(angle))).toEqual({ rotateDegrees: rotate, anchor });
+  });
+
+  it('turns exactly where the text would become upside down', () => {
+    expect(labelPlacement(deg(89.9)).rotateDegrees).toBe(0);
+    expect(labelPlacement(deg(90.1)).rotateDegrees).toBe(180);
+  });
+});
+
+describe('fileArcs', () => {
+  const full = Math.PI * 2;
+  const lengthOf = (arc: { start: number; end: number }): number => arc.end - arc.start;
+
+  it('is empty without features', () => {
+    expect(fileArcs([], 0.02, 0.05)).toEqual([]);
+  });
+
+  it('gives longer arcs to features with more files, in order and without overlap', () => {
+    const arcs = fileArcs(
+      [
+        { id: 'a', files: 10 },
+        { id: 'b', files: 30 },
+        { id: 'c', files: 60 },
+      ],
+      0.04,
+      0.05,
+    );
+    expect(arcs.map((arc) => arc.id)).toEqual(['a', 'b', 'c']);
+    expect(lengthOf(arcs[2] as { start: number; end: number })).toBeGreaterThan(
+      lengthOf(arcs[1] as { start: number; end: number }),
+    );
+    expect(lengthOf(arcs[1] as { start: number; end: number })).toBeGreaterThan(
+      lengthOf(arcs[0] as { start: number; end: number }),
+    );
+    for (let i = 1; i < arcs.length; i += 1) {
+      expect((arcs[i] as { start: number }).start - (arcs[i - 1] as { end: number }).end).toBeCloseTo(
+        0.04,
+        9,
+      );
+    }
+    expect((arcs[2] as { end: number }).end).toBeLessThanOrEqual(full);
+  });
+
+  it('keeps a minimum length for a feature with few or no files', () => {
+    const arcs = fileArcs(
+      [
+        { id: 'big', files: 1000 },
+        { id: 'small', files: 1 },
+        { id: 'none', files: 0 },
+      ],
+      0.02,
+      0.06,
+    );
+    expect(lengthOf(arcs[1] as { start: number; end: number })).toBeGreaterThanOrEqual(0.06 - 1e-9);
+    expect(lengthOf(arcs[2] as { start: number; end: number })).toBeGreaterThanOrEqual(0.06 - 1e-9);
+  });
+
+  it('shares the circle equally when no feature has files', () => {
+    const arcs = fileArcs(
+      [
+        { id: 'a', files: 0 },
+        { id: 'b', files: 0 },
+      ],
+      0,
+      0,
+    );
+    expect(lengthOf(arcs[0] as { start: number; end: number })).toBeCloseTo(Math.PI, 9);
+    expect(lengthOf(arcs[1] as { start: number; end: number })).toBeCloseTo(Math.PI, 9);
+  });
+
+  it('shrinks every arc to fit when the minimums need more than a circle', () => {
+    const many = Array.from({ length: 100 }, (_, i) => ({ id: `f${i}`, files: 1 }));
+    const arcs = fileArcs(many, 0.01, 0.2);
+    expect((arcs[99] as { end: number }).end).toBeLessThanOrEqual(full + 1e-9);
+    expect(lengthOf(arcs[0] as { start: number; end: number })).toBeGreaterThan(0);
+  });
+
+  it('ignores a negative count and caps an oversized gap', () => {
+    const arcs = fileArcs([{ id: 'a', files: -3 }], 100, -1);
+    expect(arcs).toHaveLength(1);
+    expect(lengthOf(arcs[0] as { start: number; end: number })).toBeGreaterThan(0);
   });
 });

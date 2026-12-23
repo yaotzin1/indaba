@@ -1768,7 +1768,45 @@ button.brick:hover:not(:disabled) {
 .work-pane-body {
   flex: 1;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.work-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--line-strong);
+  margin: 8px 0;
+}
+.work-tab {
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  padding: 6px 14px;
+  font-weight: 600;
+}
+.work-tab[aria-selected="true"] {
+  border-bottom-color: var(--brand);
+}
+.work-tabpanel {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
+}
+.work-tabpanel[hidden] {
+  display: none;
+}
+.work-pane-body > .work-details-slot,
+.work-pane-body > div:has(> .work-details) {
+  flex: 0 1 auto;
+  max-height: 45%;
+  overflow-y: auto;
+  border-top: 2px solid var(--brand);
+  padding-top: 8px;
+}
+.work-help {
+  margin: 6px 0;
+  font-size: 0.85rem;
 }
 /* A fixed height: what step 3 says changes, but the room for the rows does not. */
 .work-dock {
@@ -1843,30 +1881,35 @@ button.brick:hover:not(:disabled) {
   cursor: grabbing;
 }
 .work-lines {
-  position: absolute;
-  left: 12px;
-  top: 12px;
   display: flex;
   align-items: center;
   gap: 6px;
-  background: var(--panel);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-item);
-  padding: 4px 10px;
-  font-size: 0.85rem;
+  margin: 12px 0;
 }
 .work-zoom {
   position: absolute;
   right: 12px;
   bottom: 12px;
-  display: grid;
+  display: flex;
+  align-items: center;
   gap: 4px;
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-item);
+  padding: 4px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.12);
+}
+.work-zoom-value {
+  min-width: 3.4rem;
+  text-align: center;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
 }
 .work-zoom-button {
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   padding: 0;
-  font-size: 1.1rem;
+  font-size: 1.05rem;
 }
 .work-node {
   cursor: pointer;
@@ -1891,9 +1934,10 @@ button.brick:hover:not(:disabled) {
   stroke-width: 1;
 }
 .work-node.group .dot {
-  fill: var(--esc-bg);
-  stroke: var(--esc);
-  stroke-width: 3;
+  fill: var(--well);
+  stroke: var(--muted);
+  stroke-width: 2.5;
+  stroke-dasharray: 5 3;
 }
 .work-node.more .dot {
   fill: var(--well);
@@ -1945,8 +1989,9 @@ button.brick:hover:not(:disabled) {
   stroke-width: 4;
   stroke-dasharray: none;
 }
-.work-node.dim {
-  opacity: 0.3;
+.work-node.dim,
+.work-arc.dim {
+  opacity: 0.45;
 }
 .work-link {
   stroke: var(--line-strong);
@@ -1992,10 +2037,29 @@ button.brick:hover:not(:disabled) {
   font-size: 0.85rem;
 }
 .work-legend {
-  justify-content: space-between;
-  padding: 10px 16px;
-  border-top: 1px solid var(--line);
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  max-width: calc(100% - 24px - 22rem);
+  flex-wrap: nowrap;
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-item);
+  padding: 4px 10px;
   font-size: 0.85rem;
+}
+.work-legend .work-keylist {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+@media (max-width: 900px) {
+  .work-legend {
+    max-width: calc(100% - 24px);
+    bottom: 60px;
+  }
+  .work-legend .work-keylist {
+    flex-wrap: wrap;
+  }
 }
 .work-keylist {
   margin: 0;
@@ -2237,6 +2301,172 @@ button.brick:hover:not(:disabled) {
   .with-assistant > .panel.assistant {
     z-index: 11;
   }
+}
+
+/* ---------- The Graph screen, redesigned (specs/work-graph-screen-redesign) ---------- */
+.work-bar {
+  flex-wrap: nowrap;
+  gap: 8px 12px;
+  margin: 0 0 8px;
+}
+.work-bar h2 {
+  margin: 0;
+}
+.work-bar-fill {
+  flex: 1;
+}
+.work-counts {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  flex-wrap: nowrap;
+}
+.work-count {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-chip);
+  padding: 2px 10px;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+@media (max-width: 900px) {
+  .work-bar {
+    flex-wrap: wrap;
+  }
+}
+.work-help-button {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 50%;
+  font-weight: 700;
+}
+.work-popover {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  width: 22rem;
+  max-width: 90vw;
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-item);
+  padding: 8px 12px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.18);
+  white-space: normal;
+}
+.work-popover h4 {
+  margin: 0 0 6px;
+}
+.work-scale {
+  display: inline-flex;
+}
+.work-step {
+  width: 14px;
+  height: 14px;
+}
+.work-arc {
+  stroke: var(--run);
+  stroke-width: 14;
+  stroke-linecap: butt;
+  cursor: pointer;
+}
+.work-arc.guessed {
+  stroke-dasharray: 10 6;
+}
+.work-arc.selected {
+  stroke-width: 20;
+}
+.work-wedge {
+  fill: var(--brand);
+  opacity: 0.1;
+  pointer-events: none;
+}
+.work-node.feature.guessed .dot {
+  fill: var(--panel);
+}
+/* Colour by package: eight hues, then they repeat. */
+.work-node.pkg-0 .dot,
+.work-arc.pkg-0 {
+  --paint: hsl(212 62% 48%);
+}
+.work-node.pkg-1 .dot,
+.work-arc.pkg-1 {
+  --paint: hsl(28 78% 48%);
+}
+.work-node.pkg-2 .dot,
+.work-arc.pkg-2 {
+  --paint: hsl(150 50% 38%);
+}
+.work-node.pkg-3 .dot,
+.work-arc.pkg-3 {
+  --paint: hsl(330 56% 50%);
+}
+.work-node.pkg-4 .dot,
+.work-arc.pkg-4 {
+  --paint: hsl(268 50% 55%);
+}
+.work-node.pkg-5 .dot,
+.work-arc.pkg-5 {
+  --paint: hsl(48 80% 42%);
+}
+.work-node.pkg-6 .dot,
+.work-arc.pkg-6 {
+  --paint: hsl(184 60% 38%);
+}
+.work-node.pkg-7 .dot,
+.work-arc.pkg-7 {
+  --paint: hsl(8 66% 50%);
+}
+/* Colour by activity: five steps of one hue, from pale to deep. */
+.work-node.act-0 .dot,
+.work-arc.act-0,
+.work-step.act-0 {
+  --paint: hsl(30 45% 80%);
+}
+.work-node.act-1 .dot,
+.work-arc.act-1,
+.work-step.act-1 {
+  --paint: hsl(30 65% 68%);
+}
+.work-node.act-2 .dot,
+.work-arc.act-2,
+.work-step.act-2 {
+  --paint: hsl(26 75% 56%);
+}
+.work-node.act-3 .dot,
+.work-arc.act-3,
+.work-step.act-3 {
+  --paint: hsl(20 80% 46%);
+}
+.work-node.act-4 .dot,
+.work-arc.act-4,
+.work-step.act-4 {
+  --paint: hsl(14 85% 36%);
+}
+/* Colour by recorded against guessed: two hues. */
+.work-node.rec-recorded .dot,
+.work-arc.rec-recorded {
+  --paint: hsl(212 62% 48%);
+}
+.work-node.rec-guessed .dot,
+.work-arc.rec-guessed {
+  --paint: hsl(36 85% 46%);
+}
+.work-node.feature .dot {
+  fill: var(--paint, var(--run));
+  stroke: var(--paint, var(--run));
+}
+.work-node.feature.guessed .dot {
+  fill: var(--panel);
+  stroke: var(--paint, var(--run));
+  stroke-width: 3;
+}
+.work-arc {
+  stroke: var(--paint, var(--run));
+}
+.work-step {
+  background: var(--paint);
 }
 
 /* ---------- The run page (specs/run-details-redesign) ---------- */

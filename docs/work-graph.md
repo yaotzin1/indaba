@@ -3,7 +3,7 @@
 The work graph shows which features changed which files. Indaba builds it from the git history of a folder, so it also
 covers the work that was done before you started using Indaba.
 
-![The work graph of the Indaba repository: the project in the middle, features around it and files on the outside](assets/work-graph-overview.png)
+![The work graph of the Indaba repository: the project in the middle, features around it, an arc on the outside for the files of each feature, and the side pane with its View tab](assets/work-graph-overview.png)
 
 ## Open it
 
@@ -20,20 +20,46 @@ because reading it could download from its remote.
 
 ## Read the picture
 
+The header is one row. It holds the title **Graph**, three counts for the period you chose (commits, files and
+packages), the search box and **Show as list**. Point at a count to read what it counts. A package is taken from the
+folders of a feature's files: `packages/core/...` belongs to `core`, any other file belongs to its first folder, and a
+feature takes the package that holds most of its files.
+
 - The project sits in the middle.
 - The features sit on the inner ring, ordered clockwise by the date of their first change, where a larger node indicates that the feature changed more files.
-- The files sit on the outside, each placed under the feature that changed it most often, while a dashed line shows that another feature changed the same file.
-- Dashed lines are drawn for the circle that you point at, focus with the keyboard or select. Tick **Show all dashed lines** in the corner of the picture to see every one.
+- The outer ring is one arc per feature, as long as the number of files that the feature changed. Single files are not drawn until you select a feature, zoom in to 160 percent or more, or open or focus a node. **Show as list** always has every file.
+- Every name reads from left to right, whatever its place on the circle.
+- Dashed curves join features that often change together. They are drawn for the circle that you point at, focus with the keyboard or select. Tick **Show all dashed lines** in the **View** tab of the side pane to see every one.
 - A dashed node with a `?` represents a feature that Indaba guessed — for example from a folder under `specs/`, a project folder or the scope of a commit message — whereas a solid node was recorded in the commit itself with an `Indaba-Feature:` trailer.
-- Groups hold what does not fit in the drawing budget: smaller features, files that many features changed, and commits that no rule could assign (`unsorted`).
-- Above the picture, one sentence says how the commits are grouped. With `Auto` it reads, for example, `Auto grouping: 6 packages, such as core and engine, hold 212 of 240 files, not counting docs, tests and tooling folders. Other rules also apply.` When `Auto` found no clear set of folders, the sentence says why.
+- Groups hold what does not fit in the drawing budget: smaller features, files that many features changed, and commits that no rule could assign (`unsorted`). A group has a muted fill and a dashed border, and its count is in its name. A mode of colouring never colours a group.
+- Selecting a node washes its wedge, lights the line to the project and steps the other nodes back to 45 percent, so that they stay readable and selectable.
+- The **View** tab says how the commits are grouped. With `Auto` it reads, for example, `Auto grouping: 6 packages, such as core and engine, hold 212 of 240 files, not counting docs, tests and tooling folders. Other rules also apply.` When `Auto` found no clear set of folders, the sentence says why.
+
+### Colour the picture
+
+**Color by** in the **View** tab has three modes, and the browser remembers your choice.
+
+| Mode | What the colour means |
+| :--- | :--- |
+| **Package** | The package of the feature, in one of eight colours. This is the default |
+| **Activity / Hotspots** | The feature's commits in the period against the most active feature, in five steps from pale to deep |
+| **Recorded vs Guessed** | One colour for a feature recorded in a commit, another for a guess |
+
+A guessed feature keeps its dashed outline in every mode, so no meaning rests on colour alone. When every feature is
+equally active they share one step, and a feature without a commit in the period takes the lowest step.
+
+### The legend and the controls
+
+The legend is one line at the bottom left. Its **?** button opens the keyboard keys, and Escape closes them and puts the
+focus back on the button. The bar at the bottom right shows the zoom in percent and has the buttons to zoom in and out,
+turn left and right, and **Show the whole graph**.
 
 ## Explore it
 
-Select a node to read its commits, files and dates. **Open** spreads the files of one feature around it, and **Focus on
-this** shows one node with its neighbours.
+Select a node to read its commits, files and dates. Selecting a feature draws its files. **Open** spreads the files of
+one feature around it, and **Focus on this** shows one node with its neighbours.
 
-![One feature opened, with its files spread around it and its details in a side panel](assets/work-graph-feature.png)
+![One feature selected: its wedge is washed, its files are drawn, dashed curves lead to the features it changes with, and its details are in the Inspect section of the pane](assets/work-graph-feature.png)
 
 Scroll or use `+` and `-` to zoom, drag the picture to move it, and press `0` to reset it. To bring another part of the wheel
 into view without moving the picture, turn it with `[` and `]`, with Shift and the scroll wheel, or with the two turn
@@ -41,30 +67,35 @@ buttons. A search also turns the wheel towards what it found. The arrow keys mov
 nodes and Enter selects one. The search box finds a feature or a file by name, and **Show as list** gives the same
 content as tables.
 
-![The work graph in the light theme](assets/work-graph-light.png)
+![The work graph in the light theme, with the one-row header, the legend and the zoom bar](assets/work-graph-light.png)
 
 ## The side pane
 
-One pane beside the graph, called **Organise graph**, holds the period, the grouping and your own rules. It is open when
-you arrive. **Move to left** and **Move to right** change its side, and the browser remembers the side. **Hide panel**
-gives the graph the whole width, and **Show panel** brings the pane back. A circle that you click is described in the
-same pane, under **Inspected on graph**.
+One pane beside the graph, called **Organise graph**, has two tabs. **View** holds the period, **Color by**, **Group
+features by** and **Show all dashed lines**, and **Rules** holds your own rules. The tabs work with the arrow keys, and
+a tab that is longer than the window scrolls inside itself while the header stays. The pane is open when you arrive.
+**Move to left** and **Move to right** change its side, and the browser remembers the side. **Hide panel** gives the
+graph the whole width, and **Show panel** brings the pane back.
+
+A circle that you click is described in the same pane, in the **Inspect** section below the tabs. It names the feature,
+says whether it is recorded or guessed, and gives its commits and files, **Focus on this**, the list of changed files
+(50 at first, and **Show more** adds the next 50) and **Often changed with**. **Close details** returns to the tab.
 
 ## Show one period
 
-Under **Time period**, pick **All time**, the last 7, 30 or 90 days, the last year, or **Between two dates**. The
-picture, the list and the counts then show only the changes of those days, counted in UTC with both ends included. A
-line above the graph says which period you see. The grouping stays the one of the whole history, so a period does not
+Under **Time period**, pick **All** (all time), **7d**, **30d**, **90d**, **1y**, or **Date range**, which opens the two dates. The
+picture, the list and the counts then show only the changes of those days, counted in UTC with both ends included. The
+**View** tab says which period you see. The grouping stays the one of the whole history, so a period does not
 move changes between features. When a period holds no change, **Show all time** takes you back.
 
 ## Choose how to group
 
-In the pane, open **How features are grouped** and pick one of five ways. Each way has a line under it that names
+In the **View** tab, under **Group features by**, pick one of five ways. A way that your project cannot use, such as **Specs** without a `specs/` folder, says so under its name. Each way has a line under it that names
 examples from your own project. The picture changes as soon as Indaba has saved your choice.
 
 | Choice | What a feature is |
 | :--- | :--- |
-| **Auto** | What each commit says and where its files are. This is the default |
+| **Auto (recommended)** | What each commit says and where its files are. This is the default |
 | **Specs** | One folder under `specs/` |
 | **Folders** | One main folder of the project |
 | **Packages** | One folder that has a package file, such as `package.json` |
@@ -77,13 +108,13 @@ feature yourself, still counts in that one only.
 
 ## Sort by hand
 
-Open **Your own rules** in the pane when Indaba's guess is not what you mean. You do not have to write a file or a
+Open the **Rules** tab of the pane when Indaba's guess is not what you mean. You do not have to write a file or a
 pattern. It takes three steps.
 
 1. **Tick what belongs together.** **Unsorted** lists the folders, files and single changes that belong to no feature,
    and **All folders** lists every folder with the feature it is in now. **Filter list** narrows the rows.
 2. **Check what is selected.** Everything you ticked stays listed here, whatever the filter shows. **Remove** unticks
-   one item and **Clear all** unticks them all. Closing the section or hiding the pane also clears the selection.
+   one item and **Clear all** unticks them all. What you ticked stays while you look at the **View** tab, and hiding the pane clears it.
 3. **Name the feature.** Type a name or pick an existing one, and press **Save rule**. A rule for a file or a folder
    also applies to later commits, whereas a rule for a single change applies to that change only. The name box,
    a sentence saying what to do next and **Save rule** are always at the bottom of the pane, below the list, which
