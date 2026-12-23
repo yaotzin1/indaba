@@ -13,7 +13,7 @@ import type {
   WorkflowSummary,
 } from '@indaba/core';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
-import { createElement as h } from 'react';
+import { createElement as h, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ApiFailure,
@@ -28,6 +28,7 @@ import { buildGraph } from '../src/graph-model.js';
 import { App, type AppProps } from '../src/ui/App.js';
 import { NARROW, useMediaQuery } from '../src/ui/media.js';
 import { StepCard } from '../src/ui/RunGraph.js';
+import { RunPanel } from '../src/ui/RunPanel.js';
 import { workflowOf } from '../src/ui/RunScreen.js';
 import { StepPanel } from '../src/ui/StepPanel.js';
 import { attempt, liveRun, runner, step, T } from './fixtures.js';
@@ -918,6 +919,51 @@ describe('the graph on a phone (answer 5)', () => {
   });
 });
 
+/**
+ * The Run panel on its own, as the Workflows screen and the rows of the Runs screen open it: the header button of the
+ * Runs screen goes to the Workflows screen. Opening a run or the editor moves the address, as the App does.
+ */
+function PanelHarness(props: {
+  readonly client: FakeClient;
+  readonly closed: { count: number };
+  readonly edit: boolean;
+  readonly seen: boolean;
+}) {
+  const [seen, setSeen] = useState(props.seen);
+  const [fatal, setFatal] = useState<string | undefined>(undefined);
+  return h(
+    'div',
+    null,
+    h('a', { href: '#outside' }, 'Settings'),
+    fatal === undefined ? null : h('p', { role: 'alert' }, fatal),
+    h(RunPanel, {
+      client: props.client,
+      onClose: () => {
+        props.closed.count += 1;
+      },
+      onOpenRun: (runId: string) => window.history.pushState(null, '', `/runs/${runId}`),
+      onFatal: (failure) => setFatal(failure.kind === 'unreachable' ? 'The server stopped' : failure.kind),
+      noticeSeen: seen,
+      onNoticeSeen: () => setSeen(true),
+      pollMs: 5,
+      clock,
+      ...(props.edit
+        ? { onEdit: (id: string) => window.history.pushState(null, '', `/workflows/${id}`) }
+        : {}),
+    }),
+  );
+}
+
+async function openPanel(
+  client: FakeClient,
+  options: { readonly edit?: boolean; readonly seen?: boolean } = {},
+) {
+  window.history.replaceState(null, '', '/');
+  const closed = { count: 0 };
+  render(h(PanelHarness, { client, closed, edit: options.edit === true, seen: options.seen === true }));
+  return { closed, dialog: await screen.findByRole('dialog', { name: 'Run a workflow' }) };
+}
+
 describe('Run a workflow (T-16, AC-07, AC-13, AC-14)', () => {
   const VALID = {
     id: 'w1',
@@ -948,16 +994,9 @@ describe('Run a workflow (T-16, AC-07, AC-13, AC-14)', () => {
     return fakeClient({ runs: RUNS, workflows: { workflows: [VALID, BROKEN], truncated: false }, ...extra });
   }
 
-  async function openPanel(client: FakeClient) {
-    render(h(App, { ...appProps(client), pollMs: 5 }));
-    const button = await screen.findByRole('button', { name: 'Run a workflow' });
-    fireEvent.click(button);
-    return { button, dialog: await screen.findByRole('dialog', { name: 'Run a workflow' }) };
-  }
-
   it('offers no Run button and says read-only when the server starts no runs', async () => {
     render(h(App, appProps(fakeClient({ runs: RUNS }))));
-    await screen.findByText('task-pipeline');
+    await screen.findByRole('grid');
     expect(screen.queryByRole('button', { name: 'Run a workflow' })).toBeNull();
     expect(screen.getByText('Read-only')).toBeTruthy();
   });
@@ -965,8 +1004,6 @@ describe('Run a workflow (T-16, AC-07, AC-13, AC-14)', () => {
   it('lists the workflows; one with problems cannot be run and says why', async () => {
     const client = runnable();
     const { dialog } = await openPanel(client);
-    expect(screen.queryByText('Read-only')).toBeNull();
-    expect(screen.getByText('Runs and stops')).toBeTruthy();
     const list = await within(dialog).findByRole('list', { name: 'Workflows found in the projects served' });
     expect(within(list).getByText('demo.workflow.ai.yml in shop')).toBeTruthy();
     const broken = within(dialog).getByRole('button', { name: 'Run broken' }) as HTMLButtonElement;
@@ -1023,12 +1060,19 @@ describe('Run a workflow (T-16, AC-07, AC-13, AC-14)', () => {
     expect(within(dialog).getByRole('button', { name: 'Run demo' })).toBeTruthy();
   });
 
-  it('closes on Escape and gives focus back to the button that opened it', async () => {
-    const { button, dialog } = await openPanel(runnable());
+  it('closes on Escape', async () => {
+    const { closed, dialog } = await openPanel(runnable());
     await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
     fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(closed.count).toBe(1);
+  });
+
+  it('goes from the Runs header to the Workflows screen, where each row has Run', async () => {
+    render(h(App, appProps(runnable())));
+    fireEvent.click(await screen.findByRole('button', { name: 'Run a workflow' }));
+    await screen.findByRole('heading', { name: 'Workflows', level: 2 });
+    expect(window.location.pathname).toBe('/workflows');
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(document.activeElement).toBe(button);
   });
 
   it('keeps focus inside the dialog', async () => {
@@ -1067,7 +1111,6 @@ describe('Run a workflow (T-16, AC-07, AC-13, AC-14)', () => {
     await within(dialog).findByRole('status');
     expect(within(dialog).getByText('Starting demo...')).toBeTruthy();
     await waitFor(() => expect(window.location.pathname).toBe('/runs/newer0000000000'));
-    expect(screen.queryByRole('dialog')).toBeNull();
     expect(client.starts).toEqual([{ workflowId: 'w1' }, { workflowId: 'w1', confirmedHash: HASH }]);
     expect(client.statuses.length).toBe(3);
   });
@@ -1317,19 +1360,18 @@ describe('Run a workflow (T-16, AC-07, AC-13, AC-14)', () => {
     const { dialog } = await openPanel(client);
     fireEvent.click(await within(dialog).findByRole('button', { name: 'Run demo' }));
     await within(dialog).findByText('Starting demo...');
-    fireEvent.keyDown(dialog, { key: 'Escape' });
-    fireEvent.click(screen.getByRole('button', { name: 'Run a workflow' }));
-    const again = await screen.findByRole('dialog');
-    await within(again).findByRole('button', { name: 'Run demo' });
-    expect(within(again).queryByText(/cancels them/)).toBeNull();
+    cleanup();
+    const again = await openPanel(runnable(), { seen: true });
+    await within(again.dialog).findByRole('button', { name: 'Run demo' });
+    expect(within(again.dialog).queryByText(/cancels them/)).toBeNull();
   });
 
   it('says so when no workflow was found, or the search stopped at its limit', async () => {
     const client = fakeClient({ runs: [], workflows: { workflows: [], truncated: true } });
     render(h(App, appProps(client)));
     expect(await screen.findByText(/Run a workflow from here, or start one in a terminal/)).toBeTruthy();
-    fireEvent.click(await screen.findByRole('button', { name: 'Run a workflow' }));
-    const dialog = await screen.findByRole('dialog');
+    cleanup();
+    const { dialog } = await openPanel(client);
     expect(await within(dialog).findByText(/No workflow file was found/)).toBeTruthy();
     expect(within(dialog).getByText(/the search stopped at its limit/)).toBeTruthy();
   });
@@ -1425,20 +1467,15 @@ describe('the source view (T-10, T-11, AC-09 to AC-13)', () => {
   const editor = async () => (await screen.findByLabelText('The workflow file')) as HTMLTextAreaElement;
 
   it('opens from Edit in the Run panel, by an address of its own', async () => {
-    const client = editable();
-    render(h(App, appProps(client)));
-    fireEvent.click(await screen.findByRole('button', { name: 'Run a workflow' }));
-    const dialog = await screen.findByRole('dialog');
+    const { dialog } = await openPanel(editable(), { edit: true });
     fireEvent.click(await within(dialog).findByRole('button', { name: 'Edit demo' }));
     expect(window.location.pathname).toBe('/workflows/w1');
-    expect(await screen.findByRole('heading', { name: 'Edit demo' })).toBeTruthy();
-    expect((await editor()).value).toBe(TEXT);
   });
 
   it('offers no Edit when the server does not open files', async () => {
-    render(h(App, appProps(fakeClient({ runs: RUNS, workflows: { workflows: [WF], truncated: false } }))));
-    fireEvent.click(await screen.findByRole('button', { name: 'Run a workflow' }));
-    const dialog = await screen.findByRole('dialog');
+    const { dialog } = await openPanel(
+      fakeClient({ runs: RUNS, workflows: { workflows: [WF], truncated: false } }),
+    );
     await within(dialog).findByRole('button', { name: 'Run demo' });
     expect(within(dialog).queryByRole('button', { name: 'Edit demo' })).toBeNull();
   });
@@ -1786,29 +1823,21 @@ describe('the source view and the Run panel when things go wrong (test gaps)', (
     client.startRun = async () => {
       throw gone;
     };
-    render(h(App, { ...appProps(client), pollMs: 5 }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Run a workflow' }));
-    fireEvent.click(
-      await within(await screen.findByRole('dialog')).findByRole('button', { name: 'Run demo' }),
-    );
+    const first = await openPanel(client);
+    fireEvent.click(await within(first.dialog).findByRole('button', { name: 'Run demo' }));
     expect((await screen.findByRole('alert')).textContent).toContain('The server stopped');
     cleanup();
     const asking = editable();
     asking.startStatus = async () => {
       throw gone;
     };
-    render(h(App, { ...appProps(asking), pollMs: 5 }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Run a workflow' }));
-    fireEvent.click(
-      await within(await screen.findByRole('dialog')).findByRole('button', { name: 'Run demo' }),
-    );
+    const second = await openPanel(asking);
+    fireEvent.click(await within(second.dialog).findByRole('button', { name: 'Run demo' }));
     expect((await screen.findByRole('alert')).textContent).toContain('The server stopped');
   });
 
   it('brings focus back into the dialog with Shift+Tab when it has gone outside', async () => {
-    render(h(App, { ...appProps(editable()), pollMs: 5 }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Run a workflow' }));
-    const dialog = await screen.findByRole('dialog');
+    const { dialog } = await openPanel(editable());
     await within(dialog).findByRole('button', { name: 'Run demo' });
     const outside = screen.getByRole('link', { name: 'Settings' });
     outside.focus();
@@ -2586,6 +2615,320 @@ describe('the run page (specs/run-details-redesign)', () => {
       );
       expect(rows[1]?.querySelector('[role="img"]')).toBeNull();
       expect(screen.getByText(/share of the costs that are known/)).toBeTruthy();
+    });
+  });
+});
+
+describe('the Runs screen, redesigned (specs/runs-screen-redesign)', () => {
+  const DEMO = {
+    id: 'w1',
+    name: 'release-notes',
+    path: 'release.workflow.ai.yml',
+    project: 'shop',
+    valid: true,
+    problems: [],
+  };
+  const MORE: readonly RunSummary[] = [
+    ...RUNS.map((run) =>
+      run.runId === 'older0000000000' ? { ...run, endedAt: T(14), goal: 'Write the release notes' } : run,
+    ),
+    {
+      runId: 'broken0000000000',
+      startedAt: T(5),
+      endedAt: T(8),
+      status: 'failed',
+      workflow: 'deploy',
+      stoppedAt: 'build',
+      cost: { usd: 0, unknown: 0, calls: 0 },
+    },
+  ];
+  const withStep: readonly RunSummary[] = MORE.map((run) =>
+    run.runId === 'newer0000000000' ? { ...run, stoppedAt: 'write' } : run,
+  );
+  const rows = (): string[] =>
+    within(screen.getByRole('grid', { name: 'Runs on this machine' }))
+      .getAllByRole('link')
+      .map((a) => a.textContent ?? '');
+  const figure = (label: string): string =>
+    within(screen.getByRole('group', { name: label })).getByText(
+      (_, element) => element?.tagName === 'STRONG',
+    ).textContent ?? '';
+
+  it('shows the strip from every run of the workflow, and says at least when a cost is partial', async () => {
+    render(h(App, appProps(fakeClient({ runs: withStep }))));
+    await screen.findByRole('grid');
+    expect(figure('Active runs')).toBe('1');
+    expect(figure('Needs attention')).toBe('1');
+    expect(figure('Success rate (7 days)')).toBe('33%');
+    expect(figure('Total cost (7 days)')).toBe('at least $0.52');
+  });
+
+  it('reads "no finished runs" and "unknown" rather than 0%, and $0.00', async () => {
+    const live: RunSummary = { ...(RUNS[1] as RunSummary), cost: { usd: 0, unknown: 2, calls: 2 } };
+    render(h(App, appProps(fakeClient({ runs: [live] }))));
+    await screen.findByRole('grid');
+    expect(figure('Success rate (7 days)')).toBe('no finished runs');
+    expect(figure('Total cost (7 days)')).toBe('unknown');
+  });
+
+  it('filters by state with pills one at a time, and the strip does not follow them', async () => {
+    render(h(App, appProps(fakeClient({ runs: withStep }))));
+    await screen.findByRole('grid');
+    expect(rows()).toHaveLength(4);
+    const all = screen.getByRole('button', { name: 'All' });
+    expect(all.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Failed' }));
+    expect(all.getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByRole('button', { name: 'Failed' }).getAttribute('aria-pressed')).toBe('true');
+    expect(rows()).toEqual(['deploy']);
+    expect(figure('Active runs')).toBe('1');
+    expect(screen.getByText('1 of 4 runs')).toBeTruthy();
+  });
+
+  it('filters by workflow, and the strip follows the dropdown', async () => {
+    render(h(App, appProps(fakeClient({ runs: withStep }))));
+    await screen.findByRole('grid');
+    const select = screen.getByRole('combobox', { name: 'Workflow' });
+    expect([...select.querySelectorAll('option')].map((o) => o.textContent)).toEqual([
+      'All workflows',
+      'deploy',
+      'release-notes',
+      'task-pipeline',
+    ]);
+    fireEvent.change(select, { target: { value: 'release-notes' } });
+    expect(rows()).toEqual(['release-notes']);
+    expect(figure('Active runs')).toBe('0');
+    expect(figure('Success rate (7 days)')).toBe('100%');
+    fireEvent.change(select, { target: { value: '' } });
+    expect(rows()).toHaveLength(4);
+  });
+
+  it('searches the run id, the workflow and the goal, and says so when nothing matches', async () => {
+    render(h(App, appProps(fakeClient({ runs: withStep }))));
+    await screen.findByRole('grid');
+    const search = screen.getByRole('searchbox', { name: 'Search by run id, workflow or goal' });
+    fireEvent.change(search, { target: { value: 'BROKEN00' } });
+    expect(rows()).toEqual(['deploy']);
+    fireEvent.change(search, { target: { value: 'release notes' } });
+    expect(rows()).toEqual(['release-notes']);
+    fireEvent.change(search, { target: { value: 'zzz' } });
+    expect(await screen.findByText('No run matches.')).toBeTruthy();
+    expect(screen.queryByRole('grid')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(rows()).toHaveLength(4);
+  });
+
+  it('shows the goal under the name and the step after the state, only where the run says so', async () => {
+    render(h(App, appProps(fakeClient({ runs: withStep }))));
+    const grid = await screen.findByRole('grid');
+    expect(within(grid).getByText('Write the release notes').getAttribute('title')).toBe(
+      'Write the release notes',
+    );
+    expect(within(grid).getByText('@ write').getAttribute('title')).toBe('at step write');
+    expect(within(grid).getByText('@ build')).toBeTruthy();
+    expect(within(grid).queryByText(/@ .*older/)).toBeNull();
+    expect(within(grid).getAllByText(/^@ /)).toHaveLength(2);
+  });
+
+  it('shows the duration of a finished run, of a running run, and a dash for a run with no end', async () => {
+    render(h(App, appProps(fakeClient({ runs: withStep }))));
+    const grid = await screen.findByRole('grid');
+    expect(within(grid).getByText('14 s')).toBeTruthy(); // older: T(0) to T(14)
+    expect(within(grid).getByText('3 s')).toBeTruthy(); // broken: T(5) to T(8)
+    expect(within(grid).getByText('10 s')).toBeTruthy(); // running: T(20) to now, T(30)
+    expect(within(grid).getByText('–')).toBeTruthy(); // escalated with no end
+  });
+
+  it('copies the whole run id from its button without opening the run', async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(window.navigator, 'clipboard', { value: { writeText }, configurable: true });
+    render(h(App, appProps(fakeClient({ runs: withStep }))));
+    const grid = await screen.findByRole('grid');
+    fireEvent.click(within(grid).getByRole('button', { name: 'Copy the run id broken0000000000' }));
+    expect(writeText).toHaveBeenCalledWith('broken0000000000');
+    expect(await within(grid).findByText('Copied')).toBeTruthy();
+    expect(window.location.pathname).toBe('/');
+    expect(within(grid).getByText('broken00…').getAttribute('title')).toBe('broken0000000000');
+  });
+
+  it('says so when the id cannot be copied', async () => {
+    Object.defineProperty(window.navigator, 'clipboard', {
+      value: {
+        writeText: async () => {
+          throw new Error('refused');
+        },
+      },
+      configurable: true,
+    });
+    render(h(App, appProps(fakeClient({ runs: withStep }))));
+    const grid = await screen.findByRole('grid');
+    fireEvent.click(within(grid).getByRole('button', { name: 'Copy the run id broken0000000000' }));
+    expect(await within(grid).findByText('The run id could not be copied.')).toBeTruthy();
+    Object.defineProperty(window.navigator, 'clipboard', { value: undefined, configurable: true });
+    fireEvent.click(within(grid).getByRole('button', { name: 'Copy the run id older0000000000' }));
+    expect(await within(grid).findAllByText('The run id could not be copied.')).not.toHaveLength(0);
+  });
+
+  it('counts up the duration of a running run each second, and stops while the tab is hidden', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      let t = NOW;
+      const ticking = { now: () => t, timeZone: 'UTC' };
+      render(h(App, { ...appProps(fakeClient({ runs: withStep })), clock: ticking }));
+      const grid = await screen.findByRole('grid');
+      expect(within(grid).getByText('10 s')).toBeTruthy();
+      t += 5000;
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(within(grid).getByText('15 s')).toBeTruthy();
+      Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      t += 5000;
+      act(() => {
+        vi.advanceTimersByTime(3000);
+      });
+      expect(within(grid).getByText('15 s')).toBeTruthy();
+      Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      expect(within(grid).getByText('20 s')).toBeTruthy();
+    } finally {
+      Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+      vi.useRealTimers();
+    }
+  });
+
+  describe('row actions', () => {
+    const runnable = (extra: Parameters<typeof fakeClient>[0] = {}) =>
+      fakeClient({ runs: withStep, workflows: { workflows: [DEMO], truncated: false }, ...extra });
+
+    it('offers no action on a read-only server', async () => {
+      render(h(App, appProps(fakeClient({ runs: withStep }))));
+      const grid = await screen.findByRole('grid');
+      expect(within(grid).queryByRole('button', { name: /^Stop/ })).toBeNull();
+      expect(within(grid).queryByRole('button', { name: /^Run .* again$/ })).toBeNull();
+    });
+
+    it('stops a running run it started, after asking, and says it is stopping', async () => {
+      const client = runnable({ canStop: true });
+      render(h(App, appProps(client)));
+      fireEvent.click(await screen.findByRole('button', { name: 'Stop the run of task-pipeline' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Stop task-pipeline?' });
+      expect(window.location.pathname).toBe('/');
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Keep it running' }));
+      expect(client.stops).toEqual([]);
+      fireEvent.click(screen.getByRole('button', { name: 'Stop the run of task-pipeline' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Stop the run' }));
+      expect(await screen.findByText('Stopping...')).toBeTruthy();
+      expect(client.stops).toEqual(['newer0000000000']);
+    });
+
+    it('takes "Stopping..." away when the run is no longer running', async () => {
+      const client = runnable({ canStop: true });
+      render(h(App, appProps(client)));
+      fireEvent.click(await screen.findByRole('button', { name: 'Stop the run of task-pipeline' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Stop the run' }));
+      expect(await screen.findByText('Stopping...')).toBeTruthy();
+      client.runs = async () =>
+        withStep.map((run) =>
+          run.runId === 'newer0000000000' ? { ...run, status: 'cancelled' as const, endedAt: T(25) } : run,
+        );
+      act(() => client.announce({ id: 2, kind: 'run_ended', run: withStep[1] as RunSummary }));
+      await waitFor(() => expect(screen.queryByText('Stopping...')).toBeNull());
+    });
+
+    it('disables Stop with the reason for a run this server did not start, and shows a refusal', async () => {
+      render(h(App, appProps(runnable({ canStop: false }))));
+      const stop = await screen.findByRole('button', { name: 'Stop the run of task-pipeline' });
+      expect((stop as HTMLButtonElement).disabled).toBe(true);
+      expect(stop.getAttribute('title')).toBe('Only a run this server started can be stopped here.');
+      cleanup();
+      render(
+        h(App, appProps(runnable({ canStop: true, stopRun: { kind: 'refused', code: 'not_started_here' } }))),
+      );
+      fireEvent.click(await screen.findByRole('button', { name: 'Stop the run of task-pipeline' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Stop the run' }));
+      expect((await screen.findByRole('alert')).textContent).toContain(
+        'can only be stopped where it was started',
+      );
+      cleanup();
+      render(h(App, appProps(runnable({ canStop: true, stopRun: { kind: 'refused', code: 'other' } }))));
+      fireEvent.click(await screen.findByRole('button', { name: 'Stop the run of task-pipeline' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Stop the run' }));
+      expect((await screen.findByRole('alert')).textContent).toContain('could not be stopped');
+    });
+
+    it('runs a finished run again through the Run panel, with its confirmations, without opening the run', async () => {
+      const client = runnable({ canStop: true });
+      render(h(App, { ...appProps(client), pollMs: 5 }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Run release-notes again' }));
+      expect(window.location.pathname).toBe('/');
+      await screen.findByRole('dialog');
+      await waitFor(() => expect(client.looks.map((look) => look.id)).toContain('w1'));
+    });
+
+    it('explains why a finished run cannot be run again', async () => {
+      render(h(App, appProps(runnable())));
+      const grid = await screen.findByRole('grid');
+      const missing = await within(grid).findByRole('button', { name: 'Run deploy again' });
+      expect((missing as HTMLButtonElement).disabled).toBe(true);
+      expect(missing.getAttribute('title')).toContain('no longer in the registry');
+      cleanup();
+      const broken = { ...DEMO, valid: false, problems: ['no runner'] };
+      render(
+        h(
+          App,
+          appProps(fakeClient({ runs: withStep, workflows: { workflows: [broken], truncated: false } })),
+        ),
+      );
+      const invalid = await screen.findByRole('button', { name: 'Run release-notes again' });
+      expect((invalid as HTMLButtonElement).disabled).toBe(true);
+      expect(invalid.getAttribute('title')).toContain('has problems');
+      cleanup();
+      const twin = { ...DEMO, id: 'w2', path: 'other/release.workflow.ai.yml' };
+      render(
+        h(
+          App,
+          appProps(fakeClient({ runs: withStep, workflows: { workflows: [DEMO, twin], truncated: false } })),
+        ),
+      );
+      const same = await screen.findByRole('button', { name: 'Run release-notes again' });
+      expect(same.getAttribute('title')).toContain('More than one workflow');
+    });
+
+    it('says on Run again that the earlier inputs are not replayed, and goes through the Run panel', async () => {
+      const client = runnable();
+      render(h(App, { ...appProps(client), pollMs: 5 }));
+      const again = await screen.findByRole('button', { name: 'Run release-notes again' });
+      expect(again.textContent).toBe('Run again');
+      expect(again.getAttribute('title')).toContain('not replayed');
+      fireEvent.click(again);
+      await screen.findByRole('dialog');
+      // The same path as Run: the panel looks at what the workflow needs, and nothing of the earlier run is sent.
+      await waitFor(() => expect(client.looks.map((look) => look.id)).toContain('w1'));
+      expect(client.starts.every((start) => start.workflowId === 'w1' && start.confirmed === undefined)).toBe(
+        true,
+      );
+    });
+
+    it('shows a run with no goal as the workflow name alone, with no empty subtitle line', async () => {
+      render(h(App, appProps(fakeClient({ runs: withStep }))));
+      const grid = await screen.findByRole('grid');
+      const plain = within(grid).getByText('task-pipeline').closest('.run-name');
+      expect(plain?.querySelector('.run-goal')).toBeNull();
+      expect(plain?.children).toHaveLength(1);
+      const withGoal = within(grid).getByText('release-notes').closest('.run-name');
+      expect(withGoal?.querySelector('.run-goal')?.textContent).toBe('Write the release notes');
+    });
+
+    it('offers no Run again for a run that did not name its workflow', async () => {
+      render(h(App, appProps(runnable())));
+      await screen.findByRole('button', { name: 'Run release-notes again' });
+      expect(screen.queryByRole('button', { name: 'Run unnamed again' })).toBeNull();
     });
   });
 });

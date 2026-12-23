@@ -170,7 +170,7 @@ describe('leaving and coming back (AC-03, AC-06)', () => {
   function app() {
     window.history.replaceState(null, '', '/workflows/new');
     const client = {
-      contract: async () => '1.11.0',
+      contract: async () => '1.12.0',
       runs: async () => [],
       workflows: async () => ({ workflows: [], truncated: false }),
       registry: async () => undefined,

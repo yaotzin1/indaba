@@ -171,6 +171,14 @@ rules for developing Indaba itself.
 
 <p align="center">
   <picture>
+    <source srcset="docs/assets/web-view-runs-dark.png" media="(prefers-color-scheme: dark)">
+    <img src="docs/assets/web-view-runs-light.png" width="760" alt="The Runs screen: a strip with active runs, runs that need attention, the success rate and the cost of the last seven days, state pills, a workflow dropdown and a search box above a table with the workflow, state and step, start time, duration, cost and run id of each run.">
+  </picture>
+</p>
+<p align="center"><sub>The Runs screen with invented workflows, captured in headless Chrome; the row under the pointer shows its <b>Copy</b> and <b>Run again</b> buttons.</sub></p>
+
+<p align="center">
+  <picture>
     <source srcset="docs/assets/web-view-workflows-dark.png" media="(prefers-color-scheme: dark)">
     <img src="docs/assets/web-view-workflows-light.png" width="760" alt="The Workflows screen over a scratch project of invented files: a warning that the scan stopped at its limit, filters, and rows with the path of each file, tags, a state badge and Run, Edit and More buttons.">
   </picture>
