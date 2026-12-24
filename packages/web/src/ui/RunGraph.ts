@@ -440,6 +440,17 @@ export function initialZoom(graphWidth: number, boxWidth: number): number | unde
   return (boxWidth - 32) / graphWidth >= READABLE_ZOOM ? undefined : READABLE_ZOOM;
 }
 
+/**
+ * The horizontal offset a graph opens at when it does not fit its box: its left edge, unless the selected card would be
+ * cut off there, in which case that card is in the middle (specs/graph-view-controls, AC-04).
+ */
+export function openingX(selectedX: number | undefined, zoom: number, boxWidth: number): number {
+  if (selectedX === undefined || 16 + (selectedX + NODE_WIDTH) * zoom <= boxWidth) {
+    return 16;
+  }
+  return boxWidth / 2 - (selectedX + NODE_WIDTH / 2) * zoom;
+}
+
 /** The step a person chose in these canvas changes, if they chose one. */
 export function selectionOf(changes: readonly NodeChange<StepNode>[]): string | undefined {
   for (const change of changes) {
@@ -519,7 +530,10 @@ export function RunGraph(props: RunGraphProps): ReactElement {
       if (first === undefined) {
         void opened.fitView({ padding: 0.08, maxZoom: 1 });
       } else {
-        void opened.setViewport({ x: 16, y: (height - graph.height * first) / 2 - 10, zoom: first });
+        // Only the editor's canvas is laid out anew around a selection; a run opens at its start.
+        const kept = view === undefined ? undefined : graph.nodes.find((n) => n.id === selected);
+        const x = openingX(kept?.x, first, width);
+        void opened.setViewport({ x, y: (height - graph.height * first) / 2 - 10, zoom: first });
         setZoom(first);
       }
     },

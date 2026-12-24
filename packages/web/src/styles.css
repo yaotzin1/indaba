@@ -1455,10 +1455,8 @@ button.brick:hover:not(:disabled) {
 }
 .graph-panel {
   min-width: 0;
+  /* The dots are the canvas's alone (.graph-canvas.grid), so that Grid off leaves none. */
   background-color: var(--table);
-  background-image: radial-gradient(circle, var(--table-dot) 1px, transparent 1.4px);
-  background-size: 18px 18px;
-  background-position: 9px 9px;
 }
 .graph-empty {
   display: flex;
@@ -3197,4 +3195,9 @@ button.row-action {
 }
 .filter-search::placeholder {
   color: var(--muted);
+}
+
+/* The Layout control in the head of the expanded canvas sits in line with its button. */
+.panel-head .view-switch {
+  margin: 0;
 }

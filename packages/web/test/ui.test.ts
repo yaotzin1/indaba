@@ -25,6 +25,7 @@ import {
   type StreamHandlers,
 } from '../src/client.js';
 import { buildGraph } from '../src/graph-model.js';
+import { stepLook } from '../src/status.js';
 import { App, type AppProps } from '../src/ui/App.js';
 import { NARROW, useMediaQuery } from '../src/ui/media.js';
 import { StepCard } from '../src/ui/RunGraph.js';
@@ -377,6 +378,10 @@ describe('the Run screen', () => {
     expect(within(panel).getByText('try 1 of 2')).toBeTruthy();
     fireEvent.click(within(panel).getByRole('tab', { name: /Try 2/ }));
     expect(within(panel).getByText('Output (live)')).toBeTruthy();
+    // A sighted person reads the status from a symbol, not from the colour of the dot alone; the word stays for readers.
+    const first = within(panel).getByRole('tab', { name: /Try 1.*, failed/ });
+    expect(first.querySelector('.try-symbol')?.textContent).toBe(stepLook('FAILED').symbol);
+    expect(first.querySelector('.try-symbol')?.getAttribute('aria-hidden')).toBe('true');
   });
 
   it('opens a table of the cost of each step that called a model, adding up to the total', async () => {
@@ -2288,7 +2293,11 @@ describe('the run page (specs/run-details-redesign)', () => {
     it('shows the tabs with a state word each, the newest open, and one try of the page at a time', async () => {
       const panel = await open();
       const tabs = panel.getAllByRole('tab');
-      expect(tabs.map((tab) => tab.textContent)).toEqual(['Try 1, completed', 'Try 2 · latest, completed']);
+      const { symbol } = stepLook('COMPLETED');
+      expect(tabs.map((tab) => tab.textContent)).toEqual([
+        `${symbol}Try 1, completed`,
+        `${symbol}Try 2 · latest, completed`,
+      ]);
       expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toEqual(['false', 'true']);
       expect(tabs.map((tab) => tab.tabIndex)).toEqual([-1, 0]);
       expect(panel.getByRole('tabpanel')).toBeTruthy();

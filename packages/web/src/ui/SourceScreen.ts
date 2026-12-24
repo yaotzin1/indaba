@@ -30,6 +30,7 @@ import {
 import { AssistantPanel } from './AssistantPanel.js';
 import { FormView } from './FormView.js';
 import { GraphView, type QueuedEdit } from './GraphView.js';
+import { LayoutSwitch } from './LayoutSwitch.js';
 import { NARROW, useMediaQuery } from './media.js';
 import { RunPanel } from './RunPanel.js';
 import { hrefOf, isPlainClick, type Navigate, type Route } from './router.js';
@@ -752,29 +753,11 @@ export function SourceScreen(props: SourceScreenProps): ReactElement {
             ),
           ),
           shown === 'graph'
-            ? h(
-                'div',
-                { className: 'layout-switch' },
-                h('span', { className: 'view-divider', 'aria-hidden': true }),
-                h('span', { id: 'layout-label', className: 'layout-label' }, messages.graph.layout.label),
-                h(
-                  'div',
-                  { className: 'view-switch', role: 'group', 'aria-labelledby': 'layout-label' },
-                  ...(['horizontal', 'vertical'] as const).map((which: GraphDirection) =>
-                    h(
-                      'button',
-                      {
-                        key: which,
-                        type: 'button',
-                        'aria-pressed': direction === which,
-                        className: direction === which ? 'selected' : undefined,
-                        onClick: () => changeViewSettings({ ...viewSettings, direction: which }),
-                      },
-                      messages.graph.layout[which],
-                    ),
-                  ),
-                ),
-              )
+            ? h(LayoutSwitch, {
+                direction,
+                onDirection: (which: GraphDirection) =>
+                  changeViewSettings({ ...viewSettings, direction: which }),
+              })
             : null,
         )
       : null,

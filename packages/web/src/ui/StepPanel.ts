@@ -360,6 +360,7 @@ function TryTabs(props: {
           onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => move(event, index),
         },
         h('span', { className: `dot ${tab.look.tone}`, 'aria-hidden': true }),
+        h('span', { className: 'try-symbol', 'aria-hidden': true }, tab.look.symbol),
         messages.step.tabLabel(tab.attempt, tab.latest),
         h('span', { className: 'sr-only' }, messages.step.tabState(tab.look.word)),
       ),

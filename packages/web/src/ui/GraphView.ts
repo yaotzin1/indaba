@@ -34,6 +34,7 @@ import {
 import { messages } from '../messages.js';
 import type { GraphDirection, ViewSettings } from '../view-settings.js';
 import { type FieldContext, MemberFields, ProblemList } from './FormView.js';
+import { LayoutSwitch } from './LayoutSwitch.js';
 import { RunGraph, type RunGraphEditProps } from './RunGraph.js';
 
 const formWords = messages.form;
@@ -349,9 +350,17 @@ export function GraphView(props: GraphViewProps): ReactElement {
           h('h3', { id: 'graph-canvas-title' }, graphWords.canvasTitle),
           h(
             'button',
-            { type: 'button', 'aria-pressed': expanded, onClick: () => setExpanded((e) => !e) },
+            { type: 'button', onClick: () => setExpanded((e) => !e) },
             expanded ? graphWords.shrink : graphWords.expand,
           ),
+          // The expanded canvas covers the view bar, so it carries the Layout control itself (AC-02).
+          expanded
+            ? h(LayoutSwitch, {
+                direction: props.direction,
+                onDirection: (direction: GraphDirection) =>
+                  props.onSettings({ ...props.settings, direction }),
+              })
+            : null,
           h(
             'span',
             { className: 'legend muted small' },
@@ -399,7 +408,7 @@ export function GraphView(props: GraphViewProps): ReactElement {
           ? h(
               'div',
               {
-                className: 'graph-canvas graph-empty',
+                className: props.settings.grid ? 'graph-canvas graph-empty grid' : 'graph-canvas graph-empty',
                 role: 'group',
                 'aria-label': graphWords.canvasLabel,
                 onDragOver: (event: DragEvent<HTMLDivElement>) => {
