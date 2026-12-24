@@ -15,7 +15,7 @@ also lists and organises the workflows Indaba knows (the Workflows screen) and c
 </p>
 <p align="center"><sub>The Run screen of a finished run whose <code>verify</code> step failed once and then passed.</sub></p>
 
-> **Status.** In `indaba` `0.8.0-alpha.0` and `@indaba/server` `0.8.0-alpha.0`, on npm under the `next` tag: the Runs,
+> **Status.** In `indaba` `0.9.0-alpha.0` and `@indaba/server` `0.9.0-alpha.0`, on npm under the `next` tag: the Runs,
 > Run, Workflows and Settings screens, Run and Stop ([`specs/web-app-actions`](../specs/web-app-actions/spec.md)), and
 > the workflow editor (Form, Graph and Source). Install both (below) or run from a checkout.
 > `pnpm try:ui -- --demo` also makes a demo project to look at.
@@ -71,7 +71,7 @@ With npx, name both packages: npx -p indaba@next -p @indaba/server@next indaba u
 Both packages have to be installed in the same place. A global `@indaba/server` is not found by an `indaba` that
 `npx` runs from its own cache.
 
-Both packages are on npm under the `next` tag (`0.8.0-alpha.0`): `npx -p indaba@next -p @indaba/server@next indaba ui`.
+Both packages are on npm under the `next` tag (`0.9.0-alpha.0`): `npx -p indaba@next -p @indaba/server@next indaba ui`.
 To work on Indaba itself, use a checkout of this repository: with Node 22 and pnpm 9, build once and use
 `pnpm indaba` in place of `indaba`:
 

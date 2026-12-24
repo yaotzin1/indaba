@@ -4,7 +4,7 @@ Indaba runs a workflow file: a graph of steps executed by agent CLIs, an LLM API
 gates, retries and a trace of what happened. This page takes you from nothing to a first run in a few minutes, and the
 first workflow needs no API key and no installed agent.
 
-Indaba is in alpha (`0.8.0-alpha.0`). Use `npx indaba@next` for the latest release. If you are upgrading from an older
+Indaba is in alpha (`0.9.0-alpha.0`). Use `npx indaba@next` for the latest release. If you are upgrading from an older
 version, read [Upgrading and security](upgrading.md).
 
 ## Prerequisites
