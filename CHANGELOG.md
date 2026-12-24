@@ -19,6 +19,10 @@ Documentation: what the API, CLI and ACP connections can and cannot do (`docs/ru
 
 ### Added
 
+- **A draft specification for native Indaba Spec Kit support** (track `feature`; `specs/spec-kit-native`). It describes how
+  Indaba could generate the kit's skeleton and read its services, contracts, invariants and changes. The support is
+  optional and free of charge, and other specification kits keep working. Nothing is implemented, so nothing a consumer
+  installs changes.
 - **A Graph screen that reads better** (minor; track `feature`; `specs/work-graph-screen-redesign`). The header is one
   row with the title, the counts of commits, files and packages, the search and **Show as list**. Names never run upside
   down. The outer ring is one arc per feature, as long as its number of files, and single files appear when you zoom in
