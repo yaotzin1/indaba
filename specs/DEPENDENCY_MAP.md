@@ -387,6 +387,18 @@ graph LR
 | | `SR-4` `step-fanout` | 1 to 6 | yes, implemented (`parallel-steps` and `run-blackboard` are built) |
 | | `SR-5` `context-selection` | 1 to 5 | yes (`text/markdown.ts`, `plan-explain` and `workflow-editor` are built) |
 
+### Proposed epic `SPEC-KIT`: native Indaba Spec Kit support
+
+Drafted on 2026-12-24 in [`spec-kit-native`](spec-kit-native/spec.md). The kit is optional, its support is free of charge, and every other specification kit keeps working.
+
+```mermaid
+graph LR
+    SKG["SK-G: generate the skeleton"] --> SK1["SK-1: read"] --> SK2["SK-2: dependency graph"]
+    SK1 --> SK3["SK-3: enforce"]
+    SK2 --> SK4["SK-4: distributed"]
+    SKG --> SK0["SK-0: adopt an existing app"]
+```
+
 ### Proposed epic `DOCS-SITE`: a cleaner documentation site and the rules that keep it clean
 
 Not specified yet: no `specs/` directory exists for it, and none of its features is a commitment. It comes from an Indaba
@@ -530,6 +542,7 @@ Open for the maintainer: whether to specify this epic, and what to do with `host
 | `frozen-guard` | Feature `SR-2`. Implemented on `feat/frozen-guard` (2026-12-19; C-01 to C-04 confirmed; MVP code slice of `spec-ratchet-epic`; builds on `workflow-engine`, `agent-permissions`, `workflow-inputs` and `plan-explain`): git-independent SHA-256 baseline guard captured once before Attempt 1 and persisted under `.indaba/baselines/` across retries, conflict resolutions and resumes, allowing new files while refusing edits or deletions on existing matched files without an input waiver (`waive_from_input`) | `@indaba/core` (`GuardType.Frozen`, `BaselineCapableGuard`, `GuardBaseline`, `FrozenWaiver`, `parseFrozenWaivers`, `diffFrozenBaseline`, `formatFrozenFailure`), `@indaba/engine` (`FrozenGuard`, baseline store, span attributes), `indaba` (`plan --explain`, `examples/feature-ratchet.workflow.ai.yml`). No dependency added |
 | `context-selection` | Feature `SR-5` and follow-up C-07 of `harness-epic`. Implemented 2026-12-20 in one pull request (builds on `workflow-engine`, `plan-explain`, `workflow-editor` and `message-rendering`'s Markdown reader): `context` on roles and steps for confined file and `#heading` section inlining up to `max_bytes`, static-first debate prompt ordering, and `indaba.prompt.*_bytes` call-span telemetry | `@indaba/core` (`ContextSpec`, `resolveStepContext`, `extractMarkdownSection`, `formatContextSection`, `PromptByteBreakdown`, `RunnerParticipant`), `@indaba/engine` (`readContext`, `ContextError`, `PromptBuilder.buildWithBreakdown`, the `context` parser and schema), `indaba` (`plan --explain` settings). No dependency added |
 | `resume-run` | Specified (stages 1 to 5; no code; section 8 proposed, awaiting the maintainer). Resume a failed or escalated run from the step that stopped it as a new, linked run; builds on `workflow-engine`, `git-workspace`, `observability`, `web-app-actions`, `workflow-inputs` and `run-blackboard` (implemented); meets `step-budgets` (its `--resume` is a different feature, not built) and `frozen-guard`; R1 engine, trace and `indaba resume`, R2 the HTTP resource and contract types, buttons in a later `@indaba/web` slice | `@indaba/core`, `@indaba/engine`, `@indaba/server`, `indaba` (`@indaba/web` later) |
+| `spec-kit-native` | Epic. Draft (stage 1; no code). `indaba spec init` and `spec new`, reading `.isk/`, a dependency graph, enforcement and distributed services | `indaba`, `@indaba/core`, `@indaba/engine` (provisional) |
 | `desktop-app` | Dropped | kept for history |
 
 ## What breaks what
