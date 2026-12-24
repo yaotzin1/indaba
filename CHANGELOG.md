@@ -25,8 +25,19 @@ is now `>=0.9.0-alpha.0`.
 
 Documentation: what the API, CLI and ACP connections can and cannot do (`docs/runners.md`, README, the docs index, the site's landing page and runners tile).
 
+### Fixed
+
+- **Five defects of the web view** (patch; track `fix`). Turning **Grid** off in the workflow editor leaves no dots. The
+  expanded canvas has the **Layout** control. After the direction changes or the canvas is expanded, the canvas pans
+  sideways to the selected step when it would be cut off (a step far down a tall graph can still be out of view). The expand button no longer reports a pressed state next to its changing label. An
+  attempt tab of a step shows the status symbol as well as the coloured dot.
+
 ### Added
 
+- **A draft specification for native Indaba Spec Kit support** (track `feature`; `specs/spec-kit-native`). It describes how
+  Indaba could generate the kit's skeleton and read its services, contracts, invariants and changes. The support is
+  optional and free of charge, and other specification kits keep working. Nothing is implemented, so nothing a consumer
+  installs changes.
 - **A Graph screen that reads better** (minor; track `feature`; `specs/work-graph-screen-redesign`). The header is one
   row with the title, the counts of commits, files and packages, the search and **Show as list**. Names never run upside
   down. The outer ring is one arc per feature, as long as its number of files, and single files appear when you zoom in
