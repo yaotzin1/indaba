@@ -15,6 +15,14 @@ port". The PHP prototype that preceded them was never published.
 
 ## [Unreleased]
 
+## [0.9.0-alpha.0] - 2026-12-24
+
+The thirteenth preview, published under the `next` tag. It redesigns the Runs, run, Workflows and Graph screens of the web
+view, and it starts a new workflow from a goal with the assistant beside it. **It holds breaking changes**: a debate now
+stops when a participant cannot run, and the workflow assistant now offers the models it finds without an
+`assistant.yml`. The entries marked "breaking" below describe them. `indaba`'s optional peer range for `@indaba/server`
+is now `>=0.9.0-alpha.0`.
+
 Documentation: what the API, CLI and ACP connections can and cannot do (`docs/runners.md`, README, the docs index, the site's landing page and runners tile).
 
 ### Fixed
@@ -1180,7 +1188,8 @@ published, so nothing below was ever released.
 - Development governance: `workflow.ai.yml` (the *development* workflow, not the format Indaba
   executes), the agent instruction set, skills, rules, hooks and CI.
 
-[Unreleased]: https://github.com/yaotzin1/indaba/compare/v0.8.0-alpha.0...HEAD
+[Unreleased]: https://github.com/yaotzin1/indaba/compare/v0.9.0-alpha.0...HEAD
+[0.9.0-alpha.0]: https://github.com/yaotzin1/indaba/compare/v0.8.0-alpha.0...v0.9.0-alpha.0
 [0.8.0-alpha.0]: https://github.com/yaotzin1/indaba/compare/v0.7.0-alpha.0...v0.8.0-alpha.0
 [0.7.0-alpha.0]: https://github.com/yaotzin1/indaba/compare/v0.6.0-alpha.0...v0.7.0-alpha.0
 [0.6.0-alpha.0]: https://github.com/yaotzin1/indaba/compare/v0.5.0-alpha.0...v0.6.0-alpha.0
