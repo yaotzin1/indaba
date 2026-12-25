@@ -5,6 +5,21 @@ brought, newest first, and what to do when you upgrade. The [CHANGELOG](../CHANG
 class; [upgrading.md](upgrading.md) has the steps. What `latest` points to is not the same thing as the newest release:
 `npm view indaba dist-tags` says where each tag is.
 
+## 0.9.0-alpha.0 (2026-12-24)
+
+The web view is redesigned, and a workflow can start from a goal. **It holds breaking changes, hence the minor.**
+
+- **Redesigned screens:** Runs, the page of a run, Workflows and Graph are easier to read and to act on.
+- **A new workflow from a goal** in the web view, with the assistant beside it. You can also add an agent of your own,
+  such as GitHub Copilot CLI.
+- **Breaking:** the workflow assistant offers the models it finds on your computer without an `assistant.yml`. Nothing is
+  sent until you confirm.
+- **Breaking:** a debate stops when a participant cannot run, with the outcome `participant_failed`.
+- **The engine** expands `for_each` steps, routes shared paths through an owning role (`owners`), selects the context of
+  each step, and has a `frozen` guard for existing tests and configs.
+
+Steps: [upgrading.md](upgrading.md#to-090-alpha0).
+
 ## 0.8.0-alpha.0 (2026-12-18)
 
 The work graph: see which features changed which files. **It holds breaking changes to the graph, hence the minor.**

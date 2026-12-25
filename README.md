@@ -25,7 +25,7 @@ settle a hard matter by reaching consensus.
 npx indaba@next quick "Review src/ for bugs" --agent claude-code --agent codex
 ```
 
-> **Status.** A preview: `0.8.0-alpha.0` is the newest version, under the `next` tag, and the API is not stable below
+> **Status.** A preview: `0.9.0-alpha.0` is the newest version, under the `next` tag, and the API is not stable below
 > 1.0. Upgrading from an older alpha? See [Upgrading and security](docs/upgrading.md) and the [CHANGELOG](CHANGELOG.md).
 > To work on Indaba, run from a checkout (see [Development](#development)).
 

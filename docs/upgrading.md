@@ -9,6 +9,18 @@ npm view indaba dist-tags      # where `next` and `latest` point
 npx indaba@next validate workflow.ai.yml   # runs the newest preview
 ```
 
+## To 0.9.0-alpha.0
+
+Two entries are marked "breaking" in the [CHANGELOG](../CHANGELOG.md#090-alpha0---2026-12-24).
+
+- **A debate stops when a participant cannot run.** A failed turn is tried once more, and you may pay for that call. When
+  the quorum can no longer be met, the step ends with `participant_failed` and the arbiter is not asked. If your code
+  switches over every `ConsensusOutcome`, add the `ParticipantFailed` case.
+- **The workflow assistant is offered without an `assistant.yml`.** The panel of `indaba ui` lists the agents and
+  endpoints it finds, with none preselected, and sends nothing until you confirm one.
+
+If you use `indaba ui`, install `@indaba/server` 0.9.0-alpha.0 or newer next to `indaba`.
+
 ## To 0.8.0-alpha.0
 
 The entries marked "Breaking" in the [CHANGELOG](../CHANGELOG.md#080-alpha0---2026-12-18) concern the work graph. No

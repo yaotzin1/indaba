@@ -1,6 +1,6 @@
 # Roadmap
 
-The order in which to build the parts of Indaba, written on 2026-10-11 and updated after 0.8.0-alpha.0 (2026-12-18).
+The order in which to build the parts of Indaba, written on 2026-10-11 and updated after 0.9.0-alpha.0 (2026-12-24).
 It is a plan, not a promise: the order is the part that matters, and a phase may change after we use what the one
 before it built. What Indaba is for, and which parts exist today, is in [positioning.md](positioning.md).
 
@@ -45,6 +45,7 @@ All previews are on npm under the `next` tag. The CHANGELOG has the detail and t
 | `0.6.0-alpha.0` | 2026-12-14 | `indaba quick` with one agent prints its reply (the one breaking entry); streamed output is redacted before it is printed; `w` on Home manages the workflow list; the `antigravity` runner takes its prompt on standard input; a Markdown reader in `@indaba/core` that nothing draws yet; a page of every command and a cookbook for reviewing every change |
 | `0.7.0-alpha.0` | 2026-12-17 | A credential split across streamed chunks is redacted; the dashboard and the web view draw the Markdown of an agent's reply; build tools with advisories upgraded |
 | `0.8.0-alpha.0` | 2026-12-18 | The work graph: `indaba graph` and the Graph screen show which features changed which files, grouped as you choose and sorted by hand where needed; two fixes to isolated steps and their temporary folders |
+| `0.9.0-alpha.0` | 2026-12-24 | Redesigned Runs, run, Workflows and Graph screens; a workflow started from a goal with the assistant beside it; step fan-out, path ownership, per-step context selection and the `frozen` guard; a debate stops when a participant cannot run. Breaking entries: the debate change and the assistant offering the models it finds |
 
 **Built outside the phases** (0.1.0-alpha.3): logging, `indaba report` and `settings` (`specs/logging`); permission
 levels for agents (`specs/agent-permissions`); a debate arbiter and the decision ledger (`specs/debate-arbiter`); the
@@ -54,7 +55,7 @@ lookup, run readiness, `plan --explain`, `indaba quick`, the model notice, the O
 says when each shipped.
 
 **Specified, not built**: `spec-ratchet-epic` (`context-selection`; `frozen-guard`, `path-ownership` and `step-fanout` are built), `review-gate`, `question-contract`, `debate-findings`,
-`workflow-assistant`, `workflow-supervisor` (an advisory
+`workflow-supervisor` (an advisory
 model for a workflow), `run-handover`, `landing-recheck`, `landing-bisection`, `resource-scopes`, `arbiter-send-back`, `limit-handoff`, `diff-comments`,
 `tracker-triggers`, `run-preview`, `run-integration`, `agent-cli-runners`, `runner-env-passthrough`,
 the spec digests (`H-5`) of `harness-epic`, `telemetry-epic` (`telemetry-model`, `telemetry-tui`, `telemetry-web`, `telemetry-history`; stages 1 to 5 done, first
