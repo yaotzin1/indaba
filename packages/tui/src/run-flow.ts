@@ -11,7 +11,9 @@ import type {
   WorkflowListResponse,
   WorkflowSummary,
 } from '@indaba/engine';
+import { cycle } from './text.js';
 import type { KeyName } from './ui-state.js';
+import { passes, valuesOf, WORKFLOW_STATES, type WorkflowStateFilter } from './workflow-filter.js';
 
 /**
  * What the terminal application needs of the control that starts and stops runs (specs/tui-run-control). Declared here,
@@ -81,6 +83,16 @@ export interface Picking extends Base {
   readonly editing: boolean;
   readonly showHidden: boolean;
   readonly selected: number;
+  readonly stateFilter: WorkflowStateFilter;
+  readonly project: string | undefined;
+  readonly tag: string | undefined;
+  /** The name of a workflow to start as soon as the list is here (run again); the person has already said yes. */
+  readonly want?: string | undefined;
+}
+/** The question before a finished run's workflow is started again. */
+export interface Again extends Base {
+  readonly kind: 'again';
+  readonly name: string;
 }
 /** Asking what the run needs, before the person is shown anything (specs/run-readiness, AC-13). */
 export interface Checking extends Base {
@@ -152,6 +164,7 @@ export interface Stopping extends Base {
 
 export type FlowState =
   | Picking
+  | Again
   | Checking
   | Readiness
   | Requesting
@@ -228,8 +241,28 @@ export function openPicker(): Picking {
     editing: false,
     showHidden: false,
     selected: 0,
+    stateFilter: 'all',
+    project: undefined,
+    tag: undefined,
     seq: 1,
     effect: { type: 'list' },
+  };
+}
+
+export function openAgain(name: string): Again {
+  return { kind: 'again', name, seq: 0, effect: undefined };
+}
+
+/** The start flow of one workflow already chosen: what it needs is asked first, as from the picker. */
+export function openStart(workflowId: string, name: string): Checking {
+  return {
+    kind: 'checking',
+    workflowId,
+    name: plain(name, 60),
+    confirmed: [],
+    selected: 0,
+    seq: 1,
+    effect: { type: 'readiness', request: { workflowId } },
   };
 }
 
@@ -237,19 +270,27 @@ export function openStop(runId: string): StopConfirm {
   return { kind: 'stopConfirm', runId, seq: 0, effect: undefined };
 }
 
-/** The workflows the picker shows: hidden ones only when asked, and those that match the filter. */
+/** The workflows the picker shows: hidden ones only when asked, and those that pass every filter and the search. */
 export function visibleWorkflows(state: Picking): readonly WorkflowSummary[] {
-  const needle = state.filter.toLowerCase();
-  return state.workflows.filter((w) => {
-    if (w.hidden === true && !state.showHidden) {
-      return false;
-    }
-    if (needle === '') {
-      return true;
-    }
-    const haystack = [w.name, w.project, w.path, ...(w.tags ?? [])].join('\n').toLowerCase();
-    return haystack.includes(needle);
-  });
+  return state.workflows.filter((w) =>
+    passes(
+      {
+        name: w.name,
+        project: w.project,
+        path: w.path,
+        tags: w.tags ?? [],
+        hidden: w.hidden === true,
+        broken: !w.valid,
+      },
+      {
+        state: state.stateFilter,
+        project: state.project,
+        tag: state.tag,
+        search: state.filter,
+        showHidden: state.showHidden,
+      },
+    ),
+  );
 }
 
 const clampIndex = (value: number, count: number): number =>
@@ -459,10 +500,21 @@ function pressInPicker(state: Picking, press: KeyName): FlowStep {
   if (char === 'h') {
     return { state: { ...state, showHidden: !state.showHidden, selected: 0 } };
   }
+  if (char === 'f') {
+    return { state: { ...state, stateFilter: cycle(WORKFLOW_STATES, state.stateFilter), selected: 0 } };
+  }
+  if (char === 'p') {
+    const projects = [undefined, ...valuesOf(state.workflows.map((w) => w.project))];
+    return { state: { ...state, project: cycle(projects, state.project), selected: 0 } };
+  }
+  if (char === 't') {
+    const tags = [undefined, ...valuesOf(state.workflows.flatMap((w) => w.tags ?? []))];
+    return { state: { ...state, tag: cycle(tags, state.tag), selected: 0 } };
+  }
   if (char === 'r' && !state.loading) {
     return { state: doing<Picking>(state, { ...state, loading: true, error: undefined }, { type: 'list' }) };
   }
-  if (press === 'enter') {
+  if (press === 'enter' || char === 'n') {
     const chosen = shown[clampIndex(state.selected, shown.length)];
     if (chosen === undefined || state.loading) {
       return { state };
@@ -475,10 +527,46 @@ function pressInPicker(state: Picking, press: KeyName): FlowStep {
   return { state };
 }
 
+/** Starts the one valid workflow of that name; with none or several the person chooses in the picker. */
+function startWanted(state: Picking, want: string, listed: WorkflowListResponse): FlowStep {
+  const matches = listed.workflows.filter((w) => w.name === want && w.valid && w.hidden !== true);
+  const only = matches.length === 1 ? matches[0] : undefined;
+  if (only !== undefined) {
+    return { state: check(state, only.id, plain(only.name, 60), [], 0) };
+  }
+  return {
+    state: resting<Picking>(state, {
+      ...state,
+      want: undefined,
+      loading: false,
+      workflows: listed.workflows,
+      truncated: listed.truncated,
+      filter: Array.from(plain(want, MAX_FILTER)).slice(0, MAX_FILTER).join(''),
+      selected: 0,
+      error: matches.length === 0 ? `${plain(want, 60)} is not in the list as a valid workflow` : undefined,
+    }),
+  };
+}
+
 /** One step of the flow: the next state, and what Home should know. Pure. */
 export function reduceFlow(state: FlowState, event: FlowEvent): FlowStep {
   switch (state.kind) {
+    case 'again': {
+      if (!('press' in event)) {
+        return { state };
+      }
+      const char = typeof event.press === 'object' ? event.press.char : undefined;
+      if (char === 'y') {
+        return {
+          state: doing<Picking>(state, { ...openPicker(), want: state.name }, { type: 'list' }),
+        };
+      }
+      return event.press === 'escape' || char === 'n' ? { state: undefined } : { state };
+    }
     case 'picking': {
+      if ('listed' in event && state.want !== undefined) {
+        return startWanted(state, state.want, event.listed);
+      }
       if ('listed' in event) {
         return {
           state: {

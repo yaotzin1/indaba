@@ -7,17 +7,20 @@ import {
   initialForm,
   reduceForm,
 } from '../inputs-form.js';
+import { computeLayout } from '../layout.js';
+import type { Row } from '../screen.js';
+import { wrapWords } from '../text.js';
 import {
-  Box,
   h,
   type Key,
   type ReactElement,
-  Text,
   useApp,
   useEffect,
   useInput,
   useState,
+  useWindowSize,
 } from './adapter.js';
+import { ScreenView } from './view.js';
 
 export interface InputsFormAppProps {
   readonly fields: readonly FormField[];
@@ -35,8 +38,6 @@ export function formKey(input: string, key: Key): FormKey | undefined {
   if (key.ctrl || key.meta || input === '') return undefined;
   return { char: input };
 }
-
-const TONE = { accent: 'magenta', bad: 'red' } as const;
 
 /** The questions of `run --tui`, asked before the dashboard takes the screen (specs/workflow-inputs, AC-17). */
 export function InputsFormApp(props: InputsFormAppProps): ReactElement {
@@ -57,22 +58,30 @@ export function InputsFormApp(props: InputsFormAppProps): ReactElement {
     }
   }, [state.outcome]);
 
-  return h(
-    Box,
-    { flexDirection: 'column' },
-    ...formLines(state, props.ascii).map((line, index) => {
-      const color =
-        props.color && (line.tone === 'accent' || line.tone === 'bad') ? TONE[line.tone] : undefined;
-      return h(
-        Text,
-        {
-          key: index,
-          wrap: 'truncate',
-          ...(color === undefined ? {} : { color }),
-          ...(line.tone === 'dim' ? { dimColor: true } : {}),
-        },
-        line.text === '' ? ' ' : line.text,
-      );
-    }),
+  const size = useWindowSize();
+  const layout = computeLayout(size.columns, size.rows);
+  const width = Math.max(1, layout.dialogWidth);
+  const rows: Row[] = formLines(state, props.ascii).flatMap((line) =>
+    (Array.from(line.text).length > width ? wrapWords(line.text, width) : [line.text]).map(
+      (text): Row => ({ text, tone: line.tone, selected: false }),
+    ),
   );
+  // the line being typed stays in view
+  const typing = rows.map((row) => row.text.startsWith('> ')).lastIndexOf(true);
+  const blank: Row = { text: '', tone: 'normal', selected: false };
+  return h(ScreenView, {
+    screen: {
+      header: { text: 'Indaba - inputs', tone: 'accent', selected: false },
+      list: [],
+      detail: rows,
+      dock: [],
+      footer: blank,
+      outputLines: 0,
+    },
+    layout,
+    color: props.color,
+    ascii: props.ascii,
+    dialog: true,
+    anchor: Math.max(0, typing),
+  });
 }

@@ -27,8 +27,11 @@ describe('the picker screen', () => {
       options,
     );
     expect(screen.header.text).toBe('Start a workflow');
-    expect(screen.list.map((r) => r.text.trim())).toEqual(['app / one', 'docs / two']);
-    expect(screen.list.map((r) => r.selected)).toEqual([true, false]);
+    expect(screen.list.filter((r) => r.tone !== 'dim').map((r) => r.text.trim())).toEqual([
+      '▸ app / one',
+      'docs / two',
+    ]);
+    expect(screen.list.filter((r) => r.tone !== 'dim').map((r) => r.selected)).toEqual([true, false]);
     expect(screen.footer.text).toContain('Enter start');
   });
 

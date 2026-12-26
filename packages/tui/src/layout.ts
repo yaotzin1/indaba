@@ -1,16 +1,16 @@
-/** How the screen is divided. Pure: it depends on the size of the terminal and nothing else. */
+/** How the screen is divided. Pure: it depends on the size of the terminal and on the screen's proportions. */
 export interface Layout {
   /** `split`: the steps beside the detail; `stacked`: one above the other; `too-small`: only a notice. */
   readonly mode: 'split' | 'stacked' | 'too-small';
   readonly columns: number;
   readonly rows: number;
-  /** Width of the step list, and of the detail pane. */
+  /** Inner width of the list and of the detail pane: borders and padding are not counted. */
   readonly listWidth: number;
   readonly detailWidth: number;
-  /** Rows of each pane's body (a one-row header and a one-row footer are already taken off). */
+  /** Rows of each pane's body (header, footer, strip and borders are already taken off). */
   readonly listRows: number;
   readonly detailRows: number;
-  /** Width and rows of the board docked beside the detail pane; 0 when the board is not docked. */
+  /** Inner width and rows of the board docked beside the detail pane; 0 when the board is not docked. */
   readonly dockWidth: number;
   readonly dockRows: number;
   /**
@@ -20,27 +20,49 @@ export interface Layout {
   readonly paneRows: number;
   /** How many panes of four rows fit in `paneRows`. */
   readonly paneCap: number;
-  /**
-   * 1 when each area has a title row (specs/tui-pane-focus): already taken off `listRows`, `detailRows` and `dockRows`, except
-   * that a stacked screen draws the detail title where the separator was. 0 under {@link TITLE_MIN_ROWS}.
-   */
+  /** 1 when the panes are framed and so have titles (from {@link TITLE_MIN_ROWS} rows), else 0. */
   readonly titleRows: number;
+  /** The panes have borders. */
+  readonly framed: boolean;
+  /** Rows of a summary strip above the panes; 0 when there is none. */
+  readonly stripRows: number;
+  /** Inner width and rows of a dialog, which takes the whole screen. */
+  readonly dialogWidth: number;
+  readonly dialogRows: number;
+}
+
+export interface LayoutOptions {
+  readonly dock?: boolean;
+  readonly panes?: number;
+  /** `false` keeps the panes unframed at any height. */
+  readonly titles?: boolean;
+  /** The list's share of the inner width in a split screen, and the most it takes. */
+  readonly listRatio?: number;
+  readonly maxListWidth?: number;
+  /** Rows wanted above the panes; given from {@link STRIP_MIN_ROWS} rows up. */
+  readonly stripRows?: number;
 }
 
 export const MIN_COLUMNS = 40;
 export const MIN_ROWS = 8;
-/** From this many rows up every area has a title; below it the footer alone names where the arrow keys are. */
+/** From this many rows up every area is framed and titled; below it the footer alone names where the arrow keys are. */
 export const TITLE_MIN_ROWS = 12;
+/** From this many rows up a summary strip is drawn. */
+export const STRIP_MIN_ROWS = 14;
 /** At least this wide, the list and the detail sit side by side. */
 export const SPLIT_COLUMNS = 80;
-/**
- * At least this wide, and with a board to show, the board is docked on the right of the detail pane (specs/run-blackboard
- * C-13). A first choice from rendering 120, 140 and 160 columns (at 140 the entries and the key row of the board are cut short), not a measurement: the spec leaves the width to be set from
- * trying real terminals, so change it here when people have.
- */
+/** At least this wide, and with a board to show, the board is docked on the right (specs/run-blackboard C-13). */
 export const DOCK_COLUMNS = 160;
-const MAX_LIST_WIDTH = 32;
-const MAX_DOCKED_LIST_WIDTH = 28;
+
+/** Proportions of Home's runs table, of the workflow lists and of the dashboard's step list. */
+export const HOME_PROPORTIONS = { listRatio: 0.58, maxListWidth: 96, stripRows: 1 } as const;
+export const WORKFLOW_PROPORTIONS = { listRatio: 0.47, maxListWidth: 68 } as const;
+export const DASHBOARD_PROPORTIONS = { listRatio: 0.34, maxListWidth: 44 } as const;
+
+/** Border and one space of padding on each side. */
+export const FRAME_COLUMNS = 4;
+/** Top and bottom border. */
+export const FRAME_ROWS = 2;
 const SEPARATOR = 1;
 
 /** One pane is a title row and three rows of the tail of the step's output. */
@@ -57,44 +79,21 @@ export function paneRowsFor(detailRows: number, running: number): number {
 }
 
 /** The layout of the screen, and of the panes of `panes` running steps inside the detail pane. */
-export function computeLayout(
-  columns: number,
-  rows: number,
-  options: { readonly dock?: boolean; readonly panes?: number; readonly titles?: boolean } = {},
-): Layout {
-  const plain = baseLayout(columns, rows, options);
-  const titled = options.titles !== false && plain.mode !== 'too-small' && plain.rows >= TITLE_MIN_ROWS;
-  const base = titled
-    ? {
-        ...plain,
-        listRows: plain.listRows - 1,
-        // a stacked screen draws the detail title where the separator was
-        detailRows: plain.mode === 'split' ? plain.detailRows - 1 : plain.detailRows,
-        dockRows: plain.dockWidth > 0 ? plain.dockRows - 1 : 0,
-      }
-    : plain;
-  const titleRows = titled ? 1 : 0;
+export function computeLayout(columns: number, rows: number, options: LayoutOptions = {}): Layout {
+  const base = baseLayout(columns, rows, options);
   const paneRows = base.mode === 'too-small' ? 0 : paneRowsFor(base.detailRows, options.panes ?? 0);
-  if (paneRows === 0) {
-    return { ...base, paneRows: 0, paneCap: 0, titleRows };
-  }
-  return {
-    ...base,
-    detailRows: base.detailRows - paneRows - 1,
-    paneRows,
-    paneCap: paneRows / PANE_ROWS,
-    titleRows,
-  };
+  return paneRows === 0
+    ? { ...base, paneRows: 0, paneCap: 0 }
+    : { ...base, detailRows: base.detailRows - paneRows - 1, paneRows, paneCap: paneRows / PANE_ROWS };
 }
 
 function baseLayout(
   columns: number,
   rows: number,
-  options: { readonly dock?: boolean },
-): Omit<Layout, 'paneRows' | 'paneCap' | 'titleRows'> {
+  options: LayoutOptions,
+): Omit<Layout, 'paneRows' | 'paneCap'> {
   const safeColumns = Number.isFinite(columns) && columns > 0 ? Math.floor(columns) : 0;
   const safeRows = Number.isFinite(rows) && rows > 0 ? Math.floor(rows) : 0;
-  const body = Math.max(0, safeRows - 2);
 
   if (safeColumns < MIN_COLUMNS || safeRows < MIN_ROWS) {
     return {
@@ -107,49 +106,81 @@ function baseLayout(
       detailRows: 0,
       dockWidth: 0,
       dockRows: 0,
+      titleRows: 0,
+      framed: false,
+      stripRows: 0,
+      dialogWidth: safeColumns,
+      dialogRows: Math.max(0, safeRows - 1),
     };
   }
+  const framed = options.titles !== false && safeRows >= TITLE_MIN_ROWS;
+  const stripRows = safeRows >= STRIP_MIN_ROWS ? Math.max(0, options.stripRows ?? 0) : 0;
+  // the header, the footer and the strip are not part of any pane
+  const body = safeRows - 2 - stripRows;
+  const sideBorder = framed ? FRAME_COLUMNS : 0;
+  const topBorder = framed ? FRAME_ROWS : 0;
+  const common = {
+    columns: safeColumns,
+    rows: safeRows,
+    titleRows: framed ? 1 : 0,
+    framed,
+    stripRows,
+    dialogWidth: safeColumns - sideBorder,
+    dialogRows: safeRows - 2 - topBorder,
+  };
+  const ratio = options.listRatio ?? DASHBOARD_PROPORTIONS.listRatio;
+  const cap = options.maxListWidth ?? DASHBOARD_PROPORTIONS.maxListWidth;
+  const paneRows = body - topBorder;
   if (options.dock === true && safeColumns >= DOCK_COLUMNS) {
-    const listWidth = Math.min(MAX_DOCKED_LIST_WIDTH, Math.floor(safeColumns * 0.2));
-    const dockWidth = Math.floor(safeColumns * 0.38);
+    const gaps = framed ? 3 * FRAME_COLUMNS : 2 * SEPARATOR;
+    const listWidth = Math.min(cap, 42, Math.floor(safeColumns * 0.22));
+    const dockWidth = Math.floor(safeColumns * 0.38) - sideBorder;
     return {
+      ...common,
       mode: 'split',
-      columns: safeColumns,
-      rows: safeRows,
       listWidth,
-      detailWidth: safeColumns - listWidth - dockWidth - 2 * SEPARATOR,
-      listRows: body,
-      detailRows: body,
+      detailWidth: safeColumns - gaps - listWidth - dockWidth,
+      listRows: paneRows,
+      detailRows: paneRows,
       dockWidth,
-      dockRows: body,
+      dockRows: paneRows,
     };
   }
   if (safeColumns >= SPLIT_COLUMNS) {
-    const listWidth = Math.min(MAX_LIST_WIDTH, Math.floor(safeColumns * 0.3));
+    const inner = safeColumns - (framed ? 2 * FRAME_COLUMNS : SEPARATOR);
+    const listWidth = Math.min(cap, Math.floor(inner * ratio));
     return {
+      ...common,
       mode: 'split',
-      columns: safeColumns,
-      rows: safeRows,
       listWidth,
-      detailWidth: safeColumns - listWidth - SEPARATOR,
-      listRows: body,
-      detailRows: body,
+      detailWidth: inner - listWidth,
+      listRows: paneRows,
+      detailRows: paneRows,
       dockWidth: 0,
       dockRows: 0,
     };
   }
-  const listRows = Math.max(2, Math.floor(body / 3));
+  // stacked: two panes one above the other, each with its own frame, or one line between them
+  const listRows = Math.max(2, Math.floor(body / 3) - (framed ? 1 : 0));
   return {
+    ...common,
     mode: 'stacked',
-    columns: safeColumns,
-    rows: safeRows,
-    listWidth: safeColumns,
-    detailWidth: safeColumns,
+    listWidth: safeColumns - sideBorder,
+    detailWidth: safeColumns - sideBorder,
     listRows,
-    detailRows: Math.max(1, body - listRows - 1),
+    detailRows: Math.max(1, body - listRows - (framed ? 2 * FRAME_ROWS : SEPARATOR)),
     dockWidth: 0,
     dockRows: 0,
   };
+}
+
+/** A stacked screen with one list and no second pane gives the list the whole height. */
+export function wholeList(layout: Layout): Layout {
+  if (layout.mode !== 'stacked') {
+    return layout;
+  }
+  const rows = layout.rows - 2 - layout.stripRows - (layout.framed ? FRAME_ROWS : 0);
+  return { ...layout, listRows: rows, detailRows: 0, paneRows: 0, paneCap: 0 };
 }
 
 /** Shortens text to `width` characters, ending in an ellipsis (or `~` in ASCII); pads nothing. Counts code points. */
