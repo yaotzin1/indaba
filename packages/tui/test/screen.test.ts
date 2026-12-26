@@ -46,7 +46,7 @@ describe('buildScreen', () => {
     expect(s.outputLines).toBe(0);
   });
 
-  it('lists the earlier attempts of a retried step, one row each, and not the current one', () => {
+  it('shows the earlier attempts of a retried step on request, and the latest by default', () => {
     const retried = run(
       root(),
       stepStart('a'),
@@ -56,11 +56,13 @@ describe('buildScreen', () => {
       status('a', 'FAILED', `bad${String.fromCharCode(27)}[31m thing`, T(80)),
       status('a', 'RUNNING', undefined, T(90)),
     );
-    const rows = buildScreen(retried, ui(), computeLayout(100, 24), opts).detail.map((r) => r.text);
-    expect(rows).toContain('attempt 1: failed after 3s: tests red');
-    expect(rows.some((r) => r.startsWith('attempt 2: failed after 1m00s: bad'))).toBe(true);
-    expect(rows.some((r) => r.includes('attempt 3:'))).toBe(false);
-    expect(rows.join('')).not.toContain(String.fromCharCode(27));
+    const read = (attempt?: number): string[] =>
+      buildScreen(retried, ui({ attempt }), computeLayout(100, 24), opts).detail.map((r) => r.text);
+    expect(read(1)).toContain('attempt 1: failed after 3s: tests red');
+    expect(read(2).some((r) => r.startsWith('attempt 2: failed after 1m00s: bad'))).toBe(true);
+    expect(read().some((r) => r.startsWith('attempt '))).toBe(false);
+    expect(read().join('\n')).toContain('Try 3 · latest');
+    expect(read(2).join('')).not.toContain(String.fromCharCode(27));
   });
 
   it('shows no attempt rows for a step that ran once', () => {

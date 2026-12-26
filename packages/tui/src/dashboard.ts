@@ -14,6 +14,10 @@ export interface DashboardOptions {
   readonly stdin: NodeJS.ReadableStream;
   readonly flushMs?: number;
   readonly logger?: Logger;
+  /** Draw on the terminal's alternate screen, so the scrollback is left as it was. Default true. */
+  readonly alternateScreen?: boolean;
+  /** The time, for the durations of what is running. Default: the system clock. */
+  readonly clock?: () => Date;
 }
 
 /**
@@ -32,12 +36,14 @@ export async function runDashboard(options: DashboardOptions): Promise<AppResult
     // The caller only gets here with a terminal to draw on. Ink's own guess treats a variable named CI as "no screen" and
     // would then write only the last frame, even to a person sitting at a TTY in a container or a CI shell.
     interactive: true,
+    alternateScreen: options.alternateScreen !== false,
   };
   const instance = render(
     h(App, {
       source: options.source,
       ...(options.board === undefined ? {} : { board: options.board }),
       attached: options.attached,
+      ...(options.clock === undefined ? {} : { clock: options.clock }),
       ascii: options.ascii,
       color: options.color,
       ...(options.flushMs === undefined ? {} : { flushMs: options.flushMs }),

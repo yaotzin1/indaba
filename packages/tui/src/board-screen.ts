@@ -31,17 +31,17 @@ interface Mark {
 export const KIND_MARKS: Readonly<Record<BoardEntryKind, Mark>> = {
   note: { glyph: '●', ascii: 'o', word: 'Note' },
   question: { glyph: '?', ascii: '?', word: 'Question' },
-  result: { glyph: '▣', ascii: '=', word: 'Result' },
+  result: { glyph: '□', ascii: '=', word: 'Result' },
   fact: { glyph: '■', ascii: '#', word: 'Fact' },
   decision: { glyph: '◆', ascii: '!', word: 'Decision' },
   proposal: { glyph: '▷', ascii: '>', word: 'Proposal' },
-  critique: { glyph: '✖', ascii: 'x', word: 'Critique' },
-  agreement: { glyph: '✔', ascii: '+', word: 'Agreement' },
-  tool_intent: { glyph: '⚙', ascii: '$', word: 'Tool request' },
-  intent: { glyph: '➤', ascii: '~', word: 'Intent' },
+  critique: { glyph: '×', ascii: 'x', word: 'Critique' },
+  agreement: { glyph: '√', ascii: '+', word: 'Agreement' },
+  tool_intent: { glyph: '¤', ascii: '$', word: 'Tool request' },
+  intent: { glyph: '→', ascii: '~', word: 'Intent' },
   contract: { glyph: '§', ascii: '@', word: 'Contract' },
   change_request: { glyph: '⇄', ascii: '&', word: 'Change request' },
-  request_answer: { glyph: '✓', ascii: '*', word: 'Request answer' },
+  request_answer: { glyph: '←', ascii: '*', word: 'Request answer' },
 };
 
 const STATE_WORD: Readonly<Record<BoardEntryState, string>> = {
@@ -223,7 +223,11 @@ export function boardRows(
       .slice(first, first + room)
       .map((item, i) => listLine(item, first + i === at, width, ascii));
   }
-  return [...head, ...body, ...legend].slice(0, Math.max(1, height));
+  // the keys stay at the bottom of the pane, not under the last entry in mid-air
+  const gap = Array.from({ length: Math.max(0, height - head.length - body.length - legend.length) }, () =>
+    row(''),
+  );
+  return [...head, ...body, ...gap, ...legend].slice(0, Math.max(1, height));
 }
 
 export interface BoardKeyContext {

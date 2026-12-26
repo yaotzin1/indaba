@@ -16,6 +16,8 @@ export interface SettingsOptions {
   readonly stdin: NodeJS.ReadableStream;
   /** Records when the screen opens and closes. Nothing at `warn`: that is printed over the screen. */
   readonly logger?: Logger;
+  /** Draw on the terminal's alternate screen, so the scrollback is left as it was. Default true. */
+  readonly alternateScreen?: boolean;
 }
 
 export interface SettingsResult {
@@ -37,6 +39,7 @@ export async function editLoggingSettings(options: SettingsOptions): Promise<Set
     exitOnCtrlC: false,
     patchConsole: false,
     interactive: true,
+    alternateScreen: options.alternateScreen !== false,
   };
   logger.info('tui.settings', 'the settings screen opened');
   const instance = render(

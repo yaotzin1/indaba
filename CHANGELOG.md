@@ -15,6 +15,28 @@ port". The PHP prototype that preceded them was never published.
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking (0.x): the terminal app is redesigned** (`specs/tui-redesign`). Every screen now fills the terminal on its
+  alternate screen, with framed panes from 12 rows up, so the scrollback is left as it was. `alternateScreen: false` on the
+  options of `run`, `watch`, `runDashboard`, `editLoggingSettings` and `collectInputs` keeps the old place of drawing.
+- **Breaking (0.x):** `indaba watch --plain` and the app mark a completed step or run `√` and a failed one `×` (before `✔`
+  and `✖`), because the old marks took more than one cell on Windows Terminal. Some board marks changed for the same reason.
+- **Breaking (0.x):** the exported state, flow and layout types of `@indaba/tui` have new members.
+- The dashboard opens on the running step, else the last failed or escalated one, and follows it until a key is pressed.
+
+### Added
+
+- Home: figures for active runs, runs needing attention and the last seven days; state and workflow filters and a search;
+  step, duration, goal and the reason of a partial cost; `R` to run a workflow again.
+- Dashboard: one tab per attempt with the calls of that attempt, search and wrapping of output, the failure policy of a
+  step, and the cost of the run step by step.
+- Workflow lists: file paths, tags and filters; starting a workflow from the Workflows screen; bulk project, tags and hide.
+
+### Fixed
+
+- A one-row divider between the panes, list columns capped at 32, doubly cut rows and key lines longer than the screen.
+
 ## [0.9.0-alpha.0] - 2026-12-24
 
 The thirteenth preview, published under the `next` tag. It redesigns the Runs, run, Workflows and Graph screens of the web

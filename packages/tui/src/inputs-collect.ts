@@ -12,6 +12,8 @@ export interface CollectInputsOptions {
   readonly stdin: NodeJS.ReadableStream;
   /** Records that the form opened and closed, and how many inputs it asked for. Never a value. */
   readonly logger?: Logger;
+  /** Draw on the terminal's alternate screen, so the scrollback is left as it was. Default true. */
+  readonly alternateScreen?: boolean;
 }
 
 /** The answers, one list of lines for each input; the run checks them. */
@@ -33,6 +35,7 @@ export async function collectInputs(options: CollectInputsOptions): Promise<Coll
     exitOnCtrlC: false,
     patchConsole: false,
     interactive: true,
+    alternateScreen: options.alternateScreen !== false,
   };
   logger.info('tui.inputs', 'the inputs form opened', { inputs: options.fields.length });
   const instance = render(

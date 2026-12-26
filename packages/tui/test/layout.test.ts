@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { clip, computeLayout, fit, MIN_COLUMNS, MIN_ROWS, SPLIT_COLUMNS } from '../src/index.js';
+import {
+  clip,
+  computeLayout,
+  fit,
+  HOME_PROPORTIONS,
+  MIN_COLUMNS,
+  MIN_ROWS,
+  SPLIT_COLUMNS,
+  WORKFLOW_PROPORTIONS,
+} from '../src/index.js';
 import { wrap } from '../src/layout.js';
 
 describe('computeLayout', () => {
@@ -17,35 +26,42 @@ describe('computeLayout', () => {
     expect(computeLayout(MIN_COLUMNS, 24).mode).toBe('stacked');
   });
 
-  it('gives the list about a third, never more than 32 columns, and the rest to the detail', () => {
+  it('gives the list about a third, never more than 44 columns, and the rest to the detail', () => {
     const narrow = computeLayout(80, 24);
     expect(narrow.listWidth).toBe(24);
-    expect(narrow.detailWidth).toBe(80 - 24 - 1);
+    expect(narrow.detailWidth).toBe(80 - 24 - 8);
     const wide = computeLayout(200, 24);
-    expect(wide.listWidth).toBe(32);
-    expect(wide.detailWidth).toBe(200 - 32 - 1);
+    expect(wide.listWidth).toBe(44);
     for (const columns of [80, 100, 133, 200]) {
       const l = computeLayout(columns, 24);
-      expect(l.listWidth + 1 + l.detailWidth).toBe(columns);
+      // two panes, each with a border and a space either side
+      expect(l.listWidth + l.detailWidth + 2 * 4).toBe(columns);
     }
+  });
+
+  it('puts one line between the panes below the framed height', () => {
+    const l = computeLayout(100, 11);
+    expect(l.framed).toBe(false);
+    expect(l.listWidth + 1 + l.detailWidth).toBe(100);
   });
 
   it('takes a header and a footer off the height, and gives both panes the rest when side by side', () => {
     const l = computeLayout(100, 30);
     // one more row off each for its title (specs/tui-pane-focus)
     expect(l.titleRows).toBe(1);
-    expect(l.listRows).toBe(27);
-    expect(l.detailRows).toBe(27);
+    // header, footer, and the two borders of each pane
+    expect(l.listRows).toBe(26);
+    expect(l.detailRows).toBe(26);
   });
 
   it('divides the height between the panes when stacked, leaving a row for the divider', () => {
     const l = computeLayout(60, 24);
     expect(l.mode).toBe('stacked');
-    expect(l.listWidth).toBe(60);
-    expect(l.detailWidth).toBe(60);
-    // the list gives a row to its title; the title of the detail takes the place of the divider
+    expect(l.listWidth).toBe(56);
+    expect(l.detailWidth).toBe(56);
+    // two framed panes: a third to the list, and four border rows between them
     expect(l.listRows).toBe(6);
-    expect(l.detailRows).toBe(22 - 7 - 1);
+    expect(l.detailRows).toBe(22 - 6 - 4);
     const small = computeLayout(60, MIN_ROWS);
     expect(small.listRows).toBeGreaterThanOrEqual(2);
     expect(small.detailRows).toBeGreaterThanOrEqual(1);
@@ -111,5 +127,30 @@ describe('wrap', () => {
 
   it('leaves the line alone when there is no width to wrap to', () => {
     expect(wrap('abc', 0)).toEqual(['abc']);
+  });
+});
+
+describe('the sizes a terminal commonly has', () => {
+  it.each([
+    [40, 8],
+    [60, 11],
+    [80, 24],
+    [120, 30],
+    [160, 40],
+    [200, 50],
+  ])('%ix%i: the panes, their borders, the header and the footer fit', (columns, rows) => {
+    for (const options of [{}, { dock: true }, HOME_PROPORTIONS, WORKFLOW_PROPORTIONS]) {
+      const l = computeLayout(columns, rows, options);
+      const border = l.framed ? 4 : 0;
+      if (l.mode === 'split') {
+        const gaps = l.framed ? 0 : l.dockWidth > 0 ? 2 : 1;
+        const docked = l.dockWidth > 0 ? l.dockWidth + border : 0;
+        expect(l.listWidth + l.detailWidth + 2 * border + docked + gaps).toBe(columns);
+        expect(l.listRows + 2 + l.stripRows + (l.framed ? 2 : 0)).toBe(rows);
+      } else {
+        const between = l.framed ? 4 : 1;
+        expect(l.listRows + l.detailRows + between + 2 + l.stripRows).toBe(rows);
+      }
+    }
   });
 });

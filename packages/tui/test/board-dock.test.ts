@@ -65,18 +65,19 @@ describe('the layout with a docked board (AC-33, C-13)', () => {
   it('gives every column its width, and the three plus two separators fill the terminal', () => {
     for (const columns of [DOCK_COLUMNS, 170, 200, 301]) {
       const l = computeLayout(columns, 30, { dock: true });
-      expect(l.listWidth + l.detailWidth + l.dockWidth + 2).toBe(columns);
-      expect(l.listWidth).toBeLessThanOrEqual(28);
+      // three panes, each with a border and a space either side
+      expect(l.listWidth + l.detailWidth + l.dockWidth + 3 * 4).toBe(columns);
+      expect(l.listWidth).toBeLessThanOrEqual(42);
       expect(l.dockWidth).toBeGreaterThanOrEqual(40);
       expect(l.detailWidth).toBeGreaterThanOrEqual(40);
-      expect(l.dockRows).toBe(27);
+      expect(l.dockRows).toBe(26);
     }
   });
 
   it('leaves the layout of a terminal with no board exactly as it was', () => {
     expect(computeLayout(200, 24)).toMatchObject({
-      listWidth: 32,
-      detailWidth: 167,
+      listWidth: 44,
+      detailWidth: 148,
       dockWidth: 0,
       dockRows: 0,
     });
