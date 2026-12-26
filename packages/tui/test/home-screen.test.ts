@@ -160,6 +160,6 @@ describe('cost text', () => {
   it('shows nothing for a run with no model call, the price when known, and unpriced calls as unpriced', () => {
     expect(costText({ usd: 0, unknown: 0, calls: 0 })).toBe('-');
     expect(costText({ usd: 0.456, unknown: 0, calls: 2 })).toBe('$0.46');
-    expect(costText({ usd: 0.1, unknown: 2, calls: 3 })).toBe('$0.10+2 unpriced');
+    expect(costText({ usd: 0.1, unknown: 2, calls: 3 })).toBe('at least $0.10 (2 unpriced)');
   });
 });

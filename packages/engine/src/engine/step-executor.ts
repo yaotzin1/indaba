@@ -1573,10 +1573,12 @@ ${digest}`,
     if (result.usage !== undefined && model !== undefined) {
       this.tracer.recordUsage(span, runner.name, model, result.usage);
     }
-    // A cost the runner itself reported (an ACP agent may) is used when none was worked out from the pricing
-    // table; a computed cost is never overwritten, and nothing is invented when neither exists.
-    if (result.reportedCostUsd !== undefined && span.attributes[Tracer.ATTR_COST_USD] === undefined) {
-      span.setAttribute(Tracer.ATTR_COST_USD, result.reportedCostUsd);
+    // What the runner reported is what was charged, so it replaces the figure worked out from the pricing table
+    // (specs/cost-source, AC-03). An unusable value changes nothing, and nothing is invented when neither exists.
+    const reported = result.reportedCostUsd;
+    if (reported !== undefined && Number.isFinite(reported) && reported >= 0) {
+      span.setAttribute(Tracer.ATTR_COST_USD, reported);
+      span.setAttribute(Tracer.ATTR_COST_SOURCE, 'reported');
     }
     span.setAttribute('indaba.exit_code', result.exitCode);
     if (result.stalled === true && request.stallSeconds !== undefined) {

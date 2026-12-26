@@ -15,6 +15,19 @@ port". The PHP prototype that preceded them was never published.
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking: the cost a runner reports replaces the built-in price** (major, released as a minor below 1.0; track
+  `feature`). `indaba.cost.usd` used to hold the figure from the pricing table when the model was in it. The new span
+  attribute `indaba.cost.source` says `reported` or `pricing_table`, and is absent when the cost is unknown.
+- **Home says what it does not know.** A run whose calls have no price reads `unknown` instead of `$0.00+N unpriced`, and
+  a partly priced one reads `at least $X.XX (N unpriced)`.
+
+### Added
+
+- **The `openrouter` runner reports what OpenRouter charged** (minor). A BYOK call stays unpriced, because OpenRouter's
+  `cost` is then only its fee. `OpenAiCompatibleRunnerOptions.reportsCost` is off for other servers.
+
 ## [0.9.0-alpha.0] - 2026-12-24
 
 The thirteenth preview, published under the `next` tag. It redesigns the Runs, run, Workflows and Graph screens of the web

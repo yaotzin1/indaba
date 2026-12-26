@@ -89,8 +89,9 @@ Three things make a ceiling harder than a comparison:
   extension reports. A call's spend is added to its step's total and to the run's total. The spend of every
   attempt of a step counts: a retry does not reset the step's total.
 - [ ] AC-07. A call's tokens are `inputTokens + outputTokens` of its metering report. Its cost is a `Money` in
-  the currency it was reported in (AC-36): the pricing-table cost when the model is in the table, otherwise the
-  runner's reported cost, otherwise **unknown**. Spend is totalled per original currency and converted to a
+  the currency it was reported in (AC-36): the runner's reported cost when it gave one, otherwise the
+  pricing-table cost when the model is in the table, otherwise **unknown** (amended by
+  [`specs/cost-source`](../cost-source/spec.md), which also records which of the two it was). Spend is totalled per original currency and converted to a
   cap's currency only to compare with that cap (AC-41). A call whose tokens or cost are unknown, or whose cost
   cannot be converted for a cap, adds nothing to that total and increments the `unmetered` count of its source.
   Unknown is never treated as zero in a message, a span or a summary.

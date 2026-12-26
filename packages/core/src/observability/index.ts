@@ -199,6 +199,8 @@ export class Tracer {
   static readonly ATTR_INPUT_TOKENS = 'gen_ai.usage.input_tokens';
   static readonly ATTR_OUTPUT_TOKENS = 'gen_ai.usage.output_tokens';
   static readonly ATTR_COST_USD = 'indaba.cost.usd';
+  /** Where the cost came from, `reported` or `pricing_table`; absent when the cost is unknown (specs/cost-source). */
+  static readonly ATTR_COST_SOURCE = 'indaba.cost.source';
   static readonly ATTR_REASONING_TOKENS = 'indaba.usage.reasoning_tokens';
   static readonly ATTR_THOUGHT_CHARS = 'indaba.thought.chars';
   /** The debate round of an agent call, from 1 (specs/message-rendering). */
@@ -255,6 +257,7 @@ export class Tracer {
     const cost = this.pricing.costUsd(model, usage);
     if (cost !== undefined) {
       span.setAttribute(Tracer.ATTR_COST_USD, cost);
+      span.setAttribute(Tracer.ATTR_COST_SOURCE, 'pricing_table');
     }
   }
 
