@@ -14,6 +14,8 @@ one when the terminal is narrow.
 
 ## Home: bare `indaba`
 
+![Home: the figures of the last seven days, the runs and the selected run](assets/tui-home.svg)
+
 On a terminal, `indaba` with no arguments opens Home: the runs of the project, newest first, each with a mark and a word for
 its state, its workflow (with `@step` for where a running, failed or escalated run is), how long it took, when it started
 and what it cost. A column that does not fit is left out whole. From 80 columns the details of the selected run sit beside
@@ -65,6 +67,8 @@ The run starts as a program of its own and opens in the dashboard. Leaving that 
 inputs cannot be started from Home yet: use `indaba run`, which asks for them.
 
 ## The workflow list: `w`
+
+![The workflow list with the details of the selected workflow](assets/tui-workflows.svg)
 
 Each entry has its project and name, a word when it is not valid, up to three tags (then `+N`), and its file on the line
 below. The list of `n`, from which a run is started, has the same rows and the same filters.

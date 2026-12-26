@@ -45,6 +45,6 @@ Layout widths and row counts (frames), the marks `√`, `×` and `□`, two spac
 ## Not done, and known
 
 - Nobody has run the screens on a real Windows Terminal or xterm. Every check used a fake terminal or a rendered string.
-- The SVG screenshots in `docs/assets` still show the old screens.
+- The SVG screenshots in `docs/assets` are drawn from rendered frames with invented run data, and they are not captures of a real terminal.
 - Very narrow terminals clip the header's cost sentence and drop table columns.
 - The web rules are mirrored by hand in `runs-model.ts` and `run-model.ts`, and no test compares the two copies.

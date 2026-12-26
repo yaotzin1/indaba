@@ -89,9 +89,9 @@ export function boardKeyLines(mode: BoardState['mode'], ascii: boolean): readonl
   const arrows = ascii ? 'up/down' : '↑↓';
   switch (mode) {
     case 'detail':
-      return [`Esc back to the list   ${arrows} previous or next entry   b close the board`];
+      return [`Esc back   ${arrows} previous or next   b close`];
     case 'facts':
-      return ['f back to the list   s step   x clear   b close the board'];
+      return ['f back   s step   x clear   b close'];
     case 'list':
       return [
         `${arrows} move   Enter open   s step   t kind   r sender`,

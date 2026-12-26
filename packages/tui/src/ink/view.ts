@@ -102,7 +102,7 @@ function Panel(props: {
   const box = props.ascii ? ASCII_BOX : BOX;
   const focused = title?.selected === true;
   const border = focused ? { bold: true, ...(color ? { color: 'magenta' } : {}) } : { dimColor: true };
-  const name = clip((title?.text ?? '').trimEnd(), width - 1, props.ascii);
+  const name = clip((title?.text ?? '').trim(), width - 1, props.ascii);
   // corner, one line, a space, the name, a space, the rest of the line, corner: width + 4 in all
   const top =
     name === ''
