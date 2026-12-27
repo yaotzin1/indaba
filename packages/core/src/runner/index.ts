@@ -57,6 +57,8 @@ export interface RunResultInit {
   readonly reportedCostUsd?: number;
   /** True when the runner stopped the attempt for silence (specs/step-stalls, AC-05). */
   readonly stalled?: true;
+  /** True when the provider cut the reply off at its length limit (specs/single-file-write, AC-06). */
+  readonly truncated?: true;
 }
 
 export class RunResult {
@@ -69,6 +71,7 @@ export class RunResult {
   readonly reportedCostUsd?: number;
   /** Present, and true, only when the attempt was stopped for silence. It is also a failed result (a non-zero exit code). */
   readonly stalled?: true;
+  readonly truncated?: true;
 
   constructor(init: RunResultInit) {
     this.exitCode = init.exitCode;
@@ -86,6 +89,9 @@ export class RunResult {
     }
     if (init.stalled === true) {
       this.stalled = true;
+    }
+    if (init.truncated === true) {
+      this.truncated = true;
     }
   }
 

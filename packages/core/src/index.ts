@@ -467,6 +467,7 @@ export type {
   StepDefinition,
   StepPermissions,
   WorkflowDefinition,
+  WriteFileSpec,
 } from './workflow/model.js';
 export {
   DEFAULT_CONTEXT_MAX_BYTES,
@@ -532,3 +533,16 @@ export {
   StepStatus,
   StepStatusChanged,
 } from './workflow/state.js';
+export type { TaskPacket } from './workflow/write-file.js';
+export {
+  failureTail,
+  isForbiddenWriteTarget,
+  MAX_PACKET_OUTPUT_BYTES,
+  MAX_PACKET_PROMPT_BYTES,
+  packetDigestInput,
+  parseFileReply,
+  REPLY_CLOSING,
+  REPLY_OPENING,
+  readTaskPacket,
+  WRITE_FAILURE_BYTES,
+} from './workflow/write-file.js';

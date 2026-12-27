@@ -55,6 +55,12 @@ export interface StepPermissions {
   readonly terminal: PermissionMode;
 }
 
+/** `write_file`: the step asks a model without tools for one file, as a task packet says (specs/single-file-write). */
+export interface WriteFileSpec {
+  /** The task packet, relative to the step's directory. */
+  readonly packet: string;
+}
+
 /** An agent for a protocol runner: a named preset, or a literal command and arguments. */
 export interface AgentSpec {
   readonly preset?: string;
@@ -192,6 +198,7 @@ export interface StepDefinition {
    * item (specs/step-fanout, AC-01). Absent on an ordinary step and on every instance.
    */
   readonly forEach?: string;
+  readonly writeFile?: WriteFileSpec;
   /** The files and artifacts inlined into this step's prompt (specs/context-selection, AC-01); absent: the role's, if any. */
   readonly context?: ContextSpec;
 }
