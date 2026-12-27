@@ -1,0 +1,27 @@
+# One file from a model without tools (docs/workflow-format.md, "write_file").
+# Run it from a project that has Indaba Spec Kit: the script, the topology and a change with the task.
+version: "1.0"
+name: single-file-write
+
+roles:
+  coder: { runner: openrouter, model: "google/gemini-helium" }
+
+steps:
+  - id: packet
+    runner: shell
+    commands: ["node scripts/isk-packet.mjs 048-partial-refunds T-01"]
+
+  - id: implement
+    depends_on: [packet]
+    role: coder
+    goal: "Implement task T-01 of change 048"
+    write_file:
+      packet: ".isk/packets/048-partial-refunds-T-01.json"
+    permissions: { level: edit, fs: { write: ["services/orders/src/**"] } }
+    on_failure: { action: retry_step, target: implement, max_retries: 1 }
+
+  - id: test
+    depends_on: [implement]
+    runner: shell
+    commands: ["node --test services/orders/tests/specs/*.test.mjs"]
+    on_failure: { action: retry_step, target: packet, max_retries: 2 }

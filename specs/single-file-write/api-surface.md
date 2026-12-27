@@ -1,6 +1,6 @@
 # API surface contract: `single-file-write`
 
-> **Draft.** The symbols are proposed and no code exists.
+> Implemented.
 
 ## Semver classification
 
@@ -32,7 +32,7 @@ steps:
 
 The example assumes that the workflow runs from a project which holds the Spec Kit script and topology.
 
-## Proposed symbols
+## Symbols
 
 | Package | Symbol | Signature |
 | :--- | :--- | :--- |
@@ -41,8 +41,14 @@ The example assumes that the workflow runs from a project which holds the Spec K
 | `@indaba/core` | `TaskPacket` | the version 1 shape: `target`, `prompt`, `maxOutputBytes`, `packetSha256` |
 | `@indaba/core` | `parseFileReply` | `(reply: string) => { readonly content: string } \| { readonly error: 'format_error' }` |
 | `@indaba/core` | `RunResultInit.truncated`, `RunResult.truncated` | `readonly truncated?: true` |
+| `@indaba/core` | `readTaskPacket`, `packetDigestInput` | check a packet's JSON; the text its hash covers |
+| `@indaba/core` | `failureTail`, `isForbiddenWriteTarget` | the byte-bounded failure; the targets no step may write |
+| `@indaba/core` | `MAX_PACKET_PROMPT_BYTES`, `MAX_PACKET_OUTPUT_BYTES`, `WRITE_FAILURE_BYTES`, `REPLY_OPENING`, `REPLY_CLOSING` | constants |
+| `@indaba/core` | `SettingKey` | gains `write_file.packet` |
 
 ## Span attributes
+
+They are on the step span.
 
 | Attribute | Value |
 | :--- | :--- |

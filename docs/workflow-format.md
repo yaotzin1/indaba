@@ -173,6 +173,7 @@ order they are written in. A cycle or a dependency on an unknown step is a valid
 | `arbiter` | no | Who settles a debate that failed: `human`, or the name of an adjudicator a plugin registers. Letters, digits, `_` or `-`. Only on a debate step, otherwise `has an arbiter but is not a debate (it needs consensus_with or decision_type)` (see [Consensus steps](#consensus-steps)) |
 | `mcp` | no | `mcp_servers` names this step may use, in addition to its role's |
 | `mcp_policy` | no | `required` or `optional`; overrides `defaults.mcp_policy` for this step |
+| `write_file` | no | `{ packet }`: ask a model without tools for the new content of one file (see [One file](#one-file-from-a-model-without-tools-write_file)) |
 
 A step needs a `role` or a `runner`. Using `commands` on a step whose runner is not `shell` is an error.
 
@@ -575,6 +576,45 @@ line, next to the trace and the event stream; its format is in
 board, and the dashboard has a board pane (`b`): see the [playbook](playbook.md#reading-the-board). A plugin can follow
 every entry as it is made: see [Extending](extending.md#events-you-can-listen-to). The example
 [board-handoff.workflow.ai.yml](../examples/board-handoff.workflow.ai.yml) is the one above, ready to run.
+
+### One file from a model without tools: `write_file`
+
+A step with `write_file` sends the prompt of a task packet to a model that gets no tools, reads the reply as the new
+content of one file, and writes it. It suits small models, which often fail at tool calls.
+
+```yaml
+  - id: "implement"
+    depends_on: ["packet"]        # a shell step that compiled the packet
+    role: "coder"                 # a role on an API runner, such as openrouter
+    goal: "Implement AC-01"       # shown to people, never sent to the model
+    write_file:
+      packet: ".isk/packets/048-partial-refunds-T-01.json"
+    permissions: { level: edit, fs: { write: ["services/orders/src/**"] } }
+    on_failure: { action: "retry_step", target: "implement", max_retries: 1 }
+```
+
+The packet is version 1 of the task packet of Indaba Spec Kit (`docs/task-packet.md` there). It names the target, the
+hash of the file it was compiled from, the prompt and the largest reply. The model replies with the line `<<<ISK_FILE`,
+the whole file, and the line `ISK_FILE>>>`.
+
+The step needs `permissions.level: edit` and `fs.write`, and a runner that can run without tools. It refuses `context`,
+`input_artifacts`, `board`, `consensus_with`, `decision_type`, `arbiter`, `mcp`, `for_each` and a workflow with
+`owners`. Only an API runner sends exactly the packet's prompt: a command-line agent may also load its own instruction
+files.
+
+| The step fails as | When |
+| :--- | :--- |
+| `bad_packet` | the packet cannot be read, does not match its hash, or holds what the redactor would change |
+| `path_denied` | the target is outside `fs.write`, under `.git`, `.isk` or `.indaba`, locked by `.isk/ratchet.lock.json`, behind a symlink, or an existing file a `frozen` guard of the step covers |
+| `stale_target` | the file changed or appeared after the packet was compiled |
+| `format_error`, `truncated`, `too_large` | the reply has another form, was cut off by the provider, or is over the packet's limit |
+
+Nothing is written when the step fails. A retry never quotes a refused reply: it gets one line about the form or size,
+and the failure of an earlier test when there was one. A test that fails should retry the step that compiles the packet,
+because the file has changed and the old packet is stale; the writing step receives the failure.
+
+The scope guard of `level: edit` checks the whole working tree, so the packets must be ignored by git
+(`**/.isk/packets/`). The tests run code the model wrote, with your rights; a worktree is not a sandbox.
 
 ### Guards
 

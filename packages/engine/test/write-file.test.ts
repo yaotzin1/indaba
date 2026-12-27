@@ -4,15 +4,34 @@ import { join } from 'node:path';
 import {
   EnforcementMode,
   EnforcementScope,
+  explainPlan,
   type PermissionCapability,
   PermissionLevel,
   packetDigestInput,
   RunResult,
+  SimpleEventDispatcher,
+  Tracer,
 } from '@indaba/core';
 import { describe, expect, it } from 'vitest';
 import { checkTarget, loadPacket, writeTarget } from '../src/engine/write-file.js';
-import { parseWorkflow, WorkflowStatus } from '../src/index.js';
-import { FakeRunner, type Handler, harness, makeGitRepo, makeTempDir } from './support.js';
+import {
+  GitWorktreeManager,
+  GuardRegistry,
+  parseWorkflow,
+  StepExecutor,
+  WorkflowEngine,
+  WorkflowStatus,
+} from '../src/index.js';
+import {
+  FakeRegistry,
+  FakeRunner,
+  FixedClock,
+  type Handler,
+  harness,
+  makeGitRepo,
+  makeTempDir,
+  SequenceIds,
+} from './support.js';
 
 /** A chat API as the engine sees one: it can hold any level, because it cannot act on files. */
 class ChatRunner extends FakeRunner {
@@ -303,5 +322,55 @@ describe('the writer', () => {
     expect(await loadPacket(dir, 'empty.json', same)).toMatchObject(refused);
     await packet(dir);
     expect(await loadPacket(dir, PACKET, () => '[redacted]')).toMatchObject(refused);
+  });
+});
+
+describe('a write_file step beside other steps', () => {
+  it('asks no intent and takes no part in a negotiation', async () => {
+    const dir = await repo();
+    await packet(dir);
+    const two = `
+version: "1.0"
+name: two
+max_parallel: 2
+roles:
+  coder: {runner: model}
+steps:
+  - id: implement
+    role: coder
+    goal: SECRET-GOAL
+    write_file: {packet: "${PACKET}"}
+    permissions: {level: edit, fs: {write: ["src/**"]}}
+  - id: other
+    runner: shell
+    commands: ["other"]
+    touches: ["docs/**"]
+`;
+    const model = new TextRunner('model', () => ok(reply('v2\n')));
+    const events = new SimpleEventDispatcher();
+    const tracer = new Tracer(new FixedClock(), events, new SequenceIds());
+    const runners = new FakeRegistry([model, new FakeRunner('shell', () => ok(''))]);
+    const engine = new WorkflowEngine({
+      executor: new StepExecutor({ runners, guards: GuardRegistry.withDefaults(), tracer, events }),
+      tracer,
+      events,
+      workspaces: new GitWorktreeManager(dir),
+      projectDir: dir,
+      ids: new SequenceIds(),
+      maxParallelSteps: 2,
+    });
+
+    const result = await engine.run(parseWorkflow(two));
+
+    expect(result.status).toBe(WorkflowStatus.Completed);
+    expect(model.requests.map((request) => request.prompt)).toEqual(['Write the file.']);
+  });
+
+  it('is shown by the explanation of a plan', () => {
+    const explained = explainPlan(parseWorkflow(workflow()), new Map(), {
+      timeoutSeconds: { value: 900, by: 'engine' },
+      runnerDefault: () => undefined,
+    });
+    expect(JSON.stringify(explained)).toContain('"write_file.packet"');
   });
 });

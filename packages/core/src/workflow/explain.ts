@@ -57,6 +57,7 @@ export type OriginMap = ReadonlyMap<string, OriginPosition>;
 
 export type SettingKey =
   | 'runner'
+  | 'write_file.packet'
   | 'permissions.level'
   | 'permissions.fs.write'
   | 'permissions.terminal'
@@ -76,6 +77,7 @@ export type SettingKey =
 /** The fixed order of a step's settings (AC-02, AC-08). */
 export const SETTING_ORDER: readonly SettingKey[] = [
   'runner',
+  'write_file.packet',
   'permissions.level',
   'permissions.fs.write',
   'permissions.terminal',
@@ -327,6 +329,14 @@ function explainStep(
       key: 'permissions.terminal',
       value: unlimited ? PermissionMode.Allow : permissions.terminal,
       origin: permissionOrigin,
+    });
+  }
+
+  if (step.writeFile !== undefined) {
+    settings.push({
+      key: 'write_file.packet',
+      value: step.writeFile.packet,
+      origin: originOf('file', at('write_file'), origins),
     });
   }
 
