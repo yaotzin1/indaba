@@ -1,6 +1,6 @@
 # Specification: a step that writes one file from a text-only model (`single-file-write`)
 
-> **Status**: Draft. Stages 1 and 2 are written and wait for the maintainer's confirmation. No code exists.
+> **Status**: Stages 1 and 2 are confirmed (2026-12-27). Stages 3 and 4 are written. No code exists.
 > **Stage entry**: 1
 > **Semver impact**: minor below 1.0 (provisional; see `api-surface.md`)
 > **Builds on**: [`context-selection`](../context-selection/spec.md), [`frozen-guard`](../frozen-guard/spec.md),
@@ -21,8 +21,8 @@ calls, and the person cannot tell whether the model or the agent caused a failur
 ## 3. Acceptance criteria
 
 - [ ] AC-01 An agent step may declare `write_file.packet`, the path of a task packet v1 file in the step's directory.
-- [ ] AC-02 The prompt is the packet's `prompt`. A retry adds only the last failure. The role, the goal, the board and
-  other context are not added.
+- [ ] AC-02 The prompt is the packet's `prompt`. A retry appends a separate failure section, which is not part of the
+  packet or its hash. The role, the goal, the board and other context are not added.
 - [ ] AC-03 The call is made with `withoutTools`. A runner that cannot run without tools fails validation.
 - [ ] AC-04 The step requires `permissions.level: edit` and `fs.write`. A target outside `fs.write` is refused.
 - [ ] AC-05 The reply is parsed by section 5 of the packet contract.
@@ -34,6 +34,9 @@ calls, and the person cannot tell whether the model or the agent caused a failur
 - [ ] AC-10 When `on_failure` resets an earlier step, every `write_file` step that is reset with it also receives the
   failure.
 - [ ] AC-11 The call span records the outcome, the path, the written bytes and the packet hash.
+- [ ] AC-12 The failure section holds at most the last 4000 UTF-8 bytes of the failure, cut on a character boundary.
+- [ ] AC-13 A retry after `format_error`, `truncated` or `too_large` never includes the rejected reply. It adds one fixed
+  line about the reply form or size, and keeps the earlier test failure when there was one.
 
 ## 4. Non-goals
 
@@ -41,6 +44,7 @@ calls, and the person cannot tell whether the model or the agent caused a failur
 - The step does not write several files, apply patches or delete files.
 - The model gets no tool loop.
 - A failing step does not switch to a stronger model.
+- The step does not turn a model's task list into workflow steps. That needs a graph expander with its own spec.
 - The engine does not restore the file when a later guard or test fails.
 
 ## 5. Behaviour on failure
@@ -70,17 +74,15 @@ writing belong to `@indaba/engine`. Reporting a cut-off reply belongs to `@indab
 
 ## 8. Clarifications
 
-- **C-01 (to confirm).** A retry after a failed test goes to the step that compiles the packet, because the file has
-  changed and the old packet is stale. AC-10 carries the failure to the writing step.
-- **C-02 (to confirm).** A retry after `format_error` targets the writing step itself, since nothing was written.
-- **C-03 (to confirm).** `context`, `input_artifacts`, `board` and `consensus_with` are refused on a `write_file` step, so
-  that the packet stays the only input.
-- **C-04 (to confirm).** `goal` stays required. It is shown to people and is not sent to the model.
+- **C-01.** A retry after a failed test goes to the step that compiles the packet, because the file has changed and the
+  old packet is stale. AC-10 carries the failure to the writing step.
+- **C-02.** A retry after `format_error` targets the writing step itself, since nothing was written.
+- **C-03.** `context`, `input_artifacts`, `board` and `consensus_with` are refused on a `write_file` step, so that the
+  packet stays the only input.
+- **C-04.** `goal` stays required. It is shown to people and is not sent to the model.
 
 ## Artifacts not written
 
-- `plan.md`: stage 3 waits for the confirmation of section 8.
-- `tasks.md`: stage 4 follows the plan.
 - `research.md`: the packet contract already records the choice between this step and a tool-calling runner.
 - `data-model.md`: the only structure is the task packet, which the Spec Kit contract defines.
 - `events.md`: the feature adds no event, and `api-surface.md` lists its span attributes.
