@@ -734,6 +734,26 @@
                   }
                 ]
               },
+              "write_file": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "description": "Ask a model without tools for the new content of one file, as a task packet says. Needs permissions level edit with fs.write and an API runner or another that can run without tools.",
+                    "additionalProperties": false,
+                    "required": ["packet"],
+                    "properties": {
+                      "packet": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "The task packet (version 1), relative to the working directory."
+                      }
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "for_each": {
                 "anyOf": [
                   {

@@ -25,6 +25,7 @@ import {
   DagBuilder,
   DEFAULT_MAX_FAN_OUT,
   FailureAction,
+  failureTail,
   IndabaError,
   MAX_REQUESTS_PER_CALL,
   McpUnavailableError,
@@ -38,8 +39,10 @@ import {
   StepState,
   StepStatus,
   StepStatusChanged,
+  utf8Bytes,
   WorkflowValidationError,
   WorkspaceError,
+  WRITE_FAILURE_BYTES,
 } from '@indaba/core';
 import { DEFAULT_CONTEST_TIMEOUT_SECONDS } from '../config/project-config.js';
 import { loadStepGuardBaselines, saveStepGuardBaselines } from '../guard/baseline-store.js';
@@ -225,6 +228,12 @@ export class WorkflowEngine {
         `The stall limits cannot be honoured: ${stallRefused.map(describeStallFinding).join('; ')}`,
       );
     }
+    const notToolFree = this.executor.writeFileFindings(workflow);
+    if (notToolFree.length > 0) {
+      throw new IndabaError(
+        `A write_file step needs a runner that can run without tools: ${notToolFree.join('; ')}`,
+      );
+    }
     const full = findings.filter((finding) => finding.code === 'full');
     if (full.length > 0 && options.fullAccessAcknowledged === undefined) {
       throw new IndabaError(
@@ -287,6 +296,8 @@ export class WorkflowEngine {
     /** Pre-Attempt-1 snapshots for `BaselineCapableGuard`s (specs/frozen-guard, AC-04, AC-06). */
     const guardBaselines = new Map<string, ReadonlyMap<number, GuardBaseline>>();
     const feedback = new Map<string, string>();
+    /** The last failure of another step each `write_file` step was given, kept across its own refused replies (AC-13). */
+    const writeFailures = new Map<string, string>();
     let status: WorkflowStatus = WorkflowStatus.Completed;
     let reason: string | undefined;
     let failure: { readonly error: unknown } | undefined;
@@ -1004,7 +1015,11 @@ export class WorkflowEngine {
 
         if (target !== undefined) {
           retries.set(step.id, used + 1);
-          feedback.set(target, outcome.feedback);
+          // A refused reply is never quoted back: its retry gets a fixed line and the earlier failure (AC-13). A failure that
+          // resets a `write_file` step reaches it, whatever step the retry targets (AC-10).
+          const note = outcome.retryNote;
+          const forwarded = retryMessage(note, outcome.feedback, writeFailures.get(step.id));
+          feedback.set(target, forwarded);
 
           // The target and its descendants go back to PENDING and are admitted again in order. Steps that do not depend on
           // the target are not touched. A descendant that is still running is aborted and goes back to PENDING when it
@@ -1021,6 +1036,14 @@ export class WorkflowEngine {
             ]),
           ];
           board.supersede(reset);
+          for (const id of reset) {
+            if (byId.get(id)?.writeFile !== undefined) {
+              feedback.set(id, forwarded);
+              if (note === undefined) {
+                writeFailures.set(id, outcome.feedback);
+              }
+            }
+          }
           for (const id of reset) {
             // Its waiting is over with its reset: a new attempt starts with no waits and no one to wait for (AC-28).
             waits.delete(id);
@@ -1271,6 +1294,10 @@ export class WorkflowEngine {
         StepStatus.Pending,
         `Stalled: no activity for ${silent} seconds (retry ${stalls} of ${policy.retries}).`,
       );
+      // A write step keeps the failure it was given: nothing of a stalled call was written.
+      if (step.writeFile !== undefined) {
+        continue;
+      }
       feedback = `Your previous attempt stalled: no activity for ${silent} seconds. Nothing it did was kept.`;
     }
 
@@ -1502,6 +1529,19 @@ export class WorkflowEngine {
 }
 
 /** The attributes of one `indaba.step.stalled` event: numbers and a fixed word, never anything the agent printed (AC-19). */
+/**
+ * What a retry is told. A refused `write_file` reply gives its fixed line and, after it, as much of the earlier failure
+ * as fits with it (specs/single-file-write, AC-12, AC-13).
+ */
+function retryMessage(note: string | undefined, feedback: string, earlier: string | undefined): string {
+  if (note === undefined) {
+    return feedback;
+  }
+  return earlier === undefined
+    ? note
+    : `${note}\n\n${failureTail(earlier, WRITE_FAILURE_BYTES - utf8Bytes(note) - 2)}`;
+}
+
 function stallEvent(
   attempt: number,
   silentSeconds: number,

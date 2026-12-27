@@ -13,6 +13,7 @@ import type {
   StepDefinition,
   StepPermissions,
   WorkflowDefinition,
+  WriteFileSpec,
 } from '@indaba/core';
 import {
   AGENT_POSTABLE_KINDS,
@@ -453,8 +454,10 @@ export class WorkflowParser {
       worktree: isolation === Isolation.GitWorktree,
     });
 
+    const writeFile = this.parseWriteFile(node, errors);
     const goal = node.goalText('goal');
     return {
+      ...(writeFile !== undefined ? { writeFile } : {}),
       id,
       ...(goal.inputs.length > 0 ? { goalInputs: goal.inputs } : {}),
       ...(role !== undefined ? { role } : {}),
@@ -484,6 +487,32 @@ export class WorkflowParser {
       ...(touches !== undefined ? { touches } : {}),
       ...(forEach !== undefined ? { forEach } : {}),
     };
+  }
+
+  /** `write_file` (specs/single-file-write, AC-01): the packet, a plain path inside the step's directory. */
+  private parseWriteFile(node: Node, errors: ErrorBag): WriteFileSpec | undefined {
+    if (!node.has('write_file')) {
+      return undefined;
+    }
+    const block = node.map('write_file');
+    if (block === undefined) {
+      errors.add(`${node.path}.write_file needs a packet`);
+      return undefined;
+    }
+    for (const key of block.unknownKeys(['packet'])) {
+      errors.add(`${block.path}.${key} is not a write_file key`);
+    }
+    const packet = block.string('packet', false) ?? '';
+    if (
+      packet === '' ||
+      packet.startsWith('/') ||
+      /^[A-Za-z]:/.test(packet) ||
+      packet.split(/[\\/]/).includes('..')
+    ) {
+      errors.add(`${block.path}.packet must be a path inside the working directory`);
+      return undefined;
+    }
+    return { packet };
   }
 
   /**

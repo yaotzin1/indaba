@@ -15,6 +15,15 @@ port". The PHP prototype that preceded them was never published.
 
 ## [Unreleased]
 
+### Added
+
+- **`write_file`: a step that writes one file from a model without tools** (`specs/single-file-write`, minor; track
+  `feature`). The prompt is that of a task packet v1, the reply is the file, and the engine writes it atomically inside
+  `permissions.fs.write`. New: `StepDefinition.writeFile`, `WriteFileSpec`, `TaskPacket`, `readTaskPacket`,
+  `packetDigestInput`, `parseFileReply`, `failureTail`, `isForbiddenWriteTarget`, `RunResult.truncated`, the setting
+  `write_file.packet` of `plan --explain`, and the step span attributes `indaba.write.*`. The OpenAI-compatible runners
+  mark a reply cut off at its length limit.
+
 ### Changed
 
 - **Breaking: the cost a runner reports replaces the built-in price** (major, released as a minor below 1.0; track

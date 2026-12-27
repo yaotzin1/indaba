@@ -233,9 +233,12 @@ export class Coordination {
     const ids = steps.map((step) => step.id);
     const first = steps[0];
     // The debate sends prompts: a role that names the shell runner, which only a shell step may name, takes no part.
-    const roles = [...new Set(steps.flatMap((step) => (step.role === undefined ? [] : [step.role])))].filter(
-      (name) => !roleNamesShellRunner(this.options.workflow, name),
-    );
+    const roles = [
+      // A write step takes no part: a turn would send its role a prompt beside the packet (specs/single-file-write, AC-15).
+      ...new Set(
+        steps.flatMap((step) => (step.role === undefined || step.writeFile !== undefined ? [] : [step.role])),
+      ),
+    ].filter((name) => !roleNamesShellRunner(this.options.workflow, name));
     const syntheticId = this.uniqueId(`negotiate-${first?.id ?? 'steps'}`);
 
     const span = await tracer.startSpan('indaba.negotiation', root, {

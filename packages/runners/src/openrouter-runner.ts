@@ -176,6 +176,7 @@ export class OpenAiCompatibleRunner implements Runner, PermissionCapable, ToolFr
     let content = '';
     let usage: TokenUsage | undefined;
     let costUsd: number | undefined;
+    let truncated = false;
     const finish = (exitCode: number, errorOutput: string, withUsage = false): RunResult =>
       new RunResult({
         exitCode,
@@ -183,6 +184,7 @@ export class OpenAiCompatibleRunner implements Runner, PermissionCapable, ToolFr
         errorOutput: this.redact(errorOutput),
         durationMs: performance.now() - started,
         model,
+        ...(truncated ? { truncated: true as const } : {}),
         ...(withUsage && usage !== undefined ? { usage } : {}),
         ...(withUsage && costUsd !== undefined ? { reportedCostUsd: costUsd } : {}),
       });
@@ -235,6 +237,7 @@ export class OpenAiCompatibleRunner implements Runner, PermissionCapable, ToolFr
           }
           const consumed = this.consume(payload, request);
           content += consumed.content;
+          truncated = truncated || consumed.truncated === true;
           usage = consumed.usage ?? usage;
           costUsd = consumed.costUsd ?? costUsd;
         }
@@ -269,7 +272,7 @@ export class OpenAiCompatibleRunner implements Runner, PermissionCapable, ToolFr
   private consume(
     payload: string,
     request: RunRequest,
-  ): { content: string; usage?: TokenUsage; costUsd?: number } {
+  ): { content: string; usage?: TokenUsage; costUsd?: number; truncated?: true } {
     const event = parseJson(payload);
     if (!isRecord(event)) {
       return { content: '' };
@@ -278,6 +281,8 @@ export class OpenAiCompatibleRunner implements Runner, PermissionCapable, ToolFr
     let content = '';
     const first = Array.isArray(event.choices) ? event.choices[0] : undefined;
     const delta = isRecord(first) ? first.delta : undefined;
+    // The provider stopped at its length limit, so the reply is not the whole one (specs/single-file-write, AC-06).
+    const cut = isRecord(first) && first.finish_reason === 'length' ? { truncated: true as const } : {};
     if (isRecord(delta) && typeof delta.content === 'string' && delta.content !== '') {
       content = delta.content;
       request.onOutput?.(content);
@@ -303,6 +308,7 @@ export class OpenAiCompatibleRunner implements Runner, PermissionCapable, ToolFr
       const costUsd = this.reportsCost ? chargedCost(raw) : undefined;
       return {
         content,
+        ...cut,
         ...(costUsd !== undefined ? { costUsd } : {}),
         usage: new TokenUsage(
           Number.isInteger(raw.prompt_tokens) ? Number(raw.prompt_tokens) : 0,
@@ -313,7 +319,7 @@ export class OpenAiCompatibleRunner implements Runner, PermissionCapable, ToolFr
         ),
       };
     }
-    return { content };
+    return { content, ...cut };
   }
 
   /** The key can come back in an upstream error body or a proxy message. */
