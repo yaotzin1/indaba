@@ -1,7 +1,10 @@
 import type { RegistryEntryView } from '@indaba/engine';
 import { clip, type Layout } from './layout.js';
 import { lines, safe } from './run-flow-screen.js';
-import { type Row, type Screen, type Tone, tooSmallRows } from './screen.js';
+import { asciiScreen, focusTitle, type Row, type Screen, type Tone, tooSmallRows } from './screen.js';
+import { keyBar } from './text.js';
+import { filterSummary } from './workflow-filter.js';
+import { entryRows } from './workflow-rows.js';
 import {
   type ManageEdit,
   type ManageList,
@@ -36,17 +39,39 @@ function stateTone(entry: RegistryEntryView): Tone {
   return entry.hidden ? 'dim' : 'normal';
 }
 
-function entryLine(entry: RegistryEntryView, width: number, ascii: boolean): string {
-  const word = stateWord(entry);
-  const flag = word === 'valid' ? '' : ` (${word})`;
-  return clip(`${safe(entry.project, ascii, 30)} / ${safe(entry.name, ascii, 60)}${flag}`, width, ascii);
-}
+const KEY_HELP = [
+  'Enter, n  start the workflow',
+  '/  search   f  state   p  project   t  tag',
+  'h  show or hide hidden entries',
+  'e  edit   x  hide or show   c  copy',
+  'a  add a folder   s  rescan   d  take off',
+  'Space  check, then P project, T tags, X hide',
+];
 
 function listScreen(state: ManageList, layout: Layout, ascii: boolean): Screen {
   const shown = visibleRegistryEntries(state);
   const hiddenCount = state.entries.filter((e) => e.hidden).length;
-  const width = layout.mode === 'split' ? layout.listWidth : layout.columns;
+  const width = layout.listWidth;
   const rows: Row[] = [];
+  const filters = filterSummary(
+    {
+      state: state.stateFilter,
+      project: state.project,
+      tag: state.tag,
+      search: state.filter,
+      showHidden: state.showHidden,
+    },
+    (text) => safe(text, ascii, 30),
+  );
+  if (state.truncated) {
+    rows.push(
+      row(clip('! List may be incomplete: the scan hit its limit.', width, ascii), 'warn'),
+      row(clip('  s rescans, a adds a smaller folder.', width, ascii), 'warn'),
+    );
+  }
+  if (filters !== '') {
+    rows.push(row(clip(`Showing: ${filters}`, width, ascii), 'accent'));
+  }
   if (state.editing || state.filter !== '') {
     rows.push(
       row(
@@ -54,6 +79,9 @@ function listScreen(state: ManageList, layout: Layout, ascii: boolean): Screen {
         'accent',
       ),
     );
+  }
+  if (state.checked.length > 0) {
+    rows.push(row(clip(`${state.checked.length} checked`, width, ascii), 'info'));
   }
   if (state.loading) {
     rows.push(row('looking at the workflows...', 'dim'));
@@ -68,43 +96,89 @@ function listScreen(state: ManageList, layout: Layout, ascii: boolean): Screen {
       ),
     );
   }
-  const height = Math.max(
-    1,
-    (layout.mode === 'split' ? layout.listRows : layout.listRows + layout.detailRows) - rows.length,
+  const height = Math.max(1, layout.listRows - rows.length);
+  const checked = new Set(state.checked);
+  rows.push(
+    ...entryRows(
+      shown.map((entry) => {
+        const word = stateWord(entry);
+        return {
+          project: safe(entry.project, ascii, 30),
+          name: safe(entry.name, ascii, 60),
+          path: safe(entry.path, ascii, 200),
+          tags: entry.tags.map((t) => safe(t, ascii, 30)),
+          state: word === 'valid' ? '' : word,
+          tone: stateTone(entry),
+          checked: checked.has(entry.id),
+        };
+      }),
+      state.selected,
+      width,
+      height,
+      ascii,
+    ),
   );
-  const start = Math.max(0, Math.min(state.selected - Math.floor(height / 2), shown.length - height));
-  shown.slice(start, start + height).forEach((entry, index) => {
-    rows.push(row(entryLine(entry, width, ascii), stateTone(entry), start + index === state.selected));
-  });
-  if (state.truncated) {
-    rows.push(row('the list may be incomplete', 'warn'));
-  }
   const chosen = shown[state.selected];
   const detail: Row[] =
     layout.mode !== 'split' || chosen === undefined
       ? []
-      : detailRows(chosen, state, layout.detailWidth, ascii);
+      : [
+          ...detailRows(chosen, state, layout.detailWidth, ascii),
+          row(''),
+          ...KEY_HELP.map((line) => row(clip(line, layout.detailWidth, ascii), 'dim')),
+        ];
   const hiddenNote = state.showHidden ? 'h hide hidden' : `h show hidden (${hiddenCount})`;
+  const bulk = state.checked.length > 0 ? ['P project', 'T add tags', 'X hide'] : [];
+  const footerWidth = layout.columns - 1;
   return {
     header: row(clip(`Workflows (${shown.length})`, layout.columns, ascii), 'accent'),
-    list: rows,
-    detail,
+    list: rows.slice(0, layout.listRows),
+    detail: detail.slice(0, layout.detailRows),
     dock: [],
     // a line of news takes the whole bottom line, which is wider than the list, until the next key
     footer:
       state.notice !== undefined
-        ? row(clip(safe(state.notice, ascii, 200), layout.columns, ascii), 'info')
+        ? row(clip(safe(state.notice, ascii, 200), footerWidth, ascii), 'info')
         : row(
             clip(
               state.editing
                 ? 'type to filter   Enter or Esc done   Backspace delete'
-                : `j k move  e edit  x hide/show  c copy  a add folder  s rescan  d remove  / filter  ${hiddenNote}  Esc back`,
-              layout.columns,
+                : keyBar(
+                    [
+                      ...bulk,
+                      'j k move',
+                      'Enter start',
+                      hiddenNote,
+                      'Space check',
+                      '/ filter',
+                      'f state',
+                      'e edit',
+                      'x hide/show',
+                      'c copy',
+                      'a add folder',
+                      's rescan',
+                      'd remove',
+                      'p project',
+                      't tag',
+                    ],
+                    'Esc back',
+                    footerWidth,
+                  ),
+              footerWidth,
               ascii,
             ),
             'dim',
           ),
     outputLines: 0,
+    ...(layout.titleRows > 0
+      ? {
+          titles: {
+            list: focusTitle(`Workflows (${shown.length})`, true, layout.listWidth, ascii),
+            detail: focusTitle('Details', false, layout.detailWidth, ascii),
+            dock: row(''),
+          },
+        }
+      : {}),
   };
 }
 
@@ -157,6 +231,11 @@ function editRows(state: ManageEdit, width: number, ascii: boolean): Row[] {
 }
 
 export function buildManageScreen(state: ManageState, layout: Layout, options: ManageScreenOptions): Screen {
+  const screen = manageScreen(state, layout, options);
+  return options.ascii ? asciiScreen(screen) : screen;
+}
+
+function manageScreen(state: ManageState, layout: Layout, options: ManageScreenOptions): Screen {
   const { ascii } = options;
   if (layout.mode === 'too-small') {
     return {
@@ -168,8 +247,26 @@ export function buildManageScreen(state: ManageState, layout: Layout, options: M
       outputLines: 0,
     };
   }
-  const width = layout.columns;
+  const width = layout.dialogWidth;
   switch (state.kind) {
+    case 'bulkEdit':
+      return lines(
+        state.field === 'project'
+          ? `Assign a project to ${state.back.checked.length} entries`
+          : `Add tags to ${state.back.checked.length} entries`,
+        'info',
+        [
+          row(
+            state.field === 'project' ? 'The project of every checked entry.' : 'Separate tags with commas.',
+            'dim',
+          ),
+          row(clip(`${state.field}  ${safe(state.text, ascii, 200)}_`, width, ascii)),
+          ...(state.problem === undefined ? [] : [row(state.problem, 'bad')]),
+        ],
+        'Enter save   Esc cancel',
+        width,
+        ascii,
+      );
     case 'list':
       return listScreen(state, layout, ascii);
     case 'edit':

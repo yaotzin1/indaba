@@ -10,7 +10,15 @@ import { type BoardKeyContext, type BoardPane, boardKey } from '../board-screen.
 import { type BoardState, emptyBoard, reduceBoard } from '../board-state.js';
 import { computeLayout } from '../layout.js';
 import { runningIds } from '../panes.js';
-import { buildScreen, outputLinesOf, reasoningLinesOf, shownStep } from '../screen.js';
+import { attemptOf, defaultStep, shownAttempt } from '../run-model.js';
+import {
+  buildScreen,
+  costLinesOf,
+  matchRowsOf,
+  outputLinesOf,
+  reasoningLinesOf,
+  shownStep,
+} from '../screen.js';
 import { clampUi, initialUi, type KeyName, reduceUi, type UiContext, type UiState } from '../ui-state.js';
 import {
   h,
@@ -51,6 +59,8 @@ export interface AppProps {
   readonly onFinish: (result: AppResult) => void;
   /** Told when the source of records fails. */
   readonly logger?: Logger;
+  /** The time, for the durations of what is running; without it they run to the last record (a replay). */
+  readonly clock?: (() => Date) | undefined;
 }
 
 const DEFAULT_FLUSH_MS = 50;
@@ -165,6 +175,18 @@ export function App(props: AppProps): ReactElement {
     };
   }, [props.board]);
 
+  // once a second, and only while something is running, so an ended run is never redrawn for nothing
+  const [, setTick] = useState(0);
+  const live = run.status === 'running' && props.clock !== undefined;
+  useEffect(() => {
+    if (!live) {
+      return undefined;
+    }
+    const timer = setInterval(() => setTick((n) => n + 1), 1000);
+    return () => clearInterval(timer);
+  }, [live]);
+  const now = props.clock?.();
+
   const running = runningIds(run);
   // an enlarged pane, the help and a board in place of the detail pane have the whole of it: the panes give their rows back
   const overlay = ui.enlarged || ui.help || ui.board;
@@ -172,16 +194,25 @@ export function App(props: AppProps): ReactElement {
     dock: props.board !== undefined,
     panes: overlay ? 0 : running.length,
   });
-  const selectedStep = shownStep(run, ui);
+  // what is drawn follows the default step until a key is pressed
+  const defaultSelected = run.steps.length === 0 ? undefined : defaultStep(run.steps);
+  const viewed = ui.chosen || defaultSelected === undefined ? ui : { ...ui, selected: defaultSelected };
+  const selectedStep = shownStep(run, viewed);
+  const attempt = selectedStep === undefined ? undefined : attemptOf(selectedStep, viewed.attempt);
   const context: UiContext = {
+    ...(defaultSelected === undefined ? {} : { defaultSelected }),
+    attempts: selectedStep?.history.map((a) => a.attempt) ?? [],
+    shownAttempt: selectedStep === undefined ? undefined : (attempt?.attempt ?? shownAttempt(selectedStep)),
+    matchRows: matchRowsOf(run, viewed, layout.detailWidth, props.ascii),
+    costLines: costLinesOf(run, layout.detailWidth, props.ascii),
     steps: run.steps.length,
     // rows as drawn (wrapped), the same count the screen scrolls by
-    outputLines: outputLinesOf(run, ui, layout.detailWidth, props.ascii),
+    outputLines: outputLinesOf(run, viewed, layout.detailWidth, props.ascii),
     pageSize: Math.max(1, layout.detailRows - 3),
     attached: props.attached,
     docked: layout.dockWidth > 0,
     hasBoard: props.board !== undefined,
-    reasoningLines: reasoningLinesOf(run, ui, layout.detailWidth),
+    reasoningLines: reasoningLinesOf(run, viewed, layout.detailWidth),
     panes: running,
     paneCap: layout.paneCap,
   };
@@ -191,7 +222,7 @@ export function App(props: AppProps): ReactElement {
     if (press === undefined) {
       return;
     }
-    if (ui.focus === 'board' && !ui.help && !ui.confirmQuit) {
+    if (ui.focus === 'board' && !ui.help && !ui.confirmQuit && !ui.searching) {
       const keyContext: BoardKeyContext = {
         pageSize: context.pageSize,
         ...(selectedStep === undefined ? {} : { stepId: selectedStep.id }),
@@ -215,6 +246,8 @@ export function App(props: AppProps): ReactElement {
     context.reasoningLines,
     running.join(','),
     layout.paneCap,
+    context.defaultSelected,
+    context.costLines,
   ]);
 
   useEffect(() => {
@@ -232,7 +265,7 @@ export function App(props: AppProps): ReactElement {
     run,
     clampUi(ui, context),
     layout,
-    { ascii: props.ascii, attached: props.attached },
+    { ascii: props.ascii, attached: props.attached, now },
     pane,
   );
   return h(ScreenView, { screen, layout, color: props.color, ascii: props.ascii });

@@ -12,6 +12,7 @@ import {
   type SettingsUi,
   SINK_NAMES,
 } from './settings-state.js';
+import { asciiOnly, keyBar } from './text.js';
 
 export interface SettingsScreenOptions {
   /** The file the settings are saved to, shown in the header. */
@@ -61,12 +62,12 @@ function shownValue(
   return value === '' ? '(empty)' : value;
 }
 
-function labelOf(ui: SettingsUi, r: SettingsRow, ascii: boolean): string {
+function labelOf(ui: SettingsUi, r: SettingsRow): string {
   if (r.kind === 'level') {
     return '  Level of the whole log';
   }
   if (r.kind === 'add') {
-    return `  ${ascii ? '+' : '＋'} Add: ${SINK_NAMES[r.type]}`;
+    return `  + Add: ${SINK_NAMES[r.type]}`;
   }
   const sink = ui.draft.sinks[r.sink];
   if (r.kind === 'sink') {
@@ -109,13 +110,7 @@ export function buildSettingsScreen(ui: SettingsUi, options: SettingsScreenOptio
     const extra = own.length > 0 ? `! ${own[0] ?? ''}` : fallback === undefined ? '' : `default: ${fallback}`;
     const tone: Tone =
       own.length > 0 ? 'bad' : r.kind === 'sink' ? 'info' : r.kind === 'add' ? 'dim' : 'normal';
-    out.push(
-      row(
-        line(labelOf(ui, r, options.ascii), shownValue(ui, r, selected, options), extra, columns),
-        tone,
-        selected,
-      ),
-    );
+    out.push(row(line(labelOf(ui, r), shownValue(ui, r, selected, options), extra, columns), tone, selected));
   });
   out.push(row(''));
   const current = rows[ui.cursor];
@@ -148,6 +143,16 @@ export function buildSettingsScreen(ui: SettingsUi, options: SettingsScreenOptio
     ui.editing === undefined
       ? 'up/down move  enter edit  left/right level  d default  x remove  t test  s save  q quit'
       : 'type the value  enter keep  esc cancel';
-  out.push(row(clip(keys, columns), 'dim'));
-  return out;
+  // on a narrow terminal whole keys are left out rather than one being cut, and quitting is always named
+  const items = keys.split('  ');
+  const shown =
+    keys.length <= columns || ui.editing !== undefined
+      ? clip(keys, columns)
+      : keyBar(
+          ['up/down move', 'enter edit', 's save', 't test', 'left/right level', 'd default', 'x remove'],
+          items[items.length - 1] ?? 'q quit',
+          columns,
+        );
+  out.push(row(shown, 'dim'));
+  return options.ascii ? out.map((r) => ({ ...r, text: asciiOnly(r.text) })) : out;
 }

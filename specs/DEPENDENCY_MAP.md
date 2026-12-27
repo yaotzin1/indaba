@@ -110,6 +110,7 @@ gantt
     tui-agent-panes (TUI-3) :done, 2026-11-14, 1d
     tui-pane-focus (TUI-3.7) :done, 2026-11-15, 1d
     tui-workflows (TUI-5)  :done, 2026-12-10, 1d
+    tui-redesign           :done, 2026-12-26, 1d
     host-process-containment :done, 2026-11-12, 1d
     openclaw               :done, 2026-11-23, 1d
     plan-explain           :done, 2026-11-22, 2026-11-27

@@ -1,4 +1,5 @@
 import type { LoggingSettings, SinkSettings } from '@indaba/engine';
+import { computeLayout } from '../layout.js';
 import { buildSettingsScreen } from '../settings-screen.js';
 import {
   check,
@@ -11,17 +12,16 @@ import {
   withMessage,
 } from '../settings-state.js';
 import {
-  Box,
   h,
   type Key,
   type ReactElement,
-  Text,
   useApp,
   useEffect,
   useInput,
   useState,
   useWindowSize,
 } from './adapter.js';
+import { ScreenView } from './view.js';
 
 /** What the Settings screen asks of whoever opened it: the file, the environment and the sinks are theirs. */
 export interface SettingsActions {
@@ -54,14 +54,6 @@ export function settingsKey(input: string, key: Key): SettingsKey | undefined {
   if (key.ctrl || key.meta || input === '') return undefined;
   return { char: input };
 }
-
-const TONE: Readonly<Record<string, string | undefined>> = {
-  good: 'green',
-  bad: 'red',
-  warn: 'yellow',
-  info: 'cyan',
-  accent: 'magenta',
-};
 
 function reason(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -112,28 +104,26 @@ export function SettingsApp(props: SettingsAppProps): ReactElement {
     }
   }, [ui.quit]);
 
+  const layout = computeLayout(size.columns, size.rows);
   const rows = buildSettingsScreen(ui, {
     path: props.path,
     isVariableSet: props.actions.isVariableSet,
-    columns: size.columns,
+    columns: layout.dialogWidth,
     ascii: props.ascii,
   });
-  return h(
-    Box,
-    { flexDirection: 'column' },
-    ...rows.map((row, index) => {
-      const color = props.color ? TONE[row.tone] : undefined;
-      return h(
-        Text,
-        {
-          key: index,
-          wrap: 'truncate',
-          ...(color === undefined ? {} : { color }),
-          ...(row.tone === 'dim' ? { dimColor: true } : {}),
-          ...(row.selected ? { inverse: true } : {}),
-        },
-        row.text === '' ? ' ' : row.text,
-      );
-    }),
-  );
+  const blank = { text: '', tone: 'normal', selected: false } as const;
+  return h(ScreenView, {
+    screen: {
+      header: rows[0] ?? blank,
+      list: [],
+      detail: rows.slice(2),
+      dock: [],
+      footer: blank,
+      outputLines: 0,
+    },
+    layout,
+    color: props.color,
+    ascii: props.ascii,
+    dialog: true,
+  });
 }

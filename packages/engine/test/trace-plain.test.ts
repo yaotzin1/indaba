@@ -164,8 +164,8 @@ describe('formatPlain', () => {
 
   it('gives every step a glyph, a word, and its attempts when there were several', () => {
     const lines = formatPlain(reduceAll(finished)).split('\n');
-    expect(lines).toContain('  ✔ rfc   completed');
-    expect(lines).toContain('  ✖ code  failed  attempt 2');
+    expect(lines).toContain('  √ rfc   completed');
+    expect(lines).toContain('  × code  failed  attempt 2');
   });
 
   it('tells how each earlier attempt of a step ended, how long it ran and why, on one line', () => {

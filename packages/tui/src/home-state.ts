@@ -4,10 +4,14 @@ import {
   type FlowState,
   type FlowStep,
   isBusy,
+  openAgain,
   openPicker,
+  openStart,
   openStop,
   reduceFlow,
 } from './run-flow.js';
+import { filterRuns, STATE_FILTERS, type StateFilter, workflowNames } from './runs-model.js';
+import { cycle } from './text.js';
 import type { KeyName } from './ui-state.js';
 import {
   isManageBusy,
@@ -49,7 +53,28 @@ export interface HomeState {
   readonly stopping: readonly string[];
   /** A start ended with no way to tell whether a run exists, so leaving must ask as it does for a run it knows. */
   readonly unsure: boolean;
+  /** The state filter (`f`), the workflow filter (`v`) and the search (`/`); `selected` indexes what they leave. */
+  readonly stateFilter: StateFilter;
+  readonly workflowFilter: string | undefined;
+  readonly search: string;
+  /** Keys are typed into the search. */
+  readonly searching: boolean;
 }
+
+/** The longest search a person can type. */
+export const MAX_RUN_SEARCH = 60;
+
+/** The runs the three filters leave, in their order. */
+export function visibleRuns(state: HomeState): readonly RunSummary[] {
+  return filterRuns(state.runs, {
+    state: state.stateFilter,
+    workflow: state.workflowFilter,
+    search: state.search,
+  });
+}
+
+export const isFiltered = (state: HomeState): boolean =>
+  state.stateFilter !== 'all' || state.workflowFilter !== undefined || state.search !== '';
 
 export type HomeEvent =
   | { readonly press: KeyName }
@@ -96,6 +121,10 @@ export function initialHome(): HomeState {
     notice: undefined,
     stopping: [],
     unsure: false,
+    stateFilter: 'all',
+    workflowFilter: undefined,
+    search: '',
+    searching: false,
   };
 }
 
@@ -111,7 +140,7 @@ const refetch = (state: HomeState): HomeState => ({
 });
 
 function move(state: HomeState, to: number): HomeState {
-  const selected = clamp(to, state.runs.length);
+  const selected = clamp(to, visibleRuns(state).length);
   return selected === state.selected ? state : { ...state, selected };
 }
 
@@ -131,9 +160,53 @@ function applyStep(state: HomeState, step: FlowStep, context: HomeContext): Home
   return next;
 }
 
-/** What a step of the workflow list's screen does to Home: it moves on or closes. */
-function applyManage(state: HomeState, step: ManageStep): HomeState {
+/** What a step of the workflow list's screen does to Home: it moves on, closes, or gives way to a start. */
+function applyManage(state: HomeState, step: ManageStep, context: HomeContext): HomeState {
+  if (step.start !== undefined) {
+    return context.canControl === true
+      ? { ...state, manage: undefined, flow: openStart(step.start.id, step.start.name) }
+      : { ...state, manage: step.state, notice: 'Runs cannot be started from here' };
+  }
   return { ...state, manage: step.state };
+}
+
+/** A key while the search is being typed. */
+function typedSearch(state: HomeState, press: KeyName): HomeState {
+  if (press === 'enter') {
+    return { ...state, searching: false };
+  }
+  if (press === 'escape') {
+    return { ...state, searching: false, search: '', selected: 0 };
+  }
+  if (press === 'backspace') {
+    return { ...state, search: Array.from(state.search).slice(0, -1).join(''), selected: 0 };
+  }
+  if (typeof press !== 'object' || Array.from(state.search).length >= MAX_RUN_SEARCH) {
+    return state;
+  }
+  const added = Array.from(press.char)
+    .filter((c) => {
+      const code = c.codePointAt(0) ?? 0;
+      return code >= 0x20 && !(code >= 0x7f && code <= 0x9f);
+    })
+    .join('');
+  const search = Array.from(state.search + added)
+    .slice(0, MAX_RUN_SEARCH)
+    .join('');
+  return added === '' ? state : { ...state, search, selected: 0 };
+}
+
+function again(state: HomeState): HomeState {
+  const run = visibleRuns(state)[state.selected];
+  if (run === undefined) {
+    return state;
+  }
+  if (run.status === 'running') {
+    return { ...state, notice: 'That run is still going' };
+  }
+  return run.workflow === undefined
+    ? { ...state, notice: 'That run does not say which workflow it ran' }
+    : { ...state, flow: openAgain(run.workflow) };
 }
 
 function pressed(state: HomeState, press: KeyName, context: HomeContext): HomeState {
@@ -149,7 +222,7 @@ function pressed(state: HomeState, press: KeyName, context: HomeContext): HomeSt
   }
   if (state.manage !== undefined) {
     if (press !== 'ctrl-c') {
-      return applyManage(state, reduceManage(state.manage, { press }));
+      return applyManage(state, reduceManage(state.manage, { press }), context);
     }
     if (isManageBusy(state.manage)) {
       // the screen says "please wait": a change in flight is finished first, as a start is
@@ -164,6 +237,9 @@ function pressed(state: HomeState, press: KeyName, context: HomeContext): HomeSt
     if (isBusy(state.flow)) {
       return { ...state, notice: 'A run is starting: wait a moment before you leave' };
     }
+  }
+  if (state.searching && press !== 'ctrl-c') {
+    return typedSearch(state, press);
   }
   if (press === 'ctrl-c' || char === 'q') {
     return context.attached ? { ...state, confirmQuit: true } : { ...state, quit: 'close' };
@@ -187,7 +263,7 @@ function pressed(state: HomeState, press: KeyName, context: HomeContext): HomeSt
     return move(state, 0);
   }
   if (press === 'end' || char === 'G') {
-    return move(state, state.runs.length - 1);
+    return move(state, visibleRuns(state).length - 1);
   }
   if (press === 'pageup') {
     return move(state, state.selected - Math.max(1, context.pageSize));
@@ -198,6 +274,24 @@ function pressed(state: HomeState, press: KeyName, context: HomeContext): HomeSt
   if (char === 'r') {
     return refetch(state);
   }
+  if (char === 'f') {
+    return { ...state, stateFilter: cycle(STATE_FILTERS, state.stateFilter), selected: 0 };
+  }
+  if (char === 'v') {
+    const names = [undefined, ...workflowNames(state.runs)];
+    return { ...state, workflowFilter: cycle(names, state.workflowFilter), selected: 0 };
+  }
+  if (char === '/') {
+    return { ...state, searching: true };
+  }
+  if (char === 'x') {
+    return isFiltered(state)
+      ? { ...state, stateFilter: 'all', workflowFilter: undefined, search: '', selected: 0 }
+      : state;
+  }
+  if (char === 'R' && context.canControl === true) {
+    return again(state);
+  }
   if (char === 'w' && context.canManage === true) {
     return { ...state, manage: openManage() };
   }
@@ -205,7 +299,7 @@ function pressed(state: HomeState, press: KeyName, context: HomeContext): HomeSt
     return { ...state, flow: openPicker() };
   }
   if (char === 's' && context.canControl === true) {
-    const run = state.runs[state.selected];
+    const run = visibleRuns(state)[state.selected];
     if (run === undefined) {
       return state;
     }
@@ -214,7 +308,7 @@ function pressed(state: HomeState, press: KeyName, context: HomeContext): HomeSt
       : { ...state, notice: 'That run was not started from this screen, so it cannot be stopped here' };
   }
   if (press === 'enter' && context.canOpen) {
-    const run = state.runs[state.selected];
+    const run = visibleRuns(state)[state.selected];
     return run === undefined ? state : { ...state, open: run.runId };
   }
   return state;
@@ -238,7 +332,9 @@ export function reduceHome(state: HomeState, event: HomeEvent, context: HomeCont
     return { ...state, quit: 'none', confirmQuit: false, notice: event.quitFailed };
   }
   if ('manage' in event) {
-    return state.manage === undefined ? state : applyManage(state, reduceManage(state.manage, event.manage));
+    return state.manage === undefined
+      ? state
+      : applyManage(state, reduceManage(state.manage, event.manage), context);
   }
   if ('flow' in event) {
     return state.flow === undefined ? state : applyStep(state, reduceFlow(state.flow, event.flow), context);
@@ -252,13 +348,8 @@ export function reduceHome(state: HomeState, event: HomeEvent, context: HomeCont
     return state;
   }
   if ('runs' in event) {
-    return {
-      ...state,
-      runs: event.runs,
-      loading: false,
-      error: undefined,
-      selected: clamp(state.selected, event.runs.length),
-    };
+    const next = { ...state, runs: event.runs, loading: false, error: undefined };
+    return { ...next, selected: clamp(state.selected, visibleRuns(next).length) };
   }
   return { ...state, loading: false, error: event.failed };
 }

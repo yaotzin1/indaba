@@ -49,7 +49,7 @@ The site is built from [`docs/`](docs/README.md).
 - **Any runner, running locally.** Agent CLIs such as Claude Code, Codex and Cursor, ACP agents, OpenRouter or any
   OpenAI-compatible API, and plain shell commands all sit behind one contract. Indaba has no cloud, and an agent receives
   only a short list of environment variables ([docs/runners.md](docs/runners.md)).
-- **A terminal app and a web view.** Bare `indaba` opens a home screen for your runs, and `indaba ui` follows a run live
+- **A terminal app and a web view.** Bare `indaba` opens a full-screen home for your runs, and `indaba ui` follows a run live
   as a graph with the tokens and cost of every step. Every run is also written as OpenTelemetry GenAI traces under
   `.indaba/traces` ([docs/terminal.md](docs/terminal.md), [docs/web-view.md](docs/web-view.md)).
 - **Describe the change.** The assistant of `indaba ui` offers the models it finds on your computer and proposes edits to

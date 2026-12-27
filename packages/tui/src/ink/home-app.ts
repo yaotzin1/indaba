@@ -1,7 +1,7 @@
 import type { BoardFileRecord, Logger, RunRecord, RunSummary } from '@indaba/engine';
-import { buildHomeScreen } from '../home-screen.js';
+import { buildHomeScreen, showsRunning } from '../home-screen.js';
 import { type HomeContext, type HomeEvent, type HomeState, initialHome, reduceHome } from '../home-state.js';
-import { computeLayout } from '../layout.js';
+import { computeLayout, HOME_PROPORTIONS, WORKFLOW_PROPORTIONS, wholeList } from '../layout.js';
 import { type FlowEvent, isRunControlError, type RunControlPort } from '../run-flow.js';
 import { buildFlowScreen, isDialog } from '../run-flow-screen.js';
 import { isRegistryControlError, type ManageEvent, type RegistryControlPort } from '../workflows-flow.js';
@@ -41,6 +41,8 @@ export interface HomeAppProps {
   readonly ascii: boolean;
   readonly color: boolean;
   readonly logger?: Logger;
+  /** The time, for durations and the seven-day figures; without it neither is shown. */
+  readonly clock?: (() => Date) | undefined;
   /** Called once, when the person quits. */
   readonly onFinish: (quit: Exclude<HomeState['quit'], 'none'>) => void;
 }
@@ -68,7 +70,10 @@ export function HomeApp(props: HomeAppProps): ReactElement {
   const registry = props.workflows;
   const pollMs = props.pollMs ?? DEFAULT_POLL_MS;
 
-  const layout = computeLayout(size.columns, size.rows, { titles: false });
+  const listsWorkflows = state.manage !== undefined || state.flow !== undefined;
+  const layout = listsWorkflows
+    ? wholeList(computeLayout(size.columns, size.rows, WORKFLOW_PROPORTIONS))
+    : computeLayout(size.columns, size.rows, HOME_PROPORTIONS);
   const isOwnedAndAlive = (runId: string): boolean =>
     control !== undefined &&
     state.owned.includes(runId) &&
@@ -84,6 +89,21 @@ export function HomeApp(props: HomeAppProps): ReactElement {
     canStop: isOwnedAndAlive,
   });
   const context = contextNow();
+
+  // once a second while a run on the screen is running, so its duration moves; never otherwise
+  const [, setTick] = useState(0);
+  const ticking =
+    props.clock !== undefined &&
+    state.open === undefined &&
+    !listsWorkflows &&
+    showsRunning(state, layout.listRows);
+  useEffect(() => {
+    if (!ticking) {
+      return undefined;
+    }
+    const timer = setInterval(() => setTick((n) => n + 1), 1000);
+    return () => clearInterval(timer);
+  }, [ticking]);
 
   // Fetch the list for each generation. An answer that arrives after the person left, or after a newer fetch began,
   // is dropped here and, as a second guard, by the reducer.
@@ -244,6 +264,31 @@ export function HomeApp(props: HomeAppProps): ReactElement {
           (annotated) => ({ annotated }),
         );
         break;
+      case 'bulk':
+        props.logger?.info('tui.workflows', 'entries are being changed', {
+          action: 'bulk',
+          count: effect.items.length,
+        });
+        answer(
+          async () => {
+            // one at a time, so the registry's own file is never written by two calls at once
+            let done = 0;
+            let failed = 0;
+            let why: string | undefined;
+            for (const item of effect.items) {
+              try {
+                await registry.annotate(item.id, item.request);
+                done += 1;
+              } catch (error) {
+                failed += 1;
+                why ??= messageOf(error);
+              }
+            }
+            return { done, failed, why };
+          },
+          (bulked) => ({ bulked }),
+        );
+        break;
       case 'copy':
         props.logger?.info('tui.workflows', 'an entry is being copied', {
           action: 'copy',
@@ -356,6 +401,7 @@ export function HomeApp(props: HomeAppProps): ReactElement {
       ascii: props.ascii,
       color: props.color,
       embedded: true,
+      ...(props.clock === undefined ? {} : { clock: props.clock }),
       ...(props.logger === undefined ? {} : { logger: props.logger }),
       onFinish: (result) => {
         if (result.quit === 'cancel' && control !== undefined) {
@@ -395,6 +441,8 @@ export function HomeApp(props: HomeAppProps): ReactElement {
     canOpen: context.canOpen,
     canControl: context.canControl === true,
     canManage: registry !== undefined,
+    canStop: isOwnedAndAlive,
+    ...(props.clock === undefined ? {} : { now: props.clock() }),
   });
   return h(ScreenView, { screen, layout, color: props.color, ascii: props.ascii });
 }

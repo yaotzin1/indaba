@@ -31,6 +31,13 @@ describe('initialUi', () => {
       enlarged: false,
       notice: undefined,
       source: false,
+      chosen: false,
+      attempt: undefined,
+      wrap: true,
+      search: '',
+      searching: false,
+      match: 0,
+      costScroll: 0,
     });
   });
 });

@@ -16,8 +16,8 @@ export interface UiState {
   readonly confirmQuit: boolean;
   /** What the person chose to do with the screen. `none` means keep going. */
   readonly quit: 'none' | 'close' | 'detach' | 'cancel';
-  /** What the detail pane shows of the step: its output, or its reasoning (`r`, back with `o`). */
-  readonly panel: 'output' | 'reasoning';
+  /** What the detail pane shows: the step's output, its reasoning (`r`), or the run's cost (`c`); `o` goes back. */
+  readonly panel: 'output' | 'reasoning' | 'cost';
   /** Lines of reasoning scrolled back; each view keeps its own place. */
   readonly reasoningScroll: number;
   /** The id of the step of the focused pane (a pane is drawn for each running step). A step's id, never an index. */
@@ -30,7 +30,23 @@ export interface UiState {
   readonly notice: string | undefined;
   /** Replies are shown as the agent wrote them, not drawn from their Markdown (`m`). Off by default. */
   readonly source: boolean;
+  /** A key was pressed, so the selection no longer follows the step to show by default. */
+  readonly chosen: boolean;
+  /** The attempt of the selected step that is shown; undefined is the default one. */
+  readonly attempt: number | undefined;
+  /** Long output lines are wrapped (`w`); otherwise they are cut at the edge. */
+  readonly wrap: boolean;
+  /** What is searched for in the output (`/`), and whether keys are typed into it. */
+  readonly search: string;
+  readonly searching: boolean;
+  /** Which matching line `n` and `N` are on, from 0. */
+  readonly match: number;
+  /** Rows of the cost panel scrolled down. */
+  readonly costScroll: number;
 }
+
+/** The longest search of the output. */
+export const MAX_OUTPUT_SEARCH = 60;
 
 /** A key press, named so that nothing here depends on Ink. */
 export type KeyName =
@@ -66,6 +82,15 @@ export interface UiContext {
   readonly panes?: readonly string[];
   /** How many panes fit in the block at this size. */
   readonly paneCap?: number;
+  /** The step to select while the person has chosen none. */
+  readonly defaultSelected?: number;
+  /** The attempt numbers of the selected step, oldest first, and the one shown when none was chosen. */
+  readonly attempts?: readonly number[];
+  readonly shownAttempt?: number | undefined;
+  /** The rows of the output, as drawn, where a matching line starts. */
+  readonly matchRows?: readonly number[];
+  /** Rows the cost panel takes. */
+  readonly costLines?: number;
 }
 
 export function initialUi(): UiState {
@@ -85,6 +110,13 @@ export function initialUi(): UiState {
     enlarged: false,
     notice: undefined,
     source: false,
+    chosen: false,
+    attempt: undefined,
+    wrap: true,
+    search: '',
+    searching: false,
+    match: 0,
+    costScroll: 0,
   };
 }
 
@@ -94,6 +126,19 @@ function clamp(value: number, low: number, high: number): number {
 
 /** Keeps the selection and the scroll inside what exists now, after the run changed. */
 export function clampUi(ui: UiState, context: UiContext): UiState {
+  const followed = followDefault(ui, context);
+  return followed === ui ? clampRest(ui, context) : clampRest(followed, context);
+}
+
+/** Until a key is pressed the selection is the step to show by default, which moves as the run does. */
+function followDefault(ui: UiState, context: UiContext): UiState {
+  if (ui.chosen || context.defaultSelected === undefined || context.defaultSelected === ui.selected) {
+    return ui;
+  }
+  return { ...ui, selected: context.defaultSelected, scroll: 0, reasoningScroll: 0, follow: true };
+}
+
+function clampRest(ui: UiState, context: UiContext): UiState {
   const selected = clamp(ui.selected, 0, context.steps - 1);
   const scroll = clamp(ui.scroll, 0, context.outputLines - 1);
   // the terminal was made narrower: a board that is neither docked nor open cannot hold the arrow keys
@@ -119,7 +164,11 @@ export function clampUi(ui: UiState, context: UiContext): UiState {
   }
   // the board is shown in place of the detail exactly while it has the keys and is not docked (a resize can leave them apart)
   const board = context.docked === true ? false : focus === 'board';
+  const costScroll = clamp(ui.costScroll, 0, (context.costLines ?? 0) - 1);
+  const match = clamp(ui.match, 0, (context.matchRows?.length ?? ui.match + 1) - 1);
   return selected === ui.selected &&
+    costScroll === ui.costScroll &&
+    match === ui.match &&
     scroll === ui.scroll &&
     focus === ui.focus &&
     board === ui.board &&
@@ -129,16 +178,35 @@ export function clampUi(ui: UiState, context: UiContext): UiState {
     enlarged === ui.enlarged &&
     notice === ui.notice
     ? ui
-    : { ...ui, selected, scroll, focus, board, reasoningScroll, pane, paneOffset, enlarged, notice };
+    : {
+        ...ui,
+        selected,
+        scroll,
+        focus,
+        board,
+        reasoningScroll,
+        pane,
+        paneOffset,
+        enlarged,
+        notice,
+        costScroll,
+        match,
+      };
 }
 
 function select(ui: UiState, to: number, context: UiContext): UiState {
   const selected = clamp(to, 0, context.steps - 1);
   // a different step starts at its newest output and its newest reasoning
-  return selected === ui.selected ? ui : { ...ui, selected, scroll: 0, reasoningScroll: 0, follow: true };
+  return selected === ui.selected
+    ? ui
+    : { ...ui, selected, scroll: 0, reasoningScroll: 0, follow: true, attempt: undefined, match: 0 };
 }
 
 function scrollBy(ui: UiState, lines: number, context: UiContext): UiState {
+  if (ui.panel === 'cost') {
+    // read from the top: "back" is up
+    return { ...ui, costScroll: clamp(ui.costScroll - lines, 0, (context.costLines ?? 0) - 1) };
+  }
   if (ui.panel === 'reasoning') {
     return {
       ...ui,
@@ -195,7 +263,57 @@ function nextFocus(ui: UiState, context: UiContext, step: 1 | -1): UiState {
 
 /** A key press and the sizes in, the next state out. A line of news lasts until the next key. */
 export function reduceUi(ui: UiState, press: KeyName, context: UiContext): UiState {
-  return reduceKey(ui.notice === undefined ? ui : { ...ui, notice: undefined }, press, context);
+  const heard = followDefault(ui.notice === undefined ? ui : { ...ui, notice: undefined }, context);
+  const next = reduceKey(heard, press, context);
+  // only a screen that has a default to follow needs to remember that the person took over
+  return next.chosen || context.defaultSelected === undefined ? next : { ...next, chosen: true };
+}
+
+/** Scrolls so that the current match is in the middle of the output. */
+function toMatch(ui: UiState, match: number, context: UiContext): UiState {
+  const at = context.matchRows?.[match];
+  if (at === undefined) {
+    return { ...ui, match: 0 };
+  }
+  const half = Math.floor(context.pageSize / 2);
+  const scroll = clamp(context.outputLines - 1 - at - half, 0, context.outputLines - context.pageSize);
+  return { ...ui, match, scroll, follow: scroll === 0 };
+}
+
+/** A key while the output search is being typed. */
+function typedSearch(ui: UiState, press: KeyName, context: UiContext): UiState {
+  if (press === 'enter') {
+    return toMatch({ ...ui, searching: false }, 0, context);
+  }
+  if (press === 'escape') {
+    return { ...ui, searching: false, search: '', match: 0 };
+  }
+  if (press === 'backspace') {
+    return { ...ui, search: Array.from(ui.search).slice(0, -1).join(''), match: 0 };
+  }
+  if (typeof press !== 'object') {
+    return ui;
+  }
+  const added = Array.from(press.char)
+    .filter((c) => {
+      const code = c.codePointAt(0) ?? 0;
+      return code >= 0x20 && !(code >= 0x7f && code <= 0x9f);
+    })
+    .join('');
+  const search = Array.from(ui.search + added)
+    .slice(0, MAX_OUTPUT_SEARCH)
+    .join('');
+  return added === '' ? ui : { ...ui, search, match: 0 };
+}
+
+/** Shows the attempt before or after the one shown. */
+function moveAttempt(ui: UiState, by: number, context: UiContext): UiState {
+  const attempts = context.attempts ?? [];
+  const at = attempts.indexOf(ui.attempt ?? context.shownAttempt ?? -1);
+  const next = attempts[clamp(at + by, 0, attempts.length - 1)];
+  return at < 0 || next === undefined || next === attempts[at]
+    ? ui
+    : { ...ui, attempt: next, scroll: 0, follow: true, match: 0 };
 }
 
 function reduceKey(ui: UiState, press: KeyName, context: UiContext): UiState {
@@ -215,12 +333,22 @@ function reduceKey(ui: UiState, press: KeyName, context: UiContext): UiState {
     return press === 'escape' ? { ...ui, confirmQuit: false } : ui;
   }
 
+  if (ui.searching && press !== 'ctrl-c') {
+    return typedSearch(ui, press, context);
+  }
+
   if (press === 'ctrl-c' || (typeof press === 'object' && press.char === 'q')) {
     return context.attached ? { ...ui, confirmQuit: true } : { ...ui, quit: 'close' };
   }
   if (press === 'escape') {
     if (ui.help) {
       return { ...ui, help: false };
+    }
+    if (ui.search !== '') {
+      return { ...ui, search: '', match: 0 };
+    }
+    if (ui.panel === 'cost') {
+      return { ...ui, panel: 'output' };
     }
     if (ui.enlarged) {
       return { ...ui, enlarged: false, focus: 'list', scroll: 0, follow: true };
@@ -231,7 +359,10 @@ function reduceKey(ui: UiState, press: KeyName, context: UiContext): UiState {
     return ui.board ? { ...ui, board: false, focus: 'detail' } : ui;
   }
   const char = typeof press === 'object' ? press.char : undefined;
-  if (ui.enlarged && (char === 'b' || char === '?' || char === 'h' || char === 'r' || char === 'o')) {
+  if (
+    ui.enlarged &&
+    (char === 'b' || char === '?' || char === 'h' || char === 'r' || char === 'o' || char === 'c')
+  ) {
     // the enlarged pane has the screen: no board, help or other view until it is put back
     return ui;
   }
@@ -254,6 +385,25 @@ function reduceKey(ui: UiState, press: KeyName, context: UiContext): UiState {
   }
   if (char === 'o' && !ui.help) {
     return { ...ui, panel: 'output' };
+  }
+  if (char === 'c' && !ui.help) {
+    return ui.panel === 'cost'
+      ? { ...ui, panel: 'output' }
+      : { ...focusOn(ui, 'detail', context.docked === true), panel: 'cost', costScroll: 0 };
+  }
+  if ((char === ',' || char === '.') && !ui.help) {
+    return moveAttempt(ui, char === '.' ? 1 : -1, context);
+  }
+  if (char === 'w' && !ui.help) {
+    return { ...ui, wrap: !ui.wrap, scroll: 0, follow: true, match: 0 };
+  }
+  if (char === '/' && !ui.help) {
+    const focused = ui.enlarged ? ui : focusOn(ui, 'detail', context.docked === true);
+    return { ...focused, panel: 'output', searching: true, search: '', match: 0 };
+  }
+  if ((char === 'n' || char === 'N') && ui.search !== '' && !ui.help) {
+    const count = context.matchRows?.length ?? 0;
+    return count === 0 ? ui : toMatch(ui, (ui.match + (char === 'n' ? 1 : count - 1)) % count, context);
   }
   if (press === 'tab' || press === 'shift-tab') {
     return ui.enlarged ? ui : nextFocus(ui, context, press === 'tab' ? 1 : -1);

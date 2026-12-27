@@ -96,19 +96,19 @@ describe('Home screen', () => {
     expect(screen.list.length).toBeLessThanOrEqual(layout.listRows);
   });
 
-  it('shows the details of the selected run beside the list from 80 columns, and the list alone below', () => {
+  it('shows the details of the selected run beside the list from 80 columns, and under it below', () => {
     const state = stateWith(runs(3), { selected: 1 });
     const wide = buildHomeScreen(state, computeLayout(80, 24), options);
     expect(texts(wide.detail)).toContain('a1');
     expect(texts(wide.detail)).toContain('wf-1');
     const narrow = buildHomeScreen(state, computeLayout(79, 24), options);
-    expect(narrow.detail).toEqual([]);
+    expect(texts(narrow.detail)).toContain('a1');
     expect(narrow.list.length).toBe(3);
   });
 
   it('shows the key line, and the detach question when quitting needs one', () => {
     const plain = buildHomeScreen(stateWith(runs(1)), computeLayout(100, 24), options);
-    expect(plain.footer.text).toContain('Enter open the run');
+    expect(plain.footer.text).toContain('Enter open');
     expect(plain.footer.text).toContain('q quit');
     const without = buildHomeScreen(stateWith(runs(1)), computeLayout(100, 24), {
       ascii: false,

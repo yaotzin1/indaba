@@ -150,9 +150,16 @@ indaba watch latest --replay    # play a finished run back with its original tim
 indaba watch latest --plain     # lines, not the dashboard
 ```
 
-**The home screen**: bare `indaba` on a terminal lists the runs of the project (`j` `k` to move, `Enter` to open one in the dashboard, `n` to start a workflow (it shows what the run needs first when something is missing, and `c` confirms an item for that run) after confirming what it uses, `s` to stop a run started there, `w` to manage the workflow list (edit a name, project and tags, hide or show, copy to another folder, add a folder, rescan, take a missing one off), `r` to refresh, `?` for the keys, `q` to quit). Without a terminal, or with `INDABA_NO_TUI=1`, it is the usage error it always was.
+**The home screen**: bare `indaba` on a terminal lists the runs of the project, with a line of figures above them (active,
+needing attention, success rate and cost of the last seven days). `j` `k` move and `Enter` opens a run in the dashboard. `n`
+starts a workflow: it shows what the run needs first when something is missing (`c` confirms an item for that run) and asks
+you to confirm what it uses. `R` runs the selected run's workflow again, without replaying its inputs, and `s` stops a run
+started there. `f` and `v` filter by state and workflow, `/` searches id, workflow and goal, and `x` clears all three. `w`
+manages the workflow list (start, edit, hide or show, copy, add a folder, rescan, take a missing one off, change several at
+once), `r` refreshes, `?` lists the keys and `q` quits. Without a terminal, or with `INDABA_NO_TUI=1`, it is the usage error
+it always was. [The terminal app](terminal.md) has the full tables.
 
-**The dashboard** (`@indaba/tui`, installed with `indaba`) opens on a terminal. The steps are on the
+**The dashboard** (`@indaba/tui`, installed with `indaba`) opens on a terminal and fills it. The steps are on the
 left and the output of the selected one on the right; below 80 columns they stack.
 
 ![The dashboard: the steps, the output of the selected step and the key line](assets/board-dashboard.svg)
@@ -167,12 +174,16 @@ left and the output of the selected one on the right; below 80 columns they stac
 | `b` | the board: the same as `tab` to it (below 160 columns it takes the place of the detail; on a wide terminal it is docked and `b` moves the arrow keys to it and back) |
 | `r` `o` | show the reasoning of the step, or its output again; each keeps its own place |
 | `[` `]` | move between the panes of the running steps |
+| `,` `.` | the earlier or later attempt of a step that ran more than once |
+| `/` `n` `N` | search the output of the step, then the next or previous match |
+| `w` | wrap or cut long output lines |
+| `c` | the cost of the run, step by step |
 | `Enter` `z` | enlarge the focused pane; `Esc` puts it back |
 | `?` | list the keys |
 | `q` | quit (it asks what to do with a run it started) |
 
-**Where the arrow keys are.** Each area has a title row (from 12 rows up): `▶ Steps`, `▶ Detail: <step>`, `▶ Board`. The one
-with the arrow keys is inverse and starts with `▶` (`>` with `--ascii`), the others are dim, so it shows without colour. The
+**Where the arrow keys are.** Each area has a frame with its title (from 12 rows up): `▶ Steps`, `▶ Detail: <step>`, `▶ Board`. The one
+with the arrow keys has a bright frame and a title starting with `▶` (`>` with `--ascii`), the others are dim, so it shows without colour. The
 bottom line names the same area, says what the arrows do there and which area `tab` goes to next. `tab` visits the steps,
 the detail and the board in that order at every width; where the board is not docked, it is shown in place of the detail
 while it has the arrow keys (the title says "Board (replaces Detail)") and the detail comes back when you leave it. Under 12

@@ -26,6 +26,10 @@ export interface HomeOptions {
   readonly signal?: AbortSignal;
   /** Records when Home opens and closes. Nothing at `warn`: that is printed over the screen. */
   readonly logger?: Logger;
+  /** Draw on the terminal's alternate screen, so the scrollback is left as it was. Default true. */
+  readonly alternateScreen?: boolean;
+  /** The time, for the durations of what is running. Default: the system clock. */
+  readonly clock?: () => Date;
 }
 
 export interface HomeResult {
@@ -49,6 +53,7 @@ export async function run(options: HomeOptions): Promise<HomeResult> {
     patchConsole: false,
     // The caller only gets here with a terminal; Ink's own guess treats a variable named CI as "no screen"
     interactive: true,
+    alternateScreen: options.alternateScreen !== false,
   };
   logger.info('tui.home', 'home opened');
   const instance = render(
@@ -59,6 +64,7 @@ export async function run(options: HomeOptions): Promise<HomeResult> {
       ...(options.workflows === undefined ? {} : { workflows: options.workflows }),
       ...(options.pollMs === undefined ? {} : { pollMs: options.pollMs }),
       attached: options.attached === true,
+      clock: options.clock ?? (() => new Date()),
       ascii: options.ascii,
       color: options.color,
       ...(options.logger === undefined ? {} : { logger: options.logger }),

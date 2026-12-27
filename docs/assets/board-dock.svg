@@ -1,16 +1,78 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1380" height="229" viewBox="0 0 1380 229" role="img" aria-labelledby="t d">
+<svg xmlns="http://www.w3.org/2000/svg" width="1385" height="290" viewBox="0 0 1385 290" role="img" aria-labelledby="t d">
 <title id="t">The board docked beside the steps</title><desc id="d">On a terminal at least 160 columns wide the board is always shown on the right, beside the steps and the output.</desc>
-<rect width="1380" height="229" rx="8" fill="#14161c"/>
-<rect width="1380" height="28" rx="8" fill="#232733"/><rect y="20" width="1380" height="8" fill="#232733"/>
+<rect width="1385" height="290" rx="8" fill="#14161c"/>
+<rect width="1385" height="28" rx="8" fill="#232733"/><rect y="20" width="1385" height="8" fill="#232733"/>
 <circle cx="18" cy="14" r="5" fill="#ff5f56"/><circle cx="36" cy="14" r="5" fill="#ffbd2e"/><circle cx="54" cy="14" r="5" fill="#27c93f"/>
-<g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', monospace" font-size="14" fill="#d7dae0">
-<text x="18" y="56" xml:space="preserve">indaba board-handoff | ▶ running | 2 steps | elapsed 21s | cost no model calls</text>
-<text x="18" y="75" xml:space="preserve">▸ ✔ research  completed     │✔ research  completed                                                 │Board: notes between steps (3)</text>
-<text x="18" y="94" xml:space="preserve">  ▶ summary  running        │─ output ─────────────────────────────────────────────────────────────│Showing: everything</text>
-<text x="18" y="113" xml:space="preserve">                            │Reading README.md                                                     │#1  research  research  ▣ Result  Indaba runs workflows of …</text>
-<text x="18" y="132" xml:space="preserve">                            │The project is a workflow engine for AI agents.                       │#2  research  research  ■ Fact  22 or newer</text>
-<text x="18" y="151" xml:space="preserve">                            │                                                                      │#4  summary  summary  ? Question (pending)  Should the summ…</text>
-<text x="18" y="170" xml:space="preserve">                            │                                                                      │↑↓ move   Enter open   s step   t kind   r sender</text>
-<text x="18" y="189" xml:space="preserve">                            │                                                                      │x clear   f facts   d discarded   b close</text>
-<text x="18" y="208" xml:space="preserve">↑↓ select   tab pane   PgUp/PgDn scroll   f follow*   b board   ? help   q quit</text>
-</g></svg>
+<g font-family="'DejaVu Sans Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14">
+<text x="18.0" y="50" textLength="1087.5" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#5cc8d8">indaba board-handoff | ▶ running | 2 steps | started 2026-10-05 12:00 | elapsed 22s | run aaaaaaaa… | cost $0.00 (no model calls)</text>
+<text x="18.0" y="67" textLength="328.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold">╭─ ▶ Steps (2) ───────────────────────╮</text>
+<text x="346.8" y="67" textLength="25.3" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55">╭─ </text>
+<text x="372.1" y="67" textLength="126.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0">Detail: summary</text>
+<text x="498.5" y="67" textLength="387.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55"> ─────────────────────────────────────────╮╭─ </text>
+<text x="886.3" y="67" textLength="42.1" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0">Board</text>
+<text x="928.4" y="67" textLength="438.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55"> ──────────────────────────────────────────────────╮</text>
+<text x="18.0" y="84" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold">│ </text>
+<text x="34.9" y="84" textLength="185.5" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#5fd38d">  √ research completed</text>
+<text x="329.9" y="84" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold"> │</text>
+<text x="346.8" y="84" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55">│ </text>
+<text x="363.6" y="84" textLength="185.5" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#5cc8d8">▶ summary  running  9s</text>
+<text x="844.1" y="84" textLength="33.7" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55"> ││ </text>
+<text x="877.9" y="84" textLength="252.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0">Board: notes between steps (3)</text>
+<text x="1349.9" y="84" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55"> │</text>
+<text x="18.0" y="101" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold">│ </text>
+<rect x="34.9" y="88" width="244.5" height="17" fill="#5cc8d8"/>
+<text x="34.9" y="101" textLength="244.5" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#14161c">▸ ▶ summary  running       9s</text>
+<text x="329.9" y="101" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold"> │</text>
+<text x="346.8" y="101" textLength="691.3" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55">│ ─ output ──────────────────────────────────────────────── ││ Showing: everything</text>
+<text x="1349.9" y="101" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55"> │</text>
+<text x="18.0" y="118" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold">│ </text>
+<text x="329.9" y="118" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold"> │</text>
+<text x="346.8" y="118" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55">│ </text>
+<text x="363.6" y="118" textLength="480.5" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0">Reading README.md                                        </text>
+<text x="844.1" y="118" textLength="33.7" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55"> ││ </text>
+<text x="877.9" y="118" textLength="472.1" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0">#1  research  research  □ Result  Indaba runs workflows…</text>
+<text x="1349.9" y="118" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55"> │</text>
+<text x="18.0" y="135" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold">│ </text>
+<text x="329.9" y="135" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold"> │</text>
+<text x="346.8" y="135" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55">│ </text>
+<text x="363.6" y="135" textLength="480.5" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0">The project is a workflow engine for AI agents.          </text>
+<text x="844.1" y="135" textLength="33.7" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55"> ││ </text>
+<text x="877.9" y="135" textLength="472.1" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0">#2  research  research  ■ Fact  22 or newer             </text>
+<text x="1349.9" y="135" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55"> │</text>
+<text x="18.0" y="152" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold">│ </text>
+<text x="329.9" y="152" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold"> │</text>
+<text x="346.8" y="152" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55">│ </text>
+<text x="844.1" y="152" textLength="33.7" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55"> ││ </text>
+<rect x="877.9" y="139" width="472.1" height="17" fill="#5cc8d8"/>
+<text x="877.9" y="152" textLength="472.1" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#14161c">#4  summary  summary  ? Question (pending)  Should the …</text>
+<text x="1349.9" y="152" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55"> │</text>
+<text x="18.0" y="169" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold">│ </text>
+<text x="329.9" y="169" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold"> │</text>
+<text x="346.8" y="169" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55">│ </text>
+<text x="844.1" y="169" textLength="33.7" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55"> ││ </text>
+<text x="1349.9" y="169" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55"> │</text>
+<text x="18.0" y="186" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold">│ </text>
+<text x="329.9" y="186" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold"> │</text>
+<text x="346.8" y="186" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55">│ </text>
+<text x="844.1" y="186" textLength="33.7" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55"> ││ </text>
+<text x="1349.9" y="186" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55"> │</text>
+<text x="18.0" y="203" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold">│ </text>
+<text x="329.9" y="203" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold"> │</text>
+<text x="346.8" y="203" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55">│ </text>
+<text x="844.1" y="203" textLength="33.7" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55"> ││ </text>
+<text x="1349.9" y="203" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55"> │</text>
+<text x="18.0" y="220" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold">│ </text>
+<text x="329.9" y="220" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold"> │</text>
+<text x="346.8" y="220" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55">│ </text>
+<text x="844.1" y="220" textLength="446.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55"> ││ ↑↓ move   Enter open   s step   t kind   r sender</text>
+<text x="1349.9" y="220" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55"> │</text>
+<text x="18.0" y="237" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold">│ </text>
+<text x="329.9" y="237" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold"> │</text>
+<text x="346.8" y="237" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55">│ </text>
+<text x="844.1" y="237" textLength="379.3" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55"> ││ x clear   f facts   d discarded   b close</text>
+<text x="1349.9" y="237" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55"> │</text>
+<text x="18.0" y="254" textLength="328.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold">╰─────────────────────────────────────╯</text>
+<text x="346.8" y="254" textLength="1020.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55">╰───────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────╯</text>
+<text x="18.0" y="271" textLength="1340.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55">▶ Steps  Tab Detail  ↑↓ choose a step  [ ] running steps  b board  c cost  / search  m source                                                    ? help  q quit</text>
+</g>
+</svg>

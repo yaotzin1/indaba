@@ -51,14 +51,18 @@ export type { Layout } from './layout.js';
 export {
   clip,
   computeLayout,
+  DASHBOARD_PROPORTIONS,
   DOCK_COLUMNS,
   fit,
+  HOME_PROPORTIONS,
   MIN_COLUMNS,
   MIN_ROWS,
   PANE_ROWS,
   paneRowsFor,
   SPLIT_COLUMNS,
+  STRIP_MIN_ROWS,
   TITLE_MIN_ROWS,
+  WORKFLOW_PROPORTIONS,
 } from './layout.js';
 export type { PaneSpec, Panes, PanesInput } from './panes.js';
 export { paneBlockRows, panesFor, runningIds, stepCost, TAIL_ROWS } from './panes.js';
@@ -140,6 +144,10 @@ export interface WatchOptions {
    * nothing is logged. It logs nothing at `warn`: that level is also printed on standard error, over the screen.
    */
   readonly logger?: Logger;
+  /** Draw on the terminal's alternate screen, so the scrollback is left as it was. Default true. */
+  readonly alternateScreen?: boolean;
+  /** The time, for the durations of a live run. Default: the system clock. A replay takes none. */
+  readonly clock?: () => Date;
 }
 
 export interface WatchResult {
@@ -193,6 +201,8 @@ export async function watch(options: WatchOptions): Promise<WatchResult> {
       source,
       board,
       attached: options.attached,
+      ...(options.replay ? {} : { clock: options.clock ?? (() => new Date()) }),
+      ...(options.alternateScreen === undefined ? {} : { alternateScreen: options.alternateScreen }),
       ascii: options.ascii,
       color: options.color,
       stdout: options.stdout,

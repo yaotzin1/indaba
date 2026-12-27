@@ -157,13 +157,13 @@ describe('the titles of the areas (AC-01, AC-06, AC-07)', () => {
     expect(home.detailRows).toBe(28);
   });
 
-  it('takes one row for the title of each area from 12 rows up, and none below', () => {
+  it('frames and titles each area from 12 rows up, and none below', () => {
     const plain = computeLayout(100, 11);
     const titled = computeLayout(100, 12);
     expect(titled.titleRows).toBe(1);
-    // one row taller, one row less each for its title: the lists keep the same height
-    expect(titled.listRows).toBe(plain.listRows);
-    expect(titled.detailRows).toBe(plain.detailRows);
+    // one row taller, and two rows less for the borders, the upper one of which holds the title
+    expect(titled.listRows).toBe(plain.listRows - 1);
+    expect(titled.detailRows).toBe(plain.detailRows - 1);
   });
 });
 
@@ -174,7 +174,7 @@ describe('the bottom line names the area and the next stop (AC-04, AC-05)', () =
     buildScreen(run, ui, layout, options, board ? withBoard : undefined).footer.text;
 
   it('names the focused area, the key to the next one, and what the arrows do there', () => {
-    expect(footer(initialUi())).toMatch(/^▶ Steps {3}Tab Detail {3}↑↓ choose a step/);
+    expect(footer(initialUi())).toMatch(/^▶ Steps {2}Tab Detail {2}↑↓ choose a step/);
     expect(footer(from({ focus: 'detail' }))).toMatch(/^▶ Detail .*Tab Board/);
     expect(footer(from({ focus: 'board', board: true }))).toMatch(/^▶ Board .*Tab Steps/);
   });

@@ -12,7 +12,9 @@ import type {
   RegistryScanResponse,
 } from '@indaba/engine';
 import { plain } from './run-flow.js';
+import { cycle } from './text.js';
 import type { KeyName } from './ui-state.js';
+import { passes, valuesOf, WORKFLOW_STATES, type WorkflowStateFilter } from './workflow-filter.js';
 
 /**
  * What the terminal application needs of the registry's control (specs/tui-workflows). Declared here, from wire types the
@@ -55,11 +57,27 @@ export const MAX_MANAGE_FILTER = 40;
 /** The name of a copied file: no folders, no extension. */
 export const COPY_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
 
+/** The most entries one bulk edit changes. */
+export const MAX_BULK = 50;
+
+export interface BulkItem {
+  readonly id: string;
+  readonly request: RegistryAnnotateRequest;
+}
+
+/** How a bulk edit went: what was saved, what was not, and the first reason. */
+export interface BulkResult {
+  readonly done: number;
+  readonly failed: number;
+  readonly why?: string | undefined;
+}
+
 /** What the component must do once for a state: the state is pure, the doing is not. */
 export type ManageEffect =
   | { readonly type: 'list' }
   | { readonly type: 'scan' }
   | { readonly type: 'annotate'; readonly id: string; readonly request: RegistryAnnotateRequest }
+  | { readonly type: 'bulk'; readonly items: readonly BulkItem[] }
   | { readonly type: 'copy'; readonly id: string; readonly request: RegistryCopyRequest }
   | { readonly type: 'remove'; readonly id: string }
   | { readonly type: 'resolveRoot'; readonly request: RegistryResolveRootRequest }
@@ -85,6 +103,19 @@ export interface ManageList extends Base {
   readonly editing: boolean;
   readonly showHidden: boolean;
   readonly selected: number;
+  readonly stateFilter: WorkflowStateFilter;
+  readonly project: string | undefined;
+  readonly tag: string | undefined;
+  /** Ids chosen for a bulk edit: visible entries only, at most {@link MAX_BULK}. */
+  readonly checked: readonly string[];
+}
+/** The project to assign, or the tags to add, being typed for the checked entries. */
+export interface ManageBulkEdit extends Base {
+  readonly kind: 'bulkEdit';
+  readonly field: 'project' | 'tags';
+  readonly text: string;
+  readonly problem: string | undefined;
+  readonly back: ManageList;
 }
 export interface ManageEdit extends Base {
   readonly kind: 'edit';
@@ -131,7 +162,7 @@ export interface ManageRemoveAsk extends Base {
 /** A call is in flight; the screen waits for its answer and the keys do nothing. */
 export interface ManageBusy extends Base {
   readonly kind: 'busy';
-  readonly action: 'annotate' | 'copy' | 'remove' | 'resolveRoot' | 'addRoot' | 'scan';
+  readonly action: 'annotate' | 'bulk' | 'copy' | 'remove' | 'resolveRoot' | 'addRoot' | 'scan';
   readonly words: string;
   readonly back: ManageList;
 }
@@ -139,6 +170,7 @@ export interface ManageBusy extends Base {
 export type ManageState =
   | ManageList
   | ManageEdit
+  | ManageBulkEdit
   | ManageCopyTo
   | ManageCopied
   | ManageAddPath
@@ -151,6 +183,7 @@ export type ManageEvent =
   | { readonly listed: RegistryListResponse }
   | { readonly scanned: RegistryScanResponse }
   | { readonly annotated: RegistryEntryView }
+  | { readonly bulked: BulkResult }
   | { readonly copied: RegistryCopyResponse }
   | { readonly removed: true }
   | { readonly resolved: RegistryResolveRootResponse }
@@ -161,6 +194,8 @@ export type ManageEvent =
 export interface ManageStep {
   /** The next state; undefined closes the screen and gives Home back. */
   readonly state: ManageState | undefined;
+  /** A valid workflow the person asked to start. */
+  readonly start?: { readonly id: string; readonly name: string };
 }
 
 export function openManage(): ManageList {
@@ -176,6 +211,10 @@ export function openManage(): ManageList {
     editing: false,
     showHidden: false,
     selected: 0,
+    stateFilter: 'all',
+    project: undefined,
+    tag: undefined,
+    checked: [],
     seq: 1,
     effect: { type: 'list' },
   };
@@ -186,18 +225,33 @@ export function isManageBusy(state: ManageState | undefined): boolean {
   return state?.kind === 'busy';
 }
 
-/** The entries the list shows: hidden ones only when asked, and those that match the filter. */
+/** The entries the list shows: hidden ones only when asked, and those that pass every filter and the search. */
 export function visibleRegistryEntries(state: ManageList): readonly RegistryEntryView[] {
-  const needle = state.filter.toLowerCase();
-  return state.entries.filter((entry) => {
-    if (entry.hidden && !state.showHidden) {
-      return false;
-    }
-    if (needle === '') {
-      return true;
-    }
-    return [entry.name, entry.project, entry.path, ...entry.tags].join('\n').toLowerCase().includes(needle);
-  });
+  return state.entries.filter((entry) =>
+    passes(
+      {
+        name: entry.name,
+        project: entry.project,
+        path: entry.path,
+        tags: entry.tags,
+        hidden: entry.hidden,
+        broken: entry.validation.state !== 'valid',
+      },
+      {
+        state: state.stateFilter,
+        project: state.project,
+        tag: state.tag,
+        search: state.filter,
+        showHidden: state.showHidden,
+      },
+    ),
+  );
+}
+
+/** A change of filter keeps the checked rows that are still visible and drops the others. */
+function refiltered(state: ManageList): ManageList {
+  const visible = new Set(visibleRegistryEntries(state).map((entry) => entry.id));
+  return { ...state, selected: 0, checked: state.checked.filter((id) => visible.has(id)) };
 }
 
 const clampIndex = (value: number, count: number): number =>
@@ -274,7 +328,7 @@ function pressInList(state: ManageList, press: KeyName): ManageStep {
       return { state: { ...state, editing: false } };
     }
     const filter = typed(state.filter, press, MAX_MANAGE_FILTER);
-    return { state: filter === state.filter ? state : { ...state, filter, selected: 0 } };
+    return { state: filter === state.filter ? state : refiltered({ ...state, filter }) };
   }
   const shown = visibleRegistryEntries(state);
   const chosen = shown[clampIndex(state.selected, shown.length)];
@@ -299,7 +353,18 @@ function pressInList(state: ManageList, press: KeyName): ManageStep {
     return { state: { ...quiet, editing: true } };
   }
   if (char === 'h') {
-    return { state: { ...quiet, showHidden: !state.showHidden, selected: 0 } };
+    return { state: refiltered({ ...quiet, showHidden: !state.showHidden }) };
+  }
+  if (char === 'f') {
+    return { state: refiltered({ ...quiet, stateFilter: cycle(WORKFLOW_STATES, state.stateFilter) }) };
+  }
+  if (char === 'p') {
+    const projects = [undefined, ...valuesOf(state.entries.map((e) => e.project))];
+    return { state: refiltered({ ...quiet, project: cycle(projects, state.project) }) };
+  }
+  if (char === 't') {
+    const tags = [undefined, ...valuesOf(state.entries.flatMap((e) => e.tags))];
+    return { state: refiltered({ ...quiet, tag: cycle(tags, state.tag) }) };
   }
   if (state.loading) {
     return { state: quiet };
@@ -315,8 +380,32 @@ function pressInList(state: ManageList, press: KeyName): ManageStep {
       state: resting<ManageAddPath>(state, { kind: 'addPath', path: '', problem: undefined, back: quiet }),
     };
   }
+  if (state.checked.length > 0 && (char === 'P' || char === 'T')) {
+    return {
+      state: resting<ManageBulkEdit>(state, {
+        kind: 'bulkEdit',
+        field: char === 'P' ? 'project' : 'tags',
+        text: '',
+        problem: undefined,
+        back: quiet,
+      }),
+    };
+  }
+  if (state.checked.length > 0 && char === 'X') {
+    const items = state.checked.map((id) => ({ id, request: { hidden: true } }));
+    return { state: busy(state, quiet, 'bulk', 'hiding them...', { type: 'bulk', items }) };
+  }
   if (chosen === undefined) {
     return { state: quiet };
+  }
+  if (char === ' ') {
+    return { state: toggled(quiet, chosen) };
+  }
+  if (press === 'enter' || char === 'n') {
+    if (chosen.validation.state !== 'valid' || chosen.hidden) {
+      return { state: { ...quiet, notice: 'Only a valid workflow that is not hidden can be started' } };
+    }
+    return { state: quiet, start: { id: chosen.id, name: chosen.name } };
   }
   const missing = chosen.validation.state === 'missing';
   if (char === 'd') {
@@ -365,6 +454,58 @@ function pressInList(state: ManageList, press: KeyName): ManageStep {
     };
   }
   return { state: quiet };
+}
+
+function toggled(state: ManageList, entry: RegistryEntryView): ManageList {
+  if (state.checked.includes(entry.id)) {
+    return { ...state, checked: state.checked.filter((id) => id !== entry.id) };
+  }
+  if (entry.validation.state === 'missing') {
+    return { ...state, notice: MISSING };
+  }
+  return state.checked.length >= MAX_BULK
+    ? { ...state, notice: `At most ${MAX_BULK} entries can be changed at once` }
+    : { ...state, checked: [...state.checked, entry.id] };
+}
+
+function saveBulk(state: ManageBulkEdit): ManageStep {
+  const problem = (message: string): ManageStep => ({ state: { ...state, problem: message } });
+  const { checked, entries } = state.back;
+  let items: BulkItem[];
+  if (state.field === 'project') {
+    const project = state.text.trim();
+    if (project === '') {
+      return problem('Type the project first.');
+    }
+    if (Array.from(project).length > MAX_ENTRY_TEXT) {
+      return problem(`The project is longer than ${MAX_ENTRY_TEXT} characters.`);
+    }
+    items = checked.map((id) => ({ id, request: { project } }));
+  } else {
+    const tags = tagsOf(state.text);
+    if (!tags.ok) {
+      return problem(tags.message);
+    }
+    if (tags.value.length === 0) {
+      return problem('Type at least one tag.');
+    }
+    items = checked.map((id) => {
+      const before = entries.find((entry) => entry.id === id)?.tags ?? [];
+      return { id, request: { tags: [...new Set([...before, ...tags.value])] } };
+    });
+  }
+  return { state: busy(state, state.back, 'bulk', 'saving...', { type: 'bulk', items }) };
+}
+
+function pressInBulkEdit(state: ManageBulkEdit, press: KeyName): ManageStep {
+  if (press === 'escape') {
+    return { state: state.back };
+  }
+  if (press === 'enter') {
+    return saveBulk(state);
+  }
+  const text = typed(state.text, press, state.field === 'tags' ? MAX_TAGS * (MAX_TAG_LENGTH + 2) : 140);
+  return { state: text === state.text ? state : { ...state, text, problem: undefined } };
 }
 
 type Parsed<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly message: string };
@@ -550,7 +691,31 @@ function answered(state: ManageBusy, event: ManageEvent): ManageStep {
   }
   switch (state.action) {
     case 'annotate':
-      return 'annotated' in event ? after(state, `Saved ${plain(event.annotated.name, 60)}`) : { state };
+      if (!('annotated' in event)) {
+        return { state };
+      }
+      // the saved entry is shown at once, so a row that was just hidden is not left on screen while the list reloads
+      return {
+        state: reload(
+          state,
+          {
+            ...state.back,
+            entries: state.back.entries.map((e) => (e.id === event.annotated.id ? event.annotated : e)),
+          },
+          `Saved ${plain(event.annotated.name, 60)}`,
+        ),
+      };
+    case 'bulk': {
+      if (!('bulked' in event)) {
+        return { state };
+      }
+      const { done, failed, why } = event.bulked;
+      const notice =
+        failed === 0
+          ? `Changed ${done}`
+          : `Changed ${done}, ${failed} failed${why === undefined ? '' : `: ${plain(why, 100)}`}`;
+      return { state: reload(state, { ...state.back, checked: [] }, notice) };
+    }
     case 'remove':
       return 'removed' in event ? after(state, 'Taken off the list; the file is untouched') : { state };
     case 'scan':
@@ -614,7 +779,9 @@ export function reduceManage(state: ManageState, event: ManageEvent): ManageStep
   switch (state.kind) {
     case 'list': {
       if ('listed' in event) {
-        const shown = visibleRegistryEntries({ ...state, entries: event.listed.entries });
+        const next = { ...state, entries: event.listed.entries };
+        const shown = visibleRegistryEntries(next);
+        const visible = new Set(shown.map((entry) => entry.id));
         return {
           state: {
             ...state,
@@ -624,6 +791,7 @@ export function reduceManage(state: ManageState, event: ManageEvent): ManageStep
             truncated: event.listed.truncated,
             error: undefined,
             selected: clampIndex(state.selected, shown.length),
+            checked: state.checked.filter((id) => visible.has(id)),
             effect: undefined,
           },
         };
@@ -636,6 +804,8 @@ export function reduceManage(state: ManageState, event: ManageEvent): ManageStep
     }
     case 'edit':
       return 'press' in event ? pressInEdit(state, event.press) : { state };
+    case 'bulkEdit':
+      return 'press' in event ? pressInBulkEdit(state, event.press) : { state };
     case 'copyTo':
       return 'press' in event ? pressInCopyTo(state, event.press) : { state };
     case 'copied':

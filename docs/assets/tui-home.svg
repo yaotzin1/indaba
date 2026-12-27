@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1132" height="392" viewBox="0 0 1132 392" role="img" aria-labelledby="t d">
+<title id="t">Home: the runs of a project</title><desc id="d">A strip with active runs, attention, success rate and cost of seven days, the runs on the left and the selected run on the right. The runs are invented.</desc>
+<rect width="1132" height="392" rx="8" fill="#14161c"/>
+<rect width="1132" height="28" rx="8" fill="#232733"/><rect y="20" width="1132" height="8" fill="#232733"/>
+<circle cx="18" cy="14" r="5" fill="#ff5f56"/><circle cx="36" cy="14" r="5" fill="#ffbd2e"/><circle cx="54" cy="14" r="5" fill="#27c93f"/>
+<g font-family="'DejaVu Sans Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14">
+<text x="18.0" y="50" textLength="143.3" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0">Indaba - runs (5)</text>
+<text x="18.0" y="67" textLength="725.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0">Active runs 1 │ Needs attention 1 │ 7d success rate 50% │ 7d total cost at least $3.05</text>
+<text x="18.0" y="84" textLength="623.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold">╭─ ▶ Runs (5) ───────────────────────────────────────────────────────────╮</text>
+<text x="641.8" y="84" textLength="25.3" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55">╭─ </text>
+<text x="667.1" y="84" textLength="25.3" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0">Run</text>
+<text x="692.4" y="84" textLength="421.5" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55"> ────────────────────────────────────────────────╮</text>
+<text x="18.0" y="101" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold">│ </text>
+<text x="34.9" y="101" textLength="590.1" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#5cc8d8">  ● running    nightly-review @cri…    2m30s                     $0.21</text>
+<text x="625.0" y="101" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold"> │</text>
+<text x="641.8" y="101" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55">│ </text>
+<text x="658.7" y="101" textLength="92.7" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#5fd38d">√ completed</text>
+<text x="1097.0" y="101" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55"> │</text>
+<text x="18.0" y="118" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold">│ </text>
+<rect x="34.9" y="105" width="590.1" height="17" fill="#5fd38d"/>
+<text x="34.9" y="118" textLength="590.1" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#14161c">▸ √ completed  release-notes           4m12s  at least $0.53 (partial)</text>
+<text x="625.0" y="118" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold"> │</text>
+<text x="641.8" y="118" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55">│ </text>
+<text x="658.7" y="118" textLength="438.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0">run      b81c02aa94f1                               </text>
+<text x="1097.0" y="118" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55"> │</text>
+<text x="18.0" y="135" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold">│ </text>
+<text x="34.9" y="135" textLength="590.1" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0">  ▲ escalated  fix-and-verify @ver…   18m40s                     $1.84</text>
+<text x="625.0" y="135" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold"> │</text>
+<text x="641.8" y="135" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55">│ </text>
+<text x="658.7" y="135" textLength="438.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0">workflow release-notes                              </text>
+<text x="1097.0" y="135" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55"> │</text>
+<text x="18.0" y="152" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold">│ </text>
+<text x="34.9" y="152" textLength="590.1" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#ff6b6b">  × failed     release-notes @publ…    1m05s                   unknown</text>
+<text x="625.0" y="152" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold"> │</text>
+<text x="641.8" y="152" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55">│ </text>
+<text x="658.7" y="152" textLength="438.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0">started  2026-12-26 09:00                           </text>
+<text x="1097.0" y="152" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55"> │</text>
+<text x="18.0" y="169" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold">│ </text>
+<text x="34.9" y="169" textLength="590.1" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#5fd38d">  √ completed  nightly-review          7m31s                     $0.47</text>
+<text x="625.0" y="169" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold"> │</text>
+<text x="641.8" y="169" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55">│ </text>
+<text x="658.7" y="169" textLength="438.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0">duration 4m12s                                      </text>
+<text x="1097.0" y="169" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55"> │</text>
+<text x="18.0" y="186" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold">│ </text>
+<text x="625.0" y="186" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold"> │</text>
+<text x="641.8" y="186" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55">│ </text>
+<text x="658.7" y="186" textLength="438.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0">cost     at least $0.53 (partial)                   </text>
+<text x="1097.0" y="186" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55"> │</text>
+<text x="18.0" y="203" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold">│ </text>
+<text x="625.0" y="203" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold"> │</text>
+<text x="641.8" y="203" textLength="354.1" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55">│          2 of 9 model calls had no price</text>
+<text x="1097.0" y="203" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55"> │</text>
+<text x="18.0" y="220" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold">│ </text>
+<text x="625.0" y="220" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold"> │</text>
+<text x="641.8" y="220" textLength="101.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55">│ calls    9</text>
+<text x="1097.0" y="220" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55"> │</text>
+<text x="18.0" y="237" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold">│ </text>
+<text x="625.0" y="237" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold"> │</text>
+<text x="641.8" y="237" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55">│ </text>
+<text x="1097.0" y="237" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55"> │</text>
+<text x="18.0" y="254" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold">│ </text>
+<text x="625.0" y="254" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold"> │</text>
+<text x="641.8" y="254" textLength="168.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55">│ Enter open the run</text>
+<text x="1097.0" y="254" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55"> │</text>
+<text x="18.0" y="271" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold">│ </text>
+<text x="625.0" y="271" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold"> │</text>
+<text x="641.8" y="271" textLength="396.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55">│ R run again (earlier inputs are not replayed)</text>
+<text x="1097.0" y="271" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55"> │</text>
+<text x="18.0" y="288" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold">│ </text>
+<text x="625.0" y="288" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold"> │</text>
+<text x="641.8" y="288" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55">│ </text>
+<text x="1097.0" y="288" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55"> │</text>
+<text x="18.0" y="305" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold">│ </text>
+<text x="625.0" y="305" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold"> │</text>
+<text x="641.8" y="305" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55">│ </text>
+<text x="1097.0" y="305" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55"> │</text>
+<text x="18.0" y="322" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold">│ </text>
+<text x="625.0" y="322" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold"> │</text>
+<text x="641.8" y="322" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55">│ </text>
+<text x="1097.0" y="322" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55"> │</text>
+<text x="18.0" y="339" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold">│ </text>
+<text x="625.0" y="339" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold"> │</text>
+<text x="641.8" y="339" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55">│ </text>
+<text x="1097.0" y="339" textLength="16.9" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55"> │</text>
+<text x="18.0" y="356" textLength="623.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d49bf0" font-weight="bold">╰────────────────────────────────────────────────────────────────────────╯</text>
+<text x="641.8" y="356" textLength="472.1" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55">╰──────────────────────────────────────────────────────╯</text>
+<text x="18.0" y="373" textLength="1087.5" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d7dae0" opacity="0.55">j k move  Enter open  n new  s stop  / find  f state  v workflow  w flows  R again  r reload                       ? help  q quit</text>
+</g>
+</svg>

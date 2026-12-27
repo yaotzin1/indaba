@@ -1,7 +1,10 @@
 import { describeAttention, type ReadinessItemView, type WorkflowSummary } from '@indaba/engine';
 import { clip, type Layout } from './layout.js';
 import { type FlowState, isOpen, openItems, type Picking, plain, visibleWorkflows } from './run-flow.js';
-import { type Row, type Screen, type Tone, tooSmallRows } from './screen.js';
+import { asciiScreen, focusTitle, type Row, type Screen, type Tone, tooSmallRows } from './screen.js';
+import { keyBar } from './text.js';
+import { filterSummary } from './workflow-filter.js';
+import { entryRows } from './workflow-rows.js';
 
 export interface FlowScreenOptions {
   readonly ascii: boolean;
@@ -29,16 +32,26 @@ export function isDialog(state: FlowState): boolean {
   return state.kind !== 'picking';
 }
 
-function workflowLine(w: WorkflowSummary, width: number, ascii: boolean): string {
-  const mark = w.valid ? ' ' : ascii ? 'x' : '✗';
-  const head = `${safe(w.project, ascii, 30)} / ${safe(w.name, ascii, 60)}`;
-  return clip(`${mark} ${w.valid ? head : `${head} (not valid)`}`, width, ascii);
-}
-
 function pickerRows(state: Picking, layout: Layout, ascii: boolean): { list: Row[]; detail: Row[] } {
   const shown = visibleWorkflows(state);
-  const width = layout.mode === 'split' ? layout.listWidth : layout.columns;
+  const width = layout.listWidth;
   const rows: Row[] = [];
+  const filters = filterSummary(
+    {
+      state: state.stateFilter,
+      project: state.project,
+      tag: state.tag,
+      search: state.filter,
+      showHidden: state.showHidden,
+    },
+    (text) => safe(text, ascii, 30),
+  );
+  if (state.truncated) {
+    rows.push(row(clip('! List may be incomplete: the scan hit its limit.', width, ascii), 'warn'));
+  }
+  if (filters !== '') {
+    rows.push(row(clip(`Showing: ${filters}`, width, ascii), 'accent'));
+  }
   if (state.editing || state.filter !== '') {
     rows.push(
       row(
@@ -57,19 +70,23 @@ function pickerRows(state: Picking, layout: Layout, ascii: boolean): { list: Row
       row(state.workflows.length === 0 ? 'no workflows found in this project' : 'nothing matches', 'dim'),
     );
   }
-  const height = Math.max(
-    1,
-    (layout.mode === 'split' ? layout.listRows : layout.listRows + layout.detailRows) - rows.length,
+  const height = Math.max(1, layout.listRows - rows.length);
+  rows.push(
+    ...entryRows(
+      shown.map((w) => ({
+        project: safe(w.project, ascii, 30),
+        name: safe(w.name, ascii, 60),
+        path: safe(w.path, ascii, 200),
+        tags: (w.tags ?? []).map((t) => safe(t, ascii, 30)),
+        state: w.valid ? (w.hidden === true ? 'hidden' : '') : 'not valid',
+        tone: w.valid ? 'normal' : 'bad',
+      })),
+      state.selected,
+      width,
+      height,
+      ascii,
+    ),
   );
-  const start = Math.max(0, Math.min(state.selected - Math.floor(height / 2), shown.length - height));
-  shown.slice(start, start + height).forEach((w, index) => {
-    rows.push(
-      row(workflowLine(w, width, ascii), w.valid ? 'normal' : 'bad', start + index === state.selected),
-    );
-  });
-  if (state.truncated) {
-    rows.push(row('the list may be incomplete', 'warn'));
-  }
   const chosen = shown[state.selected];
   const detail: Row[] =
     layout.mode !== 'split' || chosen === undefined
@@ -96,7 +113,7 @@ function pickerRows(state: Picking, layout: Layout, ascii: boolean): { list: Row
                 .slice(0, 5)
                 .map((p) => row(clip(`- ${safe(p, ascii, 160)}`, layout.detailWidth, ascii), 'bad'))),
         ];
-  return { list: rows, detail };
+  return { list: rows.slice(0, layout.listRows), detail: detail.slice(0, layout.detailRows) };
 }
 
 export function lines(
@@ -203,12 +220,29 @@ function readinessRows(
 }
 
 export function buildFlowScreen(state: FlowState, layout: Layout, options: FlowScreenOptions): Screen {
+  const screen = flowScreen(state, layout, options);
+  return options.ascii ? asciiScreen(screen) : screen;
+}
+
+function flowScreen(state: FlowState, layout: Layout, options: FlowScreenOptions): Screen {
   const { ascii } = options;
   if (layout.mode === 'too-small') {
     return { ...NONE, header: row('Indaba', 'accent'), detail: tooSmallRows(layout) };
   }
-  const width = layout.columns;
+  const width = state.kind === 'picking' ? layout.columns : layout.dialogWidth;
   switch (state.kind) {
+    case 'again':
+      return lines(
+        `Run ${safe(state.name, ascii, 60)} again?`,
+        'warn',
+        [
+          row('The workflow starts again with its usual checks and confirmations.'),
+          row('The inputs of earlier runs are not replayed.', 'dim'),
+        ],
+        'y start it   n cancel',
+        width,
+        ascii,
+      );
     case 'picking': {
       const { list, detail } = pickerRows(state, layout, ascii);
       return {
@@ -220,13 +254,40 @@ export function buildFlowScreen(state: FlowState, layout: Layout, options: FlowS
           clip(
             state.editing
               ? 'type to filter   Enter or Esc done   Backspace delete'
-              : 'j k move   Enter start   / filter   h hidden   r reload   Esc back',
-            width,
+              : keyBar(
+                  [
+                    'j k move',
+                    'Enter start',
+                    '/ filter',
+                    'f state',
+                    'p project',
+                    't tag',
+                    'h hidden',
+                    'r reload',
+                  ],
+                  'Esc back',
+                  width - 1,
+                ),
+            width - 1,
             ascii,
           ),
           'dim',
         ),
         outputLines: 0,
+        ...(layout.titleRows > 0
+          ? {
+              titles: {
+                list: focusTitle(
+                  `Workflows (${visibleWorkflows(state).length})`,
+                  true,
+                  layout.listWidth,
+                  ascii,
+                ),
+                detail: focusTitle('Details', false, layout.detailWidth, ascii),
+                dock: row(''),
+              },
+            }
+          : {}),
       };
     }
     case 'checking':

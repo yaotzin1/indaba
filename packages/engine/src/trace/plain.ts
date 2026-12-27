@@ -29,16 +29,16 @@ const LOOK: Readonly<Record<string, Look>> = {
   PENDING: { glyph: '·', ascii: '.', word: 'pending', color: 90 },
   RUNNING: { glyph: '▶', ascii: '>', word: 'running', color: 36 },
   VALIDATING: { glyph: '◆', ascii: '?', word: 'validating', color: 33 },
-  COMPLETED: { glyph: '✔', ascii: '+', word: 'completed', color: 32 },
-  FAILED: { glyph: '✖', ascii: 'x', word: 'failed', color: 31 },
+  COMPLETED: { glyph: '√', ascii: '+', word: 'completed', color: 32 },
+  FAILED: { glyph: '×', ascii: 'x', word: 'failed', color: 31 },
   ESCALATED: { glyph: '▲', ascii: '!', word: 'escalated', color: 35 },
   CANCELLED: { glyph: '■', ascii: '-', word: 'cancelled', color: 33 },
 };
 
 const RUN_LOOK: Readonly<Record<RunStatus, Look>> = {
   running: { glyph: '▶', ascii: '>', word: 'running', color: 36 },
-  completed: { glyph: '✔', ascii: '+', word: 'completed', color: 32 },
-  failed: { glyph: '✖', ascii: 'x', word: 'failed', color: 31 },
+  completed: { glyph: '√', ascii: '+', word: 'completed', color: 32 },
+  failed: { glyph: '×', ascii: 'x', word: 'failed', color: 31 },
   escalated: { glyph: '▲', ascii: '!', word: 'escalated', color: 35 },
   cancelled: { glyph: '■', ascii: '-', word: 'cancelled', color: 33 },
   unknown: { glyph: '?', ascii: '?', word: 'ended without a final state', color: 33 },

@@ -155,7 +155,7 @@ describe('boardRows', () => {
       'Step: build',
       'Attempt: 1',
       'Sender: build',
-      'Kind: ▣ Result',
+      'Kind: □ Result',
       `Time: ${AT}`,
       'State: pending',
     ]) {
