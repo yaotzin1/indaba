@@ -580,7 +580,9 @@ every entry as it is made: see [Extending](extending.md#events-you-can-listen-to
 ### One file from a model without tools: `write_file`
 
 A step with `write_file` sends the prompt of a task packet to a model that gets no tools, reads the reply as the new
-content of one file, and writes it. It suits small models, which often fail at tool calls.
+content of one file, and writes it. It works with any model, strong or cheap: the model reads only the packet, which
+keeps the call small, and it cannot touch anything else. It also serves small models, which often fail at tool calls.
+Indaba Spec Kit compiles such packets, and any other tool can write them in the same format.
 
 ```yaml
   - id: "implement"
