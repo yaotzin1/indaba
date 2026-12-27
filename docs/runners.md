@@ -129,6 +129,9 @@ INDABA_OPENAI_COMPAT_LOCAL_MODEL=llama3
 makes a runner called `local`. Add `INDABA_OPENAI_COMPAT_LOCAL_KEY_ENV=MY_KEY_VARIABLE` when the server
 needs a key, and set `MY_KEY_VARIABLE` to it. A built-in runner's name cannot be reused.
 
+A call over `openrouter` records the amount OpenRouter says it charged. With your own provider key (BYOK) that figure is only
+OpenRouter's fee, so it is not recorded: the call is unpriced, or priced from the built-in table when the model is in it.
+
 ### ACP agents
 
 `acp` talks the Agent Client Protocol (version 1) to an agent program over its standard input and output,

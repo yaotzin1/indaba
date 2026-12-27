@@ -17,6 +17,11 @@ port". The PHP prototype that preceded them was never published.
 
 ### Changed
 
+- **Breaking: the cost a runner reports replaces the built-in price** (major, released as a minor below 1.0; track
+  `feature`). `indaba.cost.usd` used to hold the figure from the pricing table when the model was in it. The new span
+  attribute `indaba.cost.source` says `reported` or `pricing_table`, and is absent when the cost is unknown.
+- **Home says what it does not know.** A run whose calls have no price reads `unknown` instead of `$0.00+N unpriced`, and
+  a partly priced one reads `at least $X.XX (N unpriced)`.
 - **Breaking (0.x): the terminal app is redesigned** (`specs/tui-redesign`). Every screen now fills the terminal on its
   alternate screen, with framed panes from 12 rows up, so the scrollback is left as it was. `alternateScreen: false` on the
   options of `run`, `watch`, `runDashboard`, `editLoggingSettings` and `collectInputs` keeps the old place of drawing.
@@ -27,6 +32,8 @@ port". The PHP prototype that preceded them was never published.
 
 ### Added
 
+- **The `openrouter` runner reports what OpenRouter charged** (minor). A BYOK call stays unpriced, because OpenRouter's
+  `cost` is then only its fee. `OpenAiCompatibleRunnerOptions.reportsCost` is off for other servers.
 - Home: figures for active runs, runs needing attention and the last seven days; state and workflow filters and a search;
   step, duration, goal and the reason of a partial cost; `R` to run a workflow again.
 - Dashboard: one tab per attempt with the calls of that attempt, search and wrapping of output, the failure policy of a

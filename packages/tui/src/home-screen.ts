@@ -71,14 +71,21 @@ function durationText(run: RunSummary, now: Date | undefined): string {
   return formatDuration(durationMs(run, now));
 }
 
-/** The short cost of a run; `-` when it made no model call. Kept for callers of the package. */
+/** Cost as the run recorded it: a call with no price is never counted as free (specs/cost-source, AC-05). */
 export function costText(cost: RunSummary['cost']): string {
   if (cost.calls === 0) {
     return '-';
   }
-  const known = `$${cost.usd.toFixed(2)}`;
-  return cost.unknown === 0 ? known : `${known}+${cost.unknown} unpriced`;
+  const priced = `$${cost.usd.toFixed(2)}`;
+  if (cost.unknown === 0) {
+    return priced;
+  }
+  return cost.unknown >= cost.calls ? 'unknown' : `at least ${priced} (${cost.unknown} unpriced)`;
 }
+
+/** Home's long cost words: an unpriced call is counted (specs/cost-source, AC-05). */
+const homeCostText = (cost: RunSummary['cost']): string =>
+  cost.calls > 0 && cost.unknown > 0 ? costText(cost) : runCostText(cost);
 
 interface Columns {
   readonly name: number;
@@ -95,7 +102,7 @@ const GAP = 2;
 /** Each column's width, decided once for the window so a row is never cut twice. */
 function columnsFor(runs: readonly RunSummary[], width: number): Columns {
   const wide = width >= 70;
-  const costText = (run: RunSummary): string => (wide ? runCostText(run.cost) : shortCostText(run.cost));
+  const costText = (run: RunSummary): string => (wide ? homeCostText(run.cost) : shortCostText(run.cost));
   let cost = runs.reduce((most, run) => Math.max(most, costText(run).length), 1);
   let duration = 7;
   let started = wide ? 16 : 0;
@@ -169,7 +176,7 @@ function detailRows(run: RunSummary | undefined, width: number, options: HomeScr
     line(`workflow ${run.workflow === undefined ? '(unnamed)' : safe(run.workflow)}`),
     line(`started  ${startedText(run.startedAt)}`),
     line(`duration ${durationText(run, options.now)}`),
-    line(`cost     ${runCostText(run.cost)}`),
+    line(`cost     ${homeCostText(run.cost)}`),
     ...(reason === undefined ? [] : wrapWords(`         ${reason}`, width).map((text) => line(text, 'dim'))),
     line(`calls    ${run.cost.calls}`, 'dim'),
     row(''),
