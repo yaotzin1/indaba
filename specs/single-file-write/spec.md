@@ -1,6 +1,6 @@
 # Specification: a step that writes one file from a text-only model (`single-file-write`)
 
-> **Status**: Stages 1 and 2 are confirmed (2026-12-27). Stages 3 and 4 are written. No code exists.
+> **Status**: Stages 1 and 2 are confirmed (2026-12-27). Stages 3 and 4 are written. The analysis of stage 5 added AC-14, AC-15, C-05 and C-06.
 > **Stage entry**: 1
 > **Semver impact**: minor below 1.0 (provisional; see `api-surface.md`)
 > **Builds on**: [`context-selection`](../context-selection/spec.md), [`frozen-guard`](../frozen-guard/spec.md),
@@ -30,6 +30,9 @@ calls, and the person cannot tell whether the model or the agent caused a failur
 - [ ] AC-07 The file is written only when its hash still matches the packet, or when a new file still does not exist.
 - [ ] AC-08 The target is refused when it leaves the step's directory, is a symlink, is under `.isk/`, is listed in
   `.isk/ratchet.lock.json`, or is an existing file that a `frozen` guard of the step covers.
+- [ ] AC-14 A target with a `.git`, `.isk` or `.indaba` segment in any letter case, or with a segment that contains
+  `:` or ends with a dot or a space, is refused, whatever `fs.write` says.
+- [ ] AC-15 A `write_file` step makes no other model call: a parallel run asks it for no intent.
 - [ ] AC-09 The write is atomic, and a refused step leaves the file unchanged.
 - [ ] AC-10 When `on_failure` resets an earlier step, every `write_file` step that is reset with it also receives the
   failure.
@@ -80,6 +83,10 @@ writing belong to `@indaba/engine`. Reporting a cut-off reply belongs to `@indab
 - **C-03.** `context`, `input_artifacts`, `board` and `consensus_with` are refused on a `write_file` step, so that the
   packet stays the only input.
 - **C-04.** `goal` stays required. It is shown to people and is not sent to the model.
+
+- **C-05.** `for_each`, `mcp`, `commands` and `decision_type` or `arbiter` are refused on a `write_file` step. The context
+  of its role is not added either.
+- **C-06.** A `frozen` guard that covers an existing target refuses the write even when the run waives the path.
 
 ## Artifacts not written
 

@@ -18,10 +18,10 @@
 
 - [ ] **T7.** Parse and validate `write_file`: permissions, tool-free runner, refused fields (AC-01, AC-03, AC-04).
 - [ ] **T8.** Read the packet and check its hash and the redactor (AC-02).
-- [ ] **T9.** Path checks: confinement, symlink, `.isk/`, ratchet lock, `frozen` (AC-04, AC-08).
+- [ ] **T9.** Path checks: confinement, symlink, `.git`, `.isk/`, ratchet lock, `frozen` (AC-04, AC-08, AC-14).
 - [ ] **T10.** The atomic writer and the stale check, for new and existing files (AC-07, AC-09).
 - [ ] **T11.** The executor branch from packet to write (AC-02, AC-03, AC-05, AC-06).
-- [ ] **T12.** The retry reset forwards the failure, and a resumed run keeps it (AC-10, AC-13).
+- [ ] **T12.** The retry reset forwards the failure (AC-10, AC-13); a parallel run asks no intent (AC-15).
 - [ ] **T13.** Span attributes (AC-11).
 
 ## CLI, documents and closure
