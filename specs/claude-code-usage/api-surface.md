@@ -39,6 +39,8 @@ interface ClaudeStreamResult {
 No change. `RunResult.usage`, `RunResult.reportedCostUsd` and `RunResult.model` exist, and the step executor already
 records a runner-reported cost when no price table result exists.
 
+> Superseded by [`specs/cost-source`](../cost-source/api-surface.md): a runner-reported cost now replaces the table price.
+
 ## Behaviour that changes
 
 | Before | After (default) |

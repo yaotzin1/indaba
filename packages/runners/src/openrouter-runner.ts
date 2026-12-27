@@ -30,6 +30,11 @@ export interface OpenAiCompatibleRunnerOptions {
   readonly extraHeaders?: Readonly<Record<string, string>>;
   /** Added to the request body; how a provider is asked to report usage differs. */
   readonly requestExtras?: Readonly<Record<string, unknown>>;
+  /**
+   * The server reports what a call cost, in USD, as `usage.cost` (OpenRouter does). Default false: the same field from
+   * another server may mean something else, so it is not read (specs/cost-source, AC-01).
+   */
+  readonly reportsCost?: boolean;
   /** Defaults to the global `fetch`; tests inject a fake. */
   readonly fetch?: FetchFunction;
 }
@@ -48,6 +53,19 @@ const REDACTED = '[redacted]';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * What the account was charged, or undefined. With the person's own provider key (BYOK) `cost` is only the fee of the
+ * service and the provider's charge is elsewhere, so the call's cost is unknown (specs/cost-source, AC-02).
+ */
+function chargedCost(usage: Record<string, unknown>): number | undefined {
+  const { cost, is_byok: byok, cost_details: details } = usage;
+  const upstream = isRecord(details) ? details.upstream_inference_cost : undefined;
+  if (byok === true || (typeof upstream === 'number' && upstream > 0)) {
+    return undefined;
+  }
+  return typeof cost === 'number' && Number.isFinite(cost) && cost >= 0 ? cost : undefined;
 }
 
 function parseJson(text: string): unknown {
@@ -94,6 +112,7 @@ export class OpenAiCompatibleRunner implements Runner, PermissionCapable, ToolFr
   private readonly extraHeaders: Readonly<Record<string, string>>;
   private readonly requestExtras: Readonly<Record<string, unknown>>;
   private readonly fetchFn: FetchFunction;
+  private readonly reportsCost: boolean;
 
   /** A chat API cannot act on files or run commands, so each level holds by what the runner is (specs/agent-permissions, C-03). */
   permissionCapabilities(): readonly PermissionCapability[] {
@@ -123,6 +142,7 @@ export class OpenAiCompatibleRunner implements Runner, PermissionCapable, ToolFr
     this.baseUrl = checkBaseUrl(options.baseUrl, this.label);
     this.extraHeaders = options.extraHeaders ?? {};
     this.requestExtras = options.requestExtras ?? { stream_options: { include_usage: true } };
+    this.reportsCost = options.reportsCost === true;
     this.fetchFn = options.fetch ?? ((input, init) => fetch(input, init));
   }
 
@@ -155,6 +175,7 @@ export class OpenAiCompatibleRunner implements Runner, PermissionCapable, ToolFr
     const parser = new SseParser();
     let content = '';
     let usage: TokenUsage | undefined;
+    let costUsd: number | undefined;
     const finish = (exitCode: number, errorOutput: string, withUsage = false): RunResult =>
       new RunResult({
         exitCode,
@@ -163,6 +184,7 @@ export class OpenAiCompatibleRunner implements Runner, PermissionCapable, ToolFr
         durationMs: performance.now() - started,
         model,
         ...(withUsage && usage !== undefined ? { usage } : {}),
+        ...(withUsage && costUsd !== undefined ? { reportedCostUsd: costUsd } : {}),
       });
 
     let answered = false;
@@ -214,6 +236,7 @@ export class OpenAiCompatibleRunner implements Runner, PermissionCapable, ToolFr
           const consumed = this.consume(payload, request);
           content += consumed.content;
           usage = consumed.usage ?? usage;
+          costUsd = consumed.costUsd ?? costUsd;
         }
       }
       await reader.cancel().catch(() => undefined);
@@ -243,7 +266,10 @@ export class OpenAiCompatibleRunner implements Runner, PermissionCapable, ToolFr
   }
 
   /** Reads one event; forwards content to the output sink as it arrives. */
-  private consume(payload: string, request: RunRequest): { content: string; usage?: TokenUsage } {
+  private consume(
+    payload: string,
+    request: RunRequest,
+  ): { content: string; usage?: TokenUsage; costUsd?: number } {
     const event = parseJson(payload);
     if (!isRecord(event)) {
       return { content: '' };
@@ -274,8 +300,10 @@ export class OpenAiCompatibleRunner implements Runner, PermissionCapable, ToolFr
     if (isRecord(raw)) {
       const details = raw.completion_tokens_details;
       const reasoning = isRecord(details) ? details.reasoning_tokens : undefined;
+      const costUsd = this.reportsCost ? chargedCost(raw) : undefined;
       return {
         content,
+        ...(costUsd !== undefined ? { costUsd } : {}),
         usage: new TokenUsage(
           Number.isInteger(raw.prompt_tokens) ? Number(raw.prompt_tokens) : 0,
           Number.isInteger(raw.completion_tokens) ? Number(raw.completion_tokens) : 0,
@@ -304,6 +332,7 @@ export class OpenRouterRunner extends OpenAiCompatibleRunner {
       apiKeyEnv: 'OPENROUTER_API_KEY',
       baseUrl: options.baseUrl ?? 'https://openrouter.ai/api/v1',
       requestExtras: { usage: { include: true } },
+      reportsCost: true,
       ...(options.defaultModel !== undefined ? { defaultModel: options.defaultModel } : {}),
       ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
     });

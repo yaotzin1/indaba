@@ -9,6 +9,12 @@ npm view indaba dist-tags      # where `next` and `latest` point
 npx indaba@next validate workflow.ai.yml   # runs the newest preview
 ```
 
+## After 0.9.0-alpha.0 (not released)
+
+- **`indaba.cost.usd` prefers what the runner reported** over the built-in pricing table, so totals for the models in the
+  table can differ from earlier runs. `indaba.cost.source` says which it was: `reported` or `pricing_table`. A trace
+  written before has no source.
+
 ## To 0.9.0-alpha.0
 
 Two entries are marked "breaking" in the [CHANGELOG](../CHANGELOG.md#090-alpha0---2026-12-24).

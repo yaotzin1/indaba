@@ -698,13 +698,12 @@ describe('StepExecutor: cost on the span', () => {
     expect(await costOf(new RunResult({ exitCode: 0, output: '' }))).toBeUndefined();
   });
 
-  it('keeps a cost worked out from the pricing table over one the runner reported', async () => {
+  it('replaces the cost worked out from the pricing table with the one the runner reported', async () => {
     const priced = await costOf(
       new RunResult({ exitCode: 0, output: '', usage: new TokenUsage(1000, 1000), reportedCostUsd: 99 }),
       'anthropic/claude-3.7-sonnet',
     );
-    expect(typeof priced).toBe('number');
-    expect(priced).toBeCloseTo(0.018, 6); // 1000 input at 3.0 and 1000 output at 15.0 per million
+    expect(priced).toBe(99); // the table would have said 0.018
   });
 
   it('uses a reported cost when the model is not in the pricing table', async () => {

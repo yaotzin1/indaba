@@ -42,13 +42,16 @@ const TONES: Readonly<Record<RunSummary['status'], Tone>> = {
   unknown: 'warn',
 };
 
-/** Cost as the run recorded it: a call with no price is said to be unpriced, never counted as free. */
+/** Cost as the run recorded it: a call with no price is never counted as free (specs/cost-source, AC-05). */
 export function costText(cost: RunSummary['cost']): string {
   if (cost.calls === 0) {
     return '-';
   }
   const priced = `$${cost.usd.toFixed(2)}`;
-  return cost.unknown > 0 ? `${priced}+${cost.unknown} unpriced` : priced;
+  if (cost.unknown === 0) {
+    return priced;
+  }
+  return cost.unknown >= cost.calls ? 'unknown' : `at least ${priced} (${cost.unknown} unpriced)`;
 }
 
 function startedText(startedAt: string | undefined, ascii: boolean): string {
