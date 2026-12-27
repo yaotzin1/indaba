@@ -6,6 +6,7 @@ import {
   Isolation,
   isConsensusStep,
   isShellStep,
+  PermissionLevel,
   pathsMeet,
   SHELL_RUNNER,
   WorkflowValidationError,
@@ -120,6 +121,40 @@ export class WorkflowValidator {
         errors.push(`${at}.read.steps[${j}] "${id}" is not an ancestor of this step`);
       }
     });
+  }
+
+  /** A `write_file` step sends its packet and nothing else, and writes only inside `fs.write` (C-03, C-05). */
+  private checkWriteFile(workflow: WorkflowDefinition, step: StepDefinition, errors: string[]): void {
+    if (step.writeFile === undefined) {
+      return;
+    }
+    const at = `step "${step.id}"`;
+    if (isShellStep(step)) {
+      errors.push(`${at} write_file is not allowed on a shell step`);
+    }
+    if (step.permissions?.level !== PermissionLevel.Edit || step.permissions.fsWrite.length === 0) {
+      errors.push(`${at} write_file needs permissions with level "edit" and fs.write`);
+    }
+    if (workflow.owners !== undefined) {
+      errors.push(
+        `${at} write_file cannot be used with owners: a change request would send the goal to a model`,
+      );
+    }
+    const refused: readonly (readonly [string, boolean])[] = [
+      ['context', step.context !== undefined],
+      ['input_artifacts', step.inputArtifacts.length > 0],
+      ['board', step.board !== undefined],
+      ['consensus_with', step.consensusWith.length > 0],
+      ['decision_type', step.decisionType !== undefined],
+      ['arbiter', step.arbiter !== undefined],
+      ['mcp', step.mcp.length > 0],
+      ['for_each', step.forEach !== undefined],
+    ];
+    for (const [key, present] of refused) {
+      if (present) {
+        errors.push(`${at} ${key} is not allowed with write_file: the packet is the step's only input`);
+      }
+    }
   }
 
   /**
@@ -260,6 +295,7 @@ export class WorkflowValidator {
         }
       }
 
+      this.checkWriteFile(workflow, step, errors);
       this.checkBoard(workflow, step, errors);
       this.checkShellRunner(workflow, step, errors);
 

@@ -26,7 +26,6 @@ The work is split into four slices, and each slice ends with its own tests.
 | Risk | Handling |
 | :--- | :--- |
 | a chain or wrapper runner drops `truncated` | a test goes through every wrapper |
-| a resumed run loses the forwarded failure | a test resumes a run between the packet step and the writing step |
 | the file changes between the last hash check and `rename` | the window is small and documented; `write_file` steps follow the existing parallel-step rules |
 | a local server reports no `finish_reason` | the closing marker still has to be present, so a cut-off reply fails as `format_error` |
 | the test step runs model-written code on the host | the documents say so and recommend `git_worktree`; containment is a separate feature |
@@ -38,3 +37,13 @@ the three steps of compile, write and test. The `for_each` expander adds one ste
 depend on each other, so it cannot express this. The `GraphExpander` extension point can return several steps. A later
 specification has to decide how task dependencies are declared, how the instance cap counts, and whether retries inside
 expanded steps work unchanged. The planner supplies data only. Commands, permissions and waivers stay with the workflow.
+
+## Analysis (stage 5)
+
+- AC-08 let a workflow with a wide `fs.write` write a git hook under `.git/`. AC-14 closes this.
+- The intent call of a parallel run would have sent the goal to the model, against AC-02. AC-15 closes this.
+- The engine cannot resume a run, so the planned risk about a resumed run does not exist.
+- The implied scope guard of `level: edit` still checks the whole working tree after the step.
+- A command-line agent runner called without tools may still load its own instruction files. The documents say that
+  only an API runner sends exactly the packet's prompt.
+- No new runtime dependency and no shell or `node:` import in the core is needed.

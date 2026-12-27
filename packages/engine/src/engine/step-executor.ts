@@ -27,6 +27,7 @@ import {
   buildDigest,
   ConsensusArbiter,
   ConsensusOutcome,
+  canRunWithoutTools,
   createStreamRedactor,
   DagBuilder,
   DEFAULT_READ_KINDS,
@@ -34,6 +35,7 @@ import {
   DecisionType,
   EnforcementMode,
   EnforcementScope,
+  failureTail,
   type GuardDefinition,
   GuardResult,
   GuardType,
@@ -47,10 +49,13 @@ import {
   ownershipIntentInstruction,
   PermissionLevel,
   parseBoardLines,
+  parseFileReply,
   parseFrozenWaivers,
   parseIntent,
   permissionCapabilitiesOf,
   promptByteAttributes,
+  REPLY_CLOSING,
+  REPLY_OPENING,
   Ruling,
   RulingSource,
   RunnerChainExhaustedError,
@@ -93,6 +98,7 @@ import { StepOutcome } from './outcome.js';
 import { checkPermissions, type PermissionFinding } from './permissions.js';
 import { PromptBuilder } from './prompt-builder.js';
 import { checkStalls, type StallFinding } from './stall.js';
+import { checkTarget, loadPacket, type Refused, type WriteRefusal, writeTarget } from './write-file.js';
 
 export interface StepExecutorOptions {
   /** When given, each chunk a runner streams is also dispatched as a `StepOutput` event. */
@@ -317,7 +323,9 @@ export class StepExecutor {
         ? await this.runShell(step, workdir, span, options)
         : isConsensusStep(step)
           ? await this.runConsensus(step, workflow, workdir, span, options)
-          : await this.runAgent(step, workflow, workdir, span, options);
+          : step.writeFile !== undefined
+            ? await this.runWriteFile(step, step.writeFile.packet, workflow, workdir, span, options)
+            : await this.runAgent(step, workflow, workdir, span, options);
       // The process runners report an abort as a failed result (exit 130), not as an exception.
       return !outcome.ok && options.signal?.aborted === true
         ? StepOutcome.cancelled()
@@ -341,6 +349,10 @@ export class StepExecutor {
   private redacted(outcome: StepOutcome): StepOutcome {
     // A stalled attempt's reason is fixed text and a number, and the engine reads its flag: keep it as it is.
     if (outcome.ok || outcome.cancelled || outcome.feedback === '' || outcome.stalledSeconds !== undefined) {
+      return outcome;
+    }
+    // The reason and the note of a refused reply are fixed sentences: nothing to redact.
+    if (outcome.retryNote !== undefined) {
       return outcome;
     }
     const feedback = this.redact(outcome.feedback);
@@ -587,6 +599,12 @@ export class StepExecutor {
     if (isConsensusStep(step)) {
       return { ok: true, ...parseIntent(step.id, ''), ignoredRequests: 0 };
     }
+    // A write step's intent is the target its packet names: asking would be a second call with the goal (AC-15).
+    if (step.writeFile !== undefined) {
+      const loaded = await loadPacket(workdir, step.writeFile.packet, this.redact);
+      const line = 'packet' in loaded ? `INTENT ${loaded.packet.target.path}` : '';
+      return { ok: true, ...parseIntent(step.id, line), ignoredRequests: 0 };
+    }
     try {
       const plan = planForStep(step, workflow);
       const chain = this.chainRunner(
@@ -801,6 +819,114 @@ ${this.prompts.tail(result.failureText())}`,
   }
 
   /**
+   * One call without tools whose reply is the new content of one file (specs/single-file-write). The prompt is the
+   * packet's, plus a separate failure section on a retry: nothing else of the workflow is sent.
+   */
+  private async runWriteFile(
+    step: StepDefinition,
+    packetPath: string,
+    workflow: WorkflowDefinition,
+    workdir: string,
+    span: Span,
+    options: StepRunOptions,
+  ): Promise<StepOutcome> {
+    const settle = (name: WriteRefusal | 'format_error' | 'truncated' | 'too_large' | 'written'): void =>
+      span.setAttribute('indaba.write.outcome', name);
+    const denied = (refused: Refused): StepOutcome => {
+      settle(refused.refused);
+      return StepOutcome.failed(`${refused.refused}: ${refused.reason}`);
+    };
+    const rejected = (name: 'format_error' | 'truncated' | 'too_large', note: string): StepOutcome => {
+      settle(name);
+      return StepOutcome.rejectedReply(`${name}: ${note}`, note);
+    };
+
+    const loaded = await loadPacket(workdir, packetPath, this.redact);
+    if ('refused' in loaded) {
+      return denied(loaded);
+    }
+    const { packet } = loaded;
+    span.setAttribute('indaba.write.path', packet.target.path);
+    span.setAttribute('indaba.write.packet_sha256', packet.packetSha256);
+    // Before the call as well: a reply that could never be written is not worth paying for.
+    const before = await checkTarget(workdir, step, packet);
+    if ('refused' in before) {
+      return denied(before);
+    }
+
+    const plan = planForStep(step, workflow);
+    const failure =
+      options.feedback === undefined
+        ? ''
+        : `\n\n## The previous attempt failed\n\n\`\`\`\n${failureTail(options.feedback)}\n\`\`\``;
+    const prompt = `${packet.prompt}${failure}`;
+    const chain = this.chainRunner(
+      plan,
+      workflow,
+      step,
+      step.role,
+      span,
+      plan.names[0] ?? '',
+      options.signal,
+    );
+    const result = await chain.run(
+      {
+        prompt,
+        workdir,
+        withoutTools: true,
+        ...(plan.model !== undefined ? { model: plan.model } : {}),
+        timeoutSeconds: stepTimeoutSeconds(step, this.timeoutSeconds),
+        ...(step.stall !== undefined ? { stallSeconds: step.stall.afterSeconds } : {}),
+        ...(options.onOutput !== undefined ? { onOutput: options.onOutput } : {}),
+        ...(plan.agent !== undefined ? { agent: plan.agent } : {}),
+      },
+      options.signal,
+    );
+
+    if (result.stalled === true && step.stall !== undefined) {
+      return StepOutcome.stalledFor(step.stall.afterSeconds);
+    }
+    if (!result.succeeded()) {
+      return StepOutcome.failed(
+        `Runner ${chain.name} exited with code ${result.exitCode}.\n${this.prompts.tail(result.failureText())}`,
+      );
+    }
+    if (result.truncated === true) {
+      return rejected('truncated', 'Your reply was cut off at the length limit. Reply with a shorter file.');
+    }
+    const reply = parseFileReply(result.output);
+    if ('error' in reply) {
+      return rejected(
+        'format_error',
+        `Your reply did not have the required form. It must start with the line ${REPLY_OPENING} and end with the line ${REPLY_CLOSING}, with nothing before or after.`,
+      );
+    }
+    const bytes = utf8Bytes(reply.content);
+    if (bytes > packet.maxOutputBytes) {
+      return rejected('too_large', `Your file was over the limit of ${packet.maxOutputBytes} bytes.`);
+    }
+    if (options.signal?.aborted === true) {
+      return StepOutcome.cancelled();
+    }
+    const target = await checkTarget(workdir, step, packet);
+    if ('refused' in target) {
+      return denied(target);
+    }
+    let refused: Refused | undefined;
+    try {
+      refused = await writeTarget(target, reply.content);
+    } catch {
+      refused = { refused: 'path_denied', reason: 'The target cannot be written.' };
+    }
+    if (refused !== undefined) {
+      return denied(refused);
+    }
+    settle('written');
+    span.setAttribute('indaba.write.bytes', bytes);
+    return StepOutcome.ok();
+  }
+
+  /**
    * Takes the `BOARD` lines of a successful reply onto the run board (specs/run-blackboard, AC-04 to AC-08). Only a step
    * with `board.post` is scanned, and only the runner's own output; the entries stay pending until the step settles.
    * The span gets counts, never text.
@@ -915,6 +1041,11 @@ ${this.prompts.tail(result.failureText())}`,
             skip(name, `Required MCP server(s) unavailable: ${mcp.missing.join(', ')}`);
             continue;
           }
+          // A plugin's runner may reach the chain without a preflight: it is never sent a write step's prompt (AC-03).
+          if (step.writeFile !== undefined && !canRunWithoutTools(runner)) {
+            skip(name, 'It cannot run without tools, which a write_file step needs.');
+            continue;
+          }
           this.recordMcp(span, mcp);
           this.recordPermissions(span, runner, step.permissions?.level);
           onRan?.(runner);
@@ -1025,6 +1156,25 @@ ${this.prompts.tail(result.failureText())}`,
       },
       get: (name) => this.runners.get(name),
     });
+  }
+
+  /** Each runner a `write_file` step could reach that cannot be asked for a call without tools (AC-03). */
+  writeFileFindings(workflow: WorkflowDefinition): string[] {
+    return workflow.steps
+      .filter((step) => step.writeFile !== undefined)
+      .flatMap((step) =>
+        planForStep(step, workflow).names.flatMap((name) => {
+          try {
+            return canRunWithoutTools(this.runners.get(name)) ? [] : [`step "${step.id}" on ${name}`];
+          } catch (error) {
+            // A runner that is not registered is skipped by the chain, as for any step.
+            if (error instanceof RunnerError) {
+              return [];
+            }
+            throw error;
+          }
+        }),
+      );
   }
 
   /** AC-15: the level, mode and scope that applied to this step on this runner. Words only: no path, command or message. */

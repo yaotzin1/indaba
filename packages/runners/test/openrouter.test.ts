@@ -42,6 +42,26 @@ function recordingFetch(respond: () => Response): { fetch: FetchFunction; calls:
 }
 
 describe('OpenRouterRunner', () => {
+  it.each([
+    ['length', true],
+    ['stop', undefined],
+  ])('marks a reply that ended with %s', async (reason, truncated) => {
+    const body = sse(
+      data({ choices: [{ delta: { content: 'a' } }] }),
+      data({ choices: [{ delta: {}, finish_reason: reason }] }),
+      'data: [DONE]',
+    );
+    const { fetch } = recordingFetch(() => new Response(streamOf(body), { status: 200 }));
+
+    const result = await new OpenRouterRunner({ apiKey: KEY, fetch }).run({
+      prompt: 'p',
+      workdir: '.',
+      model: 'm',
+    });
+
+    expect(result.truncated).toBe(truncated);
+  });
+
   it('streams content and usage and ignores reasoning tokens', async () => {
     const body = sse(
       ': OPENROUTER PROCESSING',

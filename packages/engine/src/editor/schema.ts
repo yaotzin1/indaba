@@ -273,6 +273,20 @@ const STEP: Schema = {
       description:
         'Shell step only: the paths or globs this step touches. When steps run in parallel this is its intent; without it the step intends nothing.',
     }),
+    write_file: orNull({
+      type: 'object',
+      description:
+        'Ask a model without tools for the new content of one file, as a task packet says. Needs permissions level edit with fs.write and an API runner or another that can run without tools.',
+      additionalProperties: false,
+      required: ['packet'],
+      properties: {
+        packet: {
+          type: 'string',
+          minLength: 1,
+          description: 'The task packet (version 1), relative to the working directory.',
+        },
+      },
+    }),
     for_each: orNull({
       type: 'string',
       description:

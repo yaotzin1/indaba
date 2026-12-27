@@ -8,6 +8,11 @@ export class StepOutcome {
     readonly cancelled: boolean = false,
     /** Set only when the attempt was stopped for silence: the limit that elapsed (specs/step-stalls). */
     readonly stalledSeconds?: number,
+    /**
+     * Set when a `write_file` reply was refused for its form or size: the fixed line a retry is given instead of anything
+     * about the reply (specs/single-file-write, AC-13).
+     */
+    readonly retryNote?: string,
   ) {}
 
   static ok(): StepOutcome {
@@ -17,6 +22,11 @@ export class StepOutcome {
   /** A failure the retry policy may act on. */
   static failed(feedback: string): StepOutcome {
     return new StepOutcome(false, false, feedback);
+  }
+
+  /** A reply that cannot be written; `note` is what the retry is told about it. */
+  static rejectedReply(feedback: string, note: string): StepOutcome {
+    return new StepOutcome(false, false, feedback, false, undefined, note);
   }
 
   /**
