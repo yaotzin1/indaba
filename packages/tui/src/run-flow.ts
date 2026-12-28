@@ -8,9 +8,11 @@ import type {
   StartRunResponse,
   StartStatusResponse,
   StopRunResponse,
+  WorkflowInputView,
   WorkflowListResponse,
   WorkflowSummary,
 } from '@indaba/engine';
+import { type FormKey, type FormState, initialForm, reduceForm } from './inputs-form.js';
 import { cycle } from './text.js';
 import type { KeyName } from './ui-state.js';
 import { passes, valuesOf, WORKFLOW_STATES, type WorkflowStateFilter } from './workflow-filter.js';
@@ -57,6 +59,18 @@ export const MAX_START_POLLS = 120;
 /** Polls of a stop before the screen stops waiting for it: 20 seconds at 500 ms. */
 export const MAX_STOP_POLLS = 40;
 
+/** One list of lines for each input a person answered; an input left out keeps its default. */
+type Values = Readonly<Record<string, readonly string[]>>;
+
+/**
+ * What a start was asked for and what the person answered. It travels with the states of one start and goes with them
+ * (specs/tui-run-inputs, AC-06).
+ */
+export interface Given {
+  readonly fields: readonly WorkflowInputView[];
+  readonly values: Values;
+}
+
 /** What the component must do once for a state: the state is pure, the doing is not. */
 export type FlowEffect =
   | { readonly type: 'list' }
@@ -88,6 +102,21 @@ export interface Picking extends Base {
   readonly tag: string | undefined;
   /** The name of a workflow to start as soon as the list is here (run again); the person has already said yes. */
   readonly want?: string | undefined;
+  /** With `want`: the workflow of exactly this id, chosen in the list of workflows. */
+  readonly wantId?: string | undefined;
+  /** Why the person is here again, shown when the list arrives. */
+  readonly note?: string | undefined;
+}
+/** The questions for the inputs a workflow declares, before anything else is asked (specs/tui-run-inputs, C-02). */
+export interface Asking extends Base {
+  readonly kind: 'inputs';
+  readonly workflowId: string;
+  readonly name: string;
+  readonly confirmed: readonly string[];
+  /** Every declared input, and the answers already accepted. */
+  readonly given: Given;
+  /** The questions being asked now: all of them, or only the ones a start refused. */
+  readonly form: FormState;
 }
 /** The question before a finished run's workflow is started again. */
 export interface Again extends Base {
@@ -96,6 +125,7 @@ export interface Again extends Base {
 }
 /** Asking what the run needs, before the person is shown anything (specs/run-readiness, AC-13). */
 export interface Checking extends Base {
+  readonly given?: Given | undefined;
   readonly kind: 'checking';
   readonly workflowId: string;
   readonly name: string;
@@ -106,6 +136,7 @@ export interface Checking extends Base {
 }
 /** What the run needs, with a start that is always available (AC-15). */
 export interface Readiness extends Base {
+  readonly given?: Given | undefined;
   readonly kind: 'readiness';
   readonly workflowId: string;
   readonly name: string;
@@ -117,6 +148,7 @@ export interface Readiness extends Base {
   readonly error: string | undefined;
 }
 export interface Requesting extends Base {
+  readonly given?: Given | undefined;
   readonly kind: 'requesting';
   readonly workflowId: string;
   readonly name: string;
@@ -124,6 +156,7 @@ export interface Requesting extends Base {
   readonly sent: StartRunRequest;
 }
 export interface Confirming extends Base {
+  readonly given?: Given | undefined;
   readonly kind: 'confirming';
   readonly workflowId: string;
   readonly name: string;
@@ -134,6 +167,7 @@ export interface Confirming extends Base {
   readonly changed: boolean;
 }
 export interface FullAccess extends Base {
+  readonly given?: Given | undefined;
   readonly kind: 'fullAccess';
   readonly workflowId: string;
   readonly name: string;
@@ -165,6 +199,7 @@ export interface Stopping extends Base {
 export type FlowState =
   | Picking
   | Again
+  | Asking
   | Checking
   | Readiness
   | Requesting
@@ -253,17 +288,12 @@ export function openAgain(name: string): Again {
   return { kind: 'again', name, seq: 0, effect: undefined };
 }
 
-/** The start flow of one workflow already chosen: what it needs is asked first, as from the picker. */
-export function openStart(workflowId: string, name: string): Checking {
-  return {
-    kind: 'checking',
-    workflowId,
-    name: plain(name, 60),
-    confirmed: [],
-    selected: 0,
-    seq: 1,
-    effect: { type: 'readiness', request: { workflowId } },
-  };
+/**
+ * The start flow of one workflow already chosen. Its declarations are on the list of the run control, so the list is
+ * asked for first, and the flow goes on with the workflow of that id as from the picker.
+ */
+export function openStart(workflowId: string, name: string): Picking {
+  return { ...openPicker(), want: plain(name, 60), wantId: workflowId };
 }
 
 export function openStop(runId: string): StopConfirm {
@@ -368,9 +398,17 @@ function asSteps(value: unknown): readonly FullAccessStep[] {
   });
 }
 
-/** A start request carrying the confirmations, and no empty list. */
-function startRequest(base: StartRunRequest, confirmed: readonly string[]): StartRunRequest {
-  return confirmed.length === 0 ? base : { ...base, confirmed };
+/** A start request carrying the confirmations and the answers, and no empty list or object. */
+function startRequest(
+  base: StartRunRequest,
+  confirmed: readonly string[],
+  given: Given | undefined,
+): StartRunRequest {
+  return {
+    ...base,
+    ...(confirmed.length === 0 ? {} : { confirmed }),
+    ...(given === undefined || Object.keys(given.values).length === 0 ? {} : { inputs: given.values }),
+  };
 }
 
 /** Whether an item needs the person to look: everything but what is ready or already confirmed. */
@@ -389,20 +427,108 @@ function check(
   name: string,
   confirmed: readonly string[],
   selected: number,
+  given: Given | undefined,
 ): Checking {
   return doing<Checking>(
     previous,
-    { kind: 'checking', workflowId, name, confirmed, selected },
+    { kind: 'checking', workflowId, name, confirmed, selected, given },
     { type: 'readiness', request: { workflowId, ...(confirmed.length === 0 ? {} : { confirmed }) } },
   );
 }
 
-function request(previous: FlowState, workflowId: string, name: string, sent: StartRunRequest): Requesting {
+function request(
+  previous: FlowState,
+  workflowId: string,
+  name: string,
+  confirmed: readonly string[],
+  given: Given | undefined,
+  hashes: Pick<StartRunRequest, 'confirmedHash' | 'fullAccessConfirmedHash'> = {},
+): Requesting {
+  const sent = startRequest({ workflowId, ...hashes }, confirmed, given);
   return doing<Requesting>(
     previous,
-    { kind: 'requesting', workflowId, name, sent },
+    { kind: 'requesting', workflowId, name, sent, given },
     { type: 'start', request: sent },
   );
+}
+
+/** The first step for a chosen workflow: its inputs when it declares some, then what it needs (C-02). */
+function begin(previous: FlowState, workflow: WorkflowSummary): FlowState {
+  const name = plain(workflow.name, 60);
+  const fields = workflow.inputs ?? [];
+  if (fields.length === 0) {
+    return check(previous, workflow.id, name, [], 0, undefined);
+  }
+  return resting<Asking>(previous, {
+    kind: 'inputs',
+    workflowId: workflow.id,
+    name,
+    confirmed: [],
+    given: { fields, values: {} },
+    form: initialForm(fields),
+  });
+}
+
+/** The key a press means to the form; a press that means nothing there is `undefined`. */
+function formPress(press: KeyName): FormKey | undefined {
+  if (typeof press === 'object') {
+    return press;
+  }
+  return press === 'enter' || press === 'backspace' || press === 'escape' || press === 'ctrl-c'
+    ? press
+    : undefined;
+}
+
+function pressInForm(state: Asking, press: KeyName): FlowStep {
+  const key = formPress(press);
+  if (key === undefined) {
+    return { state };
+  }
+  const form = reduceForm(state.form, key);
+  if (form.outcome === 'cancelled') {
+    return { state: undefined };
+  }
+  if (form.outcome === 'asking') {
+    return { state: { ...state, form } };
+  }
+  // an input asked again and left empty keeps its default, so its earlier answer goes
+  const asked = new Set(form.fields.map((field) => field.name));
+  const values = Object.fromEntries([
+    ...Object.entries(state.given.values).filter(([name]) => !asked.has(name)),
+    ...Object.entries(form.answers),
+  ]);
+  const given = { fields: state.given.fields, values };
+  return { state: check(state, state.workflowId, state.name, state.confirmed, 0, given) };
+}
+
+/**
+ * A refused value is asked again with its sentence, and the other answers are kept. A refused input the form does not
+ * know means the file changed, so the workflows are listed again (specs/tui-run-inputs, section 5).
+ */
+function askAgain(state: Requesting, detail: unknown): FlowState {
+  const problems: Record<string, string> = {};
+  for (const item of Array.isArray(detail) ? detail : []) {
+    const { input, message } = (item ?? {}) as { input?: unknown; message?: unknown };
+    if (typeof input === 'string' && typeof message === 'string' && !Object.hasOwn(problems, input)) {
+      Object.defineProperty(problems, input, { value: plain(message, 300), enumerable: true });
+    }
+  }
+  const given = state.given;
+  const names = Object.keys(problems);
+  const refused = (given?.fields ?? []).filter((field) => Object.hasOwn(problems, field.name));
+  if (given === undefined || names.length === 0 || refused.length < names.length) {
+    const why = names.map((name) => problems[name]).join(' ');
+    const note = `${state.name} asks for other inputs now. Choose it again. ${why}`.trim();
+    return doing<Picking>(state, { ...openPicker(), note: plain(note) }, { type: 'list' });
+  }
+  return resting<Asking>(state, {
+    kind: 'inputs',
+    workflowId: state.workflowId,
+    name: state.name,
+    confirmed: state.sent.confirmed ?? [],
+    given,
+    form: initialForm(refused, { answers: given.values, problems }),
+  });
 }
 
 function failed(previous: FlowState, message: string): Failed {
@@ -438,6 +564,7 @@ function answerToStart(state: Requesting, event: FlowEvent): FlowStep {
           hash,
           use,
           confirmed: state.sent.confirmed ?? [],
+          given: state.given,
           // we had sent a confirmation and the control still asks: what was confirmed is not what is there now
           changed: state.sent.confirmedHash !== undefined,
         }),
@@ -453,9 +580,13 @@ function answerToStart(state: Requesting, event: FlowEvent): FlowStep {
         hash,
         steps: asSteps(refusal.detail?.steps),
         confirmed: state.sent.confirmed ?? [],
+        given: state.given,
         changed: state.sent.fullAccessConfirmedHash !== undefined,
       }),
     };
+  }
+  if (refusal.code === 'inputs_invalid') {
+    return { state: askAgain(state, refusal.detail?.problems) };
   }
   return { state: failed(state, refusalText(refusal)) };
 }
@@ -522,17 +653,24 @@ function pressInPicker(state: Picking, press: KeyName): FlowStep {
     if (!chosen.valid) {
       return { state: { ...state, error: `${plain(chosen.name, 60)} is not valid and cannot be started` } };
     }
-    return { state: check(state, chosen.id, plain(chosen.name, 60), [], 0) };
+    return { state: begin(state, chosen) };
   }
   return { state };
 }
 
 /** Starts the one valid workflow of that name; with none or several the person chooses in the picker. */
 function startWanted(state: Picking, want: string, listed: WorkflowListResponse): FlowStep {
+  if (state.wantId !== undefined) {
+    const chosen = listed.workflows.find((w) => w.id === state.wantId && w.valid);
+    // A workflow the list does not have is still asked for: the control says what is wrong with it.
+    return {
+      state: chosen === undefined ? check(state, state.wantId, want, [], 0, undefined) : begin(state, chosen),
+    };
+  }
   const matches = listed.workflows.filter((w) => w.name === want && w.valid && w.hidden !== true);
   const only = matches.length === 1 ? matches[0] : undefined;
   if (only !== undefined) {
-    return { state: check(state, only.id, plain(only.name, 60), [], 0) };
+    return { state: begin(state, only) };
   }
   return {
     state: resting<Picking>(state, {
@@ -574,17 +712,22 @@ export function reduceFlow(state: FlowState, event: FlowEvent): FlowStep {
             loading: false,
             workflows: event.listed.workflows,
             truncated: event.listed.truncated,
-            error: undefined,
+            error: state.note,
             selected: 0,
             effect: undefined,
           },
         };
+      }
+      if ('listFailed' in event && state.wantId !== undefined) {
+        return { state: check(state, state.wantId, state.want ?? '', [], 0, undefined) };
       }
       if ('listFailed' in event) {
         return { state: { ...state, loading: false, error: plain(event.listFailed), effect: undefined } };
       }
       return 'press' in event ? pressInPicker(state, event.press) : { state };
     }
+    case 'inputs':
+      return 'press' in event ? pressInForm(state, event.press) : { state };
     case 'checking': {
       if ('press' in event) {
         if (event.press === 'escape') {
@@ -594,12 +737,7 @@ export function reduceFlow(state: FlowState, event: FlowEvent): FlowStep {
         // holds a person up. Changing state drops the answer when it arrives.
         if (event.press === 'enter') {
           return {
-            state: request(
-              state,
-              state.workflowId,
-              state.name,
-              startRequest({ workflowId: state.workflowId }, state.confirmed),
-            ),
+            state: request(state, state.workflowId, state.name, state.confirmed, state.given),
           };
         }
         return { state };
@@ -612,12 +750,7 @@ export function reduceFlow(state: FlowState, event: FlowEvent): FlowStep {
           // Nothing to look at on the first look: the start goes ahead as it always did. After a confirmation the report
           // is shown again even when nothing is left, because the person pressed confirm, not start.
           return {
-            state: request(
-              state,
-              state.workflowId,
-              state.name,
-              startRequest({ workflowId: state.workflowId }, state.confirmed),
-            ),
+            state: request(state, state.workflowId, state.name, state.confirmed, state.given),
           };
         }
         return {
@@ -629,6 +762,7 @@ export function reduceFlow(state: FlowState, event: FlowEvent): FlowStep {
             confirmed: state.confirmed,
             selected: clampIndex(state.selected, openItems(report).length),
             error,
+            given: state.given,
           }),
         };
       }
@@ -652,12 +786,7 @@ export function reduceFlow(state: FlowState, event: FlowEvent): FlowStep {
       if (event.press === 'enter') {
         // never disabled, whatever is missing (C-04, AC-15)
         return {
-          state: request(
-            state,
-            state.workflowId,
-            state.name,
-            startRequest({ workflowId: state.workflowId }, state.confirmed),
-          ),
+          state: request(state, state.workflowId, state.name, state.confirmed, state.given),
         };
       }
       if (char === 'c') {
@@ -666,7 +795,9 @@ export function reduceFlow(state: FlowState, event: FlowEvent): FlowStep {
           const confirmed = state.confirmed.includes(item.id)
             ? state.confirmed
             : [...state.confirmed, item.id];
-          return { state: check(state, state.workflowId, state.name, confirmed, state.selected) };
+          return {
+            state: check(state, state.workflowId, state.name, confirmed, state.selected, state.given),
+          };
         }
         return { state };
       }
@@ -682,12 +813,9 @@ export function reduceFlow(state: FlowState, event: FlowEvent): FlowStep {
       const char = typeof event.press === 'object' ? event.press.char : undefined;
       if (char === 'y') {
         return {
-          state: request(
-            state,
-            state.workflowId,
-            state.name,
-            startRequest({ workflowId: state.workflowId, confirmedHash: state.hash }, state.confirmed),
-          ),
+          state: request(state, state.workflowId, state.name, state.confirmed, state.given, {
+            confirmedHash: state.hash,
+          }),
         };
       }
       return event.press === 'escape' || char === 'n' ? { state: undefined } : { state };
@@ -699,19 +827,10 @@ export function reduceFlow(state: FlowState, event: FlowEvent): FlowStep {
       const char = typeof event.press === 'object' ? event.press.char : undefined;
       if (char === 'a') {
         return {
-          state: request(
-            state,
-            state.workflowId,
-            state.name,
-            startRequest(
-              {
-                workflowId: state.workflowId,
-                confirmedHash: state.hash,
-                fullAccessConfirmedHash: state.hash,
-              },
-              state.confirmed,
-            ),
-          ),
+          state: request(state, state.workflowId, state.name, state.confirmed, state.given, {
+            confirmedHash: state.hash,
+            fullAccessConfirmedHash: state.hash,
+          }),
         };
       }
       return event.press === 'escape' || char === 'n' ? { state: undefined } : { state };

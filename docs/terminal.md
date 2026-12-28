@@ -63,8 +63,12 @@ symbol and a word, never colour alone.
    since you looked asks again and says so.
 
 The run starts as a program of its own and opens in the dashboard. Leaving that dashboard with `q` asks whether to detach
-(`d`, the run keeps going; `indaba watch <run>` picks it up again), cancel it (`c`) or stay (`n`). A workflow that needs
-inputs cannot be started from Home yet: use `indaba run`, which asks for them.
+(`d`, the run keeps going; `indaba watch <run>` picks it up again), cancel it (`c`) or stay (`n`).
+
+A workflow that declares `inputs` asks for them first, before the report and the confirmations, one question at a time.
+`Enter` on an empty answer keeps the default of an input that has one, and for a list or a longer text an empty first line
+does the same. `Esc` closes the questions and nothing starts. A refused value is asked again with the reason, and your
+other answers are kept.
 
 ## The workflow list: `w`
 

@@ -1,4 +1,5 @@
 import { describeAttention, type ReadinessItemView, type WorkflowSummary } from '@indaba/engine';
+import { formLines } from './inputs-form.js';
 import { clip, type Layout } from './layout.js';
 import { type FlowState, isOpen, openItems, type Picking, plain, visibleWorkflows } from './run-flow.js';
 import { asciiScreen, focusTitle, type Row, type Screen, type Tone, tooSmallRows } from './screen.js';
@@ -183,6 +184,27 @@ function reasonRows(message: string, width: number, ascii: boolean): Row[] {
   ];
 }
 
+/** The form as a dialog: the question stays at the top, and the end of what was typed stays in view. */
+function formScreen(
+  state: Extract<FlowState, { kind: 'inputs' }>,
+  layout: Layout,
+  width: number,
+  ascii: boolean,
+): Screen {
+  const form = formLines(state.form, ascii);
+  const keys = form[form.length - 1]?.text ?? '';
+  const body = form
+    .slice(0, -1)
+    .flatMap((line) =>
+      (Array.from(line.text).length > width ? wrapWords(line.text, width) : [line.text]).map((text) =>
+        row(text, line.tone),
+      ),
+    );
+  const room = Math.max(6, layout.rows - 6);
+  const shown = body.length <= room ? body : [...body.slice(0, 3), ...body.slice(3 - room)];
+  return lines(`${safe(state.name, ascii, 60)}: inputs`, 'info', shown, keys, width, ascii);
+}
+
 const toneOf = (item: ReadinessItemView): Tone =>
   item.critical && item.state === 'missing'
     ? 'bad'
@@ -304,6 +326,8 @@ function flowScreen(state: FlowState, layout: Layout, options: FlowScreenOptions
           : {}),
       };
     }
+    case 'inputs':
+      return formScreen(state, layout, width, ascii);
     case 'checking':
       return lines(
         `Starting ${safe(state.name, ascii, 60)}`,

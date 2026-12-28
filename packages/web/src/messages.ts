@@ -912,6 +912,14 @@ export const messages = {
     failedTitle: 'The run did not start',
     failedReason: (reason: string): string => `It said: ${reason}`,
     tryAgain: 'Try again',
+    inputsTitle: (name: string): string => `What ${name} needs from you`,
+    inputsLead: 'These answers are used for this run only. A field you leave alone keeps its default.',
+    inputsContinue: 'Continue',
+    inputDefault: (value: string): string => `Default: ${value}`,
+    inputNeeded: 'An answer is needed.',
+    inputOnePerLine: 'One per line.',
+    inputKeep: (value: string): string => `Keep the default (${value})`,
+    inputChoose: 'Choose one',
     problemsTitle: 'Problems',
     refusals: {
       workflow_not_found: {

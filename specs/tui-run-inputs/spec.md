@@ -1,7 +1,7 @@
 # Specification: Inputs when a run is started from Home or the web page (`tui-run-inputs`)
 
-> **Status**: Draft. The maintainer chose C-01 on 2026-12-27, and the rest of section 8 is recommended and awaits confirmation. None of this is implemented.
-> **Stage entry**: 1
+> **Status**: Accepted. The maintainer chose C-01 on 2026-12-27 and confirmed C-02 to C-04 on 2026-12-29. Implemented.
+> **Stage entry**: 6
 > **Semver impact**: minor (optional fields in the web contract and the run control; no default changes).
 > **Builds on**: [`specs/workflow-inputs`](../workflow-inputs/spec.md) (AC-16, slice 3), [`specs/tui-workflows`](../tui-workflows/spec.md),
 > [`specs/run-readiness`](../run-readiness/spec.md).
@@ -24,26 +24,26 @@ and drops the lines under it that name the missing inputs.
 
 ## 3. Acceptance criteria
 
-- [ ] AC-01. A listed workflow that declares inputs carries their descriptions (`describeInputs`).
-- [ ] AC-02. Starting it from Home asks for every declared input, one at a time and in declaration order, with the form
+- [x] AC-01. A listed workflow that declares inputs carries their descriptions (`describeInputs`).
+- [x] AC-02. Starting it from Home asks for every declared input, one at a time and in declaration order, with the form
   of `run --tui` (the same pure state, `inputs-form.ts`). `Esc` closes the form and nothing starts.
-- [ ] AC-03. The web page's Run panel shows one field for every declared input, chosen by type, with its description.
-- [ ] AC-11. An input with a default shows that default. On Home, `Enter` on an empty answer keeps it, and for a list
+- [x] AC-03. The web page's Run panel shows one field for every declared input, chosen by type, with its description.
+- [x] AC-11. An input with a default shows that default. On Home, `Enter` on an empty answer keeps it, and for a list
   or a multi-line text an empty first line keeps it. On the web page, a field left untouched keeps it.
-- [ ] AC-12. A kept default is not sent with the start request, so the engine applies it as it does for `indaba run`.
-- [ ] AC-13. An input without a default still needs an answer. `run --tui` and `indaba run` ask as they do today.
-- [ ] AC-04. The start request carries the values. The command line checks them with `resolveInputs`, with the
+- [x] AC-12. A kept default is not sent with the start request, so the engine applies it as it does for `indaba run`.
+- [x] AC-13. An input without a default still needs an answer. `run --tui` and `indaba run` ask as they do today.
+- [x] AC-04. The start request carries the values. The command line checks them with `resolveInputs`, with the
   workflow's root as the working directory, before it writes the run copy or starts a child.
-- [ ] AC-05. A refused value answers `inputs_invalid` with one problem per input. No file is written and no confirmation
+- [x] AC-05. A refused value answers `inputs_invalid` with one problem per input. No file is written and no confirmation
   is saved. The screen keeps what was typed.
-- [ ] AC-06. The values survive the confirmation and full-access questions of the same start, and are dropped when the
+- [x] AC-06. The values survive the confirmation and full-access questions of the same start, and are dropped when the
   start ends or is abandoned.
-- [ ] AC-07. The child receives the values as `--input name=value`, one argument each, with no shell.
-- [ ] AC-08. No typed value is in a log line, an error other than the quoted 80 characters of `workflow-inputs` AC-29,
+- [x] AC-07. The child receives the values as `--input name=value`, one argument each, with no shell.
+- [x] AC-08. No typed value is in a log line, an error other than the quoted 80 characters of `workflow-inputs` AC-29,
   the confirmation store or the workflow file.
 - [x] AC-09. A start that fails before its trace shows the whole refusal (bounded to 2000 characters, redacted,
   control characters removed), not its first line.
-- [ ] AC-10. A workflow without inputs starts exactly as before.
+- [x] AC-10. A workflow without inputs starts exactly as before.
 
 ## 4. Non-goals
 
@@ -84,7 +84,7 @@ Three slices: (1) AC-09, on the fix track, alone; (2) contract, command line and
 
 ## 8. Clarifications
 
-Recommended; the maintainer confirms.
+Confirmed by the maintainer.
 
 - **C-01. Which inputs are asked (chosen by the maintainer).** Home and the web page ask for every declared input and
   keep a default on an empty answer. A person there has no `--input` to type, so this is their only way to change an
@@ -99,8 +99,6 @@ Recommended; the maintainer confirms.
 
 ## Artifacts not written
 
-- `plan.md`: written after section 8 is confirmed.
-- `tasks.md`: written after section 8 is confirmed.
 - `data-model.md`: no new record is stored.
 - `events.md`: no new event or span; `inputs_resolved` is unchanged.
 - `research.md`: the choices and rejected alternatives are in section 8.

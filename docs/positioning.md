@@ -77,7 +77,7 @@ agent; who makes each decision is still the person's choice.
 | Shared run notes (the run board) | Works (alpha) |
 | Review loops with a verdict | Specified: `step-verdicts` |
 | Folders that are not git repositories | Specified: `workspace-without-git` |
-| Workflow inputs, given on the command line, asked for at a terminal or in the `run --tui` form | Works (alpha); not yet asked for on the home screen or in the web view |
+| Workflow inputs, given on the command line, asked for at a terminal or in the `run --tui` form | Works (alpha), also on the home screen and in the web view |
 | A readiness report before a run, and `indaba plan --explain` | Works (alpha); the report does not yet list missing inputs |
 | Talk to the models, choose who decides, shared skills and prompts | Specified: `agent-conversation` |
 | Editing a workflow file without losing its text, `indaba schema` and `indaba catalog` | Works (alpha) |

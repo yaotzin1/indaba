@@ -1,5 +1,6 @@
 import type {
   FullAccessStep,
+  InputProblemView,
   ReadinessItemView,
   ReadinessResponse,
   RunSummaryOfUse,
@@ -19,6 +20,7 @@ import { ApiFailure, type Client, type Failure } from '../client.js';
 import { type Clock, formatRunCost, formatWhen } from '../format.js';
 import { messages } from '../messages.js';
 import { runLook } from '../status.js';
+import { InputsForm, inputValues, type RawInputs } from './InputsForm.js';
 
 /** How often a start is asked about while it has no trace yet. The page's stream retry, not a measurement. */
 export const START_POLL_MS = 500;
@@ -47,6 +49,12 @@ export interface RunPanelProps {
 
 type View =
   | { readonly name: 'list' }
+  | {
+      readonly name: 'inputs';
+      readonly workflow: WorkflowSummary;
+      readonly values: RawInputs;
+      readonly problems: readonly InputProblemView[];
+    }
   | { readonly name: 'checking'; readonly workflow: WorkflowSummary; readonly confirmed: readonly string[] }
   | {
       readonly name: 'readiness';
@@ -99,7 +107,8 @@ function readinessWord(item: ReadinessItemView): string {
     : messages.actions.readinessUnsure;
 }
 
-const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 function refusalOf(code: string): { readonly message: string; readonly next: string } {
   return messages.actions.refusals[code] ?? messages.actions.refusals.other ?? { message: '', next: '' };
@@ -344,6 +353,40 @@ export function RunPanel(props: RunPanelProps): ReactElement {
   /** Which look at the report is the one the person is waiting for; a late answer to an older one is dropped. */
   const lookToken = useRef(0);
 
+  /** The answers of the start under way; they go with it and are dropped with it (specs/tui-run-inputs, AC-06). */
+  const answers = useRef<RawInputs>({});
+
+  /**
+   * Shows a refused value beside its field. When the file asks for an input the page does not know, the workflows are
+   * asked for again, so the form has the fields of the file as it is now.
+   */
+  const askAgain = (workflow: WorkflowSummary, problems: readonly InputProblemView[]): void => {
+    const known = (w: WorkflowSummary): boolean =>
+      problems.every((p) => (w.inputs ?? []).some((input) => input.name === p.input));
+    const show = (w: WorkflowSummary): void => {
+      setView(
+        problems.length > 0 && known(w)
+          ? { name: 'inputs', workflow: w, values: answers.current, problems }
+          : {
+              name: 'refused',
+              workflow: w,
+              code: 'inputs_invalid',
+              problems: problems.map((p) => p.message),
+            },
+      );
+    };
+    if (known(workflow)) {
+      show(workflow);
+      return;
+    }
+    client.workflows().then((list) => {
+      if (mounted.current) {
+        setListing(list ?? { workflows: [], truncated: false });
+        show(list?.workflows.find((w) => w.id === workflow.id) ?? workflow);
+      }
+    }, fail);
+  };
+
   const start = (
     workflow: WorkflowSummary,
     confirmedHash?: string,
@@ -355,7 +398,8 @@ export function RunPanel(props: RunPanelProps): ReactElement {
     }
     lookToken.current += 1;
     setBusy(true);
-    client.startRun(workflow.id, confirmedHash, fullAccessConfirmedHash, confirmed).then(
+    const inputs = inputValues(workflow.inputs ?? [], answers.current);
+    client.startRun(workflow.id, confirmedHash, fullAccessConfirmedHash, confirmed, inputs).then(
       (answer) => {
         if (!mounted.current) {
           return;
@@ -379,6 +423,10 @@ export function RunPanel(props: RunPanelProps): ReactElement {
             steps: answer.steps,
             confirmed,
           });
+          return;
+        }
+        if (answer.kind === 'inputs_invalid') {
+          askAgain(workflow, answer.problems);
           return;
         }
         if (answer.kind === 'refused') {
@@ -427,6 +475,17 @@ export function RunPanel(props: RunPanelProps): ReactElement {
     );
   };
 
+  /** The first step of a start: the inputs when the workflow declares some, then what it needs (C-02). */
+  const begin = (workflow: WorkflowSummary): void => {
+    answers.current = {};
+    if ((workflow.inputs ?? []).length === 0) {
+      check(workflow);
+      return;
+    }
+    lookToken.current += 1;
+    setView({ name: 'inputs', workflow, values: {}, problems: [] });
+  };
+
   // The source view's Run is the press that names the workflow; it happens once, when the panel opens.
   const started = useRef(false);
   const startWith = props.startWith;
@@ -434,12 +493,19 @@ export function RunPanel(props: RunPanelProps): ReactElement {
   useEffect(() => {
     if (startWith !== undefined && !started.current) {
       started.current = true;
-      check(startWith);
+      // The other screens know a workflow without what it asks for, so the list of runs is read for that first.
+      const token = lookToken.current;
+      client.workflows().then((list) => {
+        if (mounted.current && lookToken.current === token) {
+          begin(list?.workflows.find((w) => w.id === startWith.id) ?? startWith);
+        }
+      }, fail);
     }
   });
 
   const backToList = (): void => {
     lookToken.current += 1;
+    answers.current = {};
     setView({ name: 'list' });
     load();
   };
@@ -471,7 +537,21 @@ export function RunPanel(props: RunPanelProps): ReactElement {
   };
 
   let body: ReactElement;
-  if (view.name === 'confirm') {
+  if (view.name === 'inputs') {
+    const { workflow } = view;
+    body = h(InputsForm, {
+      title: messages.actions.inputsTitle(workflow.name),
+      inputs: workflow.inputs ?? [],
+      values: view.values,
+      problems: view.problems,
+      onChange: (name, value) => {
+        answers.current = { ...answers.current, [name]: value };
+        setView({ ...view, values: answers.current });
+      },
+      onSubmit: () => check(workflow),
+      onBack: backToList,
+    });
+  } else if (view.name === 'confirm') {
     const { workflow, use, contentHash } = view;
     body = h(
       'div',
@@ -710,7 +790,7 @@ export function RunPanel(props: RunPanelProps): ReactElement {
                     workflow,
                     clock: props.clock,
                     busy,
-                    onRun: (w) => check(w),
+                    onRun: begin,
                     onEdit: props.onEdit,
                   }),
                 ),

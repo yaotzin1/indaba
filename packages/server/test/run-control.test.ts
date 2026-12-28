@@ -221,8 +221,8 @@ const post = (path: string, extra: SendOptions = {}) => send(path, { method: 'PO
 describe('the run resources over HTTP', () => {
   it('says the contract version', async () => {
     await start();
-    expect(CONTRACT_VERSION).toBe('1.12.0');
-    expect((await send('/api/v1/contract')).body).toEqual({ contractVersion: '1.12.0' });
+    expect(CONTRACT_VERSION).toBe('1.13.0');
+    expect((await send('/api/v1/contract')).body).toEqual({ contractVersion: '1.13.0' });
   });
 
   it('lists the workflows the control found (AC-01)', async () => {
@@ -525,7 +525,7 @@ describe('hostile input (T-08, AC-16)', () => {
     await start();
     const bodies: [SendOptions, number][] = [
       [{ body: 'workflowId=w1', type: 'application/x-www-form-urlencoded' }, 415],
-      [{ body: 'x'.repeat(MAX_BODY_BYTES + 1), type: 'application/json' }, 413],
+      [{ body: 'x'.repeat(4 * MAX_BODY_BYTES + 1), type: 'application/json' }, 413],
       [{ body: '{"workflowId":', type: 'application/json' }, 400],
       [json(['w1']), 400],
       [json('w1'), 400],
@@ -585,5 +585,48 @@ describe('hostile input (T-08, AC-16)', () => {
     expect(getStop.allow).toBe('POST');
     const postWorkflows = await post('/api/v1/workflows', json({}));
     expect(postWorkflows.status).toBe(405);
+  });
+});
+
+describe('inputs of a start (specs/tui-run-inputs)', () => {
+  it('hands on the values, and leaves an empty object out', async () => {
+    await start();
+    const inputs = { topic: ['cats'], notes: ['one', 'two'] };
+    expect((await post('/api/v1/runs', json({ workflowId: 'w1', inputs }))).status).toBe(202);
+    await post('/api/v1/runs', json({ workflowId: 'w1', inputs: {} }));
+    expect(calls.starts).toEqual([{ workflowId: 'w1', inputs }, { workflowId: 'w1' }]);
+    expect(JSON.stringify(logged)).not.toContain('cats');
+  });
+
+  it('refuses values of another shape or too many lines, and starts nothing', async () => {
+    await start();
+    const bad = [
+      [],
+      'x',
+      null,
+      { topic: 'cats' },
+      { topic: [1] },
+      { '--confirm': ['x'] },
+      { ['n'.repeat(65)]: ['x'] },
+      { topic: Array.from({ length: 201 }, () => 'x') },
+    ];
+    for (const inputs of bad) {
+      expect((await post('/api/v1/runs', json({ workflowId: 'w1', inputs }))).status).toBe(400);
+    }
+    expect(calls.starts).toEqual([]);
+  });
+
+  it('answers 422 inputs_invalid with one problem for each input', async () => {
+    await start();
+    const problem = { input: 'topic', message: 'topic is missing.' };
+    refusal = new RunControlError('inputs_invalid', 'secret /home/a', { problems: [problem, 7, null] });
+    const answer = await post('/api/v1/runs', json({ workflowId: 'w1' }));
+    expect(answer.status).toBe(422);
+    expect(answer.body).toMatchObject({ code: 'inputs_invalid', inputProblems: [problem] });
+    expect(JSON.stringify(answer.body)).not.toMatch(/secret|\/home/);
+    refusal = new RunControlError('inputs_invalid', 'x');
+    expect((await post('/api/v1/runs', json({ workflowId: 'w1' }))).body).toMatchObject({
+      inputProblems: [],
+    });
   });
 });

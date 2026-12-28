@@ -17,6 +17,12 @@ port". The PHP prototype that preceded them was never published.
 
 ### Added
 
+- **Home and the web page ask for a workflow's inputs** (`specs/tui-run-inputs`, minor; track `feature`). A workflow
+  that declares `inputs` can now be started from Home, the workflow list, Run again and the web Run panel. Every declared
+  input is asked, an empty answer keeps its default, and a refused value is shown with its question. New in the web
+  contract (1.13): `WorkflowSummary.inputs`, `StartRunRequest.inputs`, `WorkflowInputView`, `InputProblemView` and the refusal
+  `inputs_invalid`; in `@indaba/tui`, `FormField.default` and earlier answers in `initialForm`. `POST /api/v1/runs`
+  accepts a body of up to 256 KiB.
 - **`write_file`: a step that writes one file from a model without tools** (`specs/single-file-write`, minor; track
   `feature`). The prompt is that of a task packet v1, the reply is the file, and the engine writes it atomically inside
   `permissions.fs.write`. New: `StepDefinition.writeFile`, `WriteFileSpec`, `TaskPacket`, `readTaskPacket`,
