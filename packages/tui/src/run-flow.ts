@@ -731,8 +731,15 @@ export function reduceFlow(state: FlowState, event: FlowEvent): FlowStep {
         return { state: undefined, opened: status.runId };
       }
       if (status.state === 'failed') {
+        // line by line, so a heading stays apart from the lines that say what is wrong
         const reason =
-          status.failure === undefined ? 'The run ended before it started' : plain(status.failure);
+          status.failure === undefined
+            ? 'The run ended before it started'
+            : status.failure
+                .split('\n')
+                .map((line) => plain(line, 400))
+                .filter((line) => line !== '')
+                .join('\n');
         return { state: failed(state, reason) };
       }
       if (state.polls + 1 >= MAX_START_POLLS) {

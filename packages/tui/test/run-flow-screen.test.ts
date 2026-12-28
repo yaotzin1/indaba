@@ -207,6 +207,27 @@ describe('the dialogs', () => {
     expect(text(screen.detail)).toContain('any key to go back');
   });
 
+  it('shows a reason of several lines on rows of their own, wrapped and bounded', () => {
+    const starting = must(reduceFlow(entered(), { started: { startId: 'web-1' } }).state);
+    const show = (failure: string, width: number) => {
+      const failed = must(reduceFlow(starting, { status: { state: 'failed', failure } }).state);
+      return buildFlowScreen(failed, computeLayout(width, 30), options).detail.map((r) => r.text);
+    };
+    const rows = show(
+      'The workflow did not start:\n - The workflow needs a value for "game": which game',
+      40,
+    );
+    expect(rows[0]).toBe('The workflow did not start:');
+    expect(rows.join(' ')).toContain('which game');
+    for (const row of rows) {
+      expect(Array.from(row).length).toBeLessThanOrEqual(40);
+    }
+    const long = show(Array.from({ length: 40 }, (_, i) => `line ${i}`).join('\n'), 80);
+    expect(long).toContain('line 0');
+    expect(long).toContain('...and 29 more lines');
+    expect(long).toContain('any key to go back');
+  });
+
   it('names the run it asks to stop, and says it is waiting once told to', () => {
     const asked = buildFlowScreen(openStop('abc123'), wide, options);
     expect(asked.header.text).toBe('Stop this run?');

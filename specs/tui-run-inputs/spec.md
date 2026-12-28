@@ -41,7 +41,7 @@ and drops the lines under it that name the missing inputs.
 - [ ] AC-07. The child receives the values as `--input name=value`, one argument each, with no shell.
 - [ ] AC-08. No typed value is in a log line, an error other than the quoted 80 characters of `workflow-inputs` AC-29,
   the confirmation store or the workflow file.
-- [ ] AC-09. A start that fails before its trace shows the whole refusal (bounded to 2000 characters, redacted,
+- [x] AC-09. A start that fails before its trace shows the whole refusal (bounded to 2000 characters, redacted,
   control characters removed), not its first line.
 - [ ] AC-10. A workflow without inputs starts exactly as before.
 

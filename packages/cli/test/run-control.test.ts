@@ -624,7 +624,33 @@ describe('the run control (T-12)', () => {
     expect(status?.failure).toContain('bad key');
     expect(status?.failure).not.toContain('sk-or-v1');
     expect(status?.failure).not.toContain(esc);
-    expect(status?.failure).not.toContain('second line');
+    expect(status?.failure).toContain('\nsecond line');
+  });
+
+  const failureFor = async (stderr: string): Promise<string | undefined> => {
+    const root = await project();
+    const { starter, runs } = fakeStarter({ stderr });
+    const { control } = await controlFor([root], starter);
+    const { started } = await confirmAndStart(control);
+    runs[0]?.finish(2);
+    let status = control.startStatus(started.startId);
+    for (let k = 0; k < 200 && status?.state === 'starting'; k += 1) {
+      await flush();
+      status = control.startStatus(started.startId);
+    }
+    return status?.failure;
+  };
+
+  it('gives the lines under the heading of a refusal, which name what is missing', async () => {
+    const refusal = 'The workflow did not start:\r\n - needs "game"\r\n - needs "bets"\r\n\r\n';
+    expect(await failureFor(refusal)).toBe('The workflow did not start:\n - needs "game"\n - needs "bets"');
+  });
+
+  it('bounds a very long refusal and keeps its start', async () => {
+    const failure = await failureFor(`first\n${'x'.repeat(5000)}\n`);
+    expect(failure?.startsWith('first\n')).toBe(true);
+    expect(failure?.length).toBe(2000);
+    expect(failure?.endsWith('…')).toBe(true);
   });
 
   it('stops a run it started: cancel while alive, ended after; nothing for another run (AC-09)', async () => {

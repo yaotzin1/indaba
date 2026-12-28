@@ -35,6 +35,8 @@ export const STOP_GRACE_MS = 5000;
 export const RUN_INPUT_MAX_AGE_MS = 15 * 60 * 1000;
 /** How long a start is waited for before it is called lost. The terminal application polls for this long at most. */
 export const START_TIMEOUT_MS = 60 * 1000;
+/** How much of a refusal a failed start shows (specs/web-app-actions, AC-15). A starting value, not a measurement. */
+const MAX_FAILURE_CHARS = 2000;
 /** Where the confirmed bytes of a run wait for the child, under a root. Swept when a run control starts. */
 export const RUN_INPUTS = join('.indaba', 'run-inputs');
 const TRACES = join('.indaba', 'traces');
@@ -109,6 +111,23 @@ interface Started {
 }
 
 const defaultSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Why a run that never started says it did not: every line it wrote, already redacted, cleaned and bounded. The first line
+ * alone is often only a heading, and the lines under it name what is wrong.
+ */
+function failureText(stderr: string): string {
+  const text = sanitize(stderr)
+    .split('\n')
+    .map((line) => line.trimEnd())
+    .filter((line) => line !== '')
+    .join('\n');
+  if (text === '') {
+    return 'The run ended before it started.';
+  }
+  const chars = Array.from(text);
+  return chars.length > MAX_FAILURE_CHARS ? `${chars.slice(0, MAX_FAILURE_CHARS - 1).join('')}…` : text;
+}
 
 /** The id a start gets: the task id of the run, from the fixed alphabet, never taken from the request (AC-08). */
 const START_ID = /^web-[0-9a-f]{8,48}$/;
@@ -484,12 +503,8 @@ export function createRunControl(
         return { state: 'running', runId: started.runId };
       }
       if (started.settled) {
-        const first =
-          redact(started.child.stderr(), options.environment)
-            .split('\n')
-            .map((line) => line.trim())
-            .find((line) => line !== '') ?? 'The run ended before it started.';
-        return { state: 'failed', failure: sanitize(first) };
+        const failure = failureText(redact(started.child.stderr(), options.environment));
+        return { state: 'failed', failure };
       }
       // The next poll sees what this lookup finds; the answer itself never waits on the disk.
       void lookUp(started);

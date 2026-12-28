@@ -649,7 +649,9 @@ export function RunPanel(props: RunPanelProps): ReactElement {
       'div',
       { role: 'alert' },
       h('h3', { tabIndex: -1, 'data-autofocus': 'failed' }, messages.actions.failedTitle),
-      reason === '' ? null : h('p', null, h('code', null, messages.actions.failedReason(reason))),
+      reason === ''
+        ? null
+        : h('p', { className: 'start-reason' }, h('code', null, messages.actions.failedReason(reason))),
       h(
         'div',
         { className: 'dialog-actions' },
