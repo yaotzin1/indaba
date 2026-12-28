@@ -110,7 +110,8 @@ them: **Run** a whole workflow and **Stop** a run the server started.
   plain words with the next action, never as a status code.
 - [x] AC-15. A run that fails before it writes a trace shows its reason: `GET /starts/{id}` answers `failed` with the
   first line of the child's error stream passed through the same `sanitize(redact(...))` as the dashboard's
-  (`run-tui.ts`), not a `404` and not an endless wait.
+  (`run-tui.ts`), not a `404` and not an endless wait. *Amended 2026-12-28:* the reason is every non-empty line, cut to
+  2000 characters, because the first line of a refusal is only its heading.
 
 **Safety**
 

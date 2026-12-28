@@ -51,6 +51,8 @@ port". The PHP prototype that preceded them was never published.
 
 ### Fixed
 
+- **A run that did not start now says why.** Home, the workflow list and the web page showed only the first line of the
+  refusal, such as `The workflow did not start:`, and dropped the lines that named the missing inputs (track `fix`).
 - **The documented debate command runs** (track `chore`; `README.md`, `docs/getting-started.md`, the home page and its social card). The pages showed `indaba quick` with `--agent claude-code --agent codex`, which exits with code 2 because `codex` cannot hold the default level `read`. They now name `claude-code` twice, and a test runs each documented `quick` command with `--plan`.
 - A one-row divider between the panes, list columns capped at 32, doubly cut rows and key lines longer than the screen.
 

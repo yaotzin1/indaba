@@ -2,7 +2,7 @@ import { describeAttention, type ReadinessItemView, type WorkflowSummary } from 
 import { clip, type Layout } from './layout.js';
 import { type FlowState, isOpen, openItems, type Picking, plain, visibleWorkflows } from './run-flow.js';
 import { asciiScreen, focusTitle, type Row, type Screen, type Tone, tooSmallRows } from './screen.js';
-import { keyBar } from './text.js';
+import { keyBar, wrapWords } from './text.js';
 import { filterSummary } from './workflow-filter.js';
 import { entryRows } from './workflow-rows.js';
 
@@ -167,6 +167,20 @@ function wrap(text: string, width: number, max: number): string[] {
     out.push(line);
   }
   return out.slice(0, max);
+}
+
+/** How many rows of a reason a dialog holds, so the line that says how to leave it stays on the screen. */
+const MAX_REASON_ROWS = 12;
+
+/** The reason a start failed: one or more lines, each wrapped to the width. */
+function reasonRows(message: string, width: number, ascii: boolean): Row[] {
+  const wrapped = message.split('\n').flatMap((part) => wrapWords(safe(part, ascii, 400), width));
+  const shown = wrapped.length > MAX_REASON_ROWS ? wrapped.slice(0, MAX_REASON_ROWS - 1) : wrapped;
+  const rest = wrapped.length - shown.length;
+  return [
+    ...shown.map((text) => row(clip(text, width, ascii), 'bad')),
+    ...(rest > 0 ? [row(`...and ${rest} more lines`, 'dim')] : []),
+  ];
 }
 
 const toneOf = (item: ReadinessItemView): Tone =>
@@ -380,7 +394,7 @@ function flowScreen(state: FlowState, layout: Layout, options: FlowScreenOptions
       return lines(
         'The run did not start',
         'bad',
-        [row(clip(safe(state.message, ascii), width, ascii), 'bad')],
+        reasonRows(state.message, width, ascii),
         'any key to go back',
         width,
         ascii,

@@ -3201,3 +3201,9 @@ button.row-action {
 .panel-head .view-switch {
   margin: 0;
 }
+
+/* a refusal is several lines: a heading and what is wrong */
+.start-reason code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

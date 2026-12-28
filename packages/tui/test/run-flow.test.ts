@@ -320,6 +320,18 @@ describe('what a refusal says (the code-to-screen table)', () => {
     expect((failed as { message: string }).message).not.toContain(esc);
   });
 
+  it('keeps each line of the reason a start failed, and cleans each one', () => {
+    const esc = String.fromCharCode(27);
+    const starting = step(requesting(), { started: { startId: 'web-1' } }).state;
+    const failed = step(starting, {
+      status: { state: 'failed', failure: `Heading:\n - first${esc}[2J\n - second` },
+    }).state;
+    const message = (failed as { message: string }).message;
+    expect(message.split('\n')).toHaveLength(3);
+    expect(message).toContain('- second');
+    expect(message).not.toContain(esc);
+  });
+
   it('closes a failure on any key', () => {
     const failed = step(requesting(), { threw: 'x' }).state;
     for (const event of [named('enter'), key('x'), named('escape')]) {

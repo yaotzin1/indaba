@@ -64,7 +64,7 @@ export interface StartStatusResponse {
   readonly state: 'starting' | 'running' | 'failed';
   /** The trace id, once the engine has opened the trace; what `GET /runs/{id}` takes. */
   readonly runId?: string;
-  /** For `failed`: the first line of the child's error stream, redacted and sanitised. */
+  /** For `failed`: the child's error stream, redacted, sanitised and cut to 2000 characters; may hold several lines. */
   readonly failure?: string;
 }
 
