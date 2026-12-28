@@ -42,7 +42,7 @@ Leave `--plan` out to run it. With one agent, what it writes is printed as it ar
 debate the goal instead, and you rule at the terminal when they do not agree:
 
 ```bash
-npx indaba@next quick "Is plan.md ready to build?" --agent claude-code --agent codex
+npx indaba@next quick "Is plan.md ready to build?" --agent claude-code --agent claude-code
 ```
 
 A debate ends by printing where its transcript is, and `--save review.workflow.ai.yml` keeps what ran as a workflow

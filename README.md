@@ -22,7 +22,7 @@ your own machine on Windows, macOS and Linux, and needs Node 22 or newer. The na
 settle a hard matter by reaching consensus.
 
 ```bash
-npx indaba@next quick "Review src/ for bugs" --agent claude-code --agent codex
+npx indaba@next quick "Review src/ for bugs" --agent claude-code --agent claude-code
 ```
 
 > **Status.** A preview: `0.9.0-alpha.0` is the newest version, under the `next` tag, and the API is not stable below
