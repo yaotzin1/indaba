@@ -127,11 +127,28 @@ describe('the inputs of a start on the page', () => {
     expect(screen.getByText('topic is missing.')).toBeTruthy();
   });
 
-  it('says why when the file still does not declare the refused input', async () => {
+  it('shows a problem that belongs to no field, and says so when no input is left', async () => {
     setup([{ kind: 'inputs_invalid', problems: [{ input: 'gone', message: 'gone is unknown.' }] }]);
     await run();
     go();
     expect(await screen.findByText('gone is unknown.')).toBeTruthy();
+    cleanup();
+    setup(
+      [{ kind: 'inputs_invalid', problems: [{ input: 'topic', message: 'topic is unknown.' }] }],
+      [[workflow(INPUTS)], [workflow([])]],
+    );
+    await run();
+    go();
+    expect(await screen.findByText(messages.actions.refusals.inputs_invalid?.message ?? '')).toBeTruthy();
+  });
+
+  it('keeps the answers after a refusal that is not about them', async () => {
+    setup([{ kind: 'refused', code: 'too_many_runs', problems: [] }]);
+    await run();
+    set('topic', 'a long text');
+    go();
+    fireEvent.click(await screen.findByRole('button', { name: messages.actions.inputsChange }));
+    expect((screen.getByLabelText('topic') as HTMLInputElement).value).toBe('a long text');
   });
 
   it('shows the fields for a workflow another screen starts', async () => {

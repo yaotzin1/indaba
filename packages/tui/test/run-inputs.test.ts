@@ -121,6 +121,13 @@ describe('the inputs of a start from Home', () => {
     expect(state.kind === 'picking' ? state.error : '').toContain('new is missing.');
   });
 
+  it('lists the workflows again when a refused input is no longer declared', () => {
+    const state = send(answered(), {
+      refused: refusal('inputs_invalid', { problems: [{ input: 'topic', message: 'Gone.', unknown: true }] }),
+    });
+    expect(state.kind).toBe('picking');
+  });
+
   it('asks the inputs of a workflow chosen in the list of workflows', () => {
     expect(listed(openStart('w1', 'review')).kind).toBe('inputs');
     expect(listed(openStart('gone', 'old')).kind).toBe('checking');
@@ -146,6 +153,28 @@ describe('the inputs of a start from Home', () => {
 });
 
 describe('the form with earlier answers', () => {
+  it('brings a restored line back to be changed, and keeps the reason on a short screen', () => {
+    const { default: _kept, ...notes } = NOTES;
+    const answers = { notes: Array.from({ length: 12 }, (_, i) => `line ${i}`) };
+    let form = initialForm([notes], { answers, problems: { notes: 'Refused.' } });
+    form = reduceForm(form, 'backspace');
+    expect(form.draft).toBe('line 11');
+    expect(form.lines).toHaveLength(11);
+    const state: FlowState = {
+      kind: 'inputs',
+      workflowId: 'w1',
+      name: 'review',
+      confirmed: [],
+      given: { fields: [notes], values: answers },
+      form,
+      seq: 1,
+      effect: undefined,
+    };
+    const text = shown(state, 16);
+    expect(text).toContain('Refused.');
+    expect(text).toContain('> line 11_');
+  });
+
   it('puts back lines and a multi-line text, and drops an answer emptied again', () => {
     const { default: _kept, ...notes } = NOTES;
     const many = { ...TOPIC, name: 'body', limits: { multiline: true } };

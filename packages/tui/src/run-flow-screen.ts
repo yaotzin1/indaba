@@ -193,15 +193,19 @@ function formScreen(
 ): Screen {
   const form = formLines(state.form, ascii);
   const keys = form[form.length - 1]?.text ?? '';
-  const body = form
-    .slice(0, -1)
-    .flatMap((line) =>
+  const wrap = (part: typeof form): Row[] =>
+    part.flatMap((line) =>
       (Array.from(line.text).length > width ? wrapWords(line.text, width) : [line.text]).map((text) =>
         row(text, line.tone),
       ),
     );
-  const room = Math.max(6, layout.rows - 6);
-  const shown = body.length <= room ? body : [...body.slice(0, 3), ...body.slice(3 - room)];
+  // the question, its hint and the reason of a refusal stay; only what was typed is cut, from the top
+  const problem = state.form.earlier?.problems[state.form.fields[state.form.index]?.name ?? ''];
+  const headLines = problem === undefined ? 3 : 4;
+  const head = wrap(form.slice(0, headLines));
+  const typed = wrap(form.slice(headLines, -1));
+  const room = Math.max(2, layout.rows - 8 - head.length);
+  const shown = [...head, ...typed.slice(-room)];
   return lines(`${safe(state.name, ascii, 60)}: inputs`, 'info', shown, keys, width, ascii);
 }
 

@@ -139,6 +139,8 @@ export interface StartRunRequest {
 export interface InputProblemView {
   readonly input: string;
   readonly message: string;
+  /** The workflow declares no input of this name, so the form that sent it is out of date. */
+  readonly unknown?: boolean;
 }
 
 /** `422`: a value breaks its declaration, or a needed one is missing (contract 1.13). */

@@ -29,6 +29,8 @@ interface StartRunRequest {
 interface InputProblemView {
   readonly input: string;
   readonly message: string;
+  /** The workflow declares no input of this name, so the form that sent it is out of date. */
+  readonly unknown?: boolean;
 }
 
 /** `422`: a value breaks its declaration, or a needed one is missing. */
@@ -61,6 +63,7 @@ function initialForm(
 A control refuses a start with the code `inputs_invalid` and the detail `{ problems: { input: string; message: string }[] }`.
 The argument bound of C-03 is refused with the same code and names the longest input.
 
-The server reads `inputs` in `POST /runs` and accepts at most 200 lines in total. That route alone takes a body of up to
+The server reads `inputs` in `POST /runs` and accepts at most 200 names and 5000 lines; the command line refuses more than
+200 lines with `inputs_invalid`. That route alone takes a body of up to
 256 KiB. The web client's `startRun` takes the values as its fifth parameter, and `StartAnswer` gains the kind
 `inputs_invalid`.

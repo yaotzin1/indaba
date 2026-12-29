@@ -608,7 +608,9 @@ describe('inputs of a start (specs/tui-run-inputs)', () => {
       { topic: [1] },
       { '--confirm': ['x'] },
       { ['n'.repeat(65)]: ['x'] },
-      { topic: Array.from({ length: 201 }, () => 'x') },
+      { topic: [] },
+      { topic: Array.from({ length: 5001 }, () => 'x') },
+      Object.fromEntries(Array.from({ length: 201 }, (_, i) => [`n${i}`, ['x']])),
     ];
     for (const inputs of bad) {
       expect((await post('/api/v1/runs', json({ workflowId: 'w1', inputs }))).status).toBe(400);

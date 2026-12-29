@@ -99,6 +99,10 @@ export function InputsForm(props: InputsFormProps): ReactElement {
     { className: 'run-inputs', onSubmit: submit, noValidate: true },
     h('h3', { tabIndex: -1, 'data-autofocus': 'inputs' }, props.title),
     h('p', { className: 'muted' }, messages.actions.inputsLead),
+    // a refusal that belongs to no field on the page is still said
+    ...props.problems
+      .filter((p) => !props.inputs.some((input) => input.name === p.input))
+      .map((p) => h('p', { key: p.input, className: 'run-input-problem', role: 'alert' }, p.message)),
     ...props.inputs.map((input) => {
       const problem = props.problems.find((p) => p.input === input.name);
       const hintId = `hint-${input.name}`;

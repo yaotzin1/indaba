@@ -156,11 +156,14 @@ async function inputArguments(
   workflow: WorkflowDefinition,
   given: Readonly<Record<string, readonly string[]>>,
   root: string,
+  confirmed: readonly string[],
 ): Promise<readonly string[]> {
   const declarations = workflow.inputs ?? {};
   const entries = Object.entries(given);
   const args = entries.flatMap(([name, lines]) => lines.flatMap((line) => ['--input', `${name}=${line}`]));
-  const length = args.reduce((sum, arg) => sum + arg.length + 1, 0);
+  // Windows quotes each argument and escapes quotes and backslashes, and the confirmations share the line.
+  const onTheLine = (arg: string): number => arg.length + (arg.match(/["\\]/g)?.length ?? 0) + 3;
+  const length = [...args, ...confirmed].reduce((sum, arg) => sum + onTheLine(arg), 0);
   if (args.length / 2 > INPUT_LIMITS.options || length > MAX_INPUT_ARGUMENT_CHARS) {
     const size = (lines: readonly string[]): number => lines.reduce((sum, line) => sum + line.length, 0);
     const longest = sanitize([...entries].sort((a, b) => size(b[1]) - size(a[1]))[0]?.[0] ?? '');
@@ -176,11 +179,22 @@ async function inputArguments(
   }
   const checked = await resolveInputs(declarations, { values: given }, { workDir: root });
   if (!checked.ok) {
+    // One problem for each input, however many of its values were refused (AC-05).
+    const byInput = new Map<string, { messages: string[]; unknown: boolean }>();
+    for (const problem of checked.problems) {
+      const entry = byInput.get(problem.input) ?? { messages: [], unknown: false };
+      // The shared sentence names --input and a terminal; a person at a form has neither.
+      entry.messages.push(
+        sanitize(problem.code === 'missing' ? `"${problem.input}" needs an answer.` : problem.message),
+      );
+      entry.unknown ||= problem.code === 'unknown';
+      byInput.set(problem.input, entry);
+    }
     refuseInputs(
-      checked.problems.map((p) => ({
-        input: sanitize(p.input),
-        // The shared sentence names --input and a terminal; a person at a form has neither.
-        message: sanitize(p.code === 'missing' ? `"${p.input}" needs an answer.` : p.message),
+      [...byInput].map(([input, entry]) => ({
+        input: sanitize(input),
+        message: entry.messages.join(' '),
+        ...(entry.unknown ? { unknown: true } : {}),
       })),
     );
   }
@@ -497,14 +511,15 @@ export function createRunControl(
           throw error;
         }
         const hash = contentHash(buffer);
-        // Before any confirmation is saved: a refused value leaves nothing behind (specs/tui-run-inputs, AC-05).
-        const inputArgs = await inputArguments(workflow, request.inputs ?? {}, found.root);
         let rootKey: string;
         try {
           rootKey = await realpath(found.root);
         } catch {
           return refuse('workflow_not_found', 'the project is no longer there');
         }
+        const confirmed = confirmedIds(request.confirmed);
+        // The real folder, as the child resolves it. A refused value leaves nothing behind (tui-run-inputs, AC-05).
+        const inputArgs = await inputArguments(workflow, request.inputs ?? {}, rootKey, confirmed);
         if (!(await store.has(rootKey, found.path, hash))) {
           if (request.confirmedHash !== hash) {
             // Nothing is written to the project for this answer (AC-05).
@@ -530,7 +545,6 @@ export function createRunControl(
             steps: fullSteps,
           });
         }
-        const confirmed = confirmedIds(request.confirmed);
         return await launch(found, buffer, fullSteps.length > 0, confirmed, inputArgs);
       } finally {
         reserved -= 1;

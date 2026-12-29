@@ -21,4 +21,4 @@
 ## Documentation and verification
 
 - [x] **T-07** `docs/`, `README.md`, `CHANGELOG.md`, `specs/DEPENDENCY_MAP.md`.
-- [ ] **T-08** `pnpm qa`, the node gates, `pnpm build`, `pnpm smoke`, a manual try and `review.md`.
+- [x] **T-08** `pnpm qa`, the node gates, `pnpm build`, `pnpm smoke`, a manual try and `review.md`.

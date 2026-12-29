@@ -1253,6 +1253,35 @@ describe('inputs of a start (specs/tui-run-inputs)', () => {
     expect(JSON.stringify(logged)).not.toContain('quoted');
   });
 
+  it('gives one problem for each input, and marks a name the file does not declare', async () => {
+    const root = await project({
+      'p.workflow.ai.yml': ASKING.replace(
+        'type: text\n    list: true\n    default: [none]',
+        'type: path\n    list: true',
+      ),
+    });
+    const { control } = await controlFor([root], fakeStarter().starter);
+    const { id } = await listed(control);
+    const inputs = { topic: ['t'], notes: ['missing-a', 'missing-b'], gone: ['x'] };
+    const problems = (await refusalOf(control.start({ workflowId: id, inputs }))).detail?.problems as {
+      input: string;
+      unknown?: boolean;
+    }[];
+    expect(problems.map((p) => [p.input, p.unknown === true]).sort()).toEqual([
+      ['gone', true],
+      ['notes', false],
+    ]);
+  });
+
+  it('counts the quoting a command line adds', async () => {
+    const { control } = await controlFor([await asking()], fakeStarter().starter);
+    const { id } = await listed(control);
+    const inputs = { topic: ['t'], notes: ['"'.repeat(9000), '"'.repeat(9000)] };
+    expect((await refusalOf(control.start({ workflowId: id, inputs }))).detail?.problems).toMatchObject([
+      { input: 'notes' },
+    ]);
+  });
+
   it('refuses values that are too long together, naming the longest', async () => {
     const { control } = await controlFor([await asking()], fakeStarter().starter);
     const { id } = await listed(control);

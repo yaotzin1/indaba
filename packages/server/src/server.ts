@@ -127,8 +127,12 @@ function described(state: LoggingSettingsState): LoggingSettingsResponse {
 export const MAX_BODY_BYTES = 64 * 1024;
 /** A start carries the values of the inputs: up to 30000 characters of them, which JSON may escape to six bytes each. */
 const MAX_START_BODY_BYTES = 256 * 1024;
-/** The most lines of input values one start may carry: the `--input` options of one command. */
-const MAX_INPUT_LINES = 200;
+/**
+ * How many names and lines a start may carry before it is not read at all. Far above what one command takes, so that the
+ * command line can answer a long list with a sentence for its field.
+ */
+const MAX_INPUT_NAMES = 200;
+const MAX_INPUT_LINES = 5000;
 const INPUT_NAME = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
 
 /**
@@ -500,8 +504,17 @@ function isInputValues(value: unknown): value is Readonly<Record<string, readonl
     return false;
   }
   let lines = 0;
-  for (const [name, given] of Object.entries(value)) {
-    if (!INPUT_NAME.test(name) || !Array.isArray(given) || !given.every((line) => typeof line === 'string')) {
+  const entries = Object.entries(value);
+  if (entries.length > MAX_INPUT_NAMES) {
+    return false;
+  }
+  for (const [name, given] of entries) {
+    if (
+      !INPUT_NAME.test(name) ||
+      !Array.isArray(given) ||
+      given.length === 0 ||
+      !given.every((line) => typeof line === 'string')
+    ) {
       return false;
     }
     lines += given.length;
@@ -512,8 +525,10 @@ function isInputValues(value: unknown): value is Readonly<Record<string, readonl
 /** The problems of refused inputs as the wire carries them; anything of another shape is left out. */
 function inputProblems(value: unknown): readonly InputProblemView[] {
   return (Array.isArray(value) ? value : []).flatMap((item): InputProblemView[] => {
-    const { input, message } = (item ?? {}) as { input?: unknown; message?: unknown };
-    return typeof input === 'string' && typeof message === 'string' ? [{ input, message }] : [];
+    const { input, message, unknown } = (item ?? {}) as Partial<Record<keyof InputProblemView, unknown>>;
+    return typeof input === 'string' && typeof message === 'string'
+      ? [{ input, message, ...(unknown === true ? { unknown } : {}) }]
+      : [];
   });
 }
 

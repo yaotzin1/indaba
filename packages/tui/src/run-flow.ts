@@ -507,8 +507,14 @@ function pressInForm(state: Asking, press: KeyName): FlowStep {
  */
 function askAgain(state: Requesting, detail: unknown): FlowState {
   const problems: Record<string, string> = {};
+  let outOfDate = false;
   for (const item of Array.isArray(detail) ? detail : []) {
-    const { input, message } = (item ?? {}) as { input?: unknown; message?: unknown };
+    const { input, message, unknown } = (item ?? {}) as {
+      input?: unknown;
+      message?: unknown;
+      unknown?: unknown;
+    };
+    outOfDate ||= unknown === true;
     if (typeof input === 'string' && typeof message === 'string' && !Object.hasOwn(problems, input)) {
       Object.defineProperty(problems, input, { value: plain(message, 300), enumerable: true });
     }
@@ -516,7 +522,7 @@ function askAgain(state: Requesting, detail: unknown): FlowState {
   const given = state.given;
   const names = Object.keys(problems);
   const refused = (given?.fields ?? []).filter((field) => Object.hasOwn(problems, field.name));
-  if (given === undefined || names.length === 0 || refused.length < names.length) {
+  if (outOfDate || given === undefined || names.length === 0 || refused.length < names.length) {
     const why = names.map((name) => problems[name]).join(' ');
     const note = `${state.name} asks for other inputs now. Choose it again. ${why}`.trim();
     return doing<Picking>(state, { ...openPicker(), note: plain(note) }, { type: 'list' });

@@ -357,33 +357,35 @@ export function RunPanel(props: RunPanelProps): ReactElement {
   const answers = useRef<RawInputs>({});
 
   /**
-   * Shows a refused value beside its field. When the file asks for an input the page does not know, the workflows are
-   * asked for again, so the form has the fields of the file as it is now.
+   * Shows a refused value beside its field. The list is read again first, so the fields are those of the file as it is
+   * now: its choices or types may have changed since the form was drawn. A reply that comes after the person has moved
+   * on is dropped.
    */
   const askAgain = (workflow: WorkflowSummary, problems: readonly InputProblemView[]): void => {
-    const known = (w: WorkflowSummary): boolean =>
-      problems.every((p) => (w.inputs ?? []).some((input) => input.name === p.input));
-    const show = (w: WorkflowSummary): void => {
+    const token = lookToken.current;
+    setBusy(true);
+    client.workflows().then((list) => {
+      if (!mounted.current) {
+        return;
+      }
+      setBusy(false);
+      if (lookToken.current !== token) {
+        return;
+      }
+      if (list !== undefined) {
+        setListing(list);
+      }
+      const now = list?.workflows.find((w) => w.id === workflow.id) ?? workflow;
       setView(
-        problems.length > 0 && known(w)
-          ? { name: 'inputs', workflow: w, values: answers.current, problems }
+        (now.inputs ?? []).length > 0
+          ? { name: 'inputs', workflow: now, values: answers.current, problems }
           : {
               name: 'refused',
-              workflow: w,
+              workflow: now,
               code: 'inputs_invalid',
               problems: problems.map((p) => p.message),
             },
       );
-    };
-    if (known(workflow)) {
-      show(workflow);
-      return;
-    }
-    client.workflows().then((list) => {
-      if (mounted.current) {
-        setListing(list ?? { workflows: [], truncated: false });
-        show(list?.workflows.find((w) => w.id === workflow.id) ?? workflow);
-      }
     }, fail);
   };
 
@@ -765,6 +767,18 @@ export function RunPanel(props: RunPanelProps): ReactElement {
       h(
         'div',
         { className: 'dialog-actions' },
+        // what was typed is not lost to a refusal that had nothing to do with it
+        (view.workflow.inputs ?? []).length === 0
+          ? null
+          : h(
+              'button',
+              {
+                type: 'button',
+                onClick: () =>
+                  setView({ name: 'inputs', workflow: view.workflow, values: answers.current, problems: [] }),
+              },
+              messages.actions.inputsChange,
+            ),
         h('button', { type: 'button', onClick: backToList }, messages.actions.back),
       ),
     );

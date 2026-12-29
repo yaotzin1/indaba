@@ -174,6 +174,15 @@ export function reduceForm(state: FormState, key: FormKey): FormState {
     return state;
   }
   if (key === 'backspace') {
+    // on an empty line, the line above comes back to be changed: a refused line must be removable
+    if (state.draft === '' && state.lines.length > 0) {
+      return {
+        ...state,
+        lines: state.lines.slice(0, -1),
+        draft: state.lines[state.lines.length - 1] ?? '',
+        message: undefined,
+      };
+    }
     return { ...state, draft: Array.from(state.draft).slice(0, -1).join(''), message: undefined };
   }
   if (key !== 'enter') {

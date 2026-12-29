@@ -920,6 +920,7 @@ export const messages = {
     inputOnePerLine: 'One per line.',
     inputKeep: (value: string): string => `Keep the default (${value})`,
     inputChoose: 'Choose one',
+    inputsChange: 'Change the answers',
     problemsTitle: 'Problems',
     refusals: {
       workflow_not_found: {
@@ -929,6 +930,10 @@ export const messages = {
       workflow_invalid: {
         message: 'This workflow has problems, so it cannot run.',
         next: 'Fix the problems shown, then try again.',
+      },
+      inputs_invalid: {
+        message: 'The inputs of this workflow changed, so the run did not start.',
+        next: 'Go back to the list, which looks again.',
       },
       not_saved: {
         message: 'Your confirmation could not be saved, so the run did not start.',
