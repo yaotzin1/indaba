@@ -114,7 +114,7 @@ export const MAX_CONCURRENT_RUNS = 4; // a starting value, not a measurement
 | `GET /api/v1/runs/{id}` | token | existing answer plus `canStop` |
 
 `methodsOf` allows `POST` for `/runs` and `/runs/{id}/stop` only when `runs` was given. Ids taken from the path are
-checked with `isRunId` before use. Bodies over `MAX_BODY_BYTES` are `413`; a body that is not `application/json` is
+checked with `isRunId` before use. Bodies over `MAX_BODY_BYTES` are `413` (256 KiB on `POST /runs` since `tui-run-inputs`); a body that is not `application/json` is
 `415`; any field of the body other than `workflowId` and `confirmedHash` is ignored. The messages of the 400, 403, 413
 and 415 answers no longer say "settings".
 

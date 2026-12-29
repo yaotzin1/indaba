@@ -7,6 +7,7 @@ import {
   type ContractResponse,
   DEFAULT_WORK_SETTINGS,
   type DiscussionResponse,
+  type InputProblemView,
   LOGGING_SETTINGS,
   type Logger,
   type LoggingSettings,
@@ -68,7 +69,7 @@ import {
 } from './workflow-store.js';
 
 /** The contract between the page and the server; the major is what the page checks. */
-export const CONTRACT_VERSION = '1.12.0';
+export const CONTRACT_VERSION = '1.13.0';
 
 const API = '/api/v1';
 const SETTINGS_PATH = `${API}/settings/logging`;
@@ -124,6 +125,15 @@ function described(state: LoggingSettingsState): LoggingSettingsResponse {
  * bytes; this keeps a hostile body from filling memory. A starting value, not a measurement.
  */
 export const MAX_BODY_BYTES = 64 * 1024;
+/** A start carries the values of the inputs: up to 30000 characters of them, which JSON may escape to six bytes each. */
+const MAX_START_BODY_BYTES = 256 * 1024;
+/**
+ * How many names and lines a start may carry before it is not read at all. Far above what one command takes, so that the
+ * command line can answer a long list with a sentence for its field.
+ */
+const MAX_INPUT_NAMES = 200;
+const MAX_INPUT_LINES = 5000;
+const INPUT_NAME = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
 
 /**
  * What the server may do with the logging settings of the project it was started in (specs/logging, AC-20, AC-21):
@@ -488,6 +498,40 @@ function isStoreError(error: unknown): error is Refusal {
   );
 }
 
+/** The `inputs` of a start: names of the right shape, each with lines of text. The command line checks the values. */
+function isInputValues(value: unknown): value is Readonly<Record<string, readonly string[]>> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false;
+  }
+  let lines = 0;
+  const entries = Object.entries(value);
+  if (entries.length > MAX_INPUT_NAMES) {
+    return false;
+  }
+  for (const [name, given] of entries) {
+    if (
+      !INPUT_NAME.test(name) ||
+      !Array.isArray(given) ||
+      given.length === 0 ||
+      !given.every((line) => typeof line === 'string')
+    ) {
+      return false;
+    }
+    lines += given.length;
+  }
+  return lines <= MAX_INPUT_LINES;
+}
+
+/** The problems of refused inputs as the wire carries them; anything of another shape is left out. */
+function inputProblems(value: unknown): readonly InputProblemView[] {
+  return (Array.isArray(value) ? value : []).flatMap((item): InputProblemView[] => {
+    const { input, message, unknown } = (item ?? {}) as Partial<Record<keyof InputProblemView, unknown>>;
+    return typeof input === 'string' && typeof message === 'string'
+      ? [{ input, message, ...(unknown === true ? { unknown } : {}) }]
+      : [];
+  });
+}
+
 /** The status and plain words of each refusal a workflow store may give; undefined for a code it should not give. */
 function storeRefusal(error: Refusal): { status: number; error: ApiError } | undefined {
   switch (error.code) {
@@ -650,6 +694,16 @@ function startRefusal(error: Refusal): { status: number; error: ApiError } | und
           nextAction: 'Fix the problems shown, then try again.',
           problems: Array.isArray(problems) ? problems.filter((p): p is string => typeof p === 'string') : [],
         },
+      };
+    case 'inputs_invalid':
+      return {
+        status: 422,
+        error: {
+          code: error.code,
+          message: 'Some values cannot be used, so the run did not start.',
+          nextAction: 'Correct the values shown, then try again.',
+          inputProblems: inputProblems(problems),
+        } as ApiError,
       };
     case 'confirmation_required': {
       const contentHash = error.detail?.contentHash;
@@ -1504,7 +1558,7 @@ export async function startServer(options: ServerOptions): Promise<ServerHandle>
     }
     let body: unknown;
     try {
-      body = await readJson(req);
+      body = await readJson(req, MAX_START_BODY_BYTES);
     } catch (error) {
       if (error instanceof BodyProblem) {
         refuse(req, res, error.status, error.error);
@@ -1512,11 +1566,12 @@ export async function startServer(options: ServerOptions): Promise<ServerHandle>
       }
       throw error;
     }
-    // Only these two fields are read; anything else in the body (a task id, a path) is ignored (AC-03).
+    // Only the fields named here are read; anything else in the body (a task id, a path) is ignored (AC-03).
     const workflowId = fieldOf(body, 'workflowId');
     const confirmedHash = fieldOf(body, 'confirmedHash');
     const fullAccessConfirmedHash = fieldOf(body, 'fullAccessConfirmedHash');
     const confirmed = fieldOf(body, 'confirmed');
+    const inputs = fieldOf(body, 'inputs');
     if (typeof workflowId !== 'string' || workflowId === '' || workflowId.length > MAX_WORKFLOW_ID) {
       refuse(req, res, 400, { code: 'bad_request', message: 'The request does not name a workflow.' });
       return;
@@ -1548,11 +1603,19 @@ export async function startServer(options: ServerOptions): Promise<ServerHandle>
       });
       return;
     }
+    if (inputs !== undefined && !isInputValues(inputs)) {
+      refuse(req, res, 400, {
+        code: 'bad_request',
+        message: 'The values sent for the inputs are not ones this server can read.',
+      });
+      return;
+    }
     const request: StartRunRequest = {
       workflowId,
       ...(confirmed === undefined || confirmed.length === 0 ? {} : { confirmed }),
       ...(confirmedHash === undefined ? {} : { confirmedHash }),
       ...(fullAccessConfirmedHash === undefined ? {} : { fullAccessConfirmedHash }),
+      ...(inputs === undefined || Object.keys(inputs).length === 0 ? {} : { inputs }),
     };
     try {
       const started = await runs.start(request);

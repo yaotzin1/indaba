@@ -54,6 +54,18 @@ export interface RunResponse {
   readonly canStop: boolean;
 }
 
+/** One declared input of a workflow as a form draws it (contract 1.13); `InputDescription` of the domain fits it. */
+export interface WorkflowInputView {
+  readonly name: string;
+  readonly type: 'text' | 'path' | 'choice' | 'number' | 'boolean';
+  readonly description: string;
+  readonly list: boolean;
+  readonly choices?: readonly string[];
+  readonly limits: Readonly<Record<string, number | boolean | string>>;
+  readonly default?: string | number | boolean | readonly string[];
+  readonly hasDefault: boolean;
+}
+
 /** One workflow file found in a served root. */
 export interface WorkflowSummary {
   /** Opaque: the registry's id. The page sends it back; it is looked up, never opened as a path. */
@@ -72,6 +84,8 @@ export interface WorkflowSummary {
   readonly hidden?: boolean;
   /** The newest run of this workflow, when the registry can tell (contract 1.4). */
   readonly lastRun?: RunSummary;
+  /** What a start asks for, when the file declares inputs (contract 1.13, specs/tui-run-inputs). */
+  readonly inputs?: readonly WorkflowInputView[];
 }
 
 export interface WorkflowListResponse {
@@ -114,6 +128,25 @@ export interface StartRunRequest {
    * are passed to it and recorded with it, never written to the workflow file or remembered for the next start.
    */
   readonly confirmed?: readonly string[];
+  /**
+   * One list of lines for each input, as `--input` would carry them (contract 1.13). An input left out keeps its default.
+   * The values are untrusted and checked by the command line before anything is written.
+   */
+  readonly inputs?: Readonly<Record<string, readonly string[]>>;
+}
+
+/** Why one input was refused, in one sentence (contract 1.13). */
+export interface InputProblemView {
+  readonly input: string;
+  readonly message: string;
+  /** The workflow declares no input of this name, so the form that sent it is out of date. */
+  readonly unknown?: boolean;
+}
+
+/** `422`: a value breaks its declaration, or a needed one is missing (contract 1.13). */
+export interface InputsInvalid extends ApiError {
+  readonly code: 'inputs_invalid';
+  readonly inputProblems: readonly InputProblemView[];
 }
 
 /** What the readiness of a workflow is asked with: the same ids a start would carry in `confirmed`. */

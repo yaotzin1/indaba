@@ -1,6 +1,9 @@
 import { mkdir, open, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import {
+  describeInputs,
+  INPUT_LIMITS,
+  type InputProblemView,
   type Logger,
   noopLogger,
   type ReadinessReport,
@@ -11,11 +14,12 @@ import {
   type StartStatusResponse,
   type StopRunResponse,
   type WorkflowDefinition,
+  type WorkflowInputView,
   type WorkflowListResponse,
   type WorkflowSummary,
   WorkflowValidationError,
 } from '@indaba/core';
-import { isRunId, parseRecord, sanitize } from '@indaba/engine';
+import { isRunId, parseRecord, resolveInputs, sanitize } from '@indaba/engine';
 import { redact } from '../redact.js';
 import type { RunChild, RunStarter } from '../run-child.js';
 import type { UiRunControl } from '../server-loader.js';
@@ -37,6 +41,8 @@ export const RUN_INPUT_MAX_AGE_MS = 15 * 60 * 1000;
 export const START_TIMEOUT_MS = 60 * 1000;
 /** How much of a refusal a failed start shows (specs/web-app-actions, AC-15). A starting value, not a measurement. */
 const MAX_FAILURE_CHARS = 2000;
+/** How long the `--input` arguments of one start may be together: Windows bounds a command line (spec C-03). */
+const MAX_INPUT_ARGUMENT_CHARS = 30_000;
 /** Where the confirmed bytes of a run wait for the child, under a root. Swept when a run control starts. */
 export const RUN_INPUTS = join('.indaba', 'run-inputs');
 const TRACES = join('.indaba', 'traces');
@@ -127,6 +133,72 @@ function failureText(stderr: string): string {
   }
   const chars = Array.from(text);
   return chars.length > MAX_FAILURE_CHARS ? `${chars.slice(0, MAX_FAILURE_CHARS - 1).join('')}…` : text;
+}
+
+/** The declarations as a form shows them; what a person reads is cleaned, what a person picks is left as declared. */
+function declaredInputs(workflow: WorkflowDefinition): readonly WorkflowInputView[] {
+  return describeInputs(workflow.inputs ?? {}).map((input) => ({
+    ...input,
+    description: sanitize(input.description),
+    ...(typeof input.default === 'string' ? { default: sanitize(input.default) } : {}),
+  }));
+}
+
+function refuseInputs(problems: readonly InputProblemView[]): never {
+  throw new RunControlError('inputs_invalid', 'some inputs cannot be used', { problems });
+}
+
+/**
+ * Checks the values of a start against the declarations, as the child will again, and returns them as the child's
+ * `--input` arguments, one for each line. Nothing is written and no value is logged (specs/tui-run-inputs, AC-04, AC-08).
+ */
+async function inputArguments(
+  workflow: WorkflowDefinition,
+  given: Readonly<Record<string, readonly string[]>>,
+  root: string,
+  confirmed: readonly string[],
+): Promise<readonly string[]> {
+  const declarations = workflow.inputs ?? {};
+  const entries = Object.entries(given);
+  const args = entries.flatMap(([name, lines]) => lines.flatMap((line) => ['--input', `${name}=${line}`]));
+  // Windows quotes each argument and escapes quotes and backslashes, and the confirmations share the line.
+  const onTheLine = (arg: string): number => arg.length + (arg.match(/["\\]/g)?.length ?? 0) + 3;
+  const length = [...args, ...confirmed].reduce((sum, arg) => sum + onTheLine(arg), 0);
+  if (args.length / 2 > INPUT_LIMITS.options || length > MAX_INPUT_ARGUMENT_CHARS) {
+    const size = (lines: readonly string[]): number => lines.reduce((sum, line) => sum + line.length, 0);
+    const longest = sanitize([...entries].sort((a, b) => size(b[1]) - size(a[1]))[0]?.[0] ?? '');
+    refuseInputs([
+      {
+        input: longest,
+        message: `The values are too long to hand to the run together. Shorten "${longest}", the longest one.`,
+      },
+    ]);
+  }
+  if (Object.keys(declarations).length === 0 && entries.length === 0) {
+    return args;
+  }
+  const checked = await resolveInputs(declarations, { values: given }, { workDir: root });
+  if (!checked.ok) {
+    // One problem for each input, however many of its values were refused (AC-05).
+    const byInput = new Map<string, { messages: string[]; unknown: boolean }>();
+    for (const problem of checked.problems) {
+      const entry = byInput.get(problem.input) ?? { messages: [], unknown: false };
+      // The shared sentence names --input and a terminal; a person at a form has neither.
+      entry.messages.push(
+        sanitize(problem.code === 'missing' ? `"${problem.input}" needs an answer.` : problem.message),
+      );
+      entry.unknown ||= problem.code === 'unknown';
+      byInput.set(problem.input, entry);
+    }
+    refuseInputs(
+      [...byInput].map(([input, entry]) => ({
+        input: sanitize(input),
+        message: entry.messages.join(' '),
+        ...(entry.unknown ? { unknown: true } : {}),
+      })),
+    );
+  }
+  return args;
 }
 
 /** The id a start gets: the task id of the run, from the fixed alphabet, never taken from the request (AC-08). */
@@ -279,7 +351,14 @@ export function createRunControl(
     }
     try {
       const workflow = options.parse(buffer.toString('utf8'));
-      return { ...summary, name: sanitize(workflow.name), valid: true, problems: [] };
+      const inputs = declaredInputs(workflow);
+      return {
+        ...summary,
+        name: sanitize(workflow.name),
+        valid: true,
+        problems: [],
+        ...(inputs.length === 0 ? {} : { inputs }),
+      };
     } catch (error) {
       const problems =
         error instanceof WorkflowValidationError
@@ -318,6 +397,7 @@ export function createRunControl(
     buffer: Buffer,
     fullAccessPage: boolean,
     confirmed: readonly string[],
+    inputArgs: readonly string[],
   ): Promise<StartRunResponse> => {
     const startId = `web-${options.ids()}`;
     if (!START_ID.test(startId)) {
@@ -351,6 +431,8 @@ export function createRunControl(
           ...(fullAccessPage ? ['--allow-full-access=page'] : []),
           // Confirmed for this run only (specs/run-readiness, AC-12); one option per id, so no id is split or joined.
           ...confirmed.flatMap((id) => ['--confirm', id]),
+          // Checked above; each is one argument, and no shell reads it (specs/tui-run-inputs, AC-07).
+          ...inputArgs,
           '--',
           `${RUN_INPUTS.split('\\').join('/')}/${startId}.yml`,
         ],
@@ -435,6 +517,9 @@ export function createRunControl(
         } catch {
           return refuse('workflow_not_found', 'the project is no longer there');
         }
+        const confirmed = confirmedIds(request.confirmed);
+        // The real folder, as the child resolves it. A refused value leaves nothing behind (tui-run-inputs, AC-05).
+        const inputArgs = await inputArguments(workflow, request.inputs ?? {}, rootKey, confirmed);
         if (!(await store.has(rootKey, found.path, hash))) {
           if (request.confirmedHash !== hash) {
             // Nothing is written to the project for this answer (AC-05).
@@ -460,7 +545,7 @@ export function createRunControl(
             steps: fullSteps,
           });
         }
-        return await launch(found, buffer, fullSteps.length > 0, confirmedIds(request.confirmed));
+        return await launch(found, buffer, fullSteps.length > 0, confirmed, inputArgs);
       } finally {
         reserved -= 1;
       }

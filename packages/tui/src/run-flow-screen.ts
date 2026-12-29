@@ -1,4 +1,5 @@
 import { describeAttention, type ReadinessItemView, type WorkflowSummary } from '@indaba/engine';
+import { formLines } from './inputs-form.js';
 import { clip, type Layout } from './layout.js';
 import { type FlowState, isOpen, openItems, type Picking, plain, visibleWorkflows } from './run-flow.js';
 import { asciiScreen, focusTitle, type Row, type Screen, type Tone, tooSmallRows } from './screen.js';
@@ -183,6 +184,31 @@ function reasonRows(message: string, width: number, ascii: boolean): Row[] {
   ];
 }
 
+/** The form as a dialog: the question stays at the top, and the end of what was typed stays in view. */
+function formScreen(
+  state: Extract<FlowState, { kind: 'inputs' }>,
+  layout: Layout,
+  width: number,
+  ascii: boolean,
+): Screen {
+  const form = formLines(state.form, ascii);
+  const keys = form[form.length - 1]?.text ?? '';
+  const wrap = (part: typeof form): Row[] =>
+    part.flatMap((line) =>
+      (Array.from(line.text).length > width ? wrapWords(line.text, width) : [line.text]).map((text) =>
+        row(text, line.tone),
+      ),
+    );
+  // the question, its hint and the reason of a refusal stay; only what was typed is cut, from the top
+  const problem = state.form.earlier?.problems[state.form.fields[state.form.index]?.name ?? ''];
+  const headLines = problem === undefined ? 3 : 4;
+  const head = wrap(form.slice(0, headLines));
+  const typed = wrap(form.slice(headLines, -1));
+  const room = Math.max(2, layout.rows - 8 - head.length);
+  const shown = [...head, ...typed.slice(-room)];
+  return lines(`${safe(state.name, ascii, 60)}: inputs`, 'info', shown, keys, width, ascii);
+}
+
 const toneOf = (item: ReadinessItemView): Tone =>
   item.critical && item.state === 'missing'
     ? 'bad'
@@ -304,6 +330,8 @@ function flowScreen(state: FlowState, layout: Layout, options: FlowScreenOptions
           : {}),
       };
     }
+    case 'inputs':
+      return formScreen(state, layout, width, ascii);
     case 'checking':
       return lines(
         `Starting ${safe(state.name, ascii, 60)}`,

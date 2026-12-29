@@ -3207,3 +3207,27 @@ button.row-action {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* the inputs of a run, one under another, before it starts */
+.run-inputs .run-input {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 14px;
+}
+.run-inputs label {
+  font-weight: 600;
+}
+.run-inputs .run-input p {
+  margin: 0;
+}
+.run-inputs input,
+.run-inputs select,
+.run-inputs textarea {
+  font: inherit;
+  width: 100%;
+}
+.run-input-problem {
+  color: var(--bad, var(--esc));
+  overflow-wrap: anywhere;
+}

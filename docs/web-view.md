@@ -156,7 +156,7 @@ says **Could not copy** for three seconds. The actions are beside the name:
 - **Edit workflow** opens the workflow on the **Graph** tab of the editor. It is disabled, with the reason in its tooltip,
   when this server's registry does not have the file or does not open files.
 - **Run again** starts the workflow again, through the same questions as **Run a workflow** (what it needs, what it will use).
-  It does not replay the inputs of earlier runs, and its tooltip says so. The page has no form for a workflow's inputs yet; once it has one, **Run again** will open it empty for a workflow that declares inputs. It is disabled
+  It does not replay the inputs of earlier runs, and its tooltip says so; for a workflow that declares inputs, the form opens empty. It is disabled
   while the run is running, and when the workflow is not in the registry or has problems.
 - **Stop run** is the main button while a run that this page started is running (see "Run and Stop"). Once the run has
   ended, **Run again** is the main button. There is no **Resume**: Indaba cannot continue a run from a step.
@@ -243,6 +243,12 @@ The list is the workflow registry of those projects, the one `indaba workflows` 
 project and tags you gave it with `indaba workflows annotate`, and its last run (state, when, cost). A workflow you hid
 is behind **Show the hidden workflows**. The list is read again when you come back to the window, and the folders are
 looked at again at most every 30 seconds; a file that was deleted is not offered.
+
+**What the run asks you.** A workflow that declares `inputs` shows one field for each of them before anything else:
+a list to pick from for a choice or a true or false value, a box for a list or a longer text, and one line for the rest.
+A field you leave alone keeps the input's default, which the field shows. **Continue** goes on with the report and the
+confirmations. A value the command line refuses, or a missing one, is shown under its field with your other answers kept,
+and nothing is written or started. The values are used for that run only.
 
 **What the run needs.** Pressing **Run** first looks at what the workflow needs on this machine: a runner program that is
 not installed, a key that is not set (by name, never by value), a file that is not there, and what the workflow lists under

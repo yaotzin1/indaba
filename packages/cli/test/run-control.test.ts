@@ -1171,3 +1171,127 @@ describe('readiness in the run control (specs/run-readiness, AC-12, 13)', () => 
     expect(runs[0]?.args).not.toContain('--confirm');
   });
 });
+
+const ASKING = `version: "1.0"
+name: asking
+inputs:
+  topic:
+    type: text
+    description: What to write about
+  size:
+    type: choice
+    choices: [small, large]
+    default: small
+    description: How long
+  notes:
+    type: text
+    list: true
+    default: [none]
+    description: Extra notes
+steps:
+  - id: build
+    runner: shell
+    commands:
+      - node -e "process.exit(0)"
+`;
+
+describe('inputs of a start (specs/tui-run-inputs)', () => {
+  const asking = () => project({ 'ask.workflow.ai.yml': ASKING });
+
+  async function listed(control: Awaited<ReturnType<typeof controlFor>>['control']) {
+    const workflow = (await control.list()).workflows[0];
+    if (workflow === undefined) {
+      throw new Error('no workflow listed');
+    }
+    return workflow;
+  }
+
+  const refusalOf = async (promise: Promise<unknown>): Promise<RunControlError> =>
+    (await promise.catch((error: unknown) => error)) as RunControlError;
+
+  it('lists what a workflow asks for, and nothing for a workflow without inputs', async () => {
+    const { control } = await controlFor([await asking()], fakeStarter().starter);
+    expect((await listed(control)).inputs?.map((i) => [i.name, i.hasDefault])).toEqual([
+      ['topic', false],
+      ['size', true],
+      ['notes', true],
+    ]);
+    const plain = await controlFor([await project()], fakeStarter().starter);
+    expect((await listed(plain.control)).inputs).toBeUndefined();
+  });
+
+  it('refuses a missing or a wrong value, and saves and writes nothing', async () => {
+    const root = await asking();
+    const { starter, runs } = fakeStarter();
+    const { control, config } = await controlFor([root], starter);
+    const { id } = await listed(control);
+    const refusal = await refusalOf(control.start({ workflowId: id, inputs: { size: ['huge'] } }));
+    expect(refusal.code).toBe('inputs_invalid');
+    const problems = refusal.detail?.problems as { input: string; message: string }[];
+    expect(problems.map((p) => p.input).sort()).toEqual(['size', 'topic']);
+    expect(problems.find((p) => p.input === 'topic')?.message).toBe('"topic" needs an answer.');
+    expect(runs).toHaveLength(0);
+    await expect(readdir(join(root, RUN_INPUTS))).rejects.toThrow();
+    await expect(readdir(join(config, 'indaba'))).rejects.toThrow();
+  });
+
+  it('hands each line to the child as one --input argument and logs no value', async () => {
+    const { starter, runs } = fakeStarter();
+    const { control } = await controlFor([await asking()], starter);
+    const { id } = await listed(control);
+    const inputs = { topic: ['a "quoted" $(value); rm'], notes: ['one', 'two'] };
+    const asked = await refusalOf(control.start({ workflowId: id, inputs }));
+    expect(asked.code).toBe('confirmation_required');
+    await control.start({ workflowId: id, inputs, confirmedHash: String(asked.detail?.contentHash) });
+    const args = runs[0]?.args ?? [];
+    expect(args.filter((_, i) => args[i - 1] === '--input')).toEqual([
+      'topic=a "quoted" $(value); rm',
+      'notes=one',
+      'notes=two',
+    ]);
+    expect(args.indexOf('--input')).toBeLessThan(args.indexOf('--'));
+    expect(JSON.stringify(logged)).not.toContain('quoted');
+  });
+
+  it('gives one problem for each input, and marks a name the file does not declare', async () => {
+    const root = await project({
+      'p.workflow.ai.yml': ASKING.replace(
+        'type: text\n    list: true\n    default: [none]',
+        'type: path\n    list: true',
+      ),
+    });
+    const { control } = await controlFor([root], fakeStarter().starter);
+    const { id } = await listed(control);
+    const inputs = { topic: ['t'], notes: ['missing-a', 'missing-b'], gone: ['x'] };
+    const problems = (await refusalOf(control.start({ workflowId: id, inputs }))).detail?.problems as {
+      input: string;
+      unknown?: boolean;
+    }[];
+    expect(problems.map((p) => [p.input, p.unknown === true]).sort()).toEqual([
+      ['gone', true],
+      ['notes', false],
+    ]);
+  });
+
+  it('counts the quoting a command line adds', async () => {
+    const { control } = await controlFor([await asking()], fakeStarter().starter);
+    const { id } = await listed(control);
+    const inputs = { topic: ['t'], notes: ['"'.repeat(9000), '"'.repeat(9000)] };
+    expect((await refusalOf(control.start({ workflowId: id, inputs }))).detail?.problems).toMatchObject([
+      { input: 'notes' },
+    ]);
+  });
+
+  it('refuses values that are too long together, naming the longest', async () => {
+    const { control } = await controlFor([await asking()], fakeStarter().starter);
+    const { id } = await listed(control);
+    for (const inputs of [
+      { topic: ['t'], notes: Array.from({ length: 4 }, () => 'n'.repeat(9000)) },
+      { topic: ['t'], notes: Array.from({ length: 201 }, () => 'n') },
+    ]) {
+      const refusal = await refusalOf(control.start({ workflowId: id, inputs }));
+      expect(refusal.code).toBe('inputs_invalid');
+      expect(refusal.detail?.problems).toMatchObject([{ input: 'notes' }]);
+    }
+  });
+});

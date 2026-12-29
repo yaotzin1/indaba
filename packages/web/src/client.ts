@@ -6,6 +6,7 @@ import type {
   EditorCatalog,
   EditorResponse,
   FullAccessStep,
+  InputProblemView,
   JsonObject,
   JsonValue,
   LoggingSettingsResponse,
@@ -28,6 +29,7 @@ import type {
   SinkTestResponse,
   StartStatusResponse,
   WorkflowEdit,
+  WorkflowInputView,
   WorkflowListResponse,
   WorkflowProblem,
   WorkflowSourceResponse,
@@ -103,6 +105,7 @@ export type StartAnswer =
   | { readonly kind: 'started'; readonly startId: string }
   | { readonly kind: 'confirm'; readonly contentHash: string; readonly use: RunSummaryOfUse }
   | { readonly kind: 'full_access'; readonly contentHash: string; readonly steps: readonly FullAccessStep[] }
+  | { readonly kind: 'inputs_invalid'; readonly problems: readonly InputProblemView[] }
   | { readonly kind: 'refused'; readonly code: string; readonly problems: readonly string[] };
 
 /** What saving a workflow's text gave: saved, a conflict with the version on disk, or a refusal by its code. */
@@ -172,6 +175,7 @@ export interface Client {
     confirmedHash?: string,
     fullAccessConfirmedHash?: string,
     confirmed?: readonly string[],
+    inputs?: Readonly<Record<string, readonly string[]>>,
   ): Promise<StartAnswer>;
   /**
    * What the workflow needs before it runs, with the items the person confirmed for this run, or undefined when the
@@ -316,6 +320,30 @@ export function isSettingsResponse(value: unknown): value is LoggingSettingsResp
 function problemsOf(value: unknown): readonly string[] {
   const list: unknown = isRecord(value) ? value.problems : undefined;
   return Array.isArray(list) ? list.filter((p): p is string => typeof p === 'string') : [];
+}
+
+function isInputProblem(value: unknown): value is InputProblemView {
+  return isRecord(value) && typeof value.input === 'string' && typeof value.message === 'string';
+}
+
+function isInputDescription(value: unknown): value is WorkflowInputView {
+  return (
+    isRecord(value) &&
+    typeof value.name === 'string' &&
+    typeof value.type === 'string' &&
+    typeof value.description === 'string' &&
+    typeof value.list === 'boolean' &&
+    typeof value.hasDefault === 'boolean' &&
+    isRecord(value.limits) &&
+    (value.choices === undefined || isStrings(value.choices))
+  );
+}
+
+/** A summary whose inputs can be drawn: an entry of another shape is left out, as is an empty list. */
+function withReadableInputs(workflow: WorkflowSummary): WorkflowSummary {
+  const { inputs, ...rest } = workflow;
+  const readable = Array.isArray(inputs) ? inputs.filter(isInputDescription) : [];
+  return readable.length === 0 ? rest : { ...rest, inputs: readable };
 }
 
 export function isRunSummary(value: unknown): value is RunSummary {
@@ -910,7 +938,7 @@ export function createClient(options: ClientOptions): Client {
         throw new ApiFailure({ kind: 'server', message: 'The server sent a list this page cannot read.' });
       }
       return {
-        workflows: list.filter(isWorkflowSummary),
+        workflows: list.filter(isWorkflowSummary).map(withReadableInputs),
         truncated: isRecord(body) && body.truncated === true,
       };
     },
@@ -936,12 +964,13 @@ export function createClient(options: ClientOptions): Client {
       return isReadiness(body) ? readReadiness(body) : undefined;
     },
 
-    async startRun(workflowId, confirmedHash, fullAccessConfirmedHash, confirmed) {
+    async startRun(workflowId, confirmedHash, fullAccessConfirmedHash, confirmed, inputs) {
       const answer = await post('/runs', {
         workflowId,
         ...(confirmed === undefined || confirmed.length === 0 ? {} : { confirmed }),
         ...(confirmedHash === undefined ? {} : { confirmedHash }),
         ...(fullAccessConfirmedHash === undefined ? {} : { fullAccessConfirmedHash }),
+        ...(inputs === undefined || Object.keys(inputs).length === 0 ? {} : { inputs }),
       });
       const body = answer.body;
       if (answer.status === 202 && isRecord(body) && typeof body.startId === 'string') {
@@ -963,6 +992,9 @@ export function createClient(options: ClientOptions): Client {
         isFullAccessSteps(body.steps)
       ) {
         return { kind: 'full_access', contentHash: body.contentHash, steps: body.steps };
+      }
+      if (isRecord(body) && body.code === 'inputs_invalid' && Array.isArray(body.inputProblems)) {
+        return { kind: 'inputs_invalid', problems: body.inputProblems.filter(isInputProblem) };
       }
       return { kind: 'refused', code: isApiError(body) ? body.code : 'other', problems: problemsOf(body) };
     },

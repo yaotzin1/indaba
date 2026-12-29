@@ -12,6 +12,7 @@ export type {
   AttentionKind,
   AttentionState,
   FullAccessStep,
+  InputProblemView,
   LogContext,
   LogFields,
   Logger,
@@ -51,6 +52,7 @@ export type {
   StartRunResponse,
   StartStatusResponse,
   StopRunResponse,
+  WorkflowInputView,
   WorkflowListResponse,
   WorkflowSummary,
 } from '@indaba/core';

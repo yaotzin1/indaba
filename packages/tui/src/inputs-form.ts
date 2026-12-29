@@ -13,6 +13,14 @@ export interface FormField {
   readonly list: boolean;
   readonly choices?: readonly string[];
   readonly limits: Readonly<Record<string, number | boolean | string>>;
+  /** Shown to the person; an empty answer keeps it and yields no entry for this input. */
+  readonly default?: string | number | boolean | readonly string[];
+}
+
+/** What a refused start had (specs/tui-run-inputs, AC-05): the answers given, and a sentence per refused input. */
+export interface EarlierForm {
+  readonly answers: Readonly<Record<string, readonly string[]>>;
+  readonly problems: Readonly<Record<string, string>>;
 }
 
 export type FormKey = 'enter' | 'backspace' | 'escape' | 'ctrl-c' | { readonly char: string };
@@ -29,6 +37,7 @@ export interface FormState {
   readonly message: string | undefined;
   readonly answers: Readonly<Record<string, readonly string[]>>;
   readonly outcome: 'asking' | 'done' | 'cancelled';
+  readonly earlier?: EarlierForm | undefined;
 }
 
 const MAX_SHOWN = 300;
@@ -47,15 +56,33 @@ export function plainText(text: string, ascii: boolean, limit = MAX_SHOWN): stri
   return ascii ? cut.replace(/[^\x20-\x7e]/g, '?') : cut;
 }
 
-export function initialForm(fields: readonly FormField[]): FormState {
+/** The earlier answer of a field, put back where the person can change it. */
+function restored(
+  field: FormField | undefined,
+  earlier: EarlierForm | undefined,
+): { readonly lines: readonly string[]; readonly draft: string } {
+  const given =
+    field !== undefined && earlier !== undefined && Object.hasOwn(earlier.answers, field.name)
+      ? (earlier.answers[field.name] ?? [])
+      : [];
+  if (field === undefined || given.length === 0) {
+    return { lines: [], draft: '' };
+  }
+  if (!takesLines(field)) {
+    return { lines: [], draft: given[0] ?? '' };
+  }
+  return { lines: field.list ? given : (given[0] ?? '').split('\n'), draft: '' };
+}
+
+export function initialForm(fields: readonly FormField[], earlier?: EarlierForm): FormState {
   return {
     fields,
     index: 0,
-    lines: [],
-    draft: '',
+    ...restored(fields[0], earlier),
     message: undefined,
     answers: {},
     outcome: fields.length === 0 ? 'done' : 'asking',
+    ...(earlier === undefined ? {} : { earlier }),
   };
 }
 
@@ -98,23 +125,29 @@ export function answerHint(field: FormField, ascii: boolean): string {
     default:
       hint = `text, up to ${limits.maxLength ?? ''} characters`;
   }
-  return takesLines(field) ? `${hint}; one per line, an empty line to finish` : hint;
+  const full = takesLines(field) ? `${hint}; one per line, an empty line to finish` : hint;
+  if (field.default === undefined) {
+    return full;
+  }
+  const shown = Array.isArray(field.default) ? field.default.join(', ') : String(field.default);
+  return `${full}; Enter on an empty answer keeps: ${plainText(shown, ascii, 120)}`;
 }
 
-function finishField(state: FormState, given: readonly string[]): FormState {
+/** `undefined` keeps the default: the field leaves no entry. */
+function finishField(state: FormState, given: readonly string[] | undefined): FormState {
   const field = state.fields[state.index];
   if (field === undefined) {
     return state;
   }
-  const value = field.list || field.limits.multiline !== true ? given : [given.join('\n')];
+  const value =
+    given === undefined || field.list || field.limits.multiline !== true ? given : [given.join('\n')];
   const index = state.index + 1;
   return {
     ...state,
     index,
-    lines: [],
-    draft: '',
+    ...restored(state.fields[index], state.earlier),
     message: undefined,
-    answers: { ...state.answers, [field.name]: value },
+    answers: value === undefined ? state.answers : { ...state.answers, [field.name]: value },
     outcome: index >= state.fields.length ? 'done' : 'asking',
   };
 }
@@ -141,6 +174,15 @@ export function reduceForm(state: FormState, key: FormKey): FormState {
     return state;
   }
   if (key === 'backspace') {
+    // on an empty line, the line above comes back to be changed: a refused line must be removable
+    if (state.draft === '' && state.lines.length > 0) {
+      return {
+        ...state,
+        lines: state.lines.slice(0, -1),
+        draft: state.lines[state.lines.length - 1] ?? '',
+        message: undefined,
+      };
+    }
     return { ...state, draft: Array.from(state.draft).slice(0, -1).join(''), message: undefined };
   }
   if (key !== 'enter') {
@@ -151,17 +193,23 @@ export function reduceForm(state: FormState, key: FormKey): FormState {
   }
   const answer = state.draft;
   if (!takesLines(field)) {
-    return answer.trim() === ''
+    if (answer.trim() !== '') {
+      return finishField(state, [answer]);
+    }
+    return field.default === undefined
       ? { ...state, message: 'An answer is needed here.' }
-      : finishField(state, [answer]);
+      : finishField(state, undefined);
   }
   if (answer.trim() !== '') {
     return { ...state, lines: [...state.lines, answer], draft: '', message: undefined };
   }
   // An empty line ends a list or a multi-line text; an input with nothing in it has no value, which is not an answer
-  return state.lines.length === 0
+  if (state.lines.length > 0) {
+    return finishField(state, state.lines);
+  }
+  return field.default === undefined
     ? { ...state, message: 'Give at least one line, then an empty line to finish.' }
-    : finishField(state, state.lines);
+    : finishField(state, undefined);
 }
 
 /** The answers, in the shape the run's own question hook gives back; `undefined` when the person cancelled. */
@@ -193,6 +241,13 @@ export function formLines(state: FormState, ascii: boolean): readonly FormLine[]
     },
     { text: `  ${answerHint(field, ascii)}`, tone: 'dim' },
   ];
+  const problem =
+    state.earlier !== undefined && Object.hasOwn(state.earlier.problems, field.name)
+      ? state.earlier.problems[field.name]
+      : undefined;
+  if (problem !== undefined) {
+    out.push({ text: `  ${plainText(problem, ascii)}`, tone: 'bad' });
+  }
   for (const line of state.lines) {
     out.push({ text: `  ${plainText(line, ascii, 200)}`, tone: 'normal' });
   }
