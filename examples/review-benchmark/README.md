@@ -43,7 +43,13 @@ Five runs of each arm on Windows, every role on `claude-sonnet-5-6`. One trial o
 | Time, mean | 104 s | 233 s |
 
 Six planted defects were found by every run. `B4` was found by none, and `B5` by one `team` run. The verifier's findings
-kept every planted defect that the reviewers had posted. What else it rejected has not been examined.
+kept every planted defect that the reviewers had posted.
+
+**The team was one model in four sessions.** The reviewers posted 95 notes and the verifier kept 40 findings. It rejected
+the other 55, all as duplicates, so three reviewers with different areas mostly reported the same defects. Indaba is
+meant for teams that mix agents from different vendors, and this benchmark did not test such a team. A likely
+explanation is that sessions of one model tend to see and miss the same things, but that is a hypothesis: there is no
+mixed team in these runs to compare with.
 
 By the rule below, `team` wins: it found more planted defects on average and raised no false alarm. The difference is one
 finding in ten runs, and `single` is ahead once true defects outside the planted list are counted. These runs therefore
