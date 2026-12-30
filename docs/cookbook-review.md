@@ -54,10 +54,10 @@ steps:
     board: { read: { kinds: [note] }, digest_chars: 20000 }
     goal: >-
       ... Try to refute each one by reading the source. Drop findings that are wrong, speculative, duplicated or only
-      stylistic. ... Reply with one JSON array.
+      stylistic. ... Reply with one JSON object: "findings" and "rejected", each rejection with its reason.
 ```
 
-The verifier matters: it is asked to disprove, not to agree, and it reads the source again. See
+The verifier matters: it is asked to disprove, not to agree, and it reads the source again. It also lists what it rejected and why. See
 [the board](workflow-format.md#the-board-notes-between-steps) and [permissions](workflow-format.md#permissions).
 
 ### 3. Run it
@@ -96,7 +96,7 @@ for the review.
 
 ### 5. Post it
 
-Indaba does not write to GitHub, so this step is yours. The verifier's JSON becomes one review with inline comments:
+Indaba does not write to GitHub, so this step is yours. The verifier's `findings` array becomes one review with inline comments:
 
 ```bash
 gh api repos/<owner>/<repo>/pulls/<number>/reviews --input review.json

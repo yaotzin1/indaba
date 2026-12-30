@@ -61,5 +61,9 @@ steps:
     goal: >-
       Other reviewers left findings on the board about a change. Try to refute each one by reading the source. Drop
       findings that are wrong, speculative, duplicated or only stylistic. Change nothing and run no commands. Reply with
-      one JSON array and nothing else: objects with "path", "line", "severity", "found_by" and "body" (complete
-      sentences: what goes wrong, the input that causes it and the change that solves it).
+      one JSON object and nothing else, with two arrays. "findings" holds what survived: objects with "path", "line",
+      "severity", "found_by" and "body" (complete sentences: what goes wrong, the input that causes it and the change
+      that solves it). "rejected" holds every finding you dropped: objects with "path", "line", "found_by", "reason"
+      (exactly one of "wrong", "speculative", "duplicate" or "stylistic") and "why" (one short sentence). Every finding
+      on the board appears in exactly one of the two arrays.
+      When you merge duplicates, "found_by" of the finding you keep names every reviewer who reported it.
