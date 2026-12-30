@@ -18,7 +18,9 @@ node examples/review-benchmark/bench.mjs              # 5 runs of each arm
 Results go to `~/indaba-bench/<time>/`. Recorded per run: planted defects found, all findings, time, reported cost and
 models. For the team it also records what the reviewers found before the verifier and what the verifier rejected.
 
-A finding counts for a planted defect when it names the same file within eight lines of it. That is a guess about
+A finding counts for a planted defect when it names the same file and either quotes the planted code (`marks` in
+`bugs.mjs`) or points within eight lines of it. The trial run showed the need for the first rule: two findings described
+planted defects with line numbers that were wrong by hundreds of lines. That is a guess about
 meaning, so a person fills the `real` column of `adjudicate.csv`: it says whether a match is really that defect, and
 whether a finding outside the planted ones is a true defect of the change or a false alarm.
 

@@ -165,10 +165,13 @@ function boardNotes(dir) {
 export function score(findings, bugs) {
   const matched = findings.map((finding) => {
     const file = String(finding.path ?? '').replaceAll('\\', '/');
-    const near = bugs
-      .filter((bug) => bug.file === file && Math.abs(bug.line - Number(finding.line)) <= NEAR)
+    const inFile = bugs.filter((bug) => bug.file === file);
+    // Quoted code is the stronger sign: a reviewer can name the right defect with a wrong line number.
+    const quoted = inFile.find((bug) => bug.marks.some((mark) => String(finding.body ?? '').includes(mark)));
+    const near = inFile
+      .filter((bug) => Math.abs(bug.line - Number(finding.line)) <= NEAR)
       .sort((a, b) => Math.abs(a.line - finding.line) - Math.abs(b.line - finding.line));
-    return { ...finding, bug: near[0]?.id ?? '' };
+    return { ...finding, bug: (quoted ?? near[0])?.id ?? '' };
   });
   return { matched, found: [...new Set(matched.map((f) => f.bug).filter(Boolean))].sort() };
 }
