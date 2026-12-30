@@ -54,7 +54,7 @@ steps:
     board: { read: { kinds: [note] }, digest_chars: 20000 }
     goal: >-
       ... Try to refute each one by reading the source. Drop findings that are wrong, speculative, duplicated or only
-      stylistic. ... Reply with one JSON object: "findings" and "rejected", each rejection with its reason and the lines it read. A finding it cannot check stays, marked "unverified".
+      stylistic. ... Reply with one JSON object: "findings" and "rejected", each rejection with its reason and the lines it read. A finding it cannot check stays, marked "unverified", and every finding lists in "unchecked" the claims it did not check.
 ```
 
 The verifier matters: it is asked to disprove, not to agree, and it reads the source again. It also lists what it rejected and why. See
