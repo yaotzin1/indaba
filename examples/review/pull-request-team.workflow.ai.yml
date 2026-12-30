@@ -70,5 +70,6 @@ steps:
       When you merge duplicates, "found_by" of the finding you keep names every reviewer who reported it.
       "status" is "confirmed" when you read the code and the finding holds. Never reject a finding because you could
       not see or check the code: keep it in "findings" with "status" set to "unverified".
-      Use "speculative" only after you read the code and saw that it does not support the failure the finding claims.
-      Being unsure is not a reason to reject: that finding is "unverified".
+      Use "speculative" only when you opened and read the code and can name in "checked" the lines showing that the
+      failure has no real path or rests on a wrong assumption. Whenever you cannot confirm or refute a finding, because
+      context is missing or you did not look beyond the diff, it is "unverified" and stays in "findings".
