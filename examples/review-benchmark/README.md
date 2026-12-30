@@ -1,7 +1,7 @@
 # Benchmark: one reviewer against a team with a verifier
 
 This benchmark asks whether three reviewers and a verifier find more defects than one reviewer, and at what price.
-It has not been run yet, so it has no results.
+The first series is under Results.
 
 The reviewed change is commit `8b525e8` with eight defects planted into it ([`bugs.mjs`](bugs.mjs)). All eight together pass `pnpm typecheck` and the tests of the `cli`, `server`, `web` and `tui`
 packages at that commit, so only reading the code finds them. The `single` arm is
@@ -30,7 +30,32 @@ Decide these before looking at results: 5 runs per arm, one model, and the team 
 defects on average without more false alarms per true finding. Changing `bugs.mjs` or a prompt starts the benchmark
 again.
 
+## Results (2026-12-30)
+
+Five runs of each arm on Windows, every role on `claude-sonnet-5-6`. One trial of each arm before the series is not counted.
+
+| Per run unless stated | `single` | `team` |
+| :--- | ---: | ---: |
+| Planted defects found, mean (of 8) | 6.0 | 6.2 |
+| All distinct true defects found, mean | 8.0 | 7.8 |
+| False alarms (all five runs) | 0 | 0 |
+| Reported cost, mean (USD) | 0.78 | 2.10 |
+| Time, mean | 104 s | 233 s |
+
+Six planted defects were found by every run. `B4` was found by none, and `B5` by one `team` run. The verifier's findings
+kept every planted defect that the reviewers had posted. What else it rejected has not been examined.
+
+By the rule below, `team` wins: it found more planted defects on average and raised no false alarm. The difference is one
+finding in ten runs, and `single` is ahead once true defects outside the planted list are counted. These runs therefore
+show no advantage for the team, which cost 2.7 times as much. The rule was too weak to settle the question.
+
+The findings outside the planted list were judged by an AI agent reading the code at `8b525e8`, without running it. The
+rule asked for a person, and no person has judged them. The numbers come from the runner's output, and `results.json` is
+not committed.
+
 ## Limits
+
+Every role used one model from one vendor, so these runs say nothing about a team with different models.
 
 It is one change in one repository. The defects were planted by an AI agent and are probably easier to see than
 defects that reach a real review. Planted defects say nothing about kinds of defect that are not on the list.

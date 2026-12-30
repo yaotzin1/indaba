@@ -18,7 +18,8 @@ port". The PHP prototype that preceded them was never published.
 ### Added
 
 - **A benchmark of one reviewer against a team with a verifier** (`examples/review-benchmark/`, track `chore`). Eight defects
-  are planted into an earlier change of this repository. It has not been run yet, so it has no results.
+  are planted into an earlier change of this repository. The first series shows no clear advantage for the team,
+  which cost 2.7 times as much.
 - **Home and the web page ask for a workflow's inputs** (`specs/tui-run-inputs`, minor; track `feature`). A workflow
   that declares `inputs` can now be started from Home, the workflow list, Run again and the web Run panel. Every declared
   input is asked, an empty answer keeps its default, and a refused value is shown with its question. New in the web
