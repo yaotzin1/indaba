@@ -32,6 +32,7 @@ port". The PHP prototype that preceded them was never published.
 
 ### Changed
 
+- **The review example's verifier reports what it rejected** (patch; track `chore`; `examples/review/`, `docs/cookbook-review.md`). The verifier now replies with a JSON object: `findings` holds what survived, and `rejected` holds every dropped finding with a reason. Nothing a consumer installs changes.
 - **Breaking: the cost a runner reports replaces the built-in price** (major, released as a minor below 1.0; track
   `feature`). `indaba.cost.usd` used to hold the figure from the pricing table when the model was in it. The new span
   attribute `indaba.cost.source` says `reported` or `pricing_table`, and is absent when the cost is unknown.
