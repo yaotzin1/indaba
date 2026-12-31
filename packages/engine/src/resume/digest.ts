@@ -22,7 +22,9 @@ export function canonicalJson(value: unknown): string {
 
 /** The parsed step with the role it takes its settings from and the defaults that apply to it. */
 export function stepDigest(step: StepDefinition, workflow: WorkflowDefinition): string {
-  const names = [step.role, ...step.consensusWith].filter((name): name is string => name !== undefined);
+  const names = [step.role, ...step.consensusWith, step.arbiter].filter(
+    (name): name is string => name !== undefined,
+  );
   const roles = Object.fromEntries(
     names.flatMap((name) => (Object.hasOwn(workflow.roles, name) ? [[name, workflow.roles[name]]] : [])),
   );
@@ -41,7 +43,19 @@ function withoutValues(server: McpServerDefinition): unknown {
   return { ...server, env: Object.keys(server.env).sort() };
 }
 
-/** Everything in the workflow that is not a step. */
+/** The guards that keep a baseline, as `index:digest`, so a resume matches a baseline to its guard and not its position. */
+export function baselineGuardList(step: StepDefinition, indexes: Iterable<number>): string {
+  return [...indexes].map((index) => `${index}:${guardDigest(step, index)}`).join(',');
+}
+
+export function guardDigest(step: StepDefinition, index: number): string {
+  return sha256(canonicalJson(step.guards[index]));
+}
+
+/**
+ * Everything in the workflow that is not a step, apart from the roles: a role belongs to the digest of each step that uses
+ * it, so changing the role of a step that has yet to run does not refuse a resume.
+ */
 export function headerDigest(workflow: WorkflowDefinition): string {
   return sha256(
     canonicalJson({
@@ -56,7 +70,6 @@ export function headerDigest(workflow: WorkflowDefinition): string {
       ),
       defaultMcpPolicy: workflow.defaultMcpPolicy,
       defaultPermissions: workflow.defaultPermissions,
-      roles: workflow.roles,
     }),
   );
 }

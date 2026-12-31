@@ -32,8 +32,8 @@ export interface ResumeSource {
   readonly workflowSha256: string;
   readonly headerDigest: string;
   readonly stepDigests: ReadonlyMap<string, string>;
-  /** Steps that had a span: they ran, so a baseline of theirs must still be there. */
-  readonly ran: ReadonlySet<string>;
+  /** For each step that saved guard baselines, the recorded `index:digest` list of the guards they belong to. */
+  readonly baselineGuards: ReadonlyMap<string, string>;
   readonly completed: readonly string[];
   readonly stopped: ReadonlySet<string>;
   readonly inputsDigest: string | undefined;
@@ -152,8 +152,9 @@ async function readLandings(
       return refusal('landing_missing', landing.stepId);
     }
     const patch = await readLandingPatch(folder, landing);
-    total += Buffer.byteLength(patch, 'utf8');
-    if (sha256(patch) !== landing.sha256 || total > MAX_RUN_LANDING_BYTES) {
+    const content = Buffer.from(patch, 'latin1');
+    total += content.length;
+    if (sha256(content) !== landing.sha256 || total > MAX_RUN_LANDING_BYTES) {
       return refusal('landing_damaged', landing.stepId);
     }
     patches.push({ stepId: landing.stepId, patch });
@@ -269,14 +270,16 @@ export async function readResumeSource(projectDir: string, runId: string): Promi
   const depth = attributes['indaba.run.resume.depth'];
 
   const stepDigests = new Map<string, string>();
-  const ran = new Set<string>();
+  const baselineGuards = new Map<string, string>();
   for (const span of spans.values()) {
     const id = span['indaba.step.id'];
     const digest = span['indaba.step.definition_digest'];
+    const guards = span['indaba.step.baseline_guards'];
+    if (typeof id === 'string' && typeof guards === 'string') {
+      baselineGuards.set(id, guards);
+    }
     if (typeof id === 'string' && typeof digest === 'string') {
       stepDigests.set(id, digest);
-      // A span carried as reused has no attempt: the step did not run there.
-      ran.add(id);
     }
   }
   // Reused steps have no span, so their digests are carried on the root span of a resumed run.
@@ -330,7 +333,7 @@ export async function readResumeSource(projectDir: string, runId: string): Promi
       workflowSha256,
       headerDigest: header,
       stepDigests,
-      ran,
+      baselineGuards,
       completed,
       stopped,
       inputsDigest: text('indaba.inputs.digest'),

@@ -25,12 +25,14 @@ output or a text input.
 | `indaba.run.resume.reused_count` | int | how many steps were reused |
 | `indaba.run.resume.depth` | int | how many resumes the chain holds, from 1 |
 | `indaba.run.resume.changed_count` | int | how many steps that run differ from the recorded definition |
+| `indaba.run.resume.digests` | string | `stepId=digest` of each reused step, comma-separated, because a reused step has no span and a later resume needs its digest |
 
 ## Span attributes on a step span (every run, R1)
 
 | Attribute | Type | Meaning |
 | :--- | :--- | :--- |
 | `indaba.step.definition_digest` | string | SHA-256 of the canonical JSON of the parsed step (AC-02) |
+| `indaba.step.baseline_guards` | string | `index:digest` of each guard of the step that keeps a baseline, comma-separated; set when it has one |
 | `indaba.landing.seq` | int | the landing's sequence number, set when the step's change was landed and recorded |
 | `indaba.landing.bytes` | int | the size of the recorded patch |
 | `indaba.landing.sha256` | string | SHA-256 of the patch file |

@@ -55,10 +55,13 @@ export function landingFile(seq: number, stepId: string): string {
   return `landings/${seq}-${stepId}.patch`;
 }
 
-async function writeAtomically(target: string, content: string): Promise<void> {
+/** A patch holds one character per byte of the files it changes. */
+const patchBytes = (patch: string): Buffer => Buffer.from(patch, 'latin1');
+
+async function writeAtomically(target: string, content: string | Buffer): Promise<void> {
   const temporary = `${target}.tmp`;
   await mkdir(dirname(target), { recursive: true, mode: 0o700 });
-  await writeFile(temporary, content, { encoding: 'utf8', mode: 0o600 });
+  await writeFile(temporary, content, { mode: 0o600 });
   await rename(temporary, target);
 }
 
@@ -104,7 +107,8 @@ export class LandingRecorder {
     if (this.incomplete !== undefined || input.patch === '') {
       return undefined;
     }
-    const bytes = Buffer.byteLength(input.patch, 'utf8');
+    const content = patchBytes(input.patch);
+    const bytes = content.length;
     if (bytes > this.bounds.perLanding || this.total + bytes > this.bounds.perRun) {
       await this.giveUp(input.stepId, 'landing_too_large');
       return undefined;
@@ -112,8 +116,8 @@ export class LandingRecorder {
     try {
       const seq = this.landings.length + 1;
       const file = landingFile(seq, input.stepId);
-      const digest = sha256(input.patch);
-      await writeAtomically(join(this.folder, file), input.patch);
+      const digest = sha256(content);
+      await writeAtomically(join(this.folder, file), content);
       this.landings.push({
         seq,
         stepId: input.stepId,
@@ -231,5 +235,5 @@ export function parseLandingIndex(text: string, traceId: string): LandingIndex |
 }
 
 export async function readLandingPatch(folder: string, landing: Landing): Promise<string> {
-  return await readFile(join(folder, landingFile(landing.seq, landing.stepId)), 'utf8');
+  return await readFile(join(folder, landingFile(landing.seq, landing.stepId)), 'latin1');
 }

@@ -1,4 +1,5 @@
-import { access, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { access, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { describe, expect, it } from 'vitest';
@@ -38,6 +39,8 @@ const invoke = async (dir: string, args: readonly string[]) => {
   const code = await main(args, captured.io);
   return { code, out: captured.stdout(), err: captured.stderr() };
 };
+
+const STATUS_FAILED = '"indaba.workflow.status":"FAILED"';
 
 /** The reader merges the event stream and the ended spans, so a record is changed in both. */
 async function editTrace(dir: string, runId: string, from: string, to: string): Promise<void> {
@@ -256,6 +259,204 @@ steps:
         expect(await readFile(join(dir, '.indaba', 'traces', name), 'utf8')).not.toContain(planted);
       }
     }
+  });
+
+  it('keeps every byte of a file that is not UTF-8', async () => {
+    const dir = await makeGitRepo();
+    const seen = join(dir, 'seen.log').replaceAll('\\', '/');
+    await writeWorkflow(
+      dir,
+      'flow.yml',
+      `
+version: "1.0"
+name: bytes-demo
+agents: {}
+steps:
+  - id: write
+    runner: shell
+    isolation: git_worktree
+    commands:
+      - node -e "require('fs').writeFileSync('latin.txt',Buffer.from('636166e90a','hex'))"
+  - id: edit
+    runner: shell
+    isolation: git_worktree
+    depends_on: [write]
+    commands:
+      - node -e "require('fs').appendFileSync('latin.txt',Buffer.from('ff0a','hex'))"
+  - id: read
+    runner: shell
+    isolation: git_worktree
+    depends_on: [edit]
+    commands:
+      - node -e "const fs=require('fs');fs.appendFileSync('${seen}',fs.readFileSync('latin.txt').toString('hex')+' ');process.exit(1)"
+`,
+    );
+    expect((await invoke(dir, ['run', 'flow.yml'])).code).toBe(1);
+    const runId = ((await traces(dir))[0] ?? '').replace('.jsonl', '');
+    const resumed = await invoke(dir, ['resume', runId, '--yes']);
+    expect(resumed.err).toBe('');
+    expect(await readFile(join(dir, 'seen.log'), 'utf8')).toBe('636166e90aff0a 636166e90aff0a ');
+  });
+
+  it('allows a change to a role that only a step yet to run uses', async () => {
+    const dir = await makeGitRepo();
+    const flow = (first: string, later: string): string => `
+version: "1.0"
+name: role-demo
+roles:
+  early:
+    runner: openrouter
+    model: ${first}
+  late:
+    runner: openrouter
+    model: ${later}
+steps:
+  - id: stop
+    runner: shell
+    commands:
+      - node -e "process.exit(1)"
+  - id: after
+    role: late
+    goal: write
+    depends_on: [stop]
+`;
+    await writeWorkflow(dir, 'flow.yml', flow('a/one', 'a/one'));
+    const env = { PATH: process.env.PATH, OPENROUTER_API_KEY: 'unused' };
+    expect(await main(['run', 'flow.yml'], captureIo(dir, env).io)).toBe(1);
+    const runId = ((await traces(dir))[0] ?? '').replace('.jsonl', '');
+    await writeWorkflow(dir, 'flow.yml', flow('a/one', 'a/two'));
+    const checked = captureIo(dir, env);
+    expect(await main(['resume', runId, '--check'], checked.io), checked.stderr()).toBe(0);
+  });
+
+  it('gives a guard added to the stopping step a baseline of its own', async () => {
+    const dir = await makeGitRepo();
+    const flow = (guards: string): string => `
+version: "1.0"
+name: added-guard
+agents: {}
+steps:
+  - id: stop
+    runner: shell
+    isolation: git_worktree
+    commands:
+      - node -e "process.exit(require('fs').existsSync('${join(dir, 'ok').replaceAll('\\', '/')}')?0:1)"
+${guards}`;
+    await writeWorkflow(dir, 'flow.yml', flow(''));
+    expect((await invoke(dir, ['run', 'flow.yml'])).code).toBe(1);
+    const runId = ((await traces(dir))[0] ?? '').replace('.jsonl', '');
+    await writeWorkflow(
+      dir,
+      'flow.yml',
+      flow('    guards:\n      - type: frozen\n        paths: ["src/**"]\n'),
+    );
+    await writeFile(join(dir, 'ok'), '');
+    const resumed = await invoke(dir, ['resume', runId, '--yes']);
+    expect(resumed.code, resumed.out + resumed.err).toBe(0);
+  });
+
+  it('runs a failed parallel step again and reuses the one that completed beside it', async () => {
+    const dir = await makeGitRepo();
+    const ok = join(dir, 'ok').replaceAll('\\', '/');
+    await writeWorkflow(
+      dir,
+      'flow.yml',
+      `
+version: "1.0"
+name: parallel-demo
+agents: {}
+steps:
+  - id: left
+    runner: shell
+    isolation: git_worktree
+    commands:
+      - node -e "require('fs').writeFileSync('left.txt','l')"
+  - id: right
+    runner: shell
+    isolation: git_worktree
+    commands:
+      - node -e "const fs=require('fs');fs.writeFileSync('right.txt','r');process.exit(fs.existsSync('${ok}')?0:1)"
+  - id: join
+    runner: shell
+    isolation: git_worktree
+    depends_on: [left, right]
+    commands:
+      - node -e "const fs=require('fs');fs.accessSync('left.txt');fs.accessSync('right.txt')"
+`,
+    );
+    expect((await invoke(dir, ['run', 'flow.yml', '--parallel', '2'])).code).toBe(1);
+    const runId = ((await traces(dir))[0] ?? '').replace('.jsonl', '');
+    await writeFile(join(dir, 'ok'), '');
+    const resumed = await invoke(dir, ['resume', runId, '--yes', '--parallel', '2']);
+    expect(resumed.code, resumed.out + resumed.err).toBe(0);
+    expect(resumed.out).toContain('Reused, not run again: left');
+  });
+
+  it('refuses each state a run cannot be resumed from', async () => {
+    const landings = (dir: string, id: string): string => join(dir, '.indaba', 'runs', id);
+    const missingCommit = async (dir: string, id: string): Promise<void> => {
+      const index = join(landings(dir, id), 'landings.json');
+      const text = await readFile(index, 'utf8');
+      const base = (JSON.parse(text) as { baseCommit: string }).baseCommit;
+      await writeFile(index, text.replace(base, 'f'.repeat(40)));
+      await editTrace(dir, id, base, 'f'.repeat(40));
+    };
+    const otherPatch = async (dir: string, id: string): Promise<void> => {
+      const index = join(landings(dir, id), 'landings.json');
+      const data = JSON.parse(await readFile(index, 'utf8')) as {
+        landings: { file: string; bytes: number; sha256: string }[];
+      };
+      const patch =
+        'diff --git a/absent.txt b/absent.txt\n--- a/absent.txt\n+++ b/absent.txt\n@@ -1 +1 @@\n-a\n+b\n';
+      for (const landing of data.landings) {
+        await writeFile(join(landings(dir, id), landing.file), patch);
+        landing.bytes = patch.length;
+        landing.sha256 = createHash('sha256').update(patch).digest('hex');
+      }
+      await writeFile(index, JSON.stringify(data));
+    };
+    const cases: readonly (readonly [string, (dir: string, id: string) => Promise<void>])[] = [
+      ['base_commit_missing', missingCommit],
+      ['landing_does_not_apply', otherPatch],
+      [
+        'landing_too_large',
+        (dir, id) =>
+          editTrace(dir, id, '"indaba.run.landings_complete":true', '"indaba.run.landings_complete":false'),
+      ],
+      [
+        'expanded_graph',
+        (dir, id) =>
+          editTrace(dir, id, '"indaba.step.id":"one"', '"indaba.expander":"x","indaba.step.id":"one"'),
+      ],
+      [
+        'run_cancelled',
+        (dir, id) => editTrace(dir, id, STATUS_FAILED, STATUS_FAILED.replace('FAILED', 'CANCELLED')),
+      ],
+      ['run_not_ended', (dir, id) => editTrace(dir, id, '"span_ended"', '"span_dropped"')],
+    ];
+    for (const [code, damage] of cases) {
+      const { dir, runId } = await failedRun();
+      await damage(dir, runId);
+      const result = await invoke(dir, ['resume', runId, '--yes']);
+      expect(result.err).toContain(`(${code})`);
+      expect(result.code).toBe(1);
+      expect(await traces(dir)).toHaveLength(1);
+    }
+  }, 60_000);
+
+  it('does not change the result of a run when nothing can be recorded', async () => {
+    const dir = await makeGitRepo();
+    await writeWorkflow(dir, 'flow.yml', workflow(dir));
+    await mkdir(join(dir, '.indaba'));
+    await writeFile(join(dir, '.indaba', 'runs'), 'a file where the folder would be');
+    await writeFile(join(dir, 'ok'), '');
+    const run = await invoke(dir, ['run', 'flow.yml']);
+    expect(run.code, run.out + run.err).toBe(0);
+    await rm(join(dir, 'ok'));
+    expect((await invoke(dir, ['run', 'flow.yml'])).code).toBe(1);
+    const ids = (await traces(dir)).map((name) => name.replace('.jsonl', ''));
+    const answers = await Promise.all(ids.map((id) => invoke(dir, ['resume', id, '--check'])));
+    expect(answers.map((answer) => answer.code)).toEqual([1, 1]);
   });
 
   it('refuses a run that does not exist, a completed run and stray options', async () => {

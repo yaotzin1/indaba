@@ -179,13 +179,17 @@ export class LandingRecorder {
   record(landing: { readonly stepId: string; readonly patch: string }): Promise<void>; // never throws into the run
 }
 
-// RunOptions of WorkflowEngine gains one optional member:
+// RunOptions of WorkflowEngine gains two optional members:
+//   readonly source?: { path: string; sha256: string; declared: WorkflowDefinition };
+//       // what a run records so that it can be resumed; a run started without it cannot be resumed
 //   readonly resume?: ResumeStart;   // { from: ResumeSource, plan: ResumePlan }; the engine restores, then runs `plan.willRun`
 // WorkflowEngineOptions gains none.
+// GitRunOptions gains `encoding?: 'utf8' | 'latin1'` for `stdin` and stdout.
+// A landing patch is a string holding one character for each byte (`latin1`).
 ```
 
-`ResumeStart` is built by `assessResume` and consumed by `WorkflowEngine.run`; a caller cannot build it by hand because the
-engine checks the SHA-256 of every landing again before it applies one.
+`ResumeStart` is built by `decideResume`, which checks the SHA-256 of every landing as it reads it, and is consumed by
+`WorkflowEngine.run`. The engine does not check them a second time, so a caller must not build or change one by hand.
 
 ## `indaba` (CLI)
 

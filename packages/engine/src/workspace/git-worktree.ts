@@ -124,18 +124,29 @@ export class GitWorktree implements RestorableWorkspace, ForkableWorkspace {
     return (await this.git.run(['write-tree'], this.worktreePath)).trim();
   }
 
-  /** The binary diff from one snapshot to another; empty when nothing changed. */
+  /**
+   * The binary diff from one snapshot to another; empty when nothing changed. One character stands for one byte, because a
+   * file git treats as text need not be UTF-8.
+   */
   async changesBetween(from: string, to: string): Promise<string> {
     this.assertLive();
     if (!OBJECT_ID.test(from) || !OBJECT_ID.test(to)) {
       throw new WorkspaceError('The snapshot is not one this workspace made.');
     }
-    return await this.git.run(['diff', '--binary', from, to, '--'], this.worktreePath);
+    return await this.git.run(
+      ['diff', '--binary', '--no-ext-diff', '--no-textconv', from, to, '--'],
+      this.worktreePath,
+      { encoding: 'latin1' },
+    );
   }
 
+  /** Applies what `changesBetween` returned. */
   async applyPatch(patch: string): Promise<void> {
     this.assertLive();
-    await this.git.run(['apply', '--binary', '--index', '-'], this.worktreePath, { stdin: patch });
+    await this.git.run(['apply', '--binary', '--index', '-'], this.worktreePath, {
+      stdin: patch,
+      encoding: 'latin1',
+    });
   }
 
   async diff(): Promise<string> {

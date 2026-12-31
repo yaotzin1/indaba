@@ -51,7 +51,7 @@ import { inputsAttributes, inputsEvent } from '../inputs/section.js';
 import { SystemTimer } from '../observability/system.js';
 import { readinessAttributes } from '../readiness/attributes.js';
 import type { ResumeStart } from '../resume/assess.js';
-import { headerDigest, stepDigest } from '../resume/digest.js';
+import { baselineGuardList, guardDigest, headerDigest, stepDigest } from '../resume/digest.js';
 import { RunRecording } from '../resume/recording.js';
 import { restoreWorkspace } from '../resume/start.js';
 import {
@@ -1365,19 +1365,16 @@ export class WorkflowEngine {
             stepGuardBaselines = persisted;
           } else {
             stepGuardBaselines = await this.executor.prepareGuards(step, workdir);
-            // A step that ran in the run being resumed is judged against the files as they were before its first attempt
-            // there, never against a tree its failed attempts changed (specs/resume-run, AC-14).
-            const from = options.resume?.from;
-            if (stepGuardBaselines.size > 0 && from?.ran.has(step.id) === true) {
-              const original = await loadStepGuardBaselines(this.projectDir, from.taskId, step.id);
-              if (original === undefined) {
-                throw new WorkspaceError('Persisted guard baseline file of the resumed run is missing.');
-              }
-              stepGuardBaselines = original;
-            }
+            stepGuardBaselines = await this.originalBaselines(step, stepGuardBaselines, options.resume);
             await saveStepGuardBaselines(this.projectDir, taskId, step.id, stepGuardBaselines);
           }
           options.guardBaselines.set(step.id, stepGuardBaselines);
+          if (stepGuardBaselines.size > 0) {
+            span.setAttribute(
+              'indaba.step.baseline_guards',
+              baselineGuardList(step, stepGuardBaselines.keys()),
+            );
+          }
         } catch (error) {
           if (!(error instanceof WorkspaceError)) {
             throw error;
@@ -1652,6 +1649,42 @@ export class WorkflowEngine {
     } catch {
       this.logger.warn('engine', 'A step reply could not be written.', { step: stepId, path: relative });
     }
+  }
+
+  /**
+   * A guard the resumed run's step already had is judged against the files as they were before its first attempt there,
+   * never against a tree its failed attempts changed (specs/resume-run, AC-14). A guard that is new or edited since has no
+   * earlier baseline and keeps the one just taken.
+   */
+  private async originalBaselines(
+    step: StepDefinition,
+    taken: ReadonlyMap<number, GuardBaseline>,
+    resume: ResumeStart | undefined,
+  ): Promise<ReadonlyMap<number, GuardBaseline>> {
+    const recorded = resume?.from.baselineGuards.get(step.id);
+    if (resume === undefined || recorded === undefined) {
+      return taken;
+    }
+    const before = new Map(
+      recorded.split(',').map((entry) => {
+        const [index, digest] = entry.split(':');
+        return [digest ?? '', Number(index)];
+      }),
+    );
+    const original = await loadStepGuardBaselines(this.projectDir, resume.from.taskId, step.id);
+    const judged = new Map(taken);
+    for (const index of taken.keys()) {
+      const earlier = before.get(guardDigest(step, index));
+      if (earlier === undefined) {
+        continue;
+      }
+      const kept = original?.get(earlier);
+      if (kept === undefined) {
+        throw new WorkspaceError('Persisted guard baseline file of the resumed run is missing.');
+      }
+      judged.set(index, kept);
+    }
+    return judged;
   }
 
   /** Copies input artifacts that live only in the project directory into the worktree. */
