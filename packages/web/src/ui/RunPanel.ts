@@ -355,8 +355,6 @@ export function RunPanel(props: RunPanelProps): ReactElement {
 
   /** The answers of the start under way; they go with it and are dropped with it (specs/tui-run-inputs, AC-06). */
   const answers = useRef<RawInputs>({});
-  /** What the person has confirmed for this start, so that a form shown again does not ask for it twice. */
-  const agreed = useRef<readonly string[]>([]);
 
   /**
    * Shows a refused value beside its field. The list is read again first, so the fields are those of the file as it is
@@ -459,7 +457,6 @@ export function RunPanel(props: RunPanelProps): ReactElement {
     }
     lookToken.current += 1;
     const mine = lookToken.current;
-    agreed.current = confirmed;
     setView({ name: 'checking', workflow, confirmed });
     client.readiness(workflow.id, confirmed).then(
       (report) => {
@@ -483,7 +480,6 @@ export function RunPanel(props: RunPanelProps): ReactElement {
   /** The first step of a start: the inputs when the workflow declares some, then what it needs (C-02). */
   const begin = (workflow: WorkflowSummary): void => {
     answers.current = {};
-    agreed.current = [];
     if ((workflow.inputs ?? []).length === 0) {
       check(workflow);
       return;
@@ -512,7 +508,6 @@ export function RunPanel(props: RunPanelProps): ReactElement {
   const backToList = (): void => {
     lookToken.current += 1;
     answers.current = {};
-    agreed.current = [];
     setView({ name: 'list' });
     load();
   };
@@ -543,18 +538,6 @@ export function RunPanel(props: RunPanelProps): ReactElement {
     }
   };
 
-  const changeAnswers = (workflow: WorkflowSummary): ReactElement | null =>
-    (workflow.inputs ?? []).length === 0
-      ? null
-      : h(
-          'button',
-          {
-            type: 'button',
-            onClick: () => setView({ name: 'inputs', workflow, values: answers.current, problems: [] }),
-          },
-          messages.actions.inputsChange,
-        );
-
   let body: ReactElement;
   if (view.name === 'inputs') {
     const { workflow } = view;
@@ -567,7 +550,7 @@ export function RunPanel(props: RunPanelProps): ReactElement {
         answers.current = { ...answers.current, [name]: value };
         setView({ ...view, values: answers.current });
       },
-      onSubmit: () => check(workflow, agreed.current),
+      onSubmit: () => check(workflow),
       onBack: backToList,
     });
   } else if (view.name === 'confirm') {
@@ -763,7 +746,6 @@ export function RunPanel(props: RunPanelProps): ReactElement {
           },
           messages.actions.tryAgain,
         ),
-        changeAnswers(workflow),
         h('button', { type: 'button', onClick: backToList }, messages.actions.back),
       ),
     );
@@ -786,7 +768,17 @@ export function RunPanel(props: RunPanelProps): ReactElement {
         'div',
         { className: 'dialog-actions' },
         // what was typed is not lost to a refusal that had nothing to do with it
-        changeAnswers(view.workflow),
+        (view.workflow.inputs ?? []).length === 0
+          ? null
+          : h(
+              'button',
+              {
+                type: 'button',
+                onClick: () =>
+                  setView({ name: 'inputs', workflow: view.workflow, values: answers.current, problems: [] }),
+              },
+              messages.actions.inputsChange,
+            ),
         h('button', { type: 'button', onClick: backToList }, messages.actions.back),
       ),
     );

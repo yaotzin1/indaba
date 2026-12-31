@@ -19,11 +19,7 @@ export function inputValues(
       if (text.trim() === '') {
         return [];
       }
-      const lines = input.list ? text.split('\n').filter((line) => line.trim() !== '') : [text];
-      // A choice the file no longer offers is not on the screen, so it is not sent either.
-      const offered = input.type === 'choice' ? input.choices : undefined;
-      const kept = offered === undefined ? lines : lines.filter((line) => offered.includes(line));
-      return kept.length === 0 ? [] : [[input.name, kept]];
+      return [[input.name, input.list ? text.split('\n').filter((line) => line.trim() !== '') : [text]]];
     }),
   );
 }

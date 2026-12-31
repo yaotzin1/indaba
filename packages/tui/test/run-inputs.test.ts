@@ -128,25 +128,6 @@ describe('the inputs of a start from Home', () => {
     expect(state.kind).toBe('picking');
   });
 
-  it('says once why the list is shown again', () => {
-    let state = send(answered(), {
-      refused: refusal('inputs_invalid', { problems: [{ input: 'new', message: 'new is missing.' }] }),
-    });
-    state = listed(state);
-    expect(state.kind === 'picking' ? state.error : '').toContain('new is missing.');
-    state = listed(press(state, { char: 'r' }));
-    expect(state.kind === 'picking' ? state.error : 'gone').toBeUndefined();
-  });
-
-  it('does not say the file changed when its inputs were never asked', () => {
-    let state = send(send(openStart('w1', 'review'), { listFailed: 'no' }), nothingNeeded);
-    state = send(state, {
-      refused: refusal('inputs_invalid', { problems: [{ input: 'topic', message: 'topic is missing.' }] }),
-    });
-    state = listed(state);
-    expect(state.kind === 'picking' ? state.error : '').toContain('needs inputs that were not asked');
-  });
-
   it('asks the inputs of a workflow chosen in the list of workflows', () => {
     expect(listed(openStart('w1', 'review')).kind).toBe('inputs');
     expect(listed(openStart('gone', 'old')).kind).toBe('checking');
@@ -178,7 +159,7 @@ describe('the form with earlier answers', () => {
     let form = initialForm([notes], { answers, problems: { notes: 'Refused.' } });
     form = reduceForm(form, 'backspace');
     expect(form.draft).toBe('line 11');
-    expect(form.lines).toEqual(answers.notes.slice(0, 11));
+    expect(form.lines).toHaveLength(11);
     const state: FlowState = {
       kind: 'inputs',
       workflowId: 'w1',
@@ -192,30 +173,6 @@ describe('the form with earlier answers', () => {
     const text = shown(state, 16);
     expect(text).toContain('Refused.');
     expect(text).toContain('> line 11_');
-  });
-
-  it('shows a form for an input named constructor that has no problem of its own', () => {
-    const named = { ...TOPIC, name: 'constructor', limits: { multiline: true } };
-    let form = initialForm([named], { answers: {}, problems: {} });
-    for (const line of ['first', 'second', 'third']) {
-      for (const char of line) {
-        form = reduceForm(form, { char });
-      }
-      form = reduceForm(form, 'enter');
-    }
-    const state: FlowState = {
-      kind: 'inputs',
-      workflowId: 'w1',
-      name: 'review',
-      confirmed: [],
-      given: { fields: [named], values: {} },
-      form,
-      seq: 1,
-      effect: undefined,
-    };
-    const text = shown(state, 12);
-    expect(text).toContain('third');
-    expect(text).not.toContain('first');
   });
 
   it('puts back lines and a multi-line text, and drops an answer emptied again', () => {

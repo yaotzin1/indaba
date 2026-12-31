@@ -15,14 +15,6 @@ port". The PHP prototype that preceded them was never published.
 
 ## [Unreleased]
 
-### Fixed
-
-- **Starting a workflow with inputs** (track `fix`). The web page no longer sends a choice the file stopped offering, keeps
-  the confirmations when the answers are changed, and offers to change the answers after a start that failed before its
-  run. In the terminal, the note about changed inputs is shown once and no longer claims a change when nothing was asked,
-  and an input named `constructor` no longer distorts the form's header. `docs/web-view.md` no longer lists the form as
-  missing.
-
 ### Added
 
 - **A benchmark of one reviewer against a team with a verifier** (`examples/review-benchmark/`, track `chore`). Eight defects

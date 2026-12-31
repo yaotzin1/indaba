@@ -524,9 +524,7 @@ function askAgain(state: Requesting, detail: unknown): FlowState {
   const refused = (given?.fields ?? []).filter((field) => Object.hasOwn(problems, field.name));
   if (outOfDate || given === undefined || names.length === 0 || refused.length < names.length) {
     const why = names.map((name) => problems[name]).join(' ');
-    // With no declarations nothing was asked, so nothing is known to have changed
-    const said = given === undefined ? 'needs inputs that were not asked' : 'asks for other inputs now';
-    const note = `${state.name} ${said}. Choose it again. ${why}`.trim();
+    const note = `${state.name} asks for other inputs now. Choose it again. ${why}`.trim();
     return doing<Picking>(state, { ...openPicker(), note: plain(note) }, { type: 'list' });
   }
   return resting<Asking>(state, {
@@ -721,8 +719,6 @@ export function reduceFlow(state: FlowState, event: FlowEvent): FlowStep {
             workflows: event.listed.workflows,
             truncated: event.listed.truncated,
             error: state.note,
-            // said once: a reload of the list must not bring it back
-            note: undefined,
             selected: 0,
             effect: undefined,
           },

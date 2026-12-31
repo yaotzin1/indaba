@@ -44,8 +44,6 @@ function setup(
   answers: StartAnswer[],
   lists: WorkflowSummary[][] = [[workflow(INPUTS)]],
   startWith?: WorkflowSummary,
-  status: unknown = { state: 'starting' },
-  readiness: (id: string, confirmed: readonly string[]) => Promise<unknown> = async () => undefined,
 ) {
   const startRun = vi.fn(async (..._args: unknown[]) => answers.shift() ?? { kind: 'started', startId: 's' });
   let asked = 0;
@@ -54,9 +52,9 @@ function setup(
       workflows: lists[Math.min(asked++, lists.length - 1)] ?? [],
       truncated: false,
     }),
-    readiness,
+    readiness: async () => undefined,
     startRun,
-    startStatus: async () => status,
+    startStatus: async () => ({ state: 'starting' }),
   } as unknown as Client;
   render(
     h(RunPanel, {
@@ -157,49 +155,6 @@ describe('the inputs of a start on the page', () => {
     const startRun = setup([], [[workflow(INPUTS)]], workflow([]));
     expect(await screen.findByLabelText('topic')).toBeTruthy();
     expect(startRun).not.toHaveBeenCalled();
-  });
-
-  it('does not send a choice that the file no longer offers', () => {
-    expect(inputValues(INPUTS, { size: 'huge', tags: 'a\nz' })).toEqual({ tags: ['a'] });
-    expect(inputValues(INPUTS, { tags: 'z' })).toEqual({});
-  });
-
-  it('offers to change the answers when a start fails before its run', async () => {
-    setup([], [[workflow(INPUTS)]], undefined, { state: 'failed', reason: 'nope' });
-    await run();
-    set('topic', 'cats');
-    go();
-    fireEvent.click(
-      await screen.findByRole('button', { name: messages.actions.inputsChange }, { timeout: 5000 }),
-    );
-    expect((screen.getByLabelText('topic') as HTMLInputElement).value).toBe('cats');
-  });
-
-  it('keeps the confirmations when the answers are changed', async () => {
-    const item = { id: 'key', state: 'needs-confirmation', message: 'A key' };
-    const seen: (readonly string[])[] = [];
-    setup(
-      [{ kind: 'refused', code: 'too_many_runs', problems: [] }],
-      [[workflow(INPUTS)]],
-      undefined,
-      undefined,
-      async (_id: string, confirmed: readonly string[]) => {
-        seen.push(confirmed);
-        return { items: [{ ...item, state: confirmed.includes('key') ? 'confirmed' : item.state }] };
-      },
-    );
-    await run();
-    go();
-    fireEvent.click(
-      await screen.findByRole('button', { name: messages.actions.readinessConfirmLabel('A key') }),
-    );
-    // the screen shown while checking has a Start of its own: wait for the report
-    await screen.findByText(messages.actions.readinessNothing);
-    fireEvent.click(screen.getByRole('button', { name: messages.actions.readinessStart }));
-    fireEvent.click(await screen.findByRole('button', { name: messages.actions.inputsChange }));
-    go();
-    await waitFor(() => expect(seen).toHaveLength(3));
-    expect(seen[2]).toEqual(['key']);
   });
 
   it('leaves out a field emptied again', () => {

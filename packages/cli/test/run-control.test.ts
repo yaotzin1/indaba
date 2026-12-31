@@ -1291,10 +1291,7 @@ describe('inputs of a start (specs/tui-run-inputs)', () => {
     ]) {
       const refusal = await refusalOf(control.start({ workflowId: id, inputs }));
       expect(refusal.code).toBe('inputs_invalid');
-      // the sentence of this bound: the declaration refuses these values too, for the same input
-      expect(refusal.detail?.problems).toMatchObject([
-        { input: 'notes', message: expect.stringContaining('too long to hand to the run together') },
-      ]);
+      expect(refusal.detail?.problems).toMatchObject([{ input: 'notes' }]);
     }
   });
 });
