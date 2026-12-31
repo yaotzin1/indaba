@@ -200,7 +200,10 @@ function formScreen(
       ),
     );
   // the question, its hint and the reason of a refusal stay; only what was typed is cut, from the top
-  const problem = state.form.earlier?.problems[state.form.fields[state.form.index]?.name ?? ''];
+  const asked = state.form.fields[state.form.index]?.name ?? '';
+  const problems = state.form.earlier?.problems ?? {};
+  // an input may be named "constructor"
+  const problem = Object.hasOwn(problems, asked) ? problems[asked] : undefined;
   const headLines = problem === undefined ? 3 : 4;
   const head = wrap(form.slice(0, headLines));
   const typed = wrap(form.slice(headLines, -1));
