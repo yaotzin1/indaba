@@ -136,7 +136,7 @@ for this run only, and `--parallel <n>` sets how many steps may run at once (def
 see [Steps at the same time](workflow-format.md#steps-at-the-same-time-max_parallel)).
 
 What a run leaves behind is under `.indaba/` in the project: `traces/<id>.jsonl` (the spans), `traces/<id>.events.jsonl`
-(what `watch` reads), `traces/<id>.board.jsonl` (the board), `logs/` and, for debates, `discussions/`.
+(what `watch` reads), `traces/<id>.calls/` (each agent call's whole reply and what it read), `traces/<id>.board.jsonl` (the board), `logs/` and, for debates, `discussions/`.
 
 ## Watch a run
 

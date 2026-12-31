@@ -46,6 +46,42 @@ export interface RunRequest {
 
 export const DEFAULT_TIMEOUT_SECONDS = 900;
 
+export type ToolCallKind = 'read' | 'search' | 'shell';
+export type ToolCallOutcome = 'ok' | 'error' | 'refused' | 'unknown';
+
+/** 1-based line numbers, as the tool gave them. */
+export interface LineRange {
+  readonly start: number;
+  readonly end?: number;
+}
+
+/**
+ * One file read, search or shell call an agent's tool reported (specs/agent-call-records). Every string is untrusted
+ * output of a model: it is data, and no path in it is ever opened. No tool output and no file content is held.
+ */
+export interface ToolCallRecord {
+  /** The tool's own name; for ACP, which names none, the protocol's kind. */
+  readonly tool: string;
+  readonly kind: ToolCallKind;
+  readonly paths?: readonly string[];
+  readonly pattern?: string;
+  readonly command?: string;
+  readonly requestedRange?: LineRange;
+  readonly returnedRange?: LineRange;
+  readonly outcome: ToolCallOutcome;
+}
+
+export interface ToolCallReport {
+  /** False when the stream ended early, held a skipped line or held a call with no result. */
+  readonly complete: boolean;
+  readonly calls: readonly ToolCallRecord[];
+  /** Calls seen beyond `MAX_TOOL_CALLS` and not held. */
+  readonly omitted?: number;
+}
+
+/** The most tool calls one result holds. */
+export const MAX_TOOL_CALLS = 1000;
+
 export interface RunResultInit {
   readonly exitCode: number;
   readonly output: string;
@@ -59,6 +95,12 @@ export interface RunResultInit {
   readonly stalled?: true;
   /** True when the provider cut the reply off at its length limit (specs/single-file-write, AC-06). */
   readonly truncated?: true;
+  /** The tool calls the runner's tool reported. Absent means the runner does not say, which differs from none. */
+  readonly toolCalls?: ToolCallReport;
+  /** True when the tool's stream did not finish, so the output may not be the whole answer. */
+  readonly partial?: true;
+  /** True when the output is raw stream lines, which can hold tool data; the engine records no reply file for it. */
+  readonly outputUnreadable?: true;
 }
 
 export class RunResult {
@@ -72,6 +114,9 @@ export class RunResult {
   /** Present, and true, only when the attempt was stopped for silence. It is also a failed result (a non-zero exit code). */
   readonly stalled?: true;
   readonly truncated?: true;
+  readonly toolCalls?: ToolCallReport;
+  readonly partial?: true;
+  readonly outputUnreadable?: true;
 
   constructor(init: RunResultInit) {
     this.exitCode = init.exitCode;
@@ -92,6 +137,15 @@ export class RunResult {
     }
     if (init.truncated === true) {
       this.truncated = true;
+    }
+    if (init.toolCalls !== undefined) {
+      this.toolCalls = init.toolCalls;
+    }
+    if (init.partial === true) {
+      this.partial = true;
+    }
+    if (init.outputUnreadable === true) {
+      this.outputUnreadable = true;
     }
   }
 

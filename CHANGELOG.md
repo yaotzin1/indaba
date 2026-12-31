@@ -17,6 +17,14 @@ port". The PHP prototype that preceded them was never published.
 
 ### Added
 
+- **Each agent call keeps its whole reply and what it read** (`specs/agent-call-records`, minor; track `feature`).
+  Under `.indaba/traces/<traceId>.calls/`, redacted and bounded: the reply, past the 4096-character limit of
+  `events.jsonl`, and the file reads, searches and shell commands that `claude-code`, `antigravity` and `acp` agents
+  report. Other runners record `unknown`. New: `RunResult.toolCalls`, `partial`, `outputUnreadable`,
+  `ToolCallReport`, `ToolCallRecord`, `MAX_TOOL_CALLS`, `CallRecordWriter`, `StepExecutorOptions.callRecords` and the
+  `indaba.reply.*` and `indaba.tools.*` span attributes. No command line of any tool changed.
+  `.indaba/traces` now holds a folder beside the files, so a script that reads every entry there has to skip it.
+
 - **Home and the web page ask for a workflow's inputs** (`specs/tui-run-inputs`, minor; track `feature`). A workflow
   that declares `inputs` can now be started from Home, the workflow list, Run again and the web Run panel. Every declared
   input is asked, an empty answer keeps its default, and a refused value is shown with its question. New in the web

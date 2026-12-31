@@ -182,7 +182,8 @@ For a small change one agent is enough, and `indaba quick` runs it without a wor
    pull request. `--file` and `--goal-file` must be inside the project, so use `.indaba/review/` (it is gitignored).
 2. Run `indaba quick "<goal>" --agent <runner>[:<model>] --file <the diff>`. The agent reads at `read`: it can change
    nothing and run nothing.
-3. Take the reply from the run's trace, which shortens a long one (the script says so). A single agent's reply is printed among the status
+3. Take the reply from the run's trace, which shortens a long one (the script says so). The whole reply is in the file
+   the call's span names, under `.indaba/traces/<trace id>.calls/` ([Records of agent calls](cli.md#records-of-agent-calls)). A single agent's reply is printed among the status
    lines, so [`examples/review/review-output.mjs`](../examples/review/review-output.mjs) reads
    the `output` records of `.indaba/traces/<trace id>.events.jsonl` (the trace id is on the run's last line).
 4. Decide what to do with it: print it, post it, or refuse the commit.

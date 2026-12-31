@@ -116,6 +116,8 @@ export class ClaudeRunner extends AbstractCliRunner implements McpCapable, Stall
           ...(parsed.costUsd !== undefined ? { reportedCostUsd: parsed.costUsd } : {}),
           ...(model !== undefined ? { model } : {}),
           ...(raw.stalled === true ? { stalled: true as const } : {}),
+          ...(parsed.toolCalls !== undefined ? { toolCalls: parsed.toolCalls } : {}),
+          ...(parsed.recognised && !parsed.complete ? { partial: true as const } : {}),
         },
         raw.mode,
       );

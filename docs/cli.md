@@ -292,6 +292,7 @@ shows it. `--plugin <spec>` (repeatable) loads plugins first.
 | :--- | :--- |
 | `.indaba/traces/<traceId>.events.jsonl` | The run as it happens: span starts and ends, step status changes and the output and the reasoning steps stream (credentials redacted, 2 MiB at most between them). `indaba watch` reads it |
 | `.indaba/traces/<traceId>.jsonl` | One JSON object per ended span: the task, each step, each agent call or command, with `gen_ai.*` attributes, token counts and cost where known. Safe to read and diff; it never contains secrets |
+| `.indaba/traces/<traceId>.calls/` | The whole reply of each agent call, and the files its tool says it read or searched (see [Records of agent calls](#records-of-agent-calls)) |
 | `.indaba/worktrees/<taskId>` | The git worktree of an isolated step. It exists only while the run is going and is removed when it ends, however it ends |
 | `.indaba/artifacts/<step>.transcript.md`, `<step>.ruling.md` | The messages of a debate step and, when an arbiter ruled, its ruling |
 | `.indaba/discussions/<traceId>.<stepId>.json` | The same messages of a debate, per run, for the web view to show (redacted, control sequences dropped). `indaba run --discussion-dir <dir>` keeps them elsewhere |
@@ -302,6 +303,35 @@ shows it. `--plugin <spec>` (repeatable) loads plugins first.
 | the paths your workflow names under `artifacts` | Whatever the steps wrote there, and the diff of an isolated worktree if you named a `patch` artifact |
 
 `.indaba/` is runtime state; add it to your `.gitignore`. `.indaba-decisions/` is not: commit it.
+
+## Records of agent calls
+
+The event stream cuts an output record at 4096 characters, so every agent call also leaves two files, named after its
+span. The span's `indaba.reply.file` and `indaba.tools.file` attributes name them, relative to `.indaba/traces`.
+
+- `<spanId>.reply.txt` is the call's whole output. For `claude-code` and `antigravity` this is the final answer without
+  the text between tool calls. For terminal runners it is the whole cleaned transcript.
+- `<spanId>.tools.jsonl` holds one line for each file read, search and shell command the tool reported: its name, paths
+  relative to the working directory (`"outside": true` when one leaves it), pattern or command line, line range and
+  outcome. It never holds file content or tool output, although a command line can itself quote content. An `ok` shell
+  call means that the command ran; its exit code is not recorded.
+
+The span's `indaba.tools.report` says how much to trust the record:
+
+| Value | Meaning |
+| :--- | :--- |
+| `reported` | The tool reported its calls. A count of 0 means no read, search or shell call was recorded; MCP calls and tools Indaba does not know are never recorded |
+| `partial` | The stream ended early or a call never finished |
+| `unknown` | The runner does not say: `codex`, `cursor`, `opencode`, command runners, `openrouter`, OpenAI-compatible endpoints, `claude-code` with `reportUsage: false`, and plugin runners that set no `toolCalls` |
+
+What has been checked against a real tool: `claude-code` 2.1.358, and `read_file` and `run_command` of `agy` 1.6.5. The
+other search tools of `agy` and every `acp` agent (`openclaw` included) were not observed, so treat their records with
+care. An ACP agent that announces no call records `unknown`.
+
+Both files are redacted before they are written. Redaction knows only the credential values Indaba was given, so a secret
+an agent read from a file can appear in a reply or a command. A reply is at most 1 MiB, a call at most 1000 records, a
+field at most 2048 characters and a run at most 64 MiB in all; the span says when something was cut or left out. Nothing
+deletes these files.
 
 A cost is shown only when the model's price is known and the usage was reported, or when the runner itself reported a
 cost; an unknown cost is absent, not zero.

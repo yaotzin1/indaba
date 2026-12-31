@@ -29,6 +29,7 @@ import {
   METHOD_NOT_FOUND,
 } from './acp-connection.js';
 import { AcpFileServer, decidePermission, parseOptions, selectOption } from './acp-policy.js';
+import { AcpToolCalls } from './acp-tool-calls.js';
 import { buildRunnerEnvironment, withConfinedTemp } from './env.js';
 import { withoutProjectBins, withoutProjectPath } from './program.js';
 import {
@@ -314,6 +315,7 @@ export class AcpRunner implements Runner, McpCapable, PermissionCapable, ToolFre
     let costUsd: number | undefined;
     /** An update repeats only the id of its tool call, so the kind is remembered from the call itself. */
     const toolKinds = new Map<string, string>();
+    const calls = new AcpToolCalls(workdir);
 
     const handlers: AcpHandlers = {
       notification: (method, params) => {
@@ -343,6 +345,7 @@ export class AcpRunner implements Runner, McpCapable, PermissionCapable, ToolFre
           }
           case 'tool_call':
           case 'tool_call_update': {
+            calls.update(update);
             const status = str(update.status);
             const id = str(update.toolCallId);
             const kind = str(update.kind) ?? (id === undefined ? undefined : toolKinds.get(id)) ?? 'other';
@@ -389,12 +392,21 @@ export class AcpRunner implements Runner, McpCapable, PermissionCapable, ToolFre
               workdir,
               withoutTools,
               emit,
+              calls,
             );
-          case 'fs/read_text_file':
+          case 'fs/read_text_file': {
             if (files === undefined) {
               throw new AcpRpcError(METHOD_NOT_FOUND, 'File access was not offered.');
             }
-            return await files.read(params);
+            let failed = true;
+            try {
+              const read = await files.read(params);
+              failed = false;
+              return read;
+            } finally {
+              calls.read(params, failed);
+            }
+          }
           case 'fs/write_text_file':
             if (files === undefined) {
               throw new AcpRpcError(METHOD_NOT_FOUND, 'File access was not offered.');
@@ -421,14 +433,20 @@ export class AcpRunner implements Runner, McpCapable, PermissionCapable, ToolFre
     }
     signal?.addEventListener('abort', onAbort, { once: true });
 
-    const finish = (exitCode: number, errorOutput = ''): RunResult =>
-      new RunResult({
+    /** True once the agent ended its turn: before that, what was seen is not the whole. */
+    let answered = false;
+    const finish = (exitCode: number, errorOutput = ''): RunResult => {
+      const toolCalls = calls.report(answered);
+      return new RunResult({
         exitCode,
         output,
         errorOutput: redact(errorOutput),
         durationMs: performance.now() - started,
         ...(costUsd !== undefined ? { reportedCostUsd: costUsd } : {}),
+        ...(toolCalls !== undefined ? { toolCalls } : {}),
+        ...(promptSent && !answered ? { partial: true as const } : {}),
       });
+    };
 
     const conversation = async (): Promise<unknown> => {
       const advertised = permissions !== undefined;
@@ -504,6 +522,7 @@ export class AcpRunner implements Runner, McpCapable, PermissionCapable, ToolFre
         return finish(1, `The agent failed: ${detail}${tailOf(session, redact)}`);
       }
 
+      answered = true;
       stopReason = isRecord(first.response) ? str(first.response.stopReason) : undefined;
       emit('indaba.acp.completion', { 'acp.stop_reason': stopReason ?? 'missing' });
       switch (stopReason) {
@@ -575,6 +594,7 @@ export class AcpRunner implements Runner, McpCapable, PermissionCapable, ToolFre
     workdir: string,
     withoutTools: boolean,
     emit: (name: string, attributes?: SpanAttributes) => void,
+    calls: AcpToolCalls,
   ): unknown {
     if (!isRecord(params) || !isRecord(params.toolCall)) {
       throw new AcpRpcError(INVALID_PARAMS, 'A tool call is required.');
@@ -595,6 +615,9 @@ export class AcpRunner implements Runner, McpCapable, PermissionCapable, ToolFre
       'acp.tool.kind': kind,
       'acp.permission.decision': decision === 'allowed' && optionId !== undefined ? 'allowed' : 'rejected',
     });
+    if (decision !== 'allowed' || optionId === undefined) {
+      calls.reject(tool.toolCallId);
+    }
     // An option of the right kind that the agent did not offer is answered as cancelled: never as a guess.
     if (optionId === undefined) {
       return { outcome: { outcome: 'cancelled' } };

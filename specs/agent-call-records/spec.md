@@ -1,6 +1,6 @@
 # Specification: agent call records
 
-> **Status**: Planned; nothing is implemented
+> **Status**: Implemented
 > **Stage entry**: 1
 > **Semver impact**: minor (C-13; confirmed in api-surface.md at Plan)
 

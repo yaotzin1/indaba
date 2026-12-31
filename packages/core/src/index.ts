@@ -230,13 +230,18 @@ export type {
 } from './registry/index.js';
 export { RegistryError } from './registry/index.js';
 export type {
+  LineRange,
   Runner,
   RunnerChainOwner,
   RunRequest,
   RunResultInit,
   SkippedRunner,
+  ToolCallKind,
+  ToolCallOutcome,
+  ToolCallRecord,
+  ToolCallReport,
 } from './runner/index.js';
-export { DEFAULT_TIMEOUT_SECONDS, RunResult, runnerChain } from './runner/index.js';
+export { DEFAULT_TIMEOUT_SECONDS, MAX_TOOL_CALLS, RunResult, runnerChain } from './runner/index.js';
 export { matchesAny, matchesGlob } from './support/glob.js';
 export type { Clock, EventDispatcher, IdGenerator, Timer } from './support/index.js';
 export { SimpleEventDispatcher } from './support/index.js';
