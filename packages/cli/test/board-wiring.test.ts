@@ -65,7 +65,9 @@ describe('the board file of a run', () => {
     expect(records[0]).toMatchObject({ type: 'board', v: 1, workflow: 'board-flow' });
     expect(records.filter((r) => r.type === 'post')).toHaveLength(2);
     expect(records.at(-1)).toMatchObject({ type: 'settle', outcome: 'accepted' });
-    expect(files).toHaveLength(3);
+    // and one folder, for the records of the agent calls (specs/agent-call-records)
+    expect(files.filter((f) => !f.endsWith('.calls'))).toHaveLength(3);
+    expect(files).toHaveLength(4);
   });
 
   it('holds the credential of the environment in no record: the board redacts as the event stream does', async () => {

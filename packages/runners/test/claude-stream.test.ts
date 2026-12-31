@@ -148,7 +148,7 @@ describe('parseClaudeStream', () => {
 
     expect(parsed.text).toBe('x');
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
-    expect(Object.keys(parsed).sort()).toEqual(['complete', 'recognised', 'text', 'usage']);
+    expect(Object.keys(parsed).sort()).toEqual(['complete', 'recognised', 'text', 'toolCalls', 'usage']);
   });
 
   it('keeps the usage of an error result that has no result string, with the last assistant text (AC-03, AC-06)', () => {

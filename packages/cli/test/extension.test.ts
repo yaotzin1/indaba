@@ -44,7 +44,10 @@ describe('extension without touching core (AC-11)', () => {
     expect(lines).toContain('event:work:RUNNING');
     expect(lines).toContain('event:work:COMPLETED');
 
-    const traces = (await readdir(join(dir, '.indaba', 'traces'))).sort();
+    const entries = await readdir(join(dir, '.indaba', 'traces'));
+    // one folder holds the records of the agent calls (specs/agent-call-records)
+    expect(entries.filter((name) => name.endsWith('.calls'))).toHaveLength(1);
+    const traces = entries.filter((name) => !name.endsWith('.calls')).sort();
     // the board file (specs/run-blackboard) is the one file a run gains
     expect(traces).toHaveLength(3);
     expect(traces[0]).toMatch(/^[0-9a-f]{32}.board.jsonl$/);

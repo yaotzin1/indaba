@@ -12,6 +12,7 @@ import {
   StepExecutor,
   WorkflowEngine,
 } from '../src/index.js';
+import type { CallRecorder } from '../src/trace/call-records.js';
 
 const tempDirs: string[] = [];
 
@@ -113,6 +114,7 @@ export function harness(
   runners: readonly Runner[],
   onListenerError?: (e: unknown) => void,
   inputs?: ResolvedInputs,
+  callRecords?: CallRecorder,
 ): Harness {
   const events = new SimpleEventDispatcher(onListenerError);
   const transitions: StepStatusChanged[] = [];
@@ -127,6 +129,7 @@ export function harness(
     guards: GuardRegistry.withDefaults(),
     tracer,
     ...(inputs === undefined ? {} : { inputs }),
+    ...(callRecords === undefined ? {} : { callRecords }),
   });
   const engine = new WorkflowEngine({
     executor,

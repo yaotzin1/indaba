@@ -53,6 +53,7 @@ All state is in files under `<project>/.indaba/`:
 | :--- | :--- | :--- |
 | `traces/<id>.jsonl` | spans with token and cost accounting | JSON lines, OpenTelemetry GenAI attribute names |
 | `traces/<id>.events.jsonl` | step changes, span starts and ends, streamed output and (for `acp` and `openrouter`) the model's reasoning as `thought` records, which `watch --plain` hides unless `--thoughts` is given | JSON lines; `type` is `span_started`, `span_ended`, `step_status`, `output`, `thought` or `truncated`; wire names are snake_case |
+| `traces/<id>.calls/` | each agent call's whole reply (`<spanId>.reply.txt`) and the files it read or searched and commands it ran (`<spanId>.tools.jsonl`) | named by the span's `indaba.reply.file` and `indaba.tools.file`; `indaba.tools.report` is `reported`, `partial` or `unknown` ([cli.md](cli.md#records-of-agent-calls)) |
 | `traces/<id>.board.jsonl` | the run board: notes between steps | JSON lines; `type` is `board` (first), `post`, `settle` or `truncated`; format in [specs/run-blackboard/data-model.md](../specs/run-blackboard/data-model.md) |
 | `logs/` | the redacted log of each command | JSON lines |
 | `discussions/` | the messages of each debate | files per debate |
