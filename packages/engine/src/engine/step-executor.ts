@@ -87,6 +87,7 @@ import { frozenReportOf } from '../guard/frozen-guard.js';
 import type { GuardRegistry } from '../guard/registry.js';
 import { buildInputsSection } from '../inputs/section.js';
 import { SystemClock } from '../observability/system.js';
+import type { CallRecorder } from '../trace/call-records.js';
 import { createSanitizer, sanitize } from '../trace/sanitize.js';
 import { Git } from '../workspace/git.js';
 import { inRepository, ReadBaseline } from '../workspace/read-baseline.js';
@@ -121,6 +122,11 @@ export interface StepExecutorOptions {
   readonly discussions?: DiscussionStore;
   /** The checked inputs of the run (specs/workflow-inputs): a step whose goal names a text or path input gets them as data in its prompt. */
   readonly inputs?: ResolvedInputs;
+  /**
+   * Keeps the whole reply and the reported tool calls of each agent call (specs/agent-call-records). Without one nothing
+   * is written and the call's span says nothing about either.
+   */
+  readonly callRecords?: CallRecorder;
 }
 
 /**
@@ -183,6 +189,7 @@ export class StepExecutor {
   private readonly ledger: DecisionLedger | undefined;
   private readonly discussions: DiscussionStore | undefined;
   private readonly inputs: ResolvedInputs | undefined;
+  private readonly callRecords: CallRecorder | undefined;
   private readonly clock: Clock;
   private readonly redact: (text: string) => string;
   private readonly redactsStreams: boolean;
@@ -198,6 +205,7 @@ export class StepExecutor {
     this.adjudicators = options.adjudicators;
     this.ledger = options.ledger;
     this.discussions = options.discussions;
+    this.callRecords = options.callRecords;
     this.inputs = options.inputs;
     this.clock = options.clock ?? new SystemClock();
     this.redact = options.redact ?? ((text) => text);
@@ -1709,6 +1717,9 @@ ${digest}`,
       }
     } catch (error) {
       markThought();
+      if (this.callRecords !== undefined && operation === 'invoke_agent') {
+        span.setAttribute('indaba.tools.report', 'unknown');
+      }
       await this.tracer.endSpan(
         span,
         SpanStatus.Error,
@@ -1736,6 +1747,18 @@ ${digest}`,
       span.setAttribute('indaba.stall.silent_seconds', request.stallSeconds);
     }
     markThought();
+    // Before the span ends: whoever hears it ended may open the files it names (AC-13).
+    if (this.callRecords !== undefined && operation === 'invoke_agent') {
+      const attributes = await this.callRecords.record({
+        traceId: span.traceId,
+        spanId: span.spanId,
+        workdir: request.workdir,
+        result,
+      });
+      for (const [name, value] of Object.entries(attributes)) {
+        span.setAttribute(name, value);
+      }
+    }
     await this.tracer.endSpan(span, result.succeeded() ? SpanStatus.Ok : SpanStatus.Error);
     return result;
   }

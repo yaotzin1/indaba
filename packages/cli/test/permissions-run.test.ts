@@ -86,8 +86,9 @@ async function setup(permissions: string) {
 
 function traceText(dir: string): string {
   const folder = join(dir, '.indaba', 'traces');
-  return readdirSync(folder)
-    .map((name) => readFileSync(join(folder, name), 'utf8'))
+  return readdirSync(folder, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => readFileSync(join(entry.parentPath, entry.name), 'utf8'))
     .join('\n');
 }
 

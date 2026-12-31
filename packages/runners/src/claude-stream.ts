@@ -1,4 +1,5 @@
-import { TokenUsage } from '@indaba/core';
+import { TokenUsage, type ToolCallReport } from '@indaba/core';
+import { lineRange, named, type PendingCall, positive, ToolCallCollector } from './tool-calls.js';
 
 /**
  * What Claude Code printed with `--output-format stream-json --verbose`, reduced to what a runner reports.
@@ -14,6 +15,8 @@ export interface ClaudeStreamResult {
   readonly usage?: TokenUsage;
   readonly costUsd?: number;
   readonly model?: string;
+  /** The files read and searched and the shell commands run; present when the output is the CLI's stream. */
+  readonly toolCalls?: ToolCallReport;
 }
 
 type Fields = Readonly<Record<string, unknown>>;
@@ -103,6 +106,85 @@ function assistantText(event: Fields): string | undefined {
   return text;
 }
 
+/** The tools that read a file, search, or run a command in a shell (specs/agent-call-records). */
+function callOf(tool: string, input: Fields): PendingCall | undefined {
+  const path = named(field(input, 'file_path')) ?? named(field(input, 'path'));
+  const paths = path === undefined ? {} : { paths: [path] };
+  switch (tool) {
+    case 'Read': {
+      const range = lineRange(field(input, 'offset'), { count: field(input, 'limit') });
+      return { tool, kind: 'read', ...paths, ...(range === undefined ? {} : { requestedRange: range }) };
+    }
+    case 'Grep':
+    case 'Glob': {
+      const pattern = named(field(input, 'pattern'));
+      return { tool, kind: 'search', ...paths, ...(pattern === undefined ? {} : { pattern }) };
+    }
+    case 'Bash':
+    case 'PowerShell':
+    case 'Monitor': {
+      const command = named(field(input, 'command'));
+      return { tool, kind: 'shell', ...(command === undefined ? {} : { command }) };
+    }
+    default:
+      return undefined;
+  }
+}
+
+function blocksOf(event: Fields): readonly Fields[] {
+  const message = field(event, 'message');
+  const content = isFields(message) ? field(message, 'content') : undefined;
+  return Array.isArray(content) ? (content as readonly unknown[]).filter(isFields) : [];
+}
+
+function openCalls(event: Fields, calls: ToolCallCollector): void {
+  for (const block of blocksOf(event)) {
+    const id = named(field(block, 'id'));
+    const tool = named(field(block, 'name'));
+    const input = field(block, 'input');
+    if (field(block, 'type') !== 'tool_use' || id === undefined || tool === undefined) {
+      continue;
+    }
+    const call = callOf(tool, isFields(input) ? input : {});
+    if (call !== undefined) {
+      calls.put(id, call);
+    }
+  }
+}
+
+/** A `user` event carries the results. Only whether one failed and which lines were returned are read, never content. */
+function settleCalls(event: Fields, calls: ToolCallCollector): void {
+  const detail = field(event, 'tool_use_result');
+  const file = isFields(detail) ? field(detail, 'file') : undefined;
+  const lines = isFields(file) ? positive(field(file, 'numLines')) : undefined;
+  const returned =
+    isFields(file) && lines !== undefined ? lineRange(field(file, 'startLine'), { count: lines }) : undefined;
+  for (const block of blocksOf(event)) {
+    const id = named(field(block, 'tool_use_id'));
+    if (field(block, 'type') === 'tool_result' && id !== undefined) {
+      const failed = field(block, 'is_error') === true;
+      calls.settle(
+        id,
+        failed ? 'error' : 'ok',
+        !failed && calls.kindOf(id) === 'read' ? returned : undefined,
+      );
+    }
+  }
+}
+
+function refuseCalls(final: Fields, calls: ToolCallCollector): void {
+  const denials = field(final, 'permission_denials');
+  if (!Array.isArray(denials)) {
+    return;
+  }
+  for (const denial of (denials as readonly unknown[]).filter(isFields)) {
+    const id = named(field(denial, 'tool_use_id'));
+    if (id !== undefined) {
+      calls.settle(id, 'refused');
+    }
+  }
+}
+
 /**
  * Reads the output of `claude -p --output-format stream-json --verbose`: one JSON object per line. The output
  * is untrusted: a line that is not an object is skipped, only named fields are read and each is checked.
@@ -111,17 +193,23 @@ export function parseClaudeStream(stdout: string): ClaudeStreamResult {
   let lastAssistant = '';
   let final: Fields | undefined;
   let recognised = false;
+  let skipped = false;
+  const calls = new ToolCallCollector();
 
   for (const raw of stdout.split('\n')) {
     const event = parseLine(raw);
     if (event === undefined) {
+      skipped ||= raw.trim() !== '';
       continue;
     }
     recognised = true;
     const type = field(event, 'type');
     if (type === 'result') {
       final = event;
+    } else if (type === 'user') {
+      settleCalls(event, calls);
     } else if (type === 'assistant') {
+      openCalls(event, calls);
       const text = assistantText(event);
       if (text !== undefined) {
         lastAssistant = text;
@@ -130,8 +218,14 @@ export function parseClaudeStream(stdout: string): ClaudeStreamResult {
   }
 
   if (final === undefined) {
-    return { text: lastAssistant, complete: false, recognised };
+    return {
+      text: lastAssistant,
+      complete: false,
+      recognised,
+      ...(recognised ? { toolCalls: calls.report(false) } : {}),
+    };
   }
+  refuseCalls(final, calls);
 
   // An error result (error_max_turns, error_during_execution) has no result string: its usage still counts.
   const answer = field(final, 'result');
@@ -142,6 +236,7 @@ export function parseClaudeStream(stdout: string): ClaudeStreamResult {
     text: typeof answer === 'string' ? answer : lastAssistant,
     complete: true,
     recognised,
+    toolCalls: calls.report(!skipped),
     ...(usage !== undefined ? { usage } : {}),
     ...(costUsd !== undefined ? { costUsd } : {}),
     ...(model !== undefined ? { model } : {}),
