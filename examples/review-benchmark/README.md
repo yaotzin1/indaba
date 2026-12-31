@@ -97,6 +97,10 @@ reviewer makes.
 
 ## Limits
 
+This measures the review of a change. The reviewers were given the diff of the source files and could open the source to
+check it, and all planted defects are in that diff. Nothing here shows whether a review finds damage in code that the
+change does not touch.
+
 Every role used one model from one vendor, so these runs say nothing about a team with different models.
 
 It is one change in one repository. The defects were planted by an AI agent and are probably easier to see than

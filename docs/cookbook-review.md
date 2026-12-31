@@ -31,6 +31,11 @@ git diff origin/main...HEAD > .indaba/review/pr.diff
 `.indaba/` is gitignored. The run of pull request 260 also wrote one diff for each area, so that each reviewer read
 only its part.
 
+**This is a review of a change, not an audit of the repository.** The diff sets what the agents look at. They may open
+source files to check a finding, and nothing limits or lists which ones, but nobody asks them to search the code that the
+change does not touch. A change that breaks a caller elsewhere can pass, and a clean result says nothing about the rest
+of the code.
+
 ### 2. The workflow
 
 [`examples/review/pull-request-team.workflow.ai.yml`](../examples/review/pull-request-team.workflow.ai.yml) is the
