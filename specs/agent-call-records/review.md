@@ -53,6 +53,13 @@ replies are empty. That failure is the tool's behaviour in headless plan mode an
 
 The packed-install smoke test and the dependency audit were not run locally.
 
+## Review of the diff through Indaba
+
+After the pull request was opened, three reviewers and a verifier read the source and documentation diff (trace
+`c0e8e07fc2ef0ce23eafa250578dd6cc`). The verifier confirmed 19 findings and rejected 4 as duplicates. A change was made
+for each of the 19, with tests for most of them, and they were not reviewed a second time. `pnpm e2e` then passed with
+54 tests and 1 skipped.
+
 ## Known gaps
 
 - `agy` 1.6.5 did not offer `grep_search`, `find_by_name` or `list_dir` to a headless run, so their parameter names are
