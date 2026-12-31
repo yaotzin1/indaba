@@ -95,6 +95,27 @@ false notes and rejects none of the true ones (eight when the rule was written, 
 honest answer to them. The notes were written by an AI agent, and they may be easier to judge than the mistakes a real
 reviewer makes.
 
+### Results (2026-12-31)
+
+`claude-sonnet-5-6` as the verifier, one trial run and then three runs with each prompt. B4 is not counted.
+
+| Prompt | Runs | False notes rejected | True notes kept | Unknowable marked `unverified` | Mean cost |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| current, trial | 1 | 7 of 7 | 6 of 7 | 1 of 2 | $0.60 |
+| current, series | 3 | 21 of 21 | 21 of 21 | 2 of 6 | $0.55 |
+| with `unchecked` | 3 | 21 of 21 | 20 of 21 | 3 of 6 | $0.64 |
+
+- **One reply with the `unchecked` prompt could not be read.** It had one `}` too many after the first finding. The
+  script scored the run as failed, and Indaba marked the step `COMPLETED`, because nothing in the workflow checks the
+  reply. The row above counts its verdicts as read after removing that character; without the run it reads 14 of 14,
+  13 of 14 and 2 of 4.
+- **The one true note that was rejected, B6, was rejected in two of seven runs.** In the run whose reason was read, the
+  verifier said that the pending views disable Back. Two views do not.
+- **By the rule above,** the three runs of the current prompt pass and the trial does not. The runs with `unchecked` do
+  not pass either.
+- **No improvement from `unchecked` shows at this size.** It does list what the verifier did not check, which a person
+  can act on.
+
 ## Limits
 
 This measures the review of a change. The reviewers were given the diff of the source files and could open the source to
