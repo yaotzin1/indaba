@@ -19,7 +19,7 @@ port". The PHP prototype that preceded them was never published.
 
 - **Starting a workflow with inputs** (track `fix`). The web page no longer sends a choice the file stopped offering, keeps
   the confirmations when the answers are changed, and offers to change the answers after a start that failed before its
-  run. In the terminal, the note about changed inputs is shown once and no longer claims a change when nothing was asked,
+  run. While that next try is pending, the page no longer lets the person leave and then be pulled back by the reply. In the terminal, the note about changed inputs is shown once and no longer claims a change when nothing was asked,
   and an input named `constructor` no longer distorts the form's header. `docs/web-view.md` no longer lists the form as
   missing.
 

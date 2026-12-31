@@ -175,6 +175,21 @@ describe('the inputs of a start on the page', () => {
     expect((screen.getByLabelText('topic') as HTMLInputElement).value).toBe('cats');
   });
 
+  it('leaves a failed start no way out while the next try is pending', async () => {
+    const pending = new Promise<StartAnswer>(() => undefined) as unknown as StartAnswer;
+    setup([{ kind: 'started', startId: 's' }, pending], [[workflow(INPUTS)]], undefined, {
+      state: 'failed',
+      reason: 'nope',
+    });
+    await run();
+    go();
+    const again = await screen.findByRole('button', { name: messages.actions.tryAgain }, { timeout: 5000 });
+    fireEvent.click(again);
+    for (const name of [messages.actions.back, messages.actions.inputsChange]) {
+      expect((screen.getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(true);
+    }
+  });
+
   it('keeps the confirmations when the answers are changed', async () => {
     const item = { id: 'key', state: 'needs-confirmation', message: 'A key' };
     const seen: (readonly string[])[] = [];

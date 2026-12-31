@@ -550,6 +550,7 @@ export function RunPanel(props: RunPanelProps): ReactElement {
           'button',
           {
             type: 'button',
+            disabled: busy,
             onClick: () => setView({ name: 'inputs', workflow, values: answers.current, problems: [] }),
           },
           messages.actions.inputsChange,
@@ -764,7 +765,8 @@ export function RunPanel(props: RunPanelProps): ReactElement {
           messages.actions.tryAgain,
         ),
         changeAnswers(workflow),
-        h('button', { type: 'button', onClick: backToList }, messages.actions.back),
+        // a late reply to the next try would take the person back from wherever they went
+        h('button', { type: 'button', onClick: backToList, disabled: busy }, messages.actions.back),
       ),
     );
   } else if (view.name === 'refused') {
