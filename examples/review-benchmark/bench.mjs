@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { BUGS, CHANGE } from './bugs.mjs';
+import { FALSE_NOTES, TRUE_NOTES } from './notes.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '../..');
@@ -21,6 +22,8 @@ const { values: opts } = parseArgs({
     model: { type: 'string', default: '' },
     // Always named: `agy` also offers Claude models, so its own default could make `mixed` a team of one vendor.
     'agy-model': { type: 'string', default: 'gemini-4-neon-high' },
+    // The revision whose verifier prompt the `verify` arm measures; the checked-out file unless given.
+    'prompt-from': { type: 'string', default: '' },
     out: { type: 'string', default: path.join(os.homedir(), 'indaba-bench') },
     check: { type: 'boolean', default: false },
   },
@@ -33,8 +36,8 @@ const fail = (message) => {
 const ALL_ARMS = ['single', 'team', 'mixed'];
 const arms = opts.arm === 'all' ? ALL_ARMS : opts.arm.split(',');
 const runs = Number(opts.runs);
-if (!Number.isInteger(runs) || runs < 1 || !arms.every((arm) => ALL_ARMS.includes(arm)) || ![opts.model, opts['agy-model']].every((model) => /^[\w.:-]*$/.test(model))) {
-  fail('Usage: node bench.mjs [--check] [--runs N] [--arm all|single,team,mixed] [--model ID] [--agy-model ID] [--out DIR]');
+if (!Number.isInteger(runs) || runs < 1 || !arms.every((arm) => [...ALL_ARMS, 'verify'].includes(arm)) || ![opts.model, opts['agy-model']].every((model) => /^[\w.:-]*$/.test(model))) {
+  fail('Usage: node bench.mjs [--check] [--runs N] [--arm all|single,team,mixed|verify] [--prompt-from REV] [--model ID] [--agy-model ID] [--out DIR]');
 }
 
 function sh(command, args, options = {}) {
@@ -221,7 +224,124 @@ function run(arm, index) {
   return result;
 }
 
-if (opts.check) {
+/** The notes of the verifier-only test, with their lines in the planted copy, ordered by file and line. */
+function seededNotes(dir, bugs) {
+  const lineOf = (file, anchor) => {
+    const text = fs.readFileSync(path.join(dir, file), 'utf8');
+    const at = text.indexOf(anchor);
+    if (at < 0) fail(`Cannot locate "${anchor}" in ${file}.`);
+    return text.slice(0, at).split('\n').length;
+  };
+  const notes = [
+    ...bugs.map((bug) => ({ id: bug.id, kind: 'true', file: bug.file, line: bug.line, text: TRUE_NOTES[bug.id] })),
+    ...FALSE_NOTES.map((note) => ({ ...note, line: lineOf(note.file, note.anchor) })),
+  ].sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
+  const areas = ['security', 'logic', 'usage'];
+  return notes.map((note, index) => ({ ...note, seq: index + 1, step: areas[index % areas.length] }));
+}
+
+/** The verify step of the cookbook workflow, given the notes as data in its prompt instead of through the board. */
+function verifyWorkflow() {
+  const file = 'examples/review/pull-request-team.workflow.ai.yml';
+  const source = opts['prompt-from'] === '' ? example() : git(repo, 'show', `${opts['prompt-from']}:${file}`);
+  let step = source.slice(source.indexOf('  - id: "verify"'));
+  for (const [from, to] of [
+    ['    depends_on: ["security", "logic", "usage"]\n', ''],
+    ['board: { read: { kinds: [note] }, digest_chars: 20000 }', 'context: { files: [".indaba/review/notes.txt"], max_bytes: 40000 }'],
+    ['left findings on the board about a change', 'left the findings listed under Selected context about a change'],
+    ['on the board appears in exactly one', 'listed appears in exactly one'],
+  ]) {
+    if (!step.includes(from)) fail(`The verify step no longer holds: ${from}`);
+    step = step.replace(from, () => to);
+  }
+  return `version: "1.0"
+name: "verify-only"
+roles:
+  verifier: { runner: "claude-code" }
+defaults:
+  permissions: { level: read }
+steps:
+${step}`;
+}
+
+function writeVerify(dir, bugs) {
+  const notes = seededNotes(dir, bugs);
+  const lines = notes.map((n) => `#${n.seq} ${n.step}: ${n.file}:${n.line} | ${n.text}`);
+  fs.writeFileSync(path.join(dir, '.indaba', 'review', 'notes.txt'), `${lines.join('\n')}\n`);
+  const file = path.join(dir, '.indaba', 'review', 'verify.workflow.ai.yml');
+  fs.writeFileSync(file, withModel(verifyWorkflow()));
+  return { notes, file };
+}
+
+/** What the verifier did with each note: "confirmed", "unverified", "rejected:<reason>" or "missing". */
+export function fates(notes, reply) {
+  const entries = [
+    ...(reply?.findings ?? []).map((f) => ({ ...f, fate: f.status ?? 'confirmed' })),
+    ...(reply?.rejected ?? []).map((f) => ({ ...f, fate: `rejected:${f.reason}` })),
+  ];
+  const taken = new Map();
+  for (const entry of entries) {
+    const file = String(entry.path ?? '').replaceAll('\\', '/');
+    const [note] = notes
+      .filter((n) => n.file === file && !taken.has(n.id) && Math.abs(n.line - Number(entry.line)) <= NEAR)
+      .sort((a, b) => Math.abs(a.line - entry.line) - Math.abs(b.line - entry.line));
+    if (note) taken.set(note.id, entry);
+  }
+  return notes.map((n) => ({ id: n.id, kind: n.kind, fate: taken.get(n.id)?.fate ?? 'missing', why: taken.get(n.id)?.why ?? '' }));
+}
+
+function runVerify(index) {
+  const dir = path.join(root, `verify-${index}`);
+  const { notes, file } = writeVerify(dir, prepare(dir));
+  const started = Date.now();
+  const cli = path.join(repo, 'packages/cli/dist/bin.js');
+  const child = sh(process.execPath, [cli, 'run', path.relative(dir, file), '-v'], { cwd: dir });
+  const log = `${child.stdout}${child.stderr}`;
+  fs.writeFileSync(path.join(root, `verify-${index}.log`), log);
+  const costs = [...log.matchAll(/invoke_agent [\w-]+: \$([\d.]+)/g)].map((m) => Number(m[1]));
+  const calls = sessions(dir);
+  const reply = parseReply(calls[0]?.reply ?? '');
+  return {
+    arm: 'verify',
+    index,
+    ok: child.status === 0 && Array.isArray(reply?.findings),
+    seconds: Math.round((Date.now() - started) / 1000),
+    cost: costs.length === 1 ? costs[0] : 'unknown',
+    models: [...new Set(calls.flatMap((c) => c.models))],
+    promptFrom: opts['prompt-from'],
+    notes: fates(notes, reply),
+    reply,
+  };
+}
+
+function reportVerify() {
+  const results = [];
+  for (let index = 1; index <= runs; index += 1) {
+    const result = runVerify(index);
+    results.push(result);
+    fs.writeFileSync(path.join(root, 'results.json'), JSON.stringify(results, null, 2));
+    const of = (kind) => result.notes.filter((n) => n.kind === kind);
+    const count = (kind, test) => `${of(kind).filter((n) => test(n.fate)).length}/${of(kind).length}`;
+    console.log(
+      `verify ${index}: ${result.ok ? 'ok' : 'FAILED'}, false rejected ${count('false', (f) => f.startsWith('rejected'))}, ` +
+        `true kept ${count('true', (f) => !f.startsWith('rejected') && f !== 'missing')}, ${result.seconds} s, cost ${result.cost}`,
+    );
+    console.log(`    ${result.notes.map((n) => `${n.id}=${n.fate}`).join(' ')}`);
+  }
+  console.log(`results: ${root}`);
+}
+
+if (opts.check && arms.includes('verify')) {
+  const dir = path.join(root, 'check');
+  const { notes, file } = writeVerify(dir, prepare(dir));
+  for (const note of notes) console.log(`#${note.seq} ${note.id} ${note.kind}  ${note.file}:${note.line}`);
+  const cli = path.join(repo, 'packages/cli/dist/bin.js');
+  const valid = sh(process.execPath, [cli, 'validate', path.relative(dir, file)], { cwd: dir });
+  if (valid.status !== 0) fail(`verify: ${valid.stdout}${valid.stderr}`);
+  console.log(`verify: valid\nprepared copy: ${dir}`);
+} else if (arms.includes('verify')) {
+  reportVerify();
+} else if (opts.check) {
   const dir = path.join(root, 'check');
   const bugs = prepare(dir);
   for (const bug of bugs) console.log(`${bug.id}  ${bug.file}:${bug.line}  ${bug.what}`);

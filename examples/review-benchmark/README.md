@@ -72,6 +72,23 @@ per run than both `single` and `team`, without more false alarms per true findin
 `mixed` get the same prompt, so their own findings compare the two runners directly. Antigravity reports no cost, so a
 `mixed` run has no total cost, and the sum of its three Claude calls is a lower bound.
 
+## Verifier only: does it reject false notes?
+
+The series above gave the verifier nothing false to reject. This test hands one verifier 17 notes written by hand
+([`notes.mjs`](notes.mjs)): the eight planted defects, seven claims that the code disproves and two that no file can
+settle. The notes are put into the prompt as data, so the board is not part of this test.
+
+```bash
+node examples/review-benchmark/bench.mjs --arm verify --check
+node examples/review-benchmark/bench.mjs --arm verify --runs 3
+node examples/review-benchmark/bench.mjs --arm verify --runs 3 --prompt-from origin/chore/verifier-unchecked
+```
+
+Not run yet. Fixed before the first run: the verifier earns its place if it rejects on average at least six of the seven
+false notes and rejects none of the eight true ones. The two unknowable notes are reported apart, and `unverified` is the
+honest answer to them. The notes were written by an AI agent, and they may be easier to judge than the mistakes a real
+reviewer makes.
+
 ## Limits
 
 Every role used one model from one vendor, so these runs say nothing about a team with different models.
