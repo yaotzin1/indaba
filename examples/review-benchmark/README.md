@@ -9,7 +9,9 @@ one agent that may report 24 findings. The `team` arm is the workflow of [`../re
 `claude-code`, so both arms use the same runner and model.
 
 The `mixed` arm, added after the first series, is that workflow unchanged: the `logic` reviewer runs on Antigravity
-(`agy`) and the other three roles on `claude-code`.
+(`agy`) and the other three roles on `claude-code`. The harness names the Antigravity model
+(`--agy-model`, `gemini-4-neon-high` unless given), because `agy` also offers Claude models. The first trial of this
+arm named no model, so it does not show which one answered.
 
 ```bash
 pnpm install && pnpm build

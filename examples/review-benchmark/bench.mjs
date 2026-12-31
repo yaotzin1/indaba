@@ -19,6 +19,8 @@ const { values: opts } = parseArgs({
     runs: { type: 'string', default: '5' },
     arm: { type: 'string', default: 'all' },
     model: { type: 'string', default: '' },
+    // Always named: `agy` also offers Claude models, so its own default could make `mixed` a team of one vendor.
+    'agy-model': { type: 'string', default: 'gemini-4-neon-high' },
     out: { type: 'string', default: path.join(os.homedir(), 'indaba-bench') },
     check: { type: 'boolean', default: false },
   },
@@ -31,8 +33,8 @@ const fail = (message) => {
 const ALL_ARMS = ['single', 'team', 'mixed'];
 const arms = opts.arm === 'all' ? ALL_ARMS : opts.arm.split(',');
 const runs = Number(opts.runs);
-if (!Number.isInteger(runs) || runs < 1 || !arms.every((arm) => ALL_ARMS.includes(arm)) || !/^[\w.:-]*$/.test(opts.model)) {
-  fail('Usage: node bench.mjs [--check] [--runs N] [--arm all|single,team,mixed] [--model ID] [--out DIR]');
+if (!Number.isInteger(runs) || runs < 1 || !arms.every((arm) => ALL_ARMS.includes(arm)) || ![opts.model, opts['agy-model']].every((model) => /^[\w.:-]*$/.test(model))) {
+  fail('Usage: node bench.mjs [--check] [--runs N] [--arm all|single,team,mixed] [--model ID] [--agy-model ID] [--out DIR]');
 }
 
 function sh(command, args, options = {}) {
@@ -117,8 +119,11 @@ steps:
       and "body" (complete sentences: what goes wrong, the input that causes it and the change that solves it).
 `;
 
-const withModel = (workflow) =>
-  opts.model === '' ? workflow : workflow.replace(/runner: "claude-code" \}/g, `runner: "claude-code", model: "${opts.model}" }`);
+function withModel(workflow) {
+  const named = (text, runner, model) =>
+    model === '' ? text : text.replace(new RegExp(`runner: "${runner}" \\}`, 'g'), `runner: "${runner}", model: "${model}" }`);
+  return named(named(workflow, 'claude-code', opts.model), 'antigravity', opts['agy-model']);
+}
 
 export function parseReply(text) {
   const start = text.search(/[[{]/);
@@ -205,6 +210,8 @@ function run(arm, index) {
     reportedCost: sum(costs),
     costedCalls: costs.length,
     models: [...new Set(calls.flatMap((c) => c.models))],
+    // Asked for, not reported: `agy` does not say which model answered.
+    ...(arm === 'mixed' ? { agyModel: opts['agy-model'] } : {}),
     final: score(Array.isArray(findings) ? findings : [], bugs),
   };
   if (arm !== 'single') {
