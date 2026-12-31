@@ -68,7 +68,7 @@ describe('run records each agent call', () => {
     for (const file of files) {
       const text = await readFile(join(traces, folder, file), 'utf8');
       expect(text).not.toContain(secret);
-      expect(text).toContain('[REDACTED]');
+      expect(text).toContain('[redacted]');
     }
   });
 
