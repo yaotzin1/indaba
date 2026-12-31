@@ -311,6 +311,8 @@ function runVerify(index) {
     promptFrom: opts['prompt-from'],
     notes: fates(notes, reply),
     reply,
+    // kept when it could not be read, to see why the run failed
+    ...(Array.isArray(reply?.findings) ? {} : { raw: calls[0]?.reply ?? '' }),
   };
 }
 
@@ -320,10 +322,14 @@ function reportVerify() {
     const result = runVerify(index);
     results.push(result);
     fs.writeFileSync(path.join(root, 'results.json'), JSON.stringify(results, null, 2));
+    if (!result.ok) {
+      console.log(`verify ${index}: FAILED, not scored, ${result.seconds} s, cost ${result.cost} (see verify-${index}.log)`);
+      continue;
+    }
     const of = (kind) => result.notes.filter((n) => n.kind === kind);
     const count = (kind, test) => `${of(kind).filter((n) => test(n.fate)).length}/${of(kind).length}`;
     console.log(
-      `verify ${index}: ${result.ok ? 'ok' : 'FAILED'}, false rejected ${count('false', (f) => f.startsWith('rejected'))}, ` +
+      `verify ${index}: ok, false rejected ${count('false', (f) => f.startsWith('rejected'))}, ` +
         `true kept ${count('true', (f) => !f.startsWith('rejected') && f !== 'missing')}, ${result.seconds} s, cost ${result.cost}`,
     );
     console.log(`    ${result.notes.map((n) => `${n.id}=${n.fate}`).join(' ')}`);
