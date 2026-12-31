@@ -40,10 +40,12 @@ export default {
     expect(captured.stdout() + captured.stderr()).not.toContain(secret);
 
     const traces = join(dir, '.indaba', 'traces');
-    const names = await readdir(traces);
-    expect(names.length).toBeGreaterThan(0);
-    for (const name of names) {
-      expect(await readFile(join(traces, name), 'utf8')).not.toContain(secret);
+    // every file, the records of the agent calls in their folder included (specs/agent-call-records)
+    const entries = await readdir(traces, { recursive: true, withFileTypes: true });
+    const files = entries.filter((entry) => entry.isFile());
+    expect(files.length).toBeGreaterThan(0);
+    for (const file of files) {
+      expect(await readFile(join(file.parentPath, file.name), 'utf8')).not.toContain(secret);
     }
 
     const site = join(dir, 'site');

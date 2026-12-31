@@ -17,6 +17,13 @@ port". The PHP prototype that preceded them was never published.
 
 ### Added
 
+- **Each agent call keeps its whole reply and what it read** (`specs/agent-call-records`, minor; track `feature`).
+  Under `.indaba/traces/<traceId>.calls/`, redacted and bounded: the reply, past the 4096-character limit of
+  `events.jsonl`, and the file reads, searches and shell commands that `claude-code`, `antigravity` and `acp` agents
+  report. Other runners record `unknown`. New: `RunResult.toolCalls`, `partial`, `outputUnreadable`,
+  `ToolCallReport`, `ToolCallRecord`, `MAX_TOOL_CALLS`, `CallRecordWriter`, `StepExecutorOptions.callRecords` and the
+  `indaba.reply.*` and `indaba.tools.*` span attributes. No command line of any tool changed.
+  `.indaba/traces` now holds a folder beside the files, so a script that reads every entry there has to skip it.
 - **A benchmark of one reviewer against a team with a verifier** (`examples/review-benchmark/`, track `chore`). Eight defects
   are planted into an earlier change of this repository. The first series shows no clear advantage for the team,
   which cost 2.7 times as much. A `verify` arm gives the

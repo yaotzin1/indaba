@@ -110,8 +110,8 @@ export class AntigravityRunner extends AbstractCliRunner implements McpCapable, 
       // The stream's strings are decoded JSON, so an escape sequence the CLI printed is a real one again: strip it here too.
       // A stream with nothing readable in it (cut by a timeout, say) shows the raw lines rather than nothing. A successful
       // result with an empty answer is different: the stream was read, and the answer is empty.
-      const text =
-        parsed.recognised && (parsed.text !== '' || parsed.succeeded) ? stripAnsi(parsed.text) : raw.output;
+      const readable = parsed.recognised && (parsed.text !== '' || parsed.succeeded);
+      const text = readable ? stripAnsi(parsed.text) : raw.output;
       if (consumer !== undefined && text !== '') {
         consumer(text);
       }
@@ -136,6 +136,10 @@ export class AntigravityRunner extends AbstractCliRunner implements McpCapable, 
           ...(parsed.usage !== undefined ? { usage: parsed.usage } : {}),
           ...(request.model !== undefined ? { model: request.model } : {}),
           ...(raw.stalled === true ? { stalled: true as const } : {}),
+          ...(parsed.toolCalls !== undefined ? { toolCalls: parsed.toolCalls } : {}),
+          ...(parsed.recognised && !parsed.complete ? { partial: true as const } : {}),
+          // The raw lines hold tool parameters and output: shown to whoever watches, never kept as the reply.
+          ...(parsed.recognised && !readable ? { outputUnreadable: true as const } : {}),
         },
         raw.mode,
       );

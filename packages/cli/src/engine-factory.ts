@@ -22,6 +22,7 @@ import {
 } from '@indaba/core';
 import {
   BoardWriter,
+  CallRecordWriter,
   DecisionLedger,
   DISCUSSION_DIRECTORY,
   DiscussionStore,
@@ -233,6 +234,12 @@ export async function createEngine(options: CreateEngineOptions): Promise<Engine
     ),
     clock,
     redact: (text) => redact(text, secrets),
+    // The whole reply of each agent call and what its tool read, beside the trace (specs/agent-call-records).
+    callRecords: new CallRecordWriter({
+      directory: traceDirectory,
+      redact: (text) => redact(text, secrets),
+      logger,
+    }),
     ...(options.inputs === undefined ? {} : { inputs: options.inputs }),
     ...(options.stepTimeoutSeconds === undefined ? {} : { timeoutSeconds: options.stepTimeoutSeconds }),
   });

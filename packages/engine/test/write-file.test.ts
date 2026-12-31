@@ -15,6 +15,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import { checkTarget, loadPacket, writeTarget } from '../src/engine/write-file.js';
 import {
+  CallRecordWriter,
   GitWorktreeManager,
   GuardRegistry,
   parseWorkflow,
@@ -143,6 +144,24 @@ async function runWith(dir: string, handler: Handler, extra = '', options: Packe
 }
 
 describe('a write_file step', () => {
+  it('keeps the reply of the call that wrote the file (specs/agent-call-records, AC-01)', async () => {
+    const dir = await repo();
+    const traces = await makeTempDir();
+    const model = new TextRunner('model', () => ok(reply('good\n')));
+    const { engine } = harness(
+      dir,
+      [shell(dir), model],
+      undefined,
+      undefined,
+      new CallRecordWriter({ directory: traces, redact: (text) => text }),
+    );
+    await engine.run(parseWorkflow(workflow()));
+
+    const folder = (await readdir(traces)).find((name) => name.endsWith('.calls')) ?? '';
+    const files = await readdir(join(traces, folder));
+    expect(await readFile(join(traces, folder, files[0] ?? ''), 'utf8')).toBe(reply('good\n'));
+  });
+
   it('writes the file, forwards a test failure to the next write and keeps it across a refused reply', async () => {
     const dir = await repo();
     const replies = [reply('bad\n'), 'Sure! Here is the file.', reply('good\n')];
