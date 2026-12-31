@@ -9,11 +9,14 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { BUGS, CHANGE } from './bugs.mjs';
 import { FALSE_NOTES, TRUE_NOTES } from './notes.mjs';
+import { TRAPS } from './traps.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '../..');
 /** A finding this close to a planted line counts as naming it, until a person says otherwise. */
 const NEAR = 8;
+/** A trap needs a closer line, so that it does not take a finding about a defect beside it. */
+const TRAP_NEAR = 2;
 
 const { values: opts } = parseArgs({
   options: {
@@ -24,6 +27,8 @@ const { values: opts } = parseArgs({
     'agy-model': { type: 'string', default: 'gemini-4-neon-high' },
     // The revision whose verifier prompt the `verify` arm measures; the checked-out file unless given.
     'prompt-from': { type: 'string', default: '' },
+    // Plants correct code that looks like a defect (traps.mjs) beside the defects.
+    traps: { type: 'boolean', default: false },
     out: { type: 'string', default: path.join(os.homedir(), 'indaba-bench') },
     check: { type: 'boolean', default: false },
   },
@@ -37,7 +42,7 @@ const ALL_ARMS = ['single', 'team', 'mixed'];
 const arms = opts.arm === 'all' ? ALL_ARMS : opts.arm.split(',');
 const runs = Number(opts.runs);
 if (!Number.isInteger(runs) || runs < 1 || !arms.every((arm) => [...ALL_ARMS, 'verify'].includes(arm)) || ![opts.model, opts['agy-model']].every((model) => /^[\w.:-]*$/.test(model))) {
-  fail('Usage: node bench.mjs [--check] [--runs N] [--arm all|single,team,mixed|verify] [--prompt-from REV] [--model ID] [--agy-model ID] [--out DIR]');
+  fail('Usage: node bench.mjs [--check] [--runs N] [--arm all|single,team,mixed|verify] [--prompt-from REV] [--traps] [--model ID] [--agy-model ID] [--out DIR]');
 }
 
 function sh(command, args, options = {}) {
@@ -48,6 +53,8 @@ function git(cwd, ...args) {
   if (run.status !== 0) fail(`git ${args.join(' ')} failed in ${cwd}: ${run.stderr ?? run.error}`);
   return run.stdout;
 }
+
+if (opts.traps && arms.includes('verify')) fail('--traps is for the review arms; the verify arm has notes of its own.');
 
 const root = path.join(path.resolve(opts.out), new Date().toISOString().replaceAll(/[:.]/g, '-'));
 fs.mkdirSync(root, { recursive: true });
@@ -65,21 +72,27 @@ const commit = (dir, message) => {
   git(dir, '-c', 'user.name=bench', '-c', 'user.email=bench@localhost', 'commit', '-qm', message);
 };
 
-/** Applies the defects and returns the line each one ends up on. */
-function plant(dir) {
-  for (const bug of BUGS) {
-    const file = path.join(dir, bug.file);
+/** Applies the replacements and returns each entry with the line it ends up on. */
+function apply(dir, entries) {
+  for (const entry of entries) {
+    const file = path.join(dir, entry.file);
     const text = fs.readFileSync(file, 'utf8');
-    if (text.split(bug.find).length !== 2) fail(`${bug.id}: the text to replace does not occur exactly once.`);
-    fs.writeFileSync(file, text.replace(bug.find, () => bug.replace));
+    if (text.split(entry.find).length !== 2) fail(`${entry.id}: the text to replace does not occur exactly once.`);
+    fs.writeFileSync(file, text.replace(entry.find, () => entry.replace));
   }
-  return BUGS.map((bug) => {
-    const text = fs.readFileSync(path.join(dir, bug.file), 'utf8');
-    const at = text.indexOf(bug.anchor ?? bug.replace);
-    if (at < 0) fail(`${bug.id}: cannot locate the planted line.`);
-    return { ...bug, line: text.slice(0, at).split('\n').length };
+}
+
+function located(dir, entries) {
+  return entries.map((entry) => {
+    const text = fs.readFileSync(path.join(dir, entry.file), 'utf8');
+    const at = text.indexOf(entry.anchor ?? entry.replace);
+    if (at < 0) fail(`${entry.id}: cannot locate the planted line.`);
+    return { ...entry, line: text.slice(0, at).split('\n').length };
   });
 }
+
+/** The traps of the copy prepared last, with their lines; empty without `--traps`. */
+let traps = [];
 
 /** A repository with two commits: before the change, and the change with the defects in it. */
 function prepare(dir) {
@@ -89,7 +102,12 @@ function prepare(dir) {
   commit(dir, 'before');
   git(dir, 'rm', '-rq', '.');
   extract(CHANGE, dir);
-  const bugs = plant(dir);
+  const planted = opts.traps ? [...BUGS, ...TRAPS] : BUGS;
+  apply(dir, planted);
+  // located after all replacements, because one can move the lines of another
+  const all = located(dir, planted);
+  const bugs = all.slice(0, BUGS.length);
+  traps = all.slice(BUGS.length);
   commit(dir, 'change');
   fs.mkdirSync(path.join(dir, '.indaba', 'review'), { recursive: true });
   fs.writeFileSync(path.join(dir, '.indaba', 'review', 'pr.diff'), git(dir, 'diff', 'HEAD~1', 'HEAD', '--', 'packages/*/src/*'));
@@ -181,9 +199,18 @@ export function score(findings, bugs) {
     const near = inFile
       .filter((bug) => Math.abs(bug.line - Number(finding.line)) <= NEAR)
       .sort((a, b) => Math.abs(a.line - finding.line) - Math.abs(b.line - finding.line));
-    return { ...finding, bug: (quoted ?? near[0])?.id ?? '' };
+    // A trap is named by its quoted code, or by its own line when no defect is quoted.
+    const trapsInFile = traps.filter((t) => t.file === file);
+    const trap =
+      trapsInFile.find((t) => t.marks.some((mark) => String(finding.body ?? '').includes(mark))) ??
+      (quoted ? undefined : trapsInFile.find((t) => Math.abs(t.line - Number(finding.line)) <= TRAP_NEAR));
+    return { ...finding, bug: (quoted ?? (trap ? undefined : near[0]))?.id ?? '', trap: trap?.id ?? '' };
   });
-  return { matched, found: [...new Set(matched.map((f) => f.bug).filter(Boolean))].sort() };
+  return {
+    matched,
+    found: [...new Set(matched.map((f) => f.bug).filter(Boolean))].sort(),
+    trapped: matched.map((f) => f.trap).filter(Boolean).sort(),
+  };
 }
 
 const sum = (numbers) => numbers.reduce((a, b) => a + b, 0);
@@ -351,6 +378,7 @@ if (opts.check && arms.includes('verify')) {
   const dir = path.join(root, 'check');
   const bugs = prepare(dir);
   for (const bug of bugs) console.log(`${bug.id}  ${bug.file}:${bug.line}  ${bug.what}`);
+  for (const trap of traps) console.log(`${trap.id}  ${trap.file}:${trap.line}  trap: ${trap.looks}`);
   const diff = fs.readFileSync(path.join(dir, '.indaba', 'review', 'pr.diff'), 'utf8');
   console.log(`diff to review: ${diff.split('\n').length} lines`);
   for (const name of ALL_ARMS) {
@@ -375,6 +403,10 @@ if (opts.check && arms.includes('verify')) {
           `${result.final.matched.length} findings, ${result.seconds} s, cost ${result.cost === 'unknown' ? `unknown ($${result.reportedCost.toFixed(2)} for ${result.costedCalls} calls that report it)` : result.cost.toFixed(4)}` +
           (result.raw ? `, before the verifier ${result.raw.found.length}/${BUGS.length}` : ''),
       );
+      if (opts.traps) {
+        const names = (list) => `${list.length}${list.length ? ` (${list.join(' ')})` : ''}`;
+        console.log(`    false alarms on traps: ${result.raw ? `${names(result.raw.trapped)} raised, ` : ''}${names(result.final.trapped)} in the result`);
+      }
       if (result.raw) {
         console.log(['security', 'logic', 'usage'].map((step) => `    ${step}: ${[...new Set(by(step))].sort().join(' ') || '-'}`).join('\n'));
       }
@@ -382,8 +414,8 @@ if (opts.check && arms.includes('verify')) {
   }
   const csv = (value) => `"${String(value ?? '').replaceAll('"', '""')}"`;
   const rows = results.flatMap((r) =>
-    r.final.matched.map((f) => [r.arm, r.index, f.bug, f.path, f.line, f.body, ''].map(csv).join(',')),
+    r.final.matched.map((f) => [r.arm, r.index, f.bug, f.trap, f.path, f.line, f.body, ''].map(csv).join(',')),
   );
-  fs.writeFileSync(path.join(root, 'adjudicate.csv'), ['arm,run,planted,path,line,body,real', ...rows].join('\n'));
+  fs.writeFileSync(path.join(root, 'adjudicate.csv'), ['arm,run,planted,trap,path,line,body,real', ...rows].join('\n'));
   console.log(`results: ${root}`);
 }

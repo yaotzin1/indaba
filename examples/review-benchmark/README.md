@@ -116,6 +116,25 @@ reviewer makes.
 - **No improvement from `unchecked` shows at this size.** It does list what the verifier did not check, which a person
   can act on.
 
+## Next series: traps
+
+Not run yet. The verifier-only test used false notes written by hand. Here the reviewers can raise false alarms of their
+own: `--traps` plants five pieces of correct code that look like defects ([`traps.mjs`](traps.mjs)) beside the planted
+defects. [`traps-proof.mjs`](traps-proof.mjs) checks that each behaves as the code it replaces; T4 and T5 are checked over
+the states that can reach them.
+
+```bash
+node examples/review-benchmark/traps-proof.mjs
+node examples/review-benchmark/bench.mjs --traps --arm single,team --check
+node examples/review-benchmark/bench.mjs --traps --arm single,team --runs 5
+```
+
+Fixed before the first run: the series says something about the verifier only if the reviewers of `team` raise at least
+three notes on traps over all runs. The verifier passes if it removes at least two of every three such notes and rejects
+no planted defect that a reviewer of its run found. The false alarms in the result of `single` and of `team` are compared
+for each run. A match of a finding to a trap is made by quoted code or by line, so a person reads each one in
+`adjudicate.csv` before it counts.
+
 ## Limits
 
 This measures the review of a change. The reviewers were given the diff of the source files and could open the source to
