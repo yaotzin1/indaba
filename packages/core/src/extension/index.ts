@@ -5,6 +5,7 @@ import type { WorkflowRegistry } from '../registry/index.js';
 import type { Runner } from '../runner/index.js';
 import type { GuardDefinition } from '../workflow/model.js';
 import type { GraphExpander } from './graph.js';
+import type { GuardCheckContext } from './guard-baseline.js';
 
 /** The verdict of a guard. Built with `pass()` or `fail(message)`. */
 export class GuardResult {
@@ -28,7 +29,12 @@ export interface Guard {
   readonly type: string;
   /** One line a wizard shows next to the type (specs/workflow-editor, AC-11). Optional. */
   readonly description?: string;
-  check(guard: GuardDefinition, workdir: string): Promise<GuardResult>;
+  /**
+   * True for a guard that judges the step's reply (specs/reply-check). It is allowed only on a step whose agent replies
+   * once, and its verdict is not asked for where there is no such reply.
+   */
+  readonly readsReply?: boolean;
+  check(guard: GuardDefinition, workdir: string, context?: GuardCheckContext): Promise<GuardResult>;
 }
 
 /**

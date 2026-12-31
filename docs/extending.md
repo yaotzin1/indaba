@@ -6,7 +6,7 @@ module that default-exports an object with a `name` and a `register(host)` funct
 implements (`Runner`, `Guard`, `Plugin`, `PluginHost`, the events) are defined in `@indaba/core`, so
 adding one never edits core, the engine or the runners.
 
-The built-in runners, the `git_diff_empty`, `diff_within_scope` and `frozen` guards, the `human` arbiter and the
+The built-in runners, the `git_diff_empty`, `diff_within_scope`, `frozen` and `reply_is_json` guards, the `human` arbiter and the
 OpenAI-compatible endpoints configured in the environment are registered through the same registries a plugin
 reaches. A plugin therefore has no less access than a built-in, and no more.
 
@@ -43,7 +43,8 @@ interface Runner {
 interface Guard {
   readonly type: string; // what a workflow file writes in a guard's `type:`
   readonly description?: string;
-  check(guard: GuardDefinition, workdir: string): Promise<GuardResult>;
+  readonly readsReply?: boolean; // the guard judges the step's reply, found in context.reply
+  check(guard: GuardDefinition, workdir: string, context?: GuardCheckContext): Promise<GuardResult>;
 }
 
 interface BaselineCapableGuard extends Guard {
@@ -77,6 +78,11 @@ Behaviour worth knowing:
   an attempt against what existed before Attempt 1 can also implement `BaselineCapableGuard`: the engine calls `prepare`
   once before Attempt 1, persists the JSON `GuardBaseline` under `.indaba/baselines/`, and passes that same Attempt-1
   baseline (plus any operator-supplied `GuardCheckContext`) to `checkWithBaseline` on every retry and resume.
+- A guard with `readsReply: true` gets the reply of the step's agent, unredacted, as `context.reply`. It is untrusted:
+  parse it, and never put it in the failure message, which goes to the next prompt and the trace. Such a guard is
+  refused on the steps `reply_is_json` is refused on, and it is not asked about a conflict resolution or an ownership
+  owner call. Its `keys` come from the workflow. It is always asked through `check`: a baseline it
+  captured is not passed to it.
 - Registering a runner name or guard type that already exists replaces the earlier one. An adjudicator name cannot
   be registered twice: `register` throws `An adjudicator named "<name>" is already registered.`, so a plugin cannot
   replace `human`.

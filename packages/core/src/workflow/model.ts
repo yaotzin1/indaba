@@ -19,6 +19,7 @@ export type FailureAction = (typeof FailureAction)[keyof typeof FailureAction];
 
 /** Guard types Indaba ships. A guard type is an open string: a plugin registers its own without touching core. */
 export const GuardType = {
+  ReplyIsJson: 'reply_is_json',
   GitDiffEmpty: 'git_diff_empty',
   /** The worktree diff may only touch the allowed globs (`paths`). */
   DiffWithinScope: 'diff_within_scope',
@@ -101,6 +102,8 @@ export interface GuardDefinition {
   readonly paths: readonly string[];
   /** Optional workflow input name supplying `<relative-path>: <reason>` waivers (specs/frozen-guard, AC-10). */
   readonly waiveFromInput?: string;
+  /** For a guard that reads the reply: the top-level keys it must have (specs/reply-check). */
+  readonly keys?: readonly string[];
 }
 
 export interface OnFailure {

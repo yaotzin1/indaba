@@ -17,6 +17,15 @@ port". The PHP prototype that preceded them was never published.
 
 ### Added
 
+- **A step can require a reply a program can read** (`specs/reply-check`, a major that below 1.0 takes the next minor;
+  track `feature`). The new guard
+  `reply_is_json`, with an optional `keys` list, fails a step whose reply is not one JSON object with those keys, and
+  `on_failure` can ask again with the reason. Every checked reply is kept under `.indaba/replies/<trace id>/`, and the
+  step span names it in `indaba.reply.path`. The review example's `verify` step uses it. New: `checkJsonReply`,
+  `JsonReplyCheck`, `MAX_JSON_REPLY_CHARS`, `ReplyIsJsonGuard`, `ReplyUnderCheck`, `Guard.readsReply`, a third
+  `context` argument of `Guard.check`, `GuardCheckContext.reply`, `GuardDefinition.keys`, `GuardType.ReplyIsJson`,
+  `ExplainedGuard.keys`, `GuardRegistry.readsReply`, `StepOutcome.replied` and `StepOutcome.reply`.
+
 - **Each agent call keeps its whole reply and what it read** (`specs/agent-call-records`, minor; track `feature`).
   Under `.indaba/traces/<traceId>.calls/`, redacted and bounded: the reply, past the 4096-character limit of
   `events.jsonl`, and the file reads, searches and shell commands that `claude-code`, `antigravity` and `acp` agents

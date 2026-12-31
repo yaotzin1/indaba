@@ -630,7 +630,8 @@ guards:
 ```
 
 A guard runs after a step succeeds and its outputs exist. Each entry needs a `type`; `paths` is a list
-(interpolated), and `waive_from_input` is an optional input name on `frozen`. A guard that fails fails the step with
+(interpolated), `waive_from_input` is an optional input name on `frozen`, and `keys` is an optional list on
+`reply_is_json`. A guard that fails fails the step with
 `Guard <type> failed: ...`.
 
 | Type | Passes when |
@@ -638,9 +639,42 @@ A guard runs after a step succeeds and its outputs exist. Each entry needs a `ty
 | `git_diff_empty` | nothing under the listed `paths` (default: the whole directory) was modified, added or deleted, tracked or not. It fails if git state cannot be read |
 | `diff_within_scope` | every path changed in the working directory, tracked or not, matches one of the listed `paths` (globs; an empty list means nothing may change). `.indaba/` is ignored. It fails if git state cannot be read. It is added automatically to a step with `permissions`, except at `level: full`. With a written `read` or `edit` level it is added even when the step declares its own `diff_within_scope`; with no level, a declared one replaces it. The one that `level: read` adds judges only what changed during the step, and is not run outside a git repository (see [The level](#the-level-read-edit-full)) |
 | `frozen` | every file matching one of the required `paths` globs that already existed before Attempt 1 of this step keeps its original kind and SHA-256 content hash, whereas brand-new files added under those globs are permitted. Because `frozen` walks confined paths and hashes bytes directly without calling `git`, it works in non-git folders too, and the engine persists the Attempt-1 baseline under `.indaba/baselines/` so retries and resumed runs never re-hash a tree weakened during Attempt 1. When a legitimate refactoring must edit or delete an existing frozen file, `waive_from_input` names a declared `text` workflow input (single or `list: true`) whose entries follow `<exact-relative-path>: <reason>` without glob wildcards; nothing an agent writes inside the run can grant a waiver. Note that `frozen` protects only the step that declares it (`[this step only]` in `indaba plan --explain`), so add it to any later editing step that must respect the same ratchet; see [feature-ratchet.workflow.ai.yml](../examples/feature-ratchet.workflow.ai.yml) |
+| `reply_is_json` | the agent's reply is one JSON object, alone or wrapped as a whole in one code fence, and has every top-level key named in `keys`. See [A reply a program can read](#a-reply-a-program-can-read) |
 
 An unknown type is `$.steps[0].guards[0].type "x" is not a known guard`. A plugin can register more
 types, including pre-attempt baseline guards through `BaselineCapableGuard`; see [extending.md](extending.md).
+
+#### A reply a program can read
+
+```yaml
+- id: "verify"
+  role: "verifier"
+  goal: "... Reply with one JSON object and nothing else, with the arrays findings and rejected."
+  guards: [{ type: "reply_is_json", keys: ["findings", "rejected"] }]
+  on_failure: { action: "retry_step", target: "verify", max_retries: 1 }
+```
+
+The check makes no model call. It does not tell the agent what to reply, so the goal has to. It refuses text before
+or after the object, a top-level array or value, an empty reply and a reply over 1,048,576 characters. It looks
+whether each key is there and not at its value, and it repairs nothing.
+
+A failure says what is wrong without quoting the reply, for example
+`Guard reply_is_json failed: The reply is not valid JSON: unexpected "}" at line 1, column 24.` Line and column count
+from the start of the object, inside any fence. That sentence is what a retry is told. A retry is a whole new call, so
+the agent does its work again, not only the syntax, and you pay for it again.
+
+Every checked reply is written, redacted, to `.indaba/replies/<trace id>/<step id>.<attempt>.json` when it passed and
+is a JSON object (without its fence) or else to `.txt` (as it came), and the step span names the file in
+`indaba.reply.path`. A `.json` file stays valid JSON: the redaction is applied to each key and value, so a file in which
+something was removed is also re-serialized.
+A program that uses the reply should read that file rather than the trace, which shortens a long record.
+
+The check sees what the runner returns as the reply. A runner that returns its agent's terminal output, such as
+`codex`, `cursor`, `opencode` or `command`, can include banners or progress lines in it, and then the check fails and
+the retry is paid for too. Try one run before you rely on the guard with such a runner.
+
+The guard is allowed on a step where one agent replies once. A shell step, a debate step, a `write_file` step, a step
+with `board.post` and a guard with `paths` are refused when the file is loaded.
 
 ### Retries: `on_failure`
 

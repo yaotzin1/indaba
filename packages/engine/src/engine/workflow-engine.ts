@@ -1303,7 +1303,10 @@ export class WorkflowEngine {
 
     if (outcome.ok) {
       await this.move(state, taskId, StepStatus.Validating);
-      outcome = await this.executor.validate(step, workdir, baseline, stepGuardBaselines, span);
+      outcome = await this.executor.validate(step, workdir, baseline, stepGuardBaselines, span, {
+        text: outcome.reply,
+        keep: (form, content) => this.keepReply(step.id, options.attempt, form, content, span),
+      });
     }
 
     if (outcome.ok && options.land !== undefined) {
@@ -1487,6 +1490,33 @@ export class WorkflowEngine {
     const from = state.status();
     state.transitionTo(to, reason);
     await this.events.dispatch(new StepStatusChanged(taskId, state.stepId, from, to, reason));
+  }
+
+  /**
+   * Writes a checked reply under the project directory, not the step's worktree, which is removed (specs/reply-check,
+   * AC-07). A reply that cannot be written is said in the log, and the verdict of the check stands.
+   */
+  private async keepReply(
+    stepId: string,
+    attempt: number,
+    form: 'json' | 'txt',
+    content: string,
+    span: Span,
+  ): Promise<void> {
+    // A step id is the author's text: nothing in it may name a folder.
+    const name = `${stepId.replace(/[^A-Za-z0-9._-]/g, '_')}.${attempt}.${form}`;
+    const relative = `.indaba/replies/${span.traceId}/${name}`;
+    try {
+      const target = await this.executor.resolvePath(this.projectDir, relative);
+      if (target === undefined) {
+        throw new WorkspaceError('The path leaves the project directory.');
+      }
+      await mkdir(dirname(target), { recursive: true });
+      await writeFile(target, content, 'utf8');
+      span.setAttribute('indaba.reply.path', relative);
+    } catch {
+      this.logger.warn('engine', 'A step reply could not be written.', { step: stepId, path: relative });
+    }
   }
 
   /** Copies input artifacts that live only in the project directory into the worktree. */

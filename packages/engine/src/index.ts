@@ -150,7 +150,7 @@ export type { PromptParts } from './engine/prompt-builder.js';
 export { PromptBuilder } from './engine/prompt-builder.js';
 export type { StallFinding, StallRunners } from './engine/stall.js';
 export { checkStalls, describeStallFinding } from './engine/stall.js';
-export type { StepExecutorOptions, StepRunOptions } from './engine/step-executor.js';
+export type { ReplyUnderCheck, StepExecutorOptions, StepRunOptions } from './engine/step-executor.js';
 export { StepExecutor } from './engine/step-executor.js';
 export type { ParallelSource, RunOptions, WorkflowEngineOptions } from './engine/workflow-engine.js';
 export { WorkflowEngine } from './engine/workflow-engine.js';
@@ -159,6 +159,7 @@ export { FrozenGuard } from './guard/frozen-guard.js';
 export { GitDiffEmptyGuard } from './guard/git-diff-empty-guard.js';
 export type { GuardCheckOptions } from './guard/registry.js';
 export { GuardRegistry } from './guard/registry.js';
+export { ReplyIsJsonGuard } from './guard/reply-is-json-guard.js';
 export type {
   InputFileSystem,
   ResolveInputsOptions,

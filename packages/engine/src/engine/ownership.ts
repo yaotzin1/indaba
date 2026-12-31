@@ -600,7 +600,14 @@ export class OwnershipCoordinator {
         }
 
         if (ownerStep.guards.length > 0) {
-          const checked = await executor.validate(ownerStep, fork.path(), undefined, undefined, span);
+          const checked = await executor.validate(
+            ownerStep,
+            fork.path(),
+            undefined,
+            undefined,
+            span,
+            'not_checked',
+          );
           if (!checked.ok) {
             return {
               kind: 'failed',

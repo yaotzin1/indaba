@@ -245,6 +245,8 @@ export { DEFAULT_TIMEOUT_SECONDS, MAX_TOOL_CALLS, RunResult, runnerChain } from 
 export { matchesAny, matchesGlob } from './support/glob.js';
 export type { Clock, EventDispatcher, IdGenerator, Timer } from './support/index.js';
 export { SimpleEventDispatcher } from './support/index.js';
+export type { JsonReplyCheck } from './support/json-reply.js';
+export { checkJsonReply, MAX_JSON_REPLY_CHARS } from './support/json-reply.js';
 export type { ContextEntry } from './text/context-block.js';
 export { CONTEXT_SECTION_HEADING, formatContextSection } from './text/context-block.js';
 export type { MarkdownBlock, MarkdownDocument, MarkdownRun } from './text/markdown.js';

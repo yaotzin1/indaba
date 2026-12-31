@@ -57,6 +57,8 @@ steps:
     depends_on: ["security", "logic", "usage"]
     role: "verifier"
     board: { read: { kinds: [note] }, digest_chars: 20000 }
+    guards: [{ type: "reply_is_json", keys: ["findings", "rejected"] }]
+    on_failure: { action: "retry_step", target: "verify", max_retries: 1 }
     goal: >-
       ... Try to refute each one by reading the source. Drop findings that are wrong, speculative, duplicated or only
       stylistic. ... Reply with one JSON object: "findings" and "rejected", each rejection with its reason and the lines it read. A finding it cannot check stays, marked "unverified", and every finding lists in "unchecked" the claims it did not check.
@@ -64,6 +66,10 @@ steps:
 
 The verifier matters: it is asked to disprove, not to agree, and it reads the source again. It also lists what it rejected and why. See
 [the board](workflow-format.md#the-board-notes-between-steps) and [permissions](workflow-format.md#permissions).
+
+Its reply is checked, because a script posts it. A reply that is not one JSON object with `findings` and `rejected`
+fails the step and the verifier is asked once more, which pays for a second call. Each reply is kept under
+`.indaba/replies/<trace id>/`; see [A reply a program can read](workflow-format.md#a-reply-a-program-can-read).
 
 ### 3. Run it
 
@@ -101,7 +107,8 @@ for the review.
 
 ### 5. Post it
 
-Indaba does not write to GitHub, so this step is yours. The verifier's `findings` array becomes one review with inline comments:
+Indaba does not write to GitHub, so this step is yours. Take the reply from `.indaba/replies/<trace id>/verify.<attempt>.json`.
+Its `findings` array becomes one review with inline comments:
 
 ```bash
 gh api repos/<owner>/<repo>/pulls/<number>/reviews --input review.json
@@ -172,7 +179,9 @@ not checked.
 
 - **A long reply is cut in the trace.** An `output` record of the events file holds 4,096 characters, and a record
   that was shortened says `"cut": true`. The verifier's reply in this run was cut, and the full text had to be taken
-  from the agent's own session log. Ask for short findings, check `cut`, or let each step post to the board instead.
+  from the agent's own session log. Each agent call now keeps its whole reply under `.indaba/traces/<trace id>.calls/`
+  ([Records of agent calls](cli.md#records-of-agent-calls)), and a step with `reply_is_json` also keeps the checked
+  object under `.indaba/replies/`.
 - **A wrong field stops the run before any call.** The first try of this run put `digest_chars` under `board.read`
   instead of under `board`, and the run refused the file. `indaba validate <file>` finds that without spending anything.
 
