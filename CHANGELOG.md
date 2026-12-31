@@ -33,7 +33,11 @@ port". The PHP prototype that preceded them was never published.
   `ToolCallReport`, `ToolCallRecord`, `MAX_TOOL_CALLS`, `CallRecordWriter`, `StepExecutorOptions.callRecords` and the
   `indaba.reply.*` and `indaba.tools.*` span attributes. No command line of any tool changed.
   `.indaba/traces` now holds a folder beside the files, so a script that reads every entry there has to skip it.
-
+- **A benchmark of one reviewer against a team with a verifier** (`examples/review-benchmark/`, track `chore`). Eight defects
+  are planted into an earlier change of this repository. The first series shows no clear advantage for the team,
+  which cost 2.7 times as much. A `verify` arm gives the
+  verifier true, false and unknowable notes written by hand, to count what it rejects. Its first run showed that one of
+  the eight planted defects has no real effect.
 - **Home and the web page ask for a workflow's inputs** (`specs/tui-run-inputs`, minor; track `feature`). A workflow
   that declares `inputs` can now be started from Home, the workflow list, Run again and the web Run panel. Every declared
   input is asked, an empty answer keeps its default, and a refused value is shown with its question. New in the web
