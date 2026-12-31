@@ -13,10 +13,17 @@ export class StepOutcome {
      * about the reply (specs/single-file-write, AC-13).
      */
     readonly retryNote?: string,
+    /** The reply of a step's agent, unredacted, for the guards that read it (specs/reply-check). Never logged. */
+    readonly reply?: string,
   ) {}
 
   static ok(): StepOutcome {
     return new StepOutcome(true, false, '');
+  }
+
+  /** An agent step that answered; its postconditions are not checked yet. */
+  static replied(reply: string): StepOutcome {
+    return new StepOutcome(true, false, '', false, undefined, undefined, reply);
   }
 
   /** A failure the retry policy may act on. */

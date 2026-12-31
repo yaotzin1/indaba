@@ -24,6 +24,8 @@ export interface FrozenWaiver {
 
 export interface GuardCheckContext {
   readonly waivers?: readonly FrozenWaiver[];
+  /** The reply of the step's agent, unredacted (specs/reply-check). Absent when there is none to judge. */
+  readonly reply?: string;
 }
 
 /**

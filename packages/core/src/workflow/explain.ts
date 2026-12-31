@@ -101,6 +101,7 @@ export interface ExplainedGuard {
   /** `implied` when a `permissions` block adds it; `declared` when the step wrote it. */
   readonly source: 'declared' | 'implied';
   readonly waiveFromInput?: string;
+  readonly keys?: readonly string[];
 }
 
 export type SettingValue =
@@ -396,6 +397,7 @@ function explainStep(
         value: group.map((g) => ({
           type: g.type,
           paths: g.paths,
+          ...(g.keys !== undefined ? { keys: g.keys } : {}),
           source,
           ...(g.waiveFromInput !== undefined ? { waiveFromInput: g.waiveFromInput } : {}),
         })),

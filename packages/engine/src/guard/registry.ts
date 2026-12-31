@@ -3,6 +3,7 @@ import { GuardResult, isBaselineCapableGuard } from '@indaba/core';
 import { DiffWithinScopeGuard } from './diff-within-scope-guard.js';
 import { FrozenGuard } from './frozen-guard.js';
 import { GitDiffEmptyGuard } from './git-diff-empty-guard.js';
+import { ReplyIsJsonGuard } from './reply-is-json-guard.js';
 
 export interface GuardCheckOptions {
   readonly baseline?: GuardBaseline;
@@ -19,7 +20,12 @@ export class GuardRegistry {
   }
 
   static withDefaults(): GuardRegistry {
-    return new GuardRegistry([new GitDiffEmptyGuard(), new DiffWithinScopeGuard(), new FrozenGuard()]);
+    return new GuardRegistry([
+      new GitDiffEmptyGuard(),
+      new DiffWithinScopeGuard(),
+      new FrozenGuard(),
+      new ReplyIsJsonGuard(),
+    ]);
   }
 
   /** A later registration of the same type replaces the earlier one. */
@@ -30,6 +36,11 @@ export class GuardRegistry {
 
   has(type: string): boolean {
     return this.guards.has(type);
+  }
+
+  /** True when the guard of this type judges the step's reply. */
+  readsReply(type: string): boolean {
+    return this.guards.get(type)?.readsReply === true;
   }
 
   types(): readonly string[] {
@@ -65,6 +76,6 @@ export class GuardRegistry {
     if (isBaselineCapableGuard(guard) && options?.baseline !== undefined) {
       return await guard.checkWithBaseline(definition, workdir, options.baseline, options.context);
     }
-    return await guard.check(definition, workdir);
+    return await guard.check(definition, workdir, options?.context);
   }
 }

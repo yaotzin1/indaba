@@ -672,7 +672,7 @@
                         "type": {
                           "type": "string",
                           "pattern": "\\S",
-                          "description": "The guard type: git_diff_empty, diff_within_scope, frozen, or one a plugin registers."
+                          "description": "The guard type: git_diff_empty, diff_within_scope, frozen, reply_is_json, or one a plugin registers."
                         },
                         "paths": {
                           "anyOf": [
@@ -682,6 +682,20 @@
                                 "type": "string"
                               },
                               "description": "Paths the guard looks at (interpolated)."
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "keys": {
+                          "anyOf": [
+                            {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "description": "For reply_is_json: top-level keys the reply must have."
                             },
                             {
                               "type": "null"

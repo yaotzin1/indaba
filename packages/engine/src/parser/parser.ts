@@ -22,6 +22,7 @@ import {
   FailureAction,
   Isolation,
   isConsensusStep,
+  isShellStep,
   itemReferences,
   MAX_CONTEXT_MAX_BYTES,
   MAX_REQUIREMENT_DESCRIPTION,
@@ -288,7 +289,9 @@ export class WorkflowParser {
       ...(owners !== undefined ? { owners } : {}),
     };
 
-    const problems = errors.isEmpty() ? this.validator.validate(workflow) : errors.all();
+    const problems = errors.isEmpty()
+      ? [...this.validator.validate(workflow), ...this.replyGuardProblems(workflow)]
+      : errors.all();
     if (problems.length > 0) {
       throw new WorkflowValidationError(problems);
     }
@@ -377,6 +380,34 @@ export class WorkflowParser {
     return entries.length > 0 ? record(entries) : undefined;
   }
 
+  /**
+   * A guard that reads the reply stands only where one agent replies once (specs/reply-check, AC-08). The rule is here
+   * because only the parser knows which guard types read it.
+   */
+  private replyGuardProblems(workflow: WorkflowDefinition): string[] {
+    return workflow.steps.flatMap((step, index) =>
+      step.guards.flatMap((guard, gIndex) => {
+        if (!this.guards.readsReply(guard.type)) {
+          return [];
+        }
+        const at = `steps[${index}] guards[${gIndex}] (${guard.type})`;
+        const where = isShellStep(step)
+          ? 'a shell step'
+          : isConsensusStep(step)
+            ? 'a debate step'
+            : step.writeFile !== undefined
+              ? 'a write_file step'
+              : (step.board?.post.length ?? 0) > 0
+                ? 'a step with board.post'
+                : undefined;
+        return [
+          ...(where === undefined ? [] : [`${at} is not allowed on ${where}`]),
+          ...(guard.paths.length === 0 ? [] : [`${at} takes no paths`]),
+        ];
+      }),
+    );
+  }
+
   private parseStep(node: Node, errors: ErrorBag): StepDefinition | undefined {
     const id = node.string('id');
     if (id === undefined) {
@@ -392,10 +423,19 @@ export class WorkflowParser {
       }
       const paths = guardNode.stringList('paths', true);
       const waiveFromInput = guardNode.string('waive_from_input', false);
+      // Read only for a guard that uses them: another guard ignores the key, as it ignores any unknown one.
+      const keys =
+        type !== undefined && this.guards.readsReply(type) && guardNode.has('keys')
+          ? guardNode.stringList('keys')
+          : undefined;
+      if (keys?.includes('') === true) {
+        errors.add(`${guardNode.path}.keys must not hold an empty string`);
+      }
       if (type !== undefined) {
         guards.push({
           type,
           paths,
+          ...(keys !== undefined ? { keys } : {}),
           ...(waiveFromInput !== undefined ? { waiveFromInput } : {}),
         });
       }

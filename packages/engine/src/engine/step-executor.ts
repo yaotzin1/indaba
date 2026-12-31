@@ -28,6 +28,7 @@ import {
   ConsensusArbiter,
   ConsensusOutcome,
   canRunWithoutTools,
+  checkJsonReply,
   createStreamRedactor,
   DagBuilder,
   DEFAULT_READ_KINDS,
@@ -54,6 +55,7 @@ import {
   parseIntent,
   permissionCapabilitiesOf,
   promptByteAttributes,
+  REDACTED,
   REPLY_CLOSING,
   REPLY_OPENING,
   Ruling,
@@ -171,6 +173,46 @@ function isInside(root: string, candidate: string): boolean {
   const rel = relative(root, candidate);
   return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
 }
+
+/**
+ * A JSON text with its secrets removed that is still JSON: the redaction is applied to each key and value, because over
+ * the whole text its shapes can cut through quotes and braces. A text with nothing to remove is returned as it came.
+ * `undefined` when it cannot be rewritten (nested too deep).
+ */
+function redactedJson(json: string, redact: (text: string) => string): string | undefined {
+  const clean = (key: string, value: unknown): unknown => {
+    if (typeof value === 'string') {
+      // A header's value is a credential whatever it looks like, as it is in the redaction of a dump.
+      return /^(proxy-)?authorization$/i.test(key) ? REDACTED : redact(value);
+    }
+    if (typeof value === 'number') {
+      return redact(String(value)) === String(value) ? value : REDACTED;
+    }
+    return typeof value === 'object' && value !== null && !Array.isArray(value)
+      ? Object.fromEntries(Object.entries(value).map(([name, held]) => [redact(name), held]))
+      : value;
+  };
+  try {
+    const parsed: unknown = JSON.parse(json);
+    const out = JSON.stringify(parsed, clean);
+    return out === JSON.stringify(parsed) ? json : out;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * What `validate` is given about the step's reply: the reply and a place to keep it, or `'not_checked'` where the check
+ * is of a change and not of the step's own answer (conflict resolution, an ownership owner call). Left out, a reply
+ * guard gets no reply and fails, so that a new path cannot skip it by forgetting it.
+ */
+export type ReplyUnderCheck =
+  | {
+      readonly text: string | undefined;
+      /** Writes the redacted reply; it does not throw. */
+      readonly keep: (form: 'json' | 'txt', content: string) => Promise<void>;
+    }
+  | 'not_checked';
 
 /**
  * Executes one step's work (run) and then checks its postconditions (validate).
@@ -377,7 +419,10 @@ export class StepExecutor {
     baseline?: ReadBaseline,
     guardBaselines?: ReadonlyMap<number, GuardBaseline>,
     span?: Span,
+    reply: ReplyUnderCheck = { text: undefined, keep: async () => undefined },
   ): Promise<StepOutcome> {
+    // Judged and kept before anything can fail the step, so that a paid reply is never lost to another check.
+    const replyVerdicts = await this.checkReply(step, workdir, reply);
     // Compared first, whatever fails below, so that a retry is held to what this attempt changed.
     let changed: readonly string[] | undefined;
     try {
@@ -405,6 +450,13 @@ export class StepExecutor {
     for (let i = 0; i < guards.length; i += 1) {
       const guard = guards[i];
       if (guard === undefined) {
+        continue;
+      }
+      if (this.guards.readsReply(guard.type)) {
+        const verdict = replyVerdicts.get(i);
+        if (verdict !== undefined && !verdict.passed) {
+          return StepOutcome.failed(this.redact(`Guard ${guard.type} failed: ${verdict.message ?? ''}`));
+        }
         continue;
       }
       // The scope guard a `read` level implies. One the author declared is checked as written.
@@ -475,6 +527,37 @@ export class StepExecutor {
       }
     }
     return StepOutcome.ok();
+  }
+
+  /** The verdict of each guard that reads the reply, by its place among the step's guards. Keeps the reply. */
+  private async checkReply(
+    step: StepDefinition,
+    workdir: string,
+    reply: ReplyUnderCheck,
+  ): Promise<ReadonlyMap<number, GuardResult>> {
+    const verdicts = new Map<number, GuardResult>();
+    if (reply === 'not_checked') {
+      return verdicts;
+    }
+    let completed = false;
+    try {
+      for (const [index, guard] of effectiveGuards(step).entries()) {
+        if (this.guards.readsReply(guard.type)) {
+          const context = reply.text === undefined ? {} : { reply: reply.text };
+          verdicts.set(index, await this.guards.check(guard, workdir, { context }));
+        }
+      }
+      completed = true;
+    } finally {
+      // Also when a guard threw: the call is paid for.
+      if ((verdicts.size > 0 || !completed) && reply.text !== undefined) {
+        const passed = completed && [...verdicts.values()].every((verdict) => verdict.passed);
+        const object = passed ? checkJsonReply(reply.text, []) : undefined;
+        const json = object?.ok === true ? redactedJson(object.json, this.redact) : undefined;
+        await (json === undefined ? reply.keep('txt', this.redact(reply.text)) : reply.keep('json', json));
+      }
+    }
+    return verdicts;
   }
 
   private async checkRead(
@@ -818,7 +901,7 @@ ${this.prompts.tail(result.failureText())}`),
 
     if (result.succeeded()) {
       this.postFromReply(step, result.output, span, options);
-      return StepOutcome.ok();
+      return StepOutcome.replied(result.output);
     }
     return StepOutcome.failed(
       `Runner ${chain.name} exited with code ${result.exitCode}.

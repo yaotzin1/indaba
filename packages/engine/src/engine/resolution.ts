@@ -252,7 +252,14 @@ export class Resolver {
     }
 
     // 3. The step's own guards, on the combined change.
-    const checked = await executor.validate(step, landing, undefined, input.guardBaselines, span);
+    const checked = await executor.validate(
+      step,
+      landing,
+      undefined,
+      input.guardBaselines,
+      span,
+      'not_checked',
+    );
     if (!checked.ok) {
       return {
         how: 'guard_failed',
