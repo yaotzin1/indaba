@@ -44,6 +44,7 @@ port". The PHP prototype that preceded them was never published.
 
 ### Changed
 
+- **The review example's verifier lists what it did not check** (patch; track `chore`; `examples/review/`, `docs/cookbook-review.md`). Every surviving finding carries `unchecked`, so doubt stays visible on a finding that is confirmed. Nothing a consumer installs changes.
 - **The review example's verifier keeps what it cannot check** (patch; track `chore`; `examples/review/`, `docs/cookbook-review.md`). A finding whose code the verifier could not read or check stays in `findings` with the status `unverified`, and every rejection names the lines that were read. Nothing a consumer installs changes.
 - **The review example's verifier reports what it rejected** (patch; track `chore`; `examples/review/`, `docs/cookbook-review.md`). The verifier now replies with a JSON object: `findings` holds what survived, and `rejected` holds every dropped finding with a reason. Nothing a consumer installs changes.
 - **Breaking: the cost a runner reports replaces the built-in price** (major, released as a minor below 1.0; track
