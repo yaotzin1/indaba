@@ -509,14 +509,14 @@ Messages in the Run a workflow panel:
 | **The most runs started here at once are already going** | Wait for one to end, or stop one |
 | **Missing**, **Critical**, **Needs you** in the list of what the run needs | The run would probably fail without it (Critical), a program, key or file is not there (Missing), or only you can say whether it is so (Needs you; press **Confirm for this run**). Fix it and press Run again, or start anyway |
 | **Your confirmation could not be saved** | Your user configuration folder cannot be written; the run does not start until it can |
-| **The run did not start** | It shows the first line the run printed; run the workflow with `indaba run` in a terminal to see the rest |
+| **The run did not start** | It shows what the run printed, up to 2000 characters; correct the cause and try again, or change the answers |
 | **This run was recorded before Indaba wrote down which step waits for which** | A run from an earlier version: its steps are shown in the order they ran, with no arrows, and what a failure does is unknown |
 
 ## Not there yet
 
 From [`specs/web-app`](../specs/web-app/spec.md) and [roadmap.md](roadmap.md), in the order they are planned: a
 published `@indaba/server` that installs, so `indaba ui` works from npm; a health column on the Workflows screen (it needs the health
-report); "run this step" and a form for a workflow's inputs; answering
+report); "run this step"; answering
 an agent's questions; applying or discarding a run's changes.
 
 Working on the page itself: [web-view-development.md](web-view-development.md).
