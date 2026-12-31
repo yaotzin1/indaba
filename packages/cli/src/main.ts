@@ -25,6 +25,7 @@ import {
   type QuickAgent,
   type QuickProblem,
   quickWorkflow,
+  type ResumeRefusal,
   SpanEnded,
   StepStatusChanged,
   Tracer,
@@ -38,6 +39,7 @@ import {
   checkPermissions,
   checkStalls,
   createReadinessProbe,
+  decideResume,
   describeStallFinding,
   effectiveGuards,
   FileWorkflowRegistry,
@@ -51,6 +53,10 @@ import {
   quickWorkflowText,
   RandomIdGenerator,
   type ReadinessReport,
+  type ResumeDecision,
+  ResumeRefusedError,
+  type ResumeSource,
+  type ResumeStart,
   type RunBound,
   readInputDeclarations,
   readOrigins,
@@ -102,6 +108,7 @@ import {
 import { describePermissionFinding, describeUncheckedRead, runnerDefaultWords } from './permission-report.js';
 import { explanationLines, oneLine, renderExplanationJson } from './plan-explain.js';
 import { loadPlugin } from './plugin-loader.js';
+import { printableText } from './printable.js';
 import {
   describeQuickProblem,
   parseQuickOptions,
@@ -119,6 +126,15 @@ import {
 import { readinessLines } from './readiness-report.js';
 import { redact } from './redact.js';
 import { report } from './report.js';
+import {
+  confirmRerun,
+  openResume,
+  planLines,
+  type ResumeRequest,
+  refusalText,
+  runSource,
+  withRecordedInputs,
+} from './resume.js';
 import type { RunStarter } from './run-child.js';
 import { type CliAssistantControl, createAssistantControl } from './run-control/assistant.js';
 import { loadPackSources } from './run-control/assistant-docs.js';
@@ -213,6 +229,7 @@ Commands:
   validate [file]   Validate a workflow file
   plan [file]       Show the execution order of a workflow without running it
   run [file]        Execute a workflow
+  resume <run-id>   Resume a failed or escalated run from the step that stopped it
   quick <goal>      Run one goal with the agents you name, without a workflow file (one agent, or a debate)
   watch [run]       Follow or read a run from the files it writes (no run: list them)
   report [run]      Gather the log, trace and environment of a run into a folder to attach to an issue
@@ -259,6 +276,20 @@ Options:
       --json              Print that explanation as JSON and nothing else on stdout (schema "indaba.plan-explain",
                           version 1); implies --explain. Problems go to stderr.
 `,
+  resume: `Usage: indaba resume <run-id> [file] [options]
+
+Resume a failed or escalated run from the step that stopped it. The steps that completed are not run again.
+
+Options:
+      --from <step>       The step the run stopped at. Given so a script says what it expects; any other step is refused.
+      --yes               Acknowledge that a shell step that stopped runs again from its first command, when there is no terminal
+      --check             Say whether the run can be resumed and what would happen, and start nothing (exit 0 or 1)
+
+And the options of "indaba run" that apply to a new run:
+  -w, --workdir <dir>, --task-id <id>, --timeout <secs>, --parallel <n>, --max-fan-out <n>, --plugin <spec>,
+  --discussion-dir <dir>, -v, --verbose, --tui, --permissions <level>, --allow-full-access, --confirm <id>,
+  --input <name>=<value>, --input-file <name>=<path>
+`,
   run: `Usage: indaba run [file] [options]
 
 Execute a workflow.
@@ -270,6 +301,8 @@ Options:
       --parallel <n>      How many steps may run at once (default: 1; INDABA_PARALLEL or parallel.max_steps in indaba.config set it too)
       --max-fan-out <n>   The most instances one for_each step may add (default: 8; INDABA_MAX_FAN_OUT or parallel.max_fan_out in indaba.config set it too)
       --plugin <spec>     Load a plugin; repeatable
+      --source-path <path>
+                          The workflow file to record for a resume, relative to --workdir, when the file run is a copy
       --discussion-dir <dir>
                           Where the messages of each debate are kept for the web view (default: .indaba/discussions)
   -v, --verbose           Print the cost of each span; -vv also streams agent output
@@ -306,6 +339,9 @@ const RUN_ONLY_OPTIONS = [
   'confirm',
   'input-file',
 ] as const;
+
+/** The options only `resume` has. */
+const RESUME_ONLY_OPTIONS = ['from', 'yes', 'check'] as const;
 
 /** The options only `plan` has: another command refuses them as it refuses an option it does not know. */
 const PLAN_ONLY_OPTIONS = ['explain', 'json'] as const;
@@ -426,6 +462,10 @@ interface Parsed {
   readonly explain: boolean;
   readonly json: boolean;
   readonly help: boolean;
+  /** `run --source-path`: the file a copy is a copy of (specs/resume-run, AC-01). */
+  readonly sourcePath?: string | undefined;
+  /** Set for `indaba resume`. */
+  readonly resume?: ResumeRequest;
 }
 
 function parseCommand(command: string, rawArgs: readonly string[]): Parsed {
@@ -448,7 +488,7 @@ function parseCommand(command: string, rawArgs: readonly string[]): Parsed {
   }
   const { values, positionals } = result;
 
-  if (command !== 'run') {
+  if (command !== 'run' && command !== 'resume') {
     const stray = RUN_ONLY_OPTIONS.find((name) => values[name] !== undefined);
     if (stray !== undefined) {
       throw new UsageError(`Unknown option '--${stray}' for "${command}".`);
@@ -460,8 +500,22 @@ function parseCommand(command: string, rawArgs: readonly string[]): Parsed {
       throw new UsageError(`Unknown option '--${stray}' for "${command}".`);
     }
   }
-  if (positionals.length > 1) {
-    throw new UsageError(`Too many arguments: ${positionals.slice(1).join(' ')}`);
+  if (command !== 'resume') {
+    const stray = RESUME_ONLY_OPTIONS.find((name) => values[name] !== undefined);
+    if (stray !== undefined) {
+      throw new UsageError(`Unknown option '--${stray}' for "${command}".`);
+    }
+  }
+  if (command !== 'run' && values['source-path'] !== undefined) {
+    throw new UsageError(`Unknown option '--source-path' for "${command}".`);
+  }
+  const most = command === 'resume' ? 2 : 1;
+  if (positionals.length > most) {
+    throw new UsageError(`Too many arguments: ${positionals.slice(most).join(' ')}`);
+  }
+  const runId = command === 'resume' ? positionals[0] : undefined;
+  if (command === 'resume' && runId === undefined && values.help !== true) {
+    throw new UsageError('resume needs the id of the run to resume.');
   }
 
   const rawTimeout = values.timeout;
@@ -488,7 +542,19 @@ function parseCommand(command: string, rawArgs: readonly string[]): Parsed {
   }
 
   return {
-    file: positionals[0] ?? DEFAULT_FILE,
+    ...(command === 'resume'
+      ? {
+          resume: {
+            runId: runId ?? '',
+            file: positionals[1],
+            from: values.from,
+            yes: values.yes === true,
+            check: values.check === true,
+          },
+        }
+      : {}),
+    sourcePath: values['source-path'],
+    file: (command === 'resume' ? positionals[1] : positionals[0]) ?? DEFAULT_FILE,
     plugins: values.plugin ?? [],
     workdir: values.workdir ?? '.',
     taskId: values['task-id'],
@@ -532,6 +598,10 @@ function parseWith(args: readonly string[]) {
       'input-file': { type: 'string', multiple: true },
       explain: { type: 'boolean' },
       json: { type: 'boolean' },
+      from: { type: 'string' },
+      yes: { type: 'boolean' },
+      check: { type: 'boolean' },
+      'source-path': { type: 'string' },
     },
   });
 }
@@ -779,7 +849,7 @@ export async function main(argv: readonly string[], io: Io = processIo()): Promi
   if (command === 'quick') {
     return quickCommand(args, logOptions, io);
   }
-  if (command !== 'validate' && command !== 'plan' && command !== 'run') {
+  if (command !== 'validate' && command !== 'plan' && command !== 'run' && command !== 'resume') {
     return usageError(io, `Unknown command "${command}".`);
   }
 
@@ -798,7 +868,7 @@ export async function main(argv: readonly string[], io: Io = processIo()): Promi
   }
 
   let root = io.cwd;
-  if (command === 'run') {
+  if (command === 'run' || command === 'resume') {
     const projectDir = await projectDirOf(parsed, io);
     if (projectDir === undefined) {
       return EXIT_FAILURE;
@@ -1087,6 +1157,7 @@ async function inputsForRun(
   parsed: Parsed,
   io: Io,
   projectDir: string,
+  recorded: ResumeSource['inputValues'] = {},
 ): Promise<number | Extract<Gathered, { ok: true }>> {
   const declarations = await declaredInputs(parsed, io);
   if (declarations === undefined) {
@@ -1098,9 +1169,10 @@ async function inputsForRun(
   }
   const gathered = await gatherInputs({
     declarations,
-    supplied: supplied.supplied,
+    supplied: withRecordedInputs(supplied.supplied, declarations, recorded),
     workDir: projectDir,
-    ask: inputAsker(io),
+    // `resume --check` starts nothing and asks nothing.
+    ask: parsed.resume?.check === true ? undefined : inputAsker(io),
   });
   return gathered.ok ? gathered : refuseInputs(io, gathered);
 }
@@ -1591,13 +1663,27 @@ async function runInDashboard(
 ): Promise<number> {
   // The child has no terminal, so the parent asks about steps at `full` and hands the child the acknowledgement (AC-05).
   const forwarded = args.filter((arg) => arg !== '--tui');
+  let recorded: ResumeSource['inputValues'] = {};
+  let target = parsed;
+  if (parsed.resume !== undefined) {
+    if (parsed.resume.check) {
+      return run(parsed, projectDir, io, logger);
+    }
+    const opened = await openResume(parsed.resume, projectDir, io.cwd);
+    if ('refusal' in opened) {
+      return refuseResume(io, logger, opened.refusal);
+    }
+    target = { ...parsed, file: opened.file };
+    recorded = opened.source.inputValues;
+  }
   // The child has no terminal and never asks: what is missing is asked here, before the dashboard takes the screen, and
   // handed on as `--input` (specs/workflow-inputs, AC-17).
   const form = await dashboardInputAsker(io, logger);
   const gathered = await inputsForRun(
-    parsed,
+    target,
     form === undefined ? io : { ...io, askInputs: form },
     projectDir,
+    recorded,
   );
   if (typeof gathered === 'number') {
     return gathered;
@@ -1625,9 +1711,26 @@ async function runInDashboard(
       logSinks: logger,
     });
     loaded = {
-      workflow: await loadWorkflow(parser, parsed, io, { placeholders: true }),
+      workflow: await loadWorkflow(parser, target, io, { placeholders: true }),
       runners,
     };
+    // The child cannot ask about commands that run again, so it is asked here, before the dashboard takes the screen.
+    if (target.resume !== undefined) {
+      const decision = await decide(target, target.resume, projectDir, parser, gathered.inputs);
+      if (!decision.resumable) {
+        return refuseResume(io, logger, decision.refusal);
+      }
+      if (decision.plan.rerunNeedsAcknowledgement && !target.resume.yes) {
+        for (const line of planLines(decision.plan, target.resume.runId, loaded.workflow)) {
+          io.stdout.write(`${printableText(line)}\n`);
+        }
+        if (io.terminal === undefined || !(await confirmRerun(io.terminal))) {
+          io.stderr.write('Not started: running the commands again was not confirmed.\n');
+          return EXIT_USAGE;
+        }
+        forwarded.push('--yes');
+      }
+    }
   } catch {
     loaded = undefined;
   }
@@ -1645,11 +1748,33 @@ async function runInDashboard(
     forwarded,
     projectDir,
     { ...io, loadTui: io.loadTui ?? loadTui },
-    { environment: io.env, noColor: io.env.NO_COLOR !== undefined && io.env.NO_COLOR !== '', logger },
+    {
+      environment: io.env,
+      noColor: io.env.NO_COLOR !== undefined && io.env.NO_COLOR !== '',
+      logger,
+      ...(parsed.resume === undefined ? {} : { command: 'resume' as const }),
+    },
   );
 }
 
-async function run(parsed: Parsed, projectDir: string, io: Io, logger: CommandLogger): Promise<number> {
+/** A refusal is printed with its code and changes nothing (specs/resume-run, AC-28). */
+function refuseResume(io: Io, logger: CommandLogger, refused: ResumeRefusal): number {
+  logger.info('cli.resume', 'resume refused', { code: refused.code });
+  io.stderr.write(refusalText(refused));
+  return EXIT_FAILURE;
+}
+
+async function run(given: Parsed, projectDir: string, io: Io, logger: CommandLogger): Promise<number> {
+  let parsed = given;
+  let recorded: ResumeSource['inputValues'] = {};
+  if (given.resume !== undefined) {
+    const opened = await openResume(given.resume, projectDir, io.cwd);
+    if ('refusal' in opened) {
+      return refuseResume(io, logger, opened.refusal);
+    }
+    parsed = { ...given, file: opened.file };
+    recorded = opened.source.inputValues;
+  }
   const plugins = await loadPlugins(parsed.plugins, io.cwd);
   // The limit of steps that run at once: flag, variable, file, default (specs/parallel-steps, AC-01).
   const configured = await readProjectConfig(projectDir);
@@ -1671,9 +1796,9 @@ async function run(parsed: Parsed, projectDir: string, io: Io, logger: CommandLo
     io.stderr.write(`${warning}\n`);
   }
   // Every input is resolved before a task, a worktree, a trace or a ledger entry exists (specs/workflow-inputs, AC-15).
-  const gathered = await inputsForRun(parsed, io, projectDir);
+  const gathered = await inputsForRun(parsed, io, projectDir, recorded);
   if (typeof gathered === 'number') {
-    return gathered;
+    return parsed.resume?.check === true ? EXIT_FAILURE : gathered;
   }
   const { engine, parser, events, runners } = await createEngine({
     ...(gathered.inputs === undefined ? {} : { inputs: gathered.inputs }),
@@ -1698,6 +1823,14 @@ async function run(parsed: Parsed, projectDir: string, io: Io, logger: CommandLo
       io.stderr.write(`Listener failed: ${redact(reason, io.env)}\n`);
     },
   });
+  let resume: ResumeStart | undefined;
+  if (parsed.resume !== undefined) {
+    const decision = await decide(parsed, parsed.resume, projectDir, parser, gathered.inputs);
+    if (!decision.resumable) {
+      return refuseResume(io, logger, decision.refusal);
+    }
+    resume = decision.start;
+  }
   const loaded = await loadWorkflow(
     parser,
     parsed,
@@ -1705,13 +1838,41 @@ async function run(parsed: Parsed, projectDir: string, io: Io, logger: CommandLo
     gathered.inputs === undefined ? undefined : { inputs: gathered.inputs },
   );
 
-  const gate = await permissionGate(parsed, loaded, runners, io);
+  // `resume --check` starts nothing, so it asks for no acknowledgement; it lists the steps that would need one.
+  const checking = parsed.resume?.check === true;
+  const gate = await permissionGate(
+    checking ? { ...parsed, allowFullAccess: 'run_option' } : parsed,
+    loaded,
+    runners,
+    io,
+  );
   if (typeof gate === 'number') {
     return gate;
   }
   const { workflow, findings, acknowledged } = gate;
 
   const screen = screenOf(io);
+  if (parsed.resume !== undefined && resume !== undefined) {
+    for (const line of planLines(resume.plan, parsed.resume.runId, workflow)) {
+      screen.line(`${printableText(line)}\n`);
+    }
+    for (const full of fullAccessSteps(workflow, runners)) {
+      screen.line(`  Step "${printableText(full.stepId)}" runs at the level "full".\n`);
+    }
+    if (parsed.resume.check) {
+      return EXIT_OK;
+    }
+    if (resume.plan.rerunNeedsAcknowledgement && !parsed.resume.yes) {
+      if (io.terminal === undefined) {
+        io.stderr.write('There is no terminal to ask at; pass --yes to run those commands again.\n');
+        return EXIT_USAGE;
+      }
+      if (!(await confirmRerun(io.terminal))) {
+        io.stderr.write('Not started: running the commands again was not confirmed.\n');
+        return EXIT_USAGE;
+      }
+    }
+  }
   const notice = parallelNotice(limit.limit);
   if (notice !== undefined) {
     screen.line(`${notice}\n`);
@@ -1746,14 +1907,28 @@ async function run(parsed: Parsed, projectDir: string, io: Io, logger: CommandLo
     screen.line(`${line}
 `);
   }
+  const source =
+    parsed.text === undefined
+      ? await runSource(parser, projectDir, resolve(io.cwd, parsed.file), parsed.sourcePath)
+      : undefined;
   const running = engine.run(workflow, {
     readiness,
+    ...(source === undefined ? {} : { source }),
+    ...(resume === undefined ? {} : { resume }),
     ...(acknowledged === undefined ? {} : { fullAccessAcknowledged: acknowledged }),
     ...(io.signal === undefined ? {} : { signal: io.signal }),
     ...(parsed.taskId === undefined ? {} : { taskId: parsed.taskId }),
     ...(streams ? { onStepOutput: (_step: string, text: string) => screen.write(text) } : {}),
   });
-  const result = await running;
+  let result: Awaited<typeof running>;
+  try {
+    result = await running;
+  } catch (error) {
+    if (error instanceof ResumeRefusedError) {
+      return refuseResume(io, logger, error.refusal);
+    }
+    throw error;
+  }
 
   screen.line(`Task ${result.taskId} finished: ${result.status} (trace ${result.traceId})\n`);
   if (result.failureReason !== undefined) {
@@ -1770,6 +1945,26 @@ async function run(parsed: Parsed, projectDir: string, io: Io, logger: CommandLo
     default:
       return EXIT_INTERRUPTED;
   }
+}
+
+/** Whether the run the command names can be resumed with the file as it is now. */
+async function decide(
+  parsed: Parsed,
+  request: ResumeRequest,
+  projectDir: string,
+  parser: WorkflowParser,
+  inputs: Extract<Gathered, { ok: true }>['inputs'],
+): Promise<ResumeDecision> {
+  const file = resolve(projectDir, parsed.file);
+  const bytes = await readFile(file).catch(() => undefined);
+  return await decideResume({
+    projectDir,
+    runId: request.runId,
+    workflowSource: bytes === undefined ? undefined : { bytes, relativePath: parsed.file },
+    inputs,
+    parser,
+    ...(request.from === undefined ? {} : { step: request.from }),
+  });
 }
 
 /** The options of `indaba quick` as the functions of `run` read them: the workflow is text, and the levels are in it. */

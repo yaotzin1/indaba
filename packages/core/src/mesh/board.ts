@@ -87,6 +87,8 @@ export interface BoardEntry {
   readonly round?: number;
   readonly text: string;
   readonly cut: boolean;
+  /** Set on a post carried over from the run a resume continued: that run's trace id. */
+  readonly carriedFrom?: string;
 }
 
 export interface BoardStartRecord {
@@ -297,6 +299,22 @@ export class RunBoard {
     return entry;
   }
 
+  /**
+   * Starts this board with the accepted posts of the run it continues (specs/resume-run, AC-11): each is posted again
+   * with a new `seq`, marked with the trace it came from, and settled as accepted.
+   */
+  carryOver(entries: readonly BoardEntry[], fromTraceId: string): void {
+    for (const source of entries) {
+      const entry: BoardEntry = {
+        ...source,
+        seq: this.nextSeq(),
+        carriedFrom: source.carriedFrom ?? fromTraceId,
+      };
+      this.record({ type: 'post', ...entry });
+      this.recordSettlement(entry.stepId, entry.attempt, entry.scope, 'accepted', undefined);
+    }
+  }
+
   /** Settles every pending entry of the step attempt and scope that was posted before this call. */
   settle(input: SettleInput): void {
     const scope = input.scope ?? 'step';
@@ -468,6 +486,7 @@ export class RunBoard {
           ...(record.round === undefined ? {} : { round: record.round }),
           text: record.text,
           cut: record.cut,
+          ...(record.carriedFrom === undefined ? {} : { carriedFrom: record.carriedFrom }),
         };
         this.posts.push(entry);
         this.states.set(entry.seq, 'pending');

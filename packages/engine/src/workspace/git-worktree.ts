@@ -111,6 +111,33 @@ export class GitWorktree implements RestorableWorkspace, ForkableWorkspace {
     return this.worktreePath;
   }
 
+  /** The commit the worktree is on. */
+  async baseCommit(): Promise<string> {
+    this.assertLive();
+    return (await this.git.run(['rev-parse', '--verify', 'HEAD'], this.worktreePath)).trim();
+  }
+
+  /** A tree object holding every file now in the worktree (ignored files and `.indaba` excluded). */
+  async snapshot(): Promise<string> {
+    this.assertLive();
+    await this.stageAll();
+    return (await this.git.run(['write-tree'], this.worktreePath)).trim();
+  }
+
+  /** The binary diff from one snapshot to another; empty when nothing changed. */
+  async changesBetween(from: string, to: string): Promise<string> {
+    this.assertLive();
+    if (!OBJECT_ID.test(from) || !OBJECT_ID.test(to)) {
+      throw new WorkspaceError('The snapshot is not one this workspace made.');
+    }
+    return await this.git.run(['diff', '--binary', from, to, '--'], this.worktreePath);
+  }
+
+  async applyPatch(patch: string): Promise<void> {
+    this.assertLive();
+    await this.git.run(['apply', '--binary', '--index', '-'], this.worktreePath, { stdin: patch });
+  }
+
   async diff(): Promise<string> {
     if (this.destroyed) {
       throw new WorkspaceError('The workspace has been destroyed.');

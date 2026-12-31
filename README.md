@@ -65,6 +65,7 @@ More, each in its own page:
 | :--- | :--- |
 | Notes that steps leave for each other on a run board | [docs/playbook.md](docs/playbook.md#reading-the-board) |
 | To see which features changed which files (`indaba graph`) | [docs/work-graph.md](docs/work-graph.md) |
+| To continue a failed run without running completed steps again (`indaba resume`) | [docs/cli.md](docs/cli.md#resume) |
 | To know what a short workflow file means (`indaba plan --explain`) | [docs/workflow-format.md](docs/workflow-format.md#what-a-short-file-means-indaba-plan---explain) |
 | A readiness report before a run | [docs/workflow-format.md](docs/workflow-format.md#what-a-run-needs-requires) |
 | A workflow that asks for inputs | [docs/workflow-format.md](docs/workflow-format.md#what-a-run-asks-of-the-person-inputs) |

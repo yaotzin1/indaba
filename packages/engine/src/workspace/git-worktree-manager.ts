@@ -5,6 +5,7 @@ import { Git } from './git.js';
 import { GitWorktree } from './git-worktree.js';
 import type { Workspace, WorkspaceManager } from './workspace.js';
 
+const OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 function isInside(root: string, candidate: string): boolean {
@@ -19,7 +20,15 @@ export class GitWorktreeManager implements WorkspaceManager {
     private readonly git: Git = new Git(),
   ) {}
 
-  async create(taskId: string, variant?: string): Promise<Workspace> {
+  /** A worktree at a given commit rather than `HEAD`, which is how a resumed run starts where the first one did. */
+  async createAt(taskId: string, commit: string): Promise<Workspace> {
+    if (!OBJECT_ID.test(commit)) {
+      throw new WorkspaceError('A commit is named by its full object id.');
+    }
+    return await this.create(taskId, undefined, commit);
+  }
+
+  async create(taskId: string, variant?: string, commit = 'HEAD'): Promise<Workspace> {
     const name = this.safeName(taskId) + (variant === undefined ? '' : `-${this.safeName(variant)}`);
     const root = resolve(this.projectDir, '.indaba', 'worktrees');
     const path = join(root, name);
@@ -36,7 +45,7 @@ export class GitWorktreeManager implements WorkspaceManager {
       throw new WorkspaceError(`Cannot create ${root}`);
     }
 
-    await this.git.run(['worktree', 'add', '--detach', path, 'HEAD'], this.projectDir);
+    await this.git.run(['worktree', 'add', '--detach', path, commit], this.projectDir);
     return new GitWorktree(this.projectDir, path, this.git);
   }
 

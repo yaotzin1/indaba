@@ -33,6 +33,7 @@ import {
   noopLogger,
   ownerOf,
   RunBoard,
+  resumeStepReason,
   roleOwnsPath,
   runsInProject,
   SpanStatus,
@@ -49,6 +50,10 @@ import { loadStepGuardBaselines, saveStepGuardBaselines } from '../guard/baselin
 import { inputsAttributes, inputsEvent } from '../inputs/section.js';
 import { SystemTimer } from '../observability/system.js';
 import { readinessAttributes } from '../readiness/attributes.js';
+import type { ResumeStart } from '../resume/assess.js';
+import { headerDigest, stepDigest } from '../resume/digest.js';
+import { RunRecording } from '../resume/recording.js';
+import { restoreWorkspace } from '../resume/start.js';
 import {
   describeStructure,
   EXPANSION_STRUCTURE_ATTRIBUTE,
@@ -138,6 +143,17 @@ export interface RunOptions {
   readonly fullAccessAcknowledged?: 'terminal' | 'run_option' | 'page';
   /** The readiness report computed before the start; its counts and the id and state of each item are recorded (specs/run-readiness, AC-17). */
   readonly readiness?: ReadinessReport;
+  /**
+   * The file the run was started from. Without it the run records nothing a resume needs (specs/resume-run, AC-01).
+   * `declared` is the file parsed with placeholders for its inputs, which is what the digests are taken from.
+   */
+  readonly source?: {
+    readonly path: string;
+    readonly sha256: string;
+    readonly declared: WorkflowDefinition;
+  };
+  /** Continues a failed or escalated run, as `decideResume` found it. */
+  readonly resume?: ResumeStart;
 }
 
 /**
@@ -255,6 +271,16 @@ export class WorkflowEngine {
     const limitSource: ParallelSource = wanted !== asked ? 'workflow' : this.maxParallelSource;
     const maxWaits = Math.min(this.maxWaits, workflow.maxWaits ?? this.maxWaits);
 
+    const { source, resume } = options;
+    const digests = new Map(
+      source === undefined
+        ? []
+        : source.declared.steps.map((step) => [step.id, stepDigest(step, source.declared)]),
+    );
+    // Before the trace: a resume that cannot rebuild its worktree is refused, and there is no run to show for it.
+    const restored =
+      resume === undefined ? undefined : await restoreWorkspace(this.workspaces, taskId, resume.from);
+
     const root = await this.tracer.startTrace(`indaba.task ${workflow.name}`, {
       'indaba.task.id': taskId,
       'indaba.workflow.name': workflow.name,
@@ -266,6 +292,14 @@ export class WorkflowEngine {
         : {}),
       ...(options.readiness !== undefined ? readinessAttributes(options.readiness) : {}),
       ...(this.inputs !== undefined ? inputsAttributes(this.inputs) : {}),
+      ...(source === undefined
+        ? {}
+        : {
+            'indaba.workflow.source': source.path,
+            'indaba.workflow.sha256': source.sha256,
+            'indaba.workflow.header_digest': headerDigest(source.declared),
+          }),
+      ...(resume === undefined ? {} : resumeAttributes(resume, digests)),
     });
     if (this.inputs !== undefined) {
       root.addEvent('inputs_resolved', inputsEvent(workflow.inputs ?? {}, this.inputs));
@@ -287,7 +321,21 @@ export class WorkflowEngine {
       },
     });
 
-    let workspace: Workspace | undefined;
+    let workspace: Workspace | undefined = restored;
+    let recording: RunRecording | undefined;
+    const record = async (created: Workspace): Promise<void> => {
+      if (source !== undefined) {
+        recording = await RunRecording.start({
+          workspace: created,
+          projectDir,
+          root,
+          logger: this.logger,
+          ...(resume === undefined
+            ? {}
+            : { carried: resume.from.landings, carriedFrom: resume.from.traceId }),
+        });
+      }
+    };
     /** steps whose working directory is the worktree */
     const isolated = new Set<string>();
     const retries = new Map<string, number>();
@@ -342,11 +390,13 @@ export class WorkflowEngine {
           };
 
     /** The run worktree, created by whichever step needs it first; steps starting together share the one creation. */
-    let creating: Promise<Workspace> | undefined;
+    let creating: Promise<Workspace> | undefined =
+      restored === undefined ? undefined : Promise.resolve(restored);
     const runWorkspace = (): Promise<Workspace> => {
       creating ??= this.workspaces.create(taskId).then(
-        (created) => {
+        async (created) => {
           workspace = created;
+          await record(created);
           return created;
         },
         (error: unknown) => {
@@ -533,9 +583,12 @@ export class WorkflowEngine {
             ownershipContext,
             baselines,
             guardBaselines,
+            digest: digests.get(step.id),
+            resume,
+            keep: async (span) => recording?.keep(step.id, span),
             land:
               forked !== undefined && forkedFrom !== undefined
-                ? async (stepSpanId) => {
+                ? async (stepSpan) => {
                     const landed = await this.land(
                       step,
                       workflow,
@@ -545,13 +598,16 @@ export class WorkflowEngine {
                       underWorkspaceLock,
                       remove,
                       resolver,
-                      () => this.exportPatch(workflow, forkedFrom, projectDir),
+                      async () => {
+                        await recording?.keep(step.id, stepSpan);
+                        await this.exportPatch(workflow, forkedFrom, projectDir);
+                      },
                       guardBaselines.get(step.id),
                       ownership,
                       continuation !== undefined,
                     );
                     if (landed !== undefined && 'deferred' in landed) {
-                      deferredOwnership = { ...landed.deferred, spanId: stepSpanId };
+                      deferredOwnership = { ...landed.deferred, spanId: stepSpan.spanId };
                       return { deferred: true };
                     }
                     return landed;
@@ -796,6 +852,17 @@ export class WorkflowEngine {
     };
 
     try {
+      if (resume !== undefined) {
+        if (restored !== undefined) {
+          await record(restored);
+        }
+        await this.restoreRun(resume, graph.workflow, states, isolated, board, root, taskId);
+        this.logger.info('engine.resume', 'resume started', {
+          runId: resume.from.traceId,
+          stepId: resume.plan.stoppingStep,
+          reused: resume.plan.reused.length,
+        });
+      }
       for (;;) {
         await finishExpanded();
         await expandReady();
@@ -1106,6 +1173,9 @@ export class WorkflowEngine {
       }
     }
 
+    // Before teardown, while nothing else writes: a completed run keeps no patches.
+    await recording?.end(status === WorkflowStatus.Completed && failure === undefined && !removeFailed);
+
     // Teardown is never cancelled: the abort signal is deliberately not passed down here.
     let teardown: { readonly error: unknown } | undefined;
     try {
@@ -1136,6 +1206,52 @@ export class WorkflowEngine {
       Object.fromEntries([...states].map(([id, s]) => [id, s.status()])),
       reason,
     );
+  }
+
+  /** The start of a resumed run: the reused steps as completed, the board as it was accepted (specs/resume-run). */
+  private async restoreRun(
+    resume: ResumeStart,
+    workflow: WorkflowDefinition,
+    states: ReadonlyMap<string, StepState>,
+    isolated: Set<string>,
+    board: RunBoard,
+    root: Span,
+    taskId: string,
+  ): Promise<void> {
+    const { from, plan } = resume;
+    root.addEvent('indaba.run.resumed', {
+      'indaba.run.resumed_from': from.traceId,
+      'indaba.run.resume.step': plan.stoppingStep,
+      'indaba.run.resume.reused': listed(plan.reused),
+      'indaba.run.resume.changed': listed(plan.changedSteps),
+      'indaba.run.resume.restored_landings': from.landings.length,
+      ...(plan.baseMovedBy === undefined ? {} : { 'indaba.run.resume.base_moved_by': plan.baseMovedBy }),
+      'indaba.run.resume.inputs_digest_matched': true,
+      'indaba.run.resume.rerun_acknowledged': plan.rerunNeedsAcknowledgement,
+    });
+    const records = from.board.filter((record) => record.type !== 'unknown');
+    const original = RunBoard.replay(records, {
+      traceId: from.traceId,
+      workflow: workflow.name,
+      clock: this.tracer,
+    });
+    board.carryOver(original.entries(), from.traceId);
+    const reason = resumeStepReason(from.traceId);
+    const byId = new Map(workflow.steps.map((step) => [step.id, step]));
+    for (const id of plan.reused) {
+      const step = byId.get(id);
+      const state = states.get(id);
+      if (step === undefined || state === undefined) {
+        continue;
+      }
+      if (!runsInProject(step, isolated)) {
+        isolated.add(id);
+      }
+      state.restore(StepStatus.Completed, 0, reason);
+      await this.events.dispatch(
+        new StepStatusChanged(taskId, id, StepStatus.Pending, StepStatus.Completed, reason),
+      );
+    }
   }
 
   private async closeTrace(root: Span, status: WorkflowStatus, reason: string | undefined): Promise<void> {
@@ -1173,9 +1289,14 @@ export class WorkflowEngine {
       readonly baselines: Map<string, ReadBaseline>;
       /** Pre-Attempt-1 baselines for baseline-capable guards, by step id. */
       readonly guardBaselines: Map<string, ReadonlyMap<number, GuardBaseline>>;
+      /** The digest of the step as the file declares it; absent when the run records nothing for a resume. */
+      readonly digest: string | undefined;
+      readonly resume: ResumeStart | undefined;
+      /** Keeps what the step added to the run worktree. A forked step's is kept by its landing. */
+      readonly keep: (span: Span) => Promise<void>;
       /** Lands the step's change while it is VALIDATING; an outcome it returns ends the step. Only forked steps have one. */
       readonly land:
-        | ((spanId: string) => Promise<StepOutcome | { readonly deferred: true } | undefined>)
+        | ((span: Span) => Promise<StepOutcome | { readonly deferred: true } | undefined>)
         | undefined;
     },
   ): Promise<StepOutcome> {
@@ -1183,6 +1304,7 @@ export class WorkflowEngine {
     const span = await this.tracer.startSpan(`step ${step.id}`, root, {
       'indaba.step.id': step.id,
       'indaba.step.attempt': state.attempts() + 1,
+      ...(options.digest === undefined ? {} : { 'indaba.step.definition_digest': options.digest }),
       ...(step.timeoutSeconds !== undefined ? { 'indaba.step.timeout_seconds': step.timeoutSeconds } : {}),
       ...(policy !== undefined
         ? { 'indaba.stall.after_seconds': policy.afterSeconds, 'indaba.stall.retries': policy.retries }
@@ -1243,6 +1365,16 @@ export class WorkflowEngine {
             stepGuardBaselines = persisted;
           } else {
             stepGuardBaselines = await this.executor.prepareGuards(step, workdir);
+            // A step that ran in the run being resumed is judged against the files as they were before its first attempt
+            // there, never against a tree its failed attempts changed (specs/resume-run, AC-14).
+            const from = options.resume?.from;
+            if (stepGuardBaselines.size > 0 && from?.ran.has(step.id) === true) {
+              const original = await loadStepGuardBaselines(this.projectDir, from.taskId, step.id);
+              if (original === undefined) {
+                throw new WorkspaceError('Persisted guard baseline file of the resumed run is missing.');
+              }
+              stepGuardBaselines = original;
+            }
             await saveStepGuardBaselines(this.projectDir, taskId, step.id, stepGuardBaselines);
           }
           options.guardBaselines.set(step.id, stepGuardBaselines);
@@ -1310,7 +1442,7 @@ export class WorkflowEngine {
     }
 
     if (outcome.ok && options.land !== undefined) {
-      const landed = await options.land(span.spanId);
+      const landed = await options.land(span);
       if (landed !== undefined && 'deferred' in landed) {
         // AC-07: touched owned paths; nothing landed yet, return to PENDING without counting against max_retries.
         await this.move(
@@ -1332,6 +1464,9 @@ export class WorkflowEngine {
     }
 
     if (outcome.ok) {
+      if (options.land === undefined && options.workspace !== undefined) {
+        await options.keep(span);
+      }
       await this.move(state, taskId, StepStatus.Completed);
       await this.tracer.endSpan(span, SpanStatus.Ok);
       return outcome;
@@ -1556,6 +1691,25 @@ export class WorkflowEngine {
       // The patch is a convenience copy; the worktree diff itself is not lost by this failure.
     }
   }
+}
+
+/** Step ids for an event: at most 50, then how many more. */
+function listed(ids: readonly string[]): string {
+  const shown = ids.slice(0, 50).join(',');
+  return ids.length > 50 ? `${shown},+${ids.length - 50} more` : shown;
+}
+
+function resumeAttributes(resume: ResumeStart, digests: ReadonlyMap<string, string>) {
+  const { from, plan } = resume;
+  return {
+    'indaba.run.resumed_from': from.traceId,
+    'indaba.run.resume.step': plan.stoppingStep,
+    'indaba.run.resume.reused_count': plan.reused.length,
+    'indaba.run.resume.depth': from.depth + 1,
+    'indaba.run.resume.changed_count': plan.changedSteps.length,
+    // A reused step has no span, so its digest is carried here for the next resume of the chain.
+    'indaba.run.resume.digests': plan.reused.map((id) => `${id}=${digests.get(id) ?? ''}`).join(','),
+  };
 }
 
 /** The attributes of one `indaba.step.stalled` event: numbers and a fixed word, never anything the agent printed (AC-19). */

@@ -1,27 +1,28 @@
 # Tasks: Resume a failed or escalated run
 
 Stage 4. Order: domain first, infrastructure second, console and documentation last. Each task names the criteria it
-satisfies; `[ ]` means not started, and nothing here is started.
+satisfies; `[x]` means done. A task left `[ ]` in R1 is implemented in part, and
+`review.md` Known gaps names the tests it still lacks.
 
 ## R1: the engine, the trace and the CLI
 
 **Core**
 
-- [ ] T-01. Add `ResumeRefusalCode`, `ResumeRefusal`, `ResumePlan`, `ResumeAssessment` and the constants to `@indaba/core`
+- [x] T-01. Add `ResumeRefusalCode`, `ResumeRefusal`, `ResumePlan`, `ResumeAssessment` and the constants to `@indaba/core`
       (api-surface.md). Tests: the architecture test still passes. (AC-04, AC-06)
-- [ ] T-02. Add `StepState.restore` with tests for every status and for a reason; confirm `specs/step-budgets` has not added it
+- [x] T-02. Add `StepState.restore` with tests for every status and for a reason; confirm `specs/step-budgets` has not added it
       first. (AC-16)
-- [ ] T-03. Add the pure `compareWorkflowDigests` (outcomes of data-model.md) with a table test: same, changed step that runs,
+- [x] T-03. Add the pure `compareWorkflowDigests` (outcomes of data-model.md) with a table test: same, changed step that runs,
       changed reused step, header change, removed reused step, added step. (AC-17)
 
 **Engine: recording**
 
-- [ ] T-04. Define the canonical step form and the header form, add `indaba.step.definition_digest`, `indaba.workflow.sha256`
+- [x] T-04. Define the canonical step form and the header form, add `indaba.step.definition_digest`, `indaba.workflow.sha256`
       and `indaba.workflow.header_digest`; a test pins that a role change changes the digests of the steps using it and that
       key order does not matter. (AC-01, AC-02)
-- [ ] T-05. Record `indaba.workflow.source` (and `--source-path`) and `indaba.workspace.base_commit`. A test creates a worktree
+- [x] T-05. Record `indaba.workflow.source` (and `--source-path`) and `indaba.workspace.base_commit`. A test creates a worktree
       and reads the commit back. (AC-01, AC-03)
-- [ ] T-06. Write `LandingRecorder`: atomic write, SHA-256, `landings.json`, the bounds, never throws into the run, removes the
+- [x] T-06. Write `LandingRecorder`: atomic write, SHA-256, `landings.json`, the bounds, never throws into the run, removes the
       folder when the run completes. Tests: a failing disk does not change the run's result; a landing over the bound sets
       `incomplete`; the folder is gone after a completed run and present after a failed one. (AC-03, AC-05)
 
@@ -33,12 +34,12 @@ satisfies; `[ ]` means not started, and nothing here is started.
 - [ ] T-08. `assessResume`: reads the records, checks each SHA-256, parses the workflow, compares, checks the base commit and
       the move. One test per refusal code in spec section 5, using a temporary git repository fixture. (AC-04, AC-06 to AC-08,
       AC-13, AC-17, AC-22)
-- [ ] T-09. A manager method that creates a worktree at a given commit, and the engine's resume start: restore states, apply
+- [x] T-09. A manager method that creates a worktree at a given commit, and the engine's resume start: restore states, apply
       landings in order, copy them (`carriedFrom`), emit `indaba.run.resumed` and the `step_status` records, then run.
       Tests: a three-step workflow whose third step fails, resumed, runs only step three; the second step's file is present;
       a damaged landing refuses and removes the new worktree; the original trace is byte-identical after. (AC-09, AC-10,
       AC-12, AC-16, AC-18, AC-20, AC-23, AC-24)
-- [ ] T-10. Check the shipped examples for the limits of data-model.md (a later step reading a `.indaba/` file, an expanded
+- [x] T-10. Check the shipped examples for the limits of data-model.md (a later step reading a `.indaba/` file, an expanded
       graph) and record what was found in `review.md` Known gaps. (AC-08)
 - [ ] T-11. Guards on resume: the resumed step loads the original's persisted baseline; a corrupt file fails closed; counters
       start at zero and the first prompt carries no feedback (a test on the built prompt). (AC-14, AC-15)
@@ -48,9 +49,9 @@ satisfies; `[ ]` means not started, and nothing here is started.
 
 **CLI**
 
-- [ ] T-14. `indaba resume` and `--from`, `--yes`, `--check`; the shared options table; the confirmation text; exit codes
+- [x] T-14. `indaba resume` and `--from`, `--yes`, `--check`; the shared options table; the confirmation text; exit codes
       (AC-27 to AC-29). `--source-path` on `run`. Tests: a table of exit codes, `--check` changes nothing on disk.
-- [ ] T-15. `docs/cli.md`, `docs/workflow-format.md` (what a run records), `docs/getting-started.md` or the page that explains
+- [x] T-15. `docs/cli.md`, `docs/workflow-format.md` (what a run records), `docs/getting-started.md` or the page that explains
       failed runs, `README.md`, `CHANGELOG.md`, `specs/DEPENDENCY_MAP.md`, and the documentation site build. (AC-34)
 - [ ] T-16. A test that a run which is never resumed has the same step statuses, events and exit code as before. (AC-34)
 

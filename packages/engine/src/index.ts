@@ -213,6 +213,19 @@ export {
   UnreadableWorkflow,
 } from './registry/files.js';
 export { REGISTRY_INDEX } from './registry/index-file.js';
+export {
+  type AssessResumeInput,
+  assessResume,
+  decideResume,
+  isInsideProject,
+  type ResumeDecision,
+  type ResumeSource,
+  type ResumeStart,
+  readResumeSource,
+} from './resume/assess.js';
+export { canonicalJson, headerDigest, sha256, stepDigest } from './resume/digest.js';
+export { type LandingIndex, LandingRecorder, parseLandingIndex, runFolder } from './resume/landings.js';
+export { ResumeRefusedError } from './resume/start.js';
 export * from './trace/index.js';
 export type { CachedHistory } from './work-graph/cache.js';
 export { cachedWorkHistory } from './work-graph/cache.js';

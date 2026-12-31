@@ -13,6 +13,8 @@ export const RUN_TUI_INSTALL =
   '--tui needs the dashboard (@indaba/tui), which could not be loaded. Nothing was started. "indaba run" works without it.\n';
 
 export interface RunTuiOptions {
+  /** The command of the child: `run` unless said. */
+  readonly command?: 'run' | 'resume';
   /** The variables the run starts with, and whose secrets are redacted from what is printed. Decided by the caller. */
   readonly environment: Readonly<Record<string, string | undefined>>;
   /** NO_COLOR was set. Decided by the caller; this module reads no environment. */
@@ -56,7 +58,10 @@ export async function runWithDashboard(
   const reader = new TraceReader(directory);
   const before = new Set((await reader.listRuns()).map((r) => r.runId));
 
-  const child = startRun(['run', ...args], { cwd: io.cwd, environment: options.environment });
+  const child = startRun([options.command ?? 'run', ...args], {
+    cwd: io.cwd,
+    environment: options.environment,
+  });
   let exitCode: number | undefined;
   void child.exited.then((code) => {
     exitCode = code;

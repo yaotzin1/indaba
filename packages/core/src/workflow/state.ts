@@ -47,6 +47,16 @@ export class StepState {
     return this.currentReason;
   }
 
+  /**
+   * Sets a state without the transition check, for the start of a resumed run, where a step begins as it ended in the run
+   * it continues (specs/resume-run, AC-16). Nothing else calls it.
+   */
+  restore(status: StepStatus, attempts: number, reason?: string): void {
+    this.currentStatus = status;
+    this.attemptCount = attempts;
+    this.currentReason = reason;
+  }
+
   transitionTo(to: StepStatus, reason?: string): void {
     if (!canTransition(this.currentStatus, to)) {
       throw new InvalidTransitionError(
