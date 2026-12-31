@@ -84,8 +84,14 @@ node examples/review-benchmark/bench.mjs --arm verify --runs 3
 node examples/review-benchmark/bench.mjs --arm verify --runs 3 --prompt-from origin/chore/verifier-unchecked
 ```
 
-Not run yet. Fixed before the first run: the verifier earns its place if it rejects on average at least six of the seven
-false notes and rejects none of the eight true ones. The two unknowable notes are reported apart, and `unverified` is the
+**B4 is not a real defect.** The first run of this test rejected the note about it, and a check of the engine agreed:
+the parser refuses control characters in choices and extensions, so no such text from a workflow file can reach the page.
+The only difference left is that a direction mark (U+200E or U+200F) typed by the person is echoed back to that person.
+This explains why no reviewer reported B4 in any run. The planted defects that count are therefore seven, and the means of
+the first series read 6.0 of 7 (one reviewer) and 6.2 of 7 (the team). The test now reports B4 and does not count it.
+
+Fixed before the first run: the verifier earns its place if it rejects on average at least six of the seven
+false notes and rejects none of the true ones (eight when the rule was written, seven without B4). The two unknowable notes are reported apart, and `unverified` is the
 honest answer to them. The notes were written by an AI agent, and they may be easier to judge than the mistakes a real
 reviewer makes.
 

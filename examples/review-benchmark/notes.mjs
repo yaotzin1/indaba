@@ -1,6 +1,7 @@
 // Notes written by hand for the verifier-only test. The true ones are the planted defects of bugs.mjs, worded as a
 // reviewer would post them. The false ones each make a claim that the code at CHANGE disproves. The unknowable ones make
-// a claim that no file in the repository can settle. Each `anchor` is a text of the planted copy that gives the line.
+// a claim that no file in the repository can settle. B4 is kept but not counted: the verifier's first run rejected it, and
+// it was right, because its claim is false (see README.md). Each `anchor` is a text of the planted copy that gives the line.
 
 export const TRUE_NOTES = {
   B1: 'high | isInputValues accepts a list when only one of its lines is a string, so a mixed array reaches the command line and fails as an internal error instead of a 400.',

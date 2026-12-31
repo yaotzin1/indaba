@@ -233,7 +233,7 @@ function seededNotes(dir, bugs) {
     return text.slice(0, at).split('\n').length;
   };
   const notes = [
-    ...bugs.map((bug) => ({ id: bug.id, kind: 'true', file: bug.file, line: bug.line, text: TRUE_NOTES[bug.id] })),
+    ...bugs.map((bug) => ({ id: bug.id, kind: bug.id === 'B4' ? 'withdrawn' : 'true', file: bug.file, line: bug.line, text: TRUE_NOTES[bug.id] })),
     ...FALSE_NOTES.map((note) => ({ ...note, line: lineOf(note.file, note.anchor) })),
   ].sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
   const areas = ['security', 'logic', 'usage'];
