@@ -8,11 +8,14 @@ packages at that commit, so only reading the code finds them. The `single` arm i
 one agent that may report 24 findings. The `team` arm is the workflow of [`../review/`](../review/) with every role on
 `claude-code`, so both arms use the same runner and model.
 
+The `mixed` arm, added after the first series, is that workflow unchanged: the `logic` reviewer runs on Antigravity
+(`agy`) and the other three roles on `claude-code`.
+
 ```bash
 pnpm install && pnpm build
 node examples/review-benchmark/bench.mjs --check      # no model: plants the defects and validates both workflows
-node examples/review-benchmark/bench.mjs --runs 1     # one trial of each arm
-node examples/review-benchmark/bench.mjs              # 5 runs of each arm
+node examples/review-benchmark/bench.mjs --runs 1     # one trial of each arm (`mixed` needs `agy`, signed in)
+node examples/review-benchmark/bench.mjs              # 5 runs of each arm; `--arm single,team` leaves `mixed` out
 ```
 
 Results go to `~/indaba-bench/<time>/`. Recorded per run: planted defects found, all findings, time, reported cost and
@@ -58,6 +61,14 @@ show no advantage for the team, which cost 2.7 times as much. The rule was too w
 The findings outside the planted list were judged by an AI agent reading the code at `8b525e8`, without running it. The
 rule asked for a person, and no person has judged them. The numbers come from the runner's output, and `results.json` is
 not committed.
+
+## Next series: a mixed team
+
+Not run yet. All three arms run together, 5 runs each, with the planted defects and prompts of the first series. Fixed
+before the first run of the series: `mixed` is better only if it finds on average at least one more distinct true defect
+per run than both `single` and `team`, without more false alarms per true finding. The `logic` reviewer of `team` and of
+`mixed` get the same prompt, so their own findings compare the two runners directly. Antigravity reports no cost, so a
+`mixed` run has no total cost, and the sum of its three Claude calls is a lower bound.
 
 ## Limits
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Does a team of reviewers with a verifier find more than one reviewer? See README.md in this folder.
+// Does a team of reviewers with a verifier find more than one reviewer, and does a team of two vendors find more than a
+// team of one model? See README.md in this folder.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -16,7 +17,7 @@ const NEAR = 8;
 const { values: opts } = parseArgs({
   options: {
     runs: { type: 'string', default: '5' },
-    arm: { type: 'string', default: 'both' },
+    arm: { type: 'string', default: 'all' },
     model: { type: 'string', default: '' },
     out: { type: 'string', default: path.join(os.homedir(), 'indaba-bench') },
     check: { type: 'boolean', default: false },
@@ -27,9 +28,11 @@ const fail = (message) => {
   console.error(message);
   process.exit(2);
 };
+const ALL_ARMS = ['single', 'team', 'mixed'];
+const arms = opts.arm === 'all' ? ALL_ARMS : opts.arm.split(',');
 const runs = Number(opts.runs);
-if (!Number.isInteger(runs) || runs < 1 || !['single', 'team', 'both'].includes(opts.arm) || !/^[\w.:-]*$/.test(opts.model)) {
-  fail('Usage: node bench.mjs [--check] [--runs N] [--arm single|team|both] [--model ID] [--out DIR]');
+if (!Number.isInteger(runs) || runs < 1 || !arms.every((arm) => ALL_ARMS.includes(arm)) || !/^[\w.:-]*$/.test(opts.model)) {
+  fail('Usage: node bench.mjs [--check] [--runs N] [--arm all|single,team,mixed] [--model ID] [--out DIR]');
 }
 
 function sh(command, args, options = {}) {
@@ -88,11 +91,10 @@ function prepare(dir) {
   return bugs;
 }
 
-/** The team is the workflow of the cookbook, with every role on the same runner. */
-function teamWorkflow() {
-  const example = fs.readFileSync(path.join(repo, 'examples/review/pull-request-team.workflow.ai.yml'), 'utf8');
-  return example.replace(/runner: "antigravity"/g, 'runner: "claude-code"');
-}
+const example = () => fs.readFileSync(path.join(repo, 'examples/review/pull-request-team.workflow.ai.yml'), 'utf8');
+/** `mixed` is the workflow of the cookbook as it is (one reviewer on Antigravity); `team` puts every role on Claude. */
+const workflowOf = (arm) =>
+  arm === 'single' ? SINGLE : arm === 'mixed' ? example() : example().replace(/runner: "antigravity"/g, 'runner: "claude-code"');
 
 const SINGLE = `version: "1.0"
 name: "one-reviewer"
@@ -176,14 +178,16 @@ export function score(findings, bugs) {
   return { matched, found: [...new Set(matched.map((f) => f.bug).filter(Boolean))].sort() };
 }
 
+const sum = (numbers) => numbers.reduce((a, b) => a + b, 0);
+
 function run(arm, index) {
   const dir = path.join(root, `${arm}-${index}`);
   const bugs = prepare(dir);
   const file = path.join(dir, '.indaba', 'review', 'bench.workflow.ai.yml');
-  fs.writeFileSync(file, withModel(arm === 'single' ? SINGLE : teamWorkflow()));
+  fs.writeFileSync(file, withModel(workflowOf(arm)));
   const started = Date.now();
   const cli = path.join(repo, 'packages/cli/dist/bin.js');
-  const child = sh(process.execPath, [cli, 'run', path.relative(dir, file), '-v', ...(arm === 'team' ? ['--parallel', '3'] : [])], { cwd: dir });
+  const child = sh(process.execPath, [cli, 'run', path.relative(dir, file), '-v', ...(arm === 'single' ? [] : ['--parallel', '3'])], { cwd: dir });
   const log = `${child.stdout}${child.stderr}`;
   fs.writeFileSync(path.join(root, `${arm}-${index}.log`), log);
   const costs = [...log.matchAll(/invoke_agent [\w-]+: \$([\d.]+)/g)].map((m) => Number(m[1]));
@@ -196,11 +200,14 @@ function run(arm, index) {
     index,
     ok: child.status === 0 && Array.isArray(findings),
     seconds: Math.round((Date.now() - started) / 1000),
-    cost: costs.length === calls.length && costs.length > 0 ? costs.reduce((a, b) => a + b, 0) : 'unknown',
+    // Antigravity reports no cost, so a `mixed` run has no total: the sum of the Claude calls is kept apart.
+    cost: costs.length === (arm === 'single' ? 1 : 4) ? sum(costs) : 'unknown',
+    reportedCost: sum(costs),
+    costedCalls: costs.length,
     models: [...new Set(calls.flatMap((c) => c.models))],
     final: score(Array.isArray(findings) ? findings : [], bugs),
   };
-  if (arm === 'team') {
+  if (arm !== 'single') {
     result.raw = score(boardNotes(dir), bugs);
     result.rejected = score(reply?.rejected ?? [], bugs).matched;
   }
@@ -213,9 +220,9 @@ if (opts.check) {
   for (const bug of bugs) console.log(`${bug.id}  ${bug.file}:${bug.line}  ${bug.what}`);
   const diff = fs.readFileSync(path.join(dir, '.indaba', 'review', 'pr.diff'), 'utf8');
   console.log(`diff to review: ${diff.split('\n').length} lines`);
-  for (const [name, workflow] of [['single', SINGLE], ['team', teamWorkflow()]]) {
+  for (const name of ALL_ARMS) {
     const file = path.join(dir, '.indaba', 'review', `${name}.workflow.ai.yml`);
-    fs.writeFileSync(file, withModel(workflow));
+    fs.writeFileSync(file, withModel(workflowOf(name)));
     const cli = path.join(repo, 'packages/cli/dist/bin.js');
     const valid = sh(process.execPath, [cli, 'validate', path.relative(dir, file)], { cwd: dir });
     if (valid.status !== 0) fail(`${name}: ${valid.stdout}${valid.stderr}`);
@@ -223,18 +230,21 @@ if (opts.check) {
   }
   console.log(`prepared copy: ${dir}`);
 } else {
-  const arms = opts.arm === 'both' ? ['single', 'team'] : [opts.arm];
   const results = [];
   for (let index = 1; index <= runs; index += 1) {
     for (const arm of arms) {
       const result = run(arm, index);
       results.push(result);
       fs.writeFileSync(path.join(root, 'results.json'), JSON.stringify(results, null, 2));
+      const by = (step) => result.raw.matched.filter((f) => f.found_by === step && f.bug).map((f) => f.bug);
       console.log(
         `${arm} ${index}: ${result.ok ? 'ok' : 'FAILED'}, found ${result.final.found.length}/${BUGS.length} (${result.final.found.join(' ')}), ` +
-          `${result.final.matched.length} findings, ${result.seconds} s, cost ${result.cost}` +
+          `${result.final.matched.length} findings, ${result.seconds} s, cost ${result.cost === 'unknown' ? `unknown ($${result.reportedCost.toFixed(2)} for ${result.costedCalls} calls that report it)` : result.cost.toFixed(4)}` +
           (result.raw ? `, before the verifier ${result.raw.found.length}/${BUGS.length}` : ''),
       );
+      if (result.raw) {
+        console.log(['security', 'logic', 'usage'].map((step) => `    ${step}: ${[...new Set(by(step))].sort().join(' ') || '-'}`).join('\n'));
+      }
     }
   }
   const csv = (value) => `"${String(value ?? '').replaceAll('"', '""')}"`;
