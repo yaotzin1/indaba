@@ -138,3 +138,79 @@ describe('ACP tool calls (AC-05 to AC-07)', () => {
     expect(result.toolCalls).toMatchObject({ complete: false, calls: [{ outcome: 'unknown' }] });
   });
 });
+
+describe('what the review of the diff found', () => {
+  it.each([
+    ['max_tokens', { truncated: true }],
+    ['refusal', { partial: true }],
+  ])('marks a turn that stopped with %s', async (stopReason, mark) => {
+    const { result } = await run(() => ({
+      prompt: (_m, wire, reply) => {
+        wire.update({ sessionUpdate: 'tool_call', toolCallId: '1', kind: 'read', status: 'completed' });
+        reply({ stopReason });
+      },
+    }));
+    expect(result).toMatchObject(mark);
+    expect(result.toolCalls?.complete).toBe(false);
+  });
+
+  it('keeps a second range, a path from the raw input, an asked-only refusal and an id like ours', async () => {
+    const { result, dir } = await run(
+      (folder) => ({
+        prompt: async (_m, wire, reply) => {
+          const path = join(folder, 'a.txt');
+          wire.update({
+            sessionUpdate: 'tool_call',
+            toolCallId: 'served:0',
+            kind: 'execute',
+            rawInput: { command: 'ls', limit: 3 },
+            status: 'completed',
+          });
+          wire.update({ sessionUpdate: 'tool_call_update', toolCallId: 'served:0', rawInput: { limit: 9 } });
+          wire.update({
+            sessionUpdate: 'tool_call',
+            toolCallId: '1',
+            kind: 'read',
+            rawInput: { path },
+            locations: [],
+            status: 'completed',
+          });
+          await wire.ask('fs/read_text_file', { sessionId: 's1', path });
+          await wire.ask('fs/read_text_file', { sessionId: 's1', path, line: 2 });
+          await wire
+            .ask('fs/read_text_file', { sessionId: 's1', path: join(folder, '..', 'x') })
+            .catch(() => undefined);
+          await wire.ask('session/request_permission', {
+            toolCall: { toolCallId: '7', kind: 'execute', rawInput: { command: 'rm x' } },
+            options: [{ optionId: 'no', kind: 'reject_once', name: 'No' }],
+          });
+          reply({ stopReason: 'end_turn' });
+        },
+      }),
+      SCOPE,
+    );
+    expect(result.toolCalls?.calls.map((c) => [c.tool, c.outcome, c.requestedRange?.start])).toEqual([
+      ['execute', 'ok', undefined],
+      ['read', 'ok', undefined],
+      ['execute', 'refused', undefined],
+      ['fs/read_text_file', 'ok', 2],
+      ['fs/read_text_file', 'refused', undefined],
+    ]);
+    expect(result.toolCalls?.calls[1]?.paths).toEqual([join(dir, 'a.txt')]);
+  });
+
+  it('counts the served reads it cannot hold', async () => {
+    const { result } = await run(
+      (folder) => ({
+        prompt: async (_m, wire, reply) => {
+          for (let i = 0; i < 1002; i += 1) {
+            await wire.ask('fs/read_text_file', { sessionId: 's1', path: join(folder, 'a.txt') });
+          }
+          reply({ stopReason: 'end_turn' });
+        },
+      }),
+      SCOPE,
+    );
+    expect(result.toolCalls).toMatchObject({ complete: false, omitted: 2 });
+  });
+});

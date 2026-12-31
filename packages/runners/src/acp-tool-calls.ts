@@ -14,8 +14,11 @@ interface Served {
   readonly path: string;
   readonly line: unknown;
   readonly limit: unknown;
-  readonly failed: boolean;
+  readonly outcome: 'ok' | 'error' | 'refused';
 }
+
+/** The most served reads held for matching; the ones after are only counted. */
+const MAX_SERVED = 1000;
 
 function record(value: unknown): Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -43,45 +46,65 @@ export class AcpToolCalls {
     if (id === undefined) {
       return;
     }
+    // The agent's ids and the served reads are kept apart, so that no id of an agent can name one of ours.
+    const key = `call:${id}`;
     const given = named(update.kind);
-    const known = this.calls.has(id);
-    const kind = given !== undefined && Object.hasOwn(KINDS, given) ? KINDS[given] : undefined;
-    if (!known && (kind === undefined || given === undefined)) {
+    const offered = given !== undefined && Object.hasOwn(KINDS, given) ? KINDS[given] : undefined;
+    // An update may leave the kind out: the open call says what it is.
+    const kind = offered ?? this.calls.kindOf(key);
+    if (kind === undefined) {
       return;
     }
     const input = record(update.rawInput);
     const locations = Array.isArray(update.locations) ? (update.locations as unknown[]).map(record) : [];
-    const paths = locations.flatMap((location) => named(location.path) ?? []);
-    const range = lineRange(locations[0]?.line ?? input.line, { count: input.limit });
+    const located = locations.flatMap((location) => named(location.path) ?? []);
+    const fallback = named(input.path) ?? named(input.file_path);
+    const paths = located.length > 0 ? located : fallback === undefined || kind === 'shell' ? [] : [fallback];
+    const range =
+      kind === 'read'
+        ? lineRange(positive(locations[0]?.line) ?? input.line, { count: input.limit })
+        : undefined;
     const pattern = named(input.pattern) ?? named(input.query);
     const command = named(input.command);
-    const opened = known || given === undefined || kind === undefined ? {} : { tool: given, kind };
-    this.calls.add(id, {
-      ...opened,
+    this.calls.add(key, {
+      ...(offered === undefined || given === undefined ? {} : { tool: given, kind: offered }),
       ...(paths.length > 0 ? { paths } : {}),
-      ...(range !== undefined && kind !== 'shell' ? { requestedRange: range } : {}),
+      ...(range !== undefined ? { requestedRange: range } : {}),
       ...(pattern !== undefined ? { pattern } : {}),
       ...(command !== undefined ? { command } : {}),
     });
     const status = update.status;
-    if (status === 'completed' || status === 'failed') {
-      this.calls.settle(id, status === 'completed' ? 'ok' : this.refused.has(id) ? 'refused' : 'error');
+    if (status === 'completed') {
+      this.calls.settle(key, 'ok');
+    } else if (status === 'failed') {
+      this.calls.settle(key, this.refused.has(key) ? 'refused' : 'error');
     }
   }
 
-  /** Indaba refused the permission the agent asked for this call. */
-  reject(toolCallId: unknown): void {
-    const id = named(toolCallId);
-    if (id !== undefined && this.refused.size < 10_000) {
-      this.refused.add(id);
+  /** Indaba refused the permission the agent asked for this call, which is recorded even if nothing else names it. */
+  reject(tool: Readonly<Record<string, unknown>>): void {
+    const id = named(tool.toolCallId);
+    if (id === undefined) {
+      return;
     }
+    const { status: _status, ...asked } = tool;
+    this.update(asked);
+    if (this.refused.size < 10_000) {
+      this.refused.add(`call:${id}`);
+    }
+    this.calls.settle(`call:${id}`, 'refused');
   }
 
-  read(params: unknown, failed: boolean): void {
+  read(params: unknown, outcome: Served['outcome']): void {
     const request = record(params);
     const path = named(request.path);
-    if (path !== undefined && this.served.length < 1000) {
-      this.served.push({ path, line: request.line, limit: request.limit, failed });
+    if (path === undefined) {
+      return;
+    }
+    if (this.served.length < MAX_SERVED) {
+      this.served.push({ path, line: request.line, limit: request.limit, outcome });
+    } else {
+      this.calls.lose(1);
     }
   }
 
@@ -91,23 +114,30 @@ export class AcpToolCalls {
       return undefined;
     }
     const same = (path: string): string => resolve(isAbsolute(path) ? path : resolve(this.workdir, path));
-    const announced = new Set(
-      this.calls
-        .records()
-        .filter((call) => call.kind === 'read')
-        .flatMap((call) => call.paths?.map(same) ?? []),
-    );
+    // Each announced read stands for one served read of the same path and, where both say one, the same first line.
+    const announced = this.calls
+      .records()
+      .filter((call) => call.kind === 'read')
+      .map((call) => ({ paths: (call.paths ?? []).map(same), start: call.requestedRange?.start }));
     this.served.splice(0).forEach((served, index) => {
-      if (!announced.has(same(served.path))) {
-        const range = lineRange(positive(served.line), { count: served.limit });
-        this.calls.put(`served:${index}`, {
-          tool: 'fs/read_text_file',
-          kind: 'read',
-          paths: [served.path],
-          ...(range === undefined ? {} : { requestedRange: range }),
-          outcome: served.failed ? 'error' : 'ok',
-        });
+      const range = lineRange(positive(served.line), { count: served.limit });
+      const path = same(served.path);
+      const match = announced.findIndex(
+        (call) =>
+          call.paths.includes(path) &&
+          (call.start === undefined ? range === undefined : call.start === (range?.start ?? 1)),
+      );
+      if (match >= 0) {
+        announced.splice(match, 1);
+        return;
       }
+      this.calls.put(`served:${index}`, {
+        tool: 'fs/read_text_file',
+        kind: 'read',
+        paths: [served.path],
+        ...(range === undefined ? {} : { requestedRange: range }),
+        outcome: served.outcome,
+      });
     });
     return this.calls.report(finished);
   }

@@ -1,4 +1,4 @@
-import { mkdir, realpath, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, realpath, writeFile } from 'node:fs/promises';
 import { join, posix } from 'node:path';
 import {
   type Logger,
@@ -74,9 +74,14 @@ function comparable(path: string): string {
  */
 function inside(path: string, bases: readonly string[]): string | undefined {
   const given = comparable(path);
+  // A home folder, a URI and a drive without a root are not places in the working directory.
+  if (/^(~(\/|$)|[a-z][a-z0-9+.-]+:|[a-z]:(?!\/))/i.test(given) && !/^[a-z]:\//.test(given)) {
+    return undefined;
+  }
   const absolute = given.startsWith('/') || /^[a-z]:\//.test(given);
   for (const base of bases) {
-    const root = comparable(base).replace(/\/+$/, '');
+    // Both sides are normalised, so that a UNC root compares equal to what is under it.
+    const root = posix.normalize(comparable(base)).replace(/\/+$/, '');
     const full = posix.normalize(absolute ? given : `${root}/${given}`).replace(/(.)\/+$/, '$1');
     if (full === root) {
       return '.';
@@ -120,7 +125,8 @@ export class CallRecordWriter implements CallRecorder {
     if (!isRunId(traceId) || !isRunId(spanId)) {
       return attributes;
     }
-    const report = result.toolCalls;
+    // A plugin's runner can hand over anything: a report without a list of calls says nothing.
+    const report = Array.isArray(result.toolCalls?.calls) ? result.toolCalls : undefined;
     const count = report === undefined ? 0 : report.calls.length + (report.omitted ?? 0);
     if (report === undefined) {
       attributes['indaba.tools.report'] = 'unknown';
@@ -181,7 +187,7 @@ export class CallRecordWriter implements CallRecorder {
   private async prepare(input: CallRecordInput, count: number): Promise<Prepared> {
     const { result, workdir } = input;
     const reply = result.outputUnreadable === true ? undefined : this.reply(result.output);
-    if (result.toolCalls === undefined || count === 0) {
+    if (!Array.isArray(result.toolCalls?.calls) || count === 0) {
       return reply === undefined ? {} : { reply };
     }
     const real = await realpath(workdir).catch(() => workdir);
@@ -240,12 +246,15 @@ export class CallRecordWriter implements CallRecorder {
     let paths: string[] | undefined;
     if (call.paths !== undefined) {
       cut ||= call.paths.length > MAX_PATHS;
-      paths = call.paths.slice(0, MAX_PATHS).map((path) => {
-        const cleaned = this.clean(path);
-        const relative = inside(cleaned, bases);
+      // Compared before redaction, which could otherwise change a part of the working directory's own path; only the
+      // redacted form is kept. Every path counts for `outside`, also one past the most that are held.
+      const kept = call.paths.map((path) => {
+        const plain = sanitize(path);
+        const relative = inside(plain, bases);
         outside ||= relative === undefined;
-        return bounded(relative ?? cleaned);
+        return this.redact(relative ?? plain);
       });
+      paths = kept.slice(0, MAX_PATHS).map(bounded);
     }
     const record = {
       type: 'call',
@@ -275,7 +284,12 @@ export class CallRecordWriter implements CallRecorder {
     }
     this.used.set(traceId, used + data.length);
     try {
-      await mkdir(join(this.directory, `${traceId}${CALLS_SUFFIX}`), { recursive: true });
+      const folder = join(this.directory, `${traceId}${CALLS_SUFFIX}`);
+      await mkdir(folder, { recursive: true });
+      // A link put in the folder's place would take the files elsewhere.
+      if (!(await lstat(folder)).isDirectory()) {
+        throw new Error('not a directory');
+      }
       await writeFile(join(this.directory, file), data, { flag: 'wx' });
       return undefined;
     } catch (error) {

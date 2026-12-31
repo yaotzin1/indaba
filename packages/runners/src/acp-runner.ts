@@ -396,15 +396,18 @@ export class AcpRunner implements Runner, McpCapable, PermissionCapable, ToolFre
             );
           case 'fs/read_text_file': {
             if (files === undefined) {
+              calls.read(params, 'refused');
               throw new AcpRpcError(METHOD_NOT_FOUND, 'File access was not offered.');
             }
-            let failed = true;
             try {
               const read = await files.read(params);
-              failed = false;
+              calls.read(params, 'ok');
               return read;
-            } finally {
-              calls.read(params, failed);
+            } catch (error) {
+              // A read the step's scope or the working directory does not allow is a refusal, not a failure to read.
+              const refused = error instanceof Error && /outside|not available/.test(error.message);
+              calls.read(params, refused ? 'refused' : 'error');
+              throw error;
             }
           }
           case 'fs/write_text_file':
@@ -433,10 +436,11 @@ export class AcpRunner implements Runner, McpCapable, PermissionCapable, ToolFre
     }
     signal?.addEventListener('abort', onAbort, { once: true });
 
-    /** True once the agent ended its turn: before that, what was seen is not the whole. */
-    let answered = false;
     const finish = (exitCode: number, errorOutput = ''): RunResult => {
-      const toolCalls = calls.report(answered);
+      // Only a turn the agent ended itself is whole; one cut at the token limit says so as a provider's cut does.
+      const whole = stopReason === 'end_turn';
+      const truncated = stopReason === 'max_tokens';
+      const toolCalls = calls.report(whole);
       return new RunResult({
         exitCode,
         output,
@@ -444,7 +448,8 @@ export class AcpRunner implements Runner, McpCapable, PermissionCapable, ToolFre
         durationMs: performance.now() - started,
         ...(costUsd !== undefined ? { reportedCostUsd: costUsd } : {}),
         ...(toolCalls !== undefined ? { toolCalls } : {}),
-        ...(promptSent && !answered ? { partial: true as const } : {}),
+        ...(truncated ? { truncated: true as const } : {}),
+        ...(promptSent && !whole && !truncated ? { partial: true as const } : {}),
       });
     };
 
@@ -522,7 +527,6 @@ export class AcpRunner implements Runner, McpCapable, PermissionCapable, ToolFre
         return finish(1, `The agent failed: ${detail}${tailOf(session, redact)}`);
       }
 
-      answered = true;
       stopReason = isRecord(first.response) ? str(first.response.stopReason) : undefined;
       emit('indaba.acp.completion', { 'acp.stop_reason': stopReason ?? 'missing' });
       switch (stopReason) {
@@ -616,7 +620,7 @@ export class AcpRunner implements Runner, McpCapable, PermissionCapable, ToolFre
       'acp.permission.decision': decision === 'allowed' && optionId !== undefined ? 'allowed' : 'rejected',
     });
     if (decision !== 'allowed' || optionId === undefined) {
-      calls.reject(tool.toolCallId);
+      calls.reject(tool);
     }
     // An option of the right kind that the agent did not offer is answered as cancelled: never as a guess.
     if (optionId === undefined) {

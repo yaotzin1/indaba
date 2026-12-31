@@ -306,8 +306,9 @@ shows it. `--plugin <spec>` (repeatable) loads plugins first.
 
 ## Records of agent calls
 
-The event stream cuts an output record at 4096 characters, so every agent call also leaves two files, named after its
-span. The span's `indaba.reply.file` and `indaba.tools.file` attributes name them, relative to `.indaba/traces`.
+The event stream cuts an output record at 4096 characters, so every agent call also leaves up to two files, named after
+its span: no tool file when the runner reports no calls or none was recorded, and neither file when the runner throws, the
+reply cannot be read or the limit of the run is reached. The span's `indaba.reply.file` and `indaba.tools.file` attributes name them, relative to `.indaba/traces`.
 
 - `<spanId>.reply.txt` is the call's whole output. For `claude-code` and `antigravity` this is the final answer without
   the text between tool calls. For terminal runners it is the whole cleaned transcript.

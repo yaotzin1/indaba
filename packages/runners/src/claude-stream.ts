@@ -1,5 +1,5 @@
 import { TokenUsage, type ToolCallReport } from '@indaba/core';
-import { lineRange, named, type PendingCall, ToolCallCollector } from './tool-calls.js';
+import { lineRange, named, type PendingCall, positive, ToolCallCollector } from './tool-calls.js';
 
 /**
  * What Claude Code printed with `--output-format stream-json --verbose`, reduced to what a runner reports.
@@ -156,13 +156,18 @@ function openCalls(event: Fields, calls: ToolCallCollector): void {
 function settleCalls(event: Fields, calls: ToolCallCollector): void {
   const detail = field(event, 'tool_use_result');
   const file = isFields(detail) ? field(detail, 'file') : undefined;
-  const returned = isFields(file)
-    ? lineRange(field(file, 'startLine'), { count: field(file, 'numLines') })
-    : undefined;
+  const lines = isFields(file) ? positive(field(file, 'numLines')) : undefined;
+  const returned =
+    isFields(file) && lines !== undefined ? lineRange(field(file, 'startLine'), { count: lines }) : undefined;
   for (const block of blocksOf(event)) {
     const id = named(field(block, 'tool_use_id'));
     if (field(block, 'type') === 'tool_result' && id !== undefined) {
-      calls.settle(id, field(block, 'is_error') === true ? 'error' : 'ok', returned);
+      const failed = field(block, 'is_error') === true;
+      calls.settle(
+        id,
+        failed ? 'error' : 'ok',
+        !failed && calls.kindOf(id) === 'read' ? returned : undefined,
+      );
     }
   }
 }

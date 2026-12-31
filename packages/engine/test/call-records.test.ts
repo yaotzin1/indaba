@@ -1,4 +1,4 @@
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { type Logger, noopLogger, RunResult, type RunResultInit, type ToolCallRecord } from '@indaba/core';
 import { describe, expect, it } from 'vitest';
@@ -190,5 +190,54 @@ describe('limits and failures (AC-03, AC-10)', () => {
     expect(attributes['indaba.tools.file']).toBeDefined();
     expect(await read(`${SPAN}.reply.txt`)).toBe('mine');
     expect(warnings).toEqual(['a call record could not be written']);
+  });
+});
+
+describe('what the review of the diff found', () => {
+  it('marks every path that leaves the working directory, also past the most that are held', async () => {
+    const { record, read, workdir } = await setup();
+    const inside = Array.from({ length: 20 }, (_, i) => `f${i}`);
+    await record({
+      toolCalls: report([
+        call({ paths: ['~/.ssh/id'] }),
+        call({ paths: ['file:///etc/x'] }),
+        call({ paths: ['C:x.txt'] }),
+        call({ paths: [...inside, `${workdir}/../late`] }),
+      ]),
+    });
+    const lines = (await read(`${SPAN}.tools.jsonl`))
+      .trim()
+      .split('\n')
+      .map((l) => JSON.parse(l));
+    expect(lines.map((l) => l.outside)).toEqual([true, true, true, true]);
+  });
+
+  it('compares paths before redaction, and keeps only the redacted form', async () => {
+    const { directory } = await setup();
+    const writer = new CallRecordWriter({ directory, redact: (t) => t.replaceAll('work', '***') });
+    const result = new RunResult({
+      exitCode: 0,
+      output: '',
+      toolCalls: report([call({ paths: ['//server/share/work/a-work.ts'] })]),
+    });
+    await writer.record({ traceId: TRACE, spanId: SPAN, workdir: '//server/share/work', result });
+    const line = JSON.parse(await readFile(join(directory, `${TRACE}.calls`, `${SPAN}.tools.jsonl`), 'utf8'));
+    expect(line).toMatchObject({ paths: ['a-***.ts'] });
+    expect(line.outside).toBeUndefined();
+  });
+
+  it('takes a report with no list of calls as no report, and never rejects', async () => {
+    const { record } = await setup();
+    const attributes = await record({ toolCalls: { complete: true } as never });
+    expect(attributes['indaba.tools.report']).toBe('unknown');
+  });
+
+  it('writes nothing through a link in place of the folder', async () => {
+    const { record, directory } = await setup();
+    const elsewhere = await makeTempDir();
+    await symlink(elsewhere, join(directory, `${TRACE}.calls`), 'junction');
+    const attributes = await record({ output: 'x' });
+    expect(attributes['indaba.reply.omitted']).toBe('failed');
+    expect(await readdir(elsewhere)).toEqual([]);
   });
 });

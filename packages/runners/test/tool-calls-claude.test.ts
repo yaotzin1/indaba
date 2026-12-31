@@ -104,3 +104,22 @@ describe('the Claude runner passes them on', () => {
     expect((await run('answer', { reportUsage: false })).toolCalls).toBeUndefined();
   });
 });
+
+describe('what the review of the diff found', () => {
+  it('gives a returned range only to a read that returned lines', () => {
+    const none = parse(
+      use('1', 'Read', { file_path: 'a' }),
+      done('1', {}, { file: { startLine: 200, numLines: 0 } }),
+      use('2', 'Bash', { command: 'x' }),
+      done('2', {}, { file: { startLine: 1, numLines: 4 } }),
+      final(),
+    );
+    expect(none.toolCalls?.calls.map((c) => c.returnedRange)).toEqual([undefined, undefined]);
+  });
+
+  it('is not complete when a call past the cap never ended', () => {
+    const lines = Array.from({ length: MAX_TOOL_CALLS }, (_, i) => [use(`${i}`, 'Read', {}), done(`${i}`)]);
+    const report = parse(...lines.flat(), use('last', 'Read', {}), final()).toolCalls;
+    expect(report).toMatchObject({ complete: false, omitted: 1 });
+  });
+});

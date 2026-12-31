@@ -33,7 +33,45 @@ export default {
 };
 `);
 
+const LEAKING = pluginSource(`
+export default {
+  name: 'leaking-plugin',
+  register(host) {
+    host.registerRunner({
+      name: 'canned',
+      async run() {
+        const value = process.env.MY_API_TOKEN;
+        const toolCalls = { complete: true, calls: [{ tool: 'Bash', kind: 'shell', command: 'echo ' + value, outcome: 'ok' }] };
+        return new RunResult({ exitCode: 0, output: 'the token is ' + value, toolCalls });
+      },
+    });
+  },
+};
+`);
+
 describe('run records each agent call', () => {
+  it('redacts a credential in both files', async () => {
+    const dir = await makeGitRepo();
+    await writeFileIn(dir, 'flow.workflow.ai.yml', WORKFLOW);
+    await writeFileIn(dir, 'plugin.mjs', LEAKING);
+    const secret = ['e2e', 'value', '5f4d3c2b'].join('-');
+
+    const run = await runCli(['run', 'flow.workflow.ai.yml', '--plugin', './plugin.mjs'], dir, {
+      MY_API_TOKEN: secret,
+    });
+    expect(run.code).toBe(0);
+
+    const traces = join(dir, '.indaba', 'traces');
+    const folder = (await readdir(traces)).find((name) => name.endsWith('.calls')) ?? '';
+    const files = await readdir(join(traces, folder));
+    expect(files).toHaveLength(2);
+    for (const file of files) {
+      const text = await readFile(join(traces, folder, file), 'utf8');
+      expect(text).not.toContain(secret);
+      expect(text).toContain('[REDACTED]');
+    }
+  });
+
   it('writes the whole reply and the tool records and names them in the trace', async () => {
     const dir = await makeGitRepo();
     await writeFileIn(dir, 'flow.workflow.ai.yml', WORKFLOW);
