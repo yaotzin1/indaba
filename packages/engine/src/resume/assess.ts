@@ -1,5 +1,5 @@
-import { lstat, readFile, realpath } from 'node:fs/promises';
-import { isAbsolute, join, relative, sep } from 'node:path';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import {
   compareWorkflowDigests,
   DagBuilder,
@@ -13,15 +13,24 @@ import {
   type ResumeRefusalCode,
   StepStatus,
   type WorkflowDefinition,
+  WorkflowValidationError,
 } from '@indaba/core';
 import { WorkflowParser } from '../parser/parser.js';
 import { BoardReader } from '../trace/board-reader.js';
 import type { BoardFileRecord } from '../trace/board-records.js';
 import { isRunId, type RunRecord } from '../trace/records.js';
+import { sanitize } from '../trace/sanitize.js';
 import { summariseRun, TraceReader } from '../trace/trace-reader.js';
 import { Git } from '../workspace/git.js';
+import { fileKind, isInsideProject } from './confine.js';
 import { headerDigest, sha256, stepDigest } from './digest.js';
 import { type LandingIndex, parseLandingIndex, readLandingPatch, runFolder } from './landings.js';
+
+/** Where the persisted baseline of one guard is: in the folder of the task that took it, at the guard's position then. */
+export interface RecordedBaseline {
+  readonly taskId: string;
+  readonly index: number;
+}
 
 /** What the original run recorded, as read from disk. Nothing of it is ever written to. */
 export interface ResumeSource {
@@ -32,8 +41,11 @@ export interface ResumeSource {
   readonly workflowSha256: string;
   readonly headerDigest: string;
   readonly stepDigests: ReadonlyMap<string, string>;
-  /** For each step that saved guard baselines, the recorded `index:digest` list of the guards they belong to. */
-  readonly baselineGuards: ReadonlyMap<string, string>;
+  /**
+   * For each step that saved guard baselines, in this run or an earlier one of the chain, where the baseline of each guard
+   * is, by the digest of the guard.
+   */
+  readonly baselines: ReadonlyMap<string, ReadonlyMap<string, RecordedBaseline>>;
   readonly completed: readonly string[];
   readonly stopped: ReadonlySet<string>;
   readonly inputsDigest: string | undefined;
@@ -83,7 +95,7 @@ const MESSAGES: Readonly<Record<ResumeRefusalCode, string>> = {
   expanded_graph: 'The run added steps while it ran; such a run cannot be resumed yet.',
   resume_depth_exceeded: `This run has already been resumed ${MAX_RESUME_DEPTH} times in a row; start a new run.`,
   workflow_not_found: 'The workflow file of the run could not be read.',
-  workflow_invalid: 'The workflow file is not valid. Run "indaba validate" on it.',
+  workflow_invalid: 'The workflow file is not valid.',
   workflow_changed: 'The workflow changed in a part that a resume would reuse; start a new run.',
   inputs_changed: 'The inputs differ from those of the run.',
   inputs_required: 'The run took inputs, and they have to be given again.',
@@ -92,9 +104,37 @@ const MESSAGES: Readonly<Record<ResumeRefusalCode, string>> = {
   step_mismatch: 'The run stopped at another step.',
 };
 
+/** The refusals whose own words name the step, because the person has to look at it (spec section 5). */
+const NAMES_ITS_STEP: ReadonlySet<ResumeRefusalCode> = new Set([
+  'recorded_before_resume',
+  'landing_missing',
+  'landing_damaged',
+]);
+
 export function refusal(code: ResumeRefusalCode, stepId?: string, message?: string): ResumeRefusal {
-  const step = stepId === undefined || stepId === '' ? {} : { stepId };
-  return { code, message: message ?? MESSAGES[code], ...step };
+  const known = stepId !== undefined && stepId !== '';
+  const named = known && NAMES_ITS_STEP.has(code) ? ` Step: "${sanitize(stepId)}".` : '';
+  return { code, message: message ?? `${MESSAGES[code]}${named}`, ...(known ? { stepId } : {}) };
+}
+
+/** How many problems of a workflow a refusal lists, and how long each may be. */
+const MAX_PROBLEMS = 20;
+const MAX_PROBLEM_CHARS = 300;
+
+/**
+ * The problems `indaba validate` prints, one line each and without control characters. What follows the first line of a
+ * problem quotes the file, which a refusal never does.
+ */
+function invalidMessage(error: unknown): string | undefined {
+  if (!(error instanceof WorkflowValidationError)) {
+    return undefined;
+  }
+  const shown = error.problems.slice(0, MAX_PROBLEMS).map((problem) => {
+    const [first = ''] = problem.split(/[\r\n\u2028\u2029]/);
+    return ` - ${sanitize(first).slice(0, MAX_PROBLEM_CHARS)}`;
+  });
+  const more = error.problems.length - shown.length;
+  return [MESSAGES.workflow_invalid, ...shown, ...(more > 0 ? [` - and ${more} more`] : [])].join('\n');
 }
 
 const refuse = (code: ResumeRefusalCode, stepId?: string, message?: string) =>
@@ -102,36 +142,22 @@ const refuse = (code: ResumeRefusalCode, stepId?: string, message?: string) =>
 
 type Attributes = Readonly<Record<string, string | number | boolean | readonly unknown[]>>;
 
-/** True when the path stays inside the root once links are followed. */
-export async function isInsideProject(projectDir: string, path: string): Promise<boolean> {
-  if (isAbsolute(path) || path === '' || path.split(/[\\/]/).includes('..')) {
-    return false;
-  }
-  try {
-    const root = await realpath(projectDir);
-    const rel = relative(root, await realpath(join(root, path)));
-    return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
-  } catch {
-    // A file that is not there leaves nothing to follow; the written path was checked above.
-    return true;
-  }
-}
-
-async function realFile(path: string): Promise<boolean> {
-  try {
-    return (await lstat(path)).isFile();
-  } catch {
-    return false;
-  }
-}
-
 async function readLandings(
   projectDir: string,
   traceId: string,
 ): Promise<{ readonly index: LandingIndex; readonly patches: ResumeSource['landings'] } | ResumeRefusal> {
   const folder = runFolder(projectDir, traceId);
-  if (!(await isInsideProject(projectDir, `.indaba/runs/${traceId}`))) {
+  const within = `.indaba/runs/${traceId}`;
+  // The folders and every file in them are followed to where they really are before anything is read (AC-22).
+  if (
+    !(await isInsideProject(projectDir, within)) ||
+    !(await isInsideProject(projectDir, `${within}/landings`))
+  ) {
     return refusal('landing_damaged');
+  }
+  const indexKind = await fileKind(projectDir, `${within}/landings.json`);
+  if (indexKind !== 'file') {
+    return refusal(indexKind === 'absent' ? 'landing_missing' : 'landing_damaged');
   }
   let index: LandingIndex | undefined;
   try {
@@ -148,8 +174,9 @@ async function readLandings(
   const patches: { stepId: string; patch: string }[] = [];
   let total = 0;
   for (const landing of index.landings) {
-    if (!(await realFile(join(folder, landing.file)))) {
-      return refusal('landing_missing', landing.stepId);
+    const kind = await fileKind(projectDir, `${within}/${landing.file}`);
+    if (kind !== 'file') {
+      return refusal(kind === 'absent' ? 'landing_missing' : 'landing_damaged', landing.stepId);
     }
     const patch = await readLandingPatch(folder, landing);
     const content = Buffer.from(patch, 'latin1');
@@ -270,13 +297,29 @@ export async function readResumeSource(projectDir: string, runId: string): Promi
   const depth = attributes['indaba.run.resume.depth'];
 
   const stepDigests = new Map<string, string>();
-  const baselineGuards = new Map<string, string>();
+  const baselines = new Map<string, Map<string, RecordedBaseline>>();
+  const keepBaseline = (stepId: string, digest: string, at: RecordedBaseline): void => {
+    baselines.set(stepId, (baselines.get(stepId) ?? new Map<string, RecordedBaseline>()).set(digest, at));
+  };
+  // A step that never started here has no span, so what it had before is carried on the root span of a resumed run.
+  for (const entry of text('indaba.run.resume.baselines')?.split(',') ?? []) {
+    const [stepId, index, digest, from] = entry.split(/[=:]/);
+    if (stepId !== undefined && digest !== undefined && from !== undefined) {
+      keepBaseline(stepId, digest, { taskId: from, index: Number(index) });
+    }
+  }
   for (const span of spans.values()) {
     const id = span['indaba.step.id'];
     const digest = span['indaba.step.definition_digest'];
     const guards = span['indaba.step.baseline_guards'];
+    // What this run saved replaces what was carried for the same guard.
     if (typeof id === 'string' && typeof guards === 'string') {
-      baselineGuards.set(id, guards);
+      for (const entry of guards.split(',')) {
+        const [index, guard] = entry.split(':');
+        if (guard !== undefined) {
+          keepBaseline(id, guard, { taskId, index: Number(index) });
+        }
+      }
     }
     if (typeof id === 'string' && typeof digest === 'string') {
       stepDigests.set(id, digest);
@@ -333,7 +376,7 @@ export async function readResumeSource(projectDir: string, runId: string): Promi
       workflowSha256,
       headerDigest: header,
       stepDigests,
-      baselineGuards,
+      baselines,
       completed,
       stopped,
       inputsDigest: text('indaba.inputs.digest'),
@@ -370,8 +413,8 @@ export async function decideResume(input: AssessResumeInput): Promise<ResumeDeci
     workflow = (input.parser ?? new WorkflowParser()).parse(Buffer.from(file.bytes).toString('utf8'), {
       placeholders: true,
     });
-  } catch {
-    return no('workflow_invalid');
+  } catch (error) {
+    return no('workflow_invalid', undefined, invalidMessage(error));
   }
 
   const stoppingStep = workflow.steps.find((step) => source.stopped.has(step.id))?.id;

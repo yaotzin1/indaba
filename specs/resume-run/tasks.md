@@ -1,8 +1,8 @@
 # Tasks: Resume a failed or escalated run
 
 Stage 4. Order: domain first, infrastructure second, console and documentation last. Each task names the criteria it
-satisfies; `[x]` means done. A task left `[ ]` in R1 is implemented in part, and
-`review.md` Known gaps names the tests it still lacks.
+satisfies; `[x]` means done. A task of R2 or of a later slice left `[ ]` is not implemented;
+`review.md` Known gaps names what R1 still lacks.
 
 ## R1: the engine, the trace and the CLI
 
@@ -28,10 +28,10 @@ satisfies; `[x]` means done. A task left `[ ]` in R1 is implemented in part, and
 
 **Engine: restoring**
 
-- [ ] T-07. Replay the board: confirm `RunBoard.replay` accepts a carried-over marker or add the smallest change to
+- [x] T-07. Replay the board: confirm `RunBoard.replay` accepts a carried-over marker or add the smallest change to
       `run-blackboard`'s record that needs it; test that accepted posts are carried over, discarded ones are not, and the
       original file is byte-identical afterwards. (AC-11)
-- [ ] T-08. `assessResume`: reads the records, checks each SHA-256, parses the workflow, compares, checks the base commit and
+- [x] T-08. `assessResume`: reads the records, checks each SHA-256, parses the workflow, compares, checks the base commit and
       the move. One test per refusal code in spec section 5, using a temporary git repository fixture. (AC-04, AC-06 to AC-08,
       AC-13, AC-17, AC-22)
 - [x] T-09. A manager method that creates a worktree at a given commit, and the engine's resume start: restore states, apply
@@ -41,11 +41,11 @@ satisfies; `[x]` means done. A task left `[ ]` in R1 is implemented in part, and
       AC-12, AC-16, AC-18, AC-20, AC-23, AC-24)
 - [x] T-10. Check the shipped examples for the limits of data-model.md (a later step reading a `.indaba/` file, an expanded
       graph) and record what was found in `review.md` Known gaps. (AC-08)
-- [ ] T-11. Guards on resume: the resumed step loads the original's persisted baseline; a corrupt file fails closed; counters
+- [x] T-11. Guards on resume: the resumed step loads the original's persisted baseline; a corrupt file fails closed; counters
       start at zero and the first prompt carries no feedback (a test on the built prompt). (AC-14, AC-15)
-- [ ] T-12. Security tests: a record with `..` in a landing name or the recorded path is refused before any read; a planted
+- [x] T-12. Security tests: a record with `..` in a landing name or the recorded path is refused before any read; a planted
       secret in an input, an output and a landing never appears in the new attributes, events or log records. (AC-22, AC-26)
-- [ ] T-13. Depth bound: the sixth resume of a chain is refused. (AC-24)
+- [x] T-13. Depth bound: the sixth resume of a chain is refused. (AC-24)
 
 **CLI**
 
@@ -53,7 +53,7 @@ satisfies; `[x]` means done. A task left `[ ]` in R1 is implemented in part, and
       (AC-27 to AC-29). `--source-path` on `run`. Tests: a table of exit codes, `--check` changes nothing on disk.
 - [x] T-15. `docs/cli.md`, `docs/workflow-format.md` (what a run records), `docs/getting-started.md` or the page that explains
       failed runs, `README.md`, `CHANGELOG.md`, `specs/DEPENDENCY_MAP.md`, and the documentation site build. (AC-34)
-- [ ] T-16. A test that a run which is never resumed has the same step statuses, events and exit code as before. (AC-34)
+- [x] T-16. A test that a run which is never resumed has the same step statuses, events and exit code as before. (AC-34)
 
 ## R2: the server and the contract
 

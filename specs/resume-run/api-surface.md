@@ -164,6 +164,12 @@ export interface RerunAcknowledgementRequired extends ApiError {
 
 ```ts
 export interface ResumeSource { /* the original run as read from disk; see data-model.md */ }
+// `ResumeSource.baselines`: by step id, then by guard digest, a `RecordedBaseline`.
+export interface RecordedBaseline {
+  readonly taskId: string;  // the task whose folder under .indaba/baselines/ holds the file
+  readonly index: number;   // the guard's position in the step when the baseline was taken
+}
+// A resumed run's root span carries these on as `indaba.run.resume.baselines` (events.md).
 
 /** Reads the original's records and files and decides, changing nothing (AC-04, AC-06 to AC-08, AC-17). */
 export function assessResume(input: {

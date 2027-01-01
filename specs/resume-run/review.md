@@ -6,6 +6,27 @@
 > step that had not run was refused, and a guard added to the stopping step could not be satisfied. No person has reviewed
 > the change. Stages 6, 7 and 8 were run for R1.
 
+## Defect history
+
+| Found by | Defect | State |
+| :--- | :--- | :--- |
+| AI review, 2027-01-01 | A resume changed bytes of files that are not UTF-8 | Fixed with a test |
+| AI review, 2027-01-01 | A change to a role of a step that had not run was refused | Fixed with a test |
+| AI review, 2027-01-01 | A guard added to the stopping step could not be satisfied | Fixed with a test |
+| AI gap analysis | A run whose workspace could not be recorded was resumed without the reused steps' changes (AC-04) | Fixed with a test |
+| AI gap analysis | A step that never started in a resumed run lost its first guard baseline at the next resume (AC-14) | Fixed with a test |
+| AI gap analysis | `landings.json` and the `landings` folder were read, and landings written, through links out of the project (AC-22) | Fixed with a test |
+| AI gap analysis | The refusals `landing_missing` and `landing_damaged` did not name the step | Fixed with a test |
+| AI gap analysis | `workflow_invalid` did not carry the validation problems | Fixed with a test |
+
+The last five defects were found by an Indaba debate and fixed by an Indaba build, whose agent could not execute
+commands and whose gate escalated on one unsorted import. A later session sorted the import, corrected two of the new
+tests and ran the checks on 2027-01-01 on Windows. `pnpm lint` and `pnpm typecheck` exited 0, and
+`vitest run --coverage --testTimeout=240000` reported 6043 passed and 9 skipped, with 95.84% of statements, 90.88% of
+branches, 96.19% of functions and 96.06% of lines. The longer timeout was needed because tests timed out at the default
+on a loaded machine. The node gates and the 140 script self-tests passed. No person has reviewed these changes. Section 7
+describes the code as it was before them.
+
 ## 1. Boundary and layering
 
 The types, limits and the digest comparison are in `@indaba/core`, which gains no `node:` import. Reading records,
@@ -61,8 +82,12 @@ site check. `pnpm mutation` and `pnpm smoke` were not run.
 ## Known gaps
 
 - No test covers `resume --tui` or a resume of a debate.
-- `RunRecording.start` does not mark a run incomplete when a custom `WorkspaceManager` returns a workspace that cannot be
-  recorded, so a resume of such a run would lack the reused steps' files.
+- The acceptance criteria in `spec.md` stay unticked, because they were not checked one by one.
+- The links to a single file (`landings.json`, a patch) are tested only where the platform lets a test create them, which
+  excludes Windows.
+- A guard baseline is not copied into the resumed run's folder, so deleting the baselines of an older run makes the step
+  fail closed in a later resume.
+- A problem of an invalid workflow is listed with its first line only, so a YAML error does not show the quoted source.
 - Inputs are asked for before the run is assessed, so a person can type them and then be refused.
 - Folders of runs that did not complete stay until a person removes them, and each resume copies the landings (C-07).
 - T-10: none of the 20 shipped workflows has an isolated step that writes an output under `.indaba/`, and none expands its

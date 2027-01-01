@@ -1661,24 +1661,18 @@ export class WorkflowEngine {
     taken: ReadonlyMap<number, GuardBaseline>,
     resume: ResumeStart | undefined,
   ): Promise<ReadonlyMap<number, GuardBaseline>> {
-    const recorded = resume?.from.baselineGuards.get(step.id);
-    if (resume === undefined || recorded === undefined) {
+    const recorded = resume?.from.baselines.get(step.id);
+    if (recorded === undefined) {
       return taken;
     }
-    const before = new Map(
-      recorded.split(',').map((entry) => {
-        const [index, digest] = entry.split(':');
-        return [digest ?? '', Number(index)];
-      }),
-    );
-    const original = await loadStepGuardBaselines(this.projectDir, resume.from.taskId, step.id);
     const judged = new Map(taken);
     for (const index of taken.keys()) {
-      const earlier = before.get(guardDigest(step, index));
+      const earlier = recorded.get(guardDigest(step, index));
       if (earlier === undefined) {
         continue;
       }
-      const kept = original?.get(earlier);
+      const original = await loadStepGuardBaselines(this.projectDir, earlier.taskId, step.id);
+      const kept = original?.get(earlier.index);
       if (kept === undefined) {
         throw new WorkspaceError('Persisted guard baseline file of the resumed run is missing.');
       }
@@ -1734,7 +1728,12 @@ function listed(ids: readonly string[]): string {
 
 function resumeAttributes(resume: ResumeStart, digests: ReadonlyMap<string, string>) {
   const { from, plan } = resume;
+  // A step may not start in this run, and the next resume still has to find the baseline its guards were first given.
+  const baselines = [...from.baselines].flatMap(([stepId, guards]) =>
+    [...guards].map(([digest, at]) => `${stepId}=${at.index}:${digest}:${at.taskId}`),
+  );
   return {
+    ...(baselines.length === 0 ? {} : { 'indaba.run.resume.baselines': baselines.join(',') }),
     'indaba.run.resumed_from': from.traceId,
     'indaba.run.resume.step': plan.stoppingStep,
     'indaba.run.resume.reused_count': plan.reused.length,

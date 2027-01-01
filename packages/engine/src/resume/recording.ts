@@ -1,5 +1,6 @@
 import type { Logger, Span } from '@indaba/core';
 import { isRecordable, type RecordableWorkspace, type Workspace } from '../workspace/workspace.js';
+import { isInsideProject } from './confine.js';
 import { LandingRecorder, runFolder } from './landings.js';
 
 /**
@@ -25,13 +26,26 @@ export class RunRecording {
     readonly carried?: readonly { readonly stepId: string; readonly patch: string }[];
     readonly carriedFrom?: string;
   }): Promise<RunRecording | undefined> {
-    const { workspace, root } = input;
-    if (!isRecordable(workspace)) {
+    const { workspace, projectDir, root } = input;
+    // A run whose changes are not kept says so, and a resume of it is refused rather than started without them.
+    const notRecorded = (): undefined => {
+      root.setAttribute('indaba.run.landings_complete', false);
+      input.logger.warn('engine.resume', 'landing not recorded', { reason: 'no_worktree_state' });
       return undefined;
+    };
+    if (!isRecordable(workspace)) {
+      return notRecorded();
+    }
+    // Nothing is written through a link that leads out of the project.
+    if (
+      !(await isInsideProject(projectDir, '.indaba')) ||
+      !(await isInsideProject(projectDir, '.indaba/runs'))
+    ) {
+      return notRecorded();
     }
     try {
       const base = await workspace.baseCommit();
-      const recorder = new LandingRecorder(runFolder(input.projectDir, root.traceId), root.traceId, base);
+      const recorder = new LandingRecorder(runFolder(projectDir, root.traceId), root.traceId, base);
       const recording = new RunRecording(workspace, recorder, root, input.logger);
       await recorder.open();
       for (const landing of input.carried ?? []) {
@@ -44,9 +58,7 @@ export class RunRecording {
       root.setAttribute('indaba.workspace.base_commit', base);
       return recording;
     } catch {
-      root.setAttribute('indaba.run.landings_complete', false);
-      input.logger.warn('engine.resume', 'landing not recorded', { reason: 'no_worktree_state' });
-      return undefined;
+      return notRecorded();
     }
   }
 
