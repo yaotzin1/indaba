@@ -9,6 +9,8 @@ import {
   type ReadinessReport,
   type ReadinessRequest,
   type ReadinessResponse,
+  type ResumeOffer,
+  type ResumeRunRequest,
   type StartRunRequest,
   type StartRunResponse,
   type StartStatusResponse,
@@ -19,13 +21,22 @@ import {
   type WorkflowSummary,
   WorkflowValidationError,
 } from '@indaba/core';
-import { isRunId, parseRecord, resolveInputs, sanitize } from '@indaba/engine';
+import { isRunId, parseRecord, resolveInputs, sanitize, type WorkflowParser } from '@indaba/engine';
 import { redact } from '../redact.js';
 import type { RunChild, RunStarter } from '../run-child.js';
 import type { UiRunControl } from '../server-loader.js';
-import { ConfirmationStore, contentHash, summaryOfUse } from './confirm.js';
+import { bounded, ConfirmationStore, contentHash, item, summaryOfUse } from './confirm.js';
 import { type ListedWorkflow, scanFinder, type WorkflowFinder } from './finder.js';
-import { type FoundWorkflow, readWorkflow, tooLarge, UnreadableWorkflow } from './scan.js';
+import {
+  assessForPage,
+  isStepName,
+  mayRun,
+  type NotResumed,
+  rerunLines,
+  safePlan,
+  safeText,
+} from './resume.js';
+import { readWorkflow, tooLarge, UnreadableWorkflow } from './scan.js';
 
 /** How many runs started from the page may be alive at once. The server's `MAX_CONCURRENT_RUNS`, a starting value. */
 export const MAX_CONCURRENT_RUNS = 4;
@@ -81,6 +92,8 @@ export interface RunControlOptions {
   readonly ids: () => string;
   /** Parses a workflow as `indaba validate` does; throws {@link WorkflowValidationError} with its problems. */
   readonly parse: (source: string) => WorkflowDefinition;
+  /** The parser a resume compares step digests with; a plain one when absent. */
+  readonly parser?: WorkflowParser;
   /**
    * The readiness of a parsed workflow in a project folder on this machine (specs/run-readiness); the command line builds it
    * with the probe and the runners. Without it every report is empty.
@@ -235,7 +248,7 @@ async function taskOfTrace(file: string): Promise<string | undefined> {
  */
 export function createRunControl(
   options: RunControlOptions,
-): UiRunControl & Required<Pick<UiRunControl, 'readiness'>> {
+): UiRunControl & Required<Pick<UiRunControl, 'readiness' | 'resume' | 'resumeOffer'>> {
   const log = options.logger ?? noopLogger;
   const sleep = options.sleep ?? defaultSleep;
   const graceMs = options.graceMs ?? STOP_GRACE_MS;
@@ -247,6 +260,17 @@ export function createRunControl(
   /** Trace file name to the task id of its root span; a first line never changes once written. */
   const traceTasks = new Map<string, string | undefined>();
   let reserved = 0;
+  /** The runs a resume started here is still working on: a second one would run the same commands beside it. */
+  const resuming = new Set<string>();
+  /** One offer is made at a time for each run: making it reads and hashes everything the run landed. */
+  const offers = new Map<string, Promise<ResumeOffer>>();
+
+  const makeOffer = async (runId: string): Promise<ResumeOffer> => {
+    const result = await assessForPage(resumeOptions, runId);
+    return result.ok
+      ? { available: true, plan: safePlan(result.plan, options.environment) }
+      : { available: false, refusal: result.refusal };
+  };
 
   // A crashed `indaba ui` leaves its copies behind; they go before anything new is written (AC-05).
   const swept = Promise.all(
@@ -392,18 +416,21 @@ export function createRunControl(
       )
       .slice(0, 50);
 
+  /**
+   * Writes the confirmed bytes where only this start reads them and starts one child on them. `argsFor` is given the
+   * start id and the copy's path, relative to the root.
+   */
   const launch = async (
-    found: FoundWorkflow,
+    root: string,
+    workflowPath: string,
     buffer: Buffer,
-    fullAccessPage: boolean,
-    confirmed: readonly string[],
-    inputArgs: readonly string[],
+    argsFor: (startId: string, copy: string) => readonly string[],
   ): Promise<StartRunResponse> => {
     const startId = `web-${options.ids()}`;
     if (!START_ID.test(startId)) {
       refuse('start_failed', 'the generated start id has the wrong shape');
     }
-    const folder = join(found.root, RUN_INPUTS);
+    const folder = join(root, RUN_INPUTS);
     const copy = join(folder, `${startId}.yml`);
     try {
       await mkdir(folder, { recursive: true });
@@ -418,26 +445,10 @@ export function createRunControl(
     }
     let child: RunChild;
     try {
-      // `--` before the file, so a name that starts with "-" is not an option; cwd is the root, as the file is
-      // resolved against the working directory (AC-03).
-      child = options.starter(
-        [
-          'run',
-          '--workdir',
-          found.root,
-          '--task-id',
-          startId,
-          // Only after the person saw the `full` steps listed for this content (specs/agent-permissions, AC-05).
-          ...(fullAccessPage ? ['--allow-full-access=page'] : []),
-          // Confirmed for this run only (specs/run-readiness, AC-12); one option per id, so no id is split or joined.
-          ...confirmed.flatMap((id) => ['--confirm', id]),
-          // Checked above; each is one argument, and no shell reads it (specs/tui-run-inputs, AC-07).
-          ...inputArgs,
-          '--',
-          `${RUN_INPUTS.split('\\').join('/')}/${startId}.yml`,
-        ],
-        { cwd: found.root, environment: options.environment },
-      );
+      child = options.starter(argsFor(startId, `${RUN_INPUTS.split('\\').join('/')}/${startId}.yml`), {
+        cwd: root,
+        environment: options.environment,
+      });
     } catch (error) {
       await rm(copy, { force: true }).catch(() => undefined);
       log.info('cli.ui', 'the run could not be started', {
@@ -448,7 +459,7 @@ export function createRunControl(
     }
     const started: Started = {
       startId,
-      root: found.root,
+      root,
       child,
       copy,
       runId: undefined,
@@ -468,11 +479,130 @@ export function createRunControl(
       log.info('cli.ui', 'run ended', { startId, exitCode: code });
     });
     starts.set(startId, started);
-    log.info('cli.ui', 'run started', { startId, workflow: found.path });
+    log.info('cli.ui', 'run started', { startId, workflow: workflowPath });
     return { startId };
   };
 
+  const resumeOptions = {
+    roots: options.roots,
+    environment: options.environment,
+    parse: options.parse,
+    ...(options.parser === undefined ? {} : { parser: options.parser }),
+  };
+
+  /** The refusal of an assessment, under the code the server knows it by (specs/resume-run, api-surface.md). */
+  const refuseResume = (result: NotResumed): never => {
+    const { refusal } = result;
+    log.info('cli.resume', 'resume refused', { code: refusal.code });
+    switch (refusal.code) {
+      case 'run_not_found':
+      case 'workflow_not_found':
+        return refuse(refusal.code, refusal.message);
+      case 'workflow_invalid':
+        return refuse(refusal.code, refusal.message, { problems: result.problems ?? [] });
+      case 'workflow_changed':
+        return refuse(refusal.code, refusal.message, { changes: result.changes ?? [refusal.message] });
+      case 'step_mismatch':
+        return refuse(refusal.code, refusal.message, { stoppingStep: result.stoppingStep ?? '' });
+      case 'inputs_required':
+        return refuse(refusal.code, refusal.message, { refusal });
+      default:
+        return refuse('not_resumable', refusal.message, { refusal });
+    }
+  };
+
   return {
+    resumeOffer: (runId: string): Promise<ResumeOffer> => {
+      const pending = offers.get(runId) ?? makeOffer(runId).finally(() => offers.delete(runId));
+      offers.set(runId, pending);
+      return pending;
+    },
+
+    resume: async (runId: string, request: ResumeRunRequest): Promise<StartRunResponse> => {
+      // Both shapes are checked before anything is read: no path is ever built from another (AC-22).
+      if (!isRunId(runId)) {
+        return refuse('run_not_found', 'no run has this id');
+      }
+      const { step } = request;
+      if (!isStepName(step)) {
+        return refuse('bad_request', 'the step is not a step id');
+      }
+      await swept;
+      if (alive() + reserved >= maxConcurrent) {
+        refuse('too_many_runs', `${maxConcurrent} runs are alive`);
+      }
+      if (resuming.has(runId)) {
+        refuse('resume_in_progress', 'a resume of this run is alive');
+      }
+      resuming.add(runId);
+      reserved += 1;
+      let child: Promise<void> | undefined;
+      try {
+        const result = await assessForPage(resumeOptions, runId, step);
+        if (!result.ok) {
+          return refuseResume(result);
+        }
+        const { root, rootKey, found, buffer, workflow, plan } = result;
+        const hash = contentHash(buffer);
+        const confirmed = confirmedIds(request.confirmed);
+        // A resume lists only what it can execute, so it never records the file as confirmed: a later start of the
+        // whole file still asks (api-surface.md).
+        if (!(await store.has(rootKey, found.path, hash)) && request.confirmedHash !== hash) {
+          return refuse('confirmation_required', 'confirm what this resume uses', {
+            contentHash: hash,
+            use: summaryOfUse(mayRun(workflow, plan.willRun)),
+          });
+        }
+        // Over the whole file, as the child checks it and as a start does.
+        const fullSteps = summaryOfUse(workflow).fullAccessSteps;
+        if (fullSteps.length > 0 && request.fullAccessConfirmedHash !== hash) {
+          return refuse('full_access_required', 'confirm the steps that have full access', {
+            contentHash: hash,
+            steps: fullSteps,
+          });
+        }
+        if (plan.rerunNeedsAcknowledgement && request.rerunAcknowledged !== true) {
+          return refuse('rerun_acknowledgement_required', 'the commands of the step run again', {
+            stepId: safeText(plan.stoppingStep, options.environment),
+            commands: bounded(
+              rerunLines(workflow, plan.stoppingStep).map((line) =>
+                item(safeText(line, options.environment)),
+              ),
+            ),
+          });
+        }
+        log.info('cli.resume', 'resume requested', {
+          runId,
+          stepId: plan.stoppingStep,
+          reused: plan.reused.length,
+        });
+        const started = await launch(root, found.path, buffer, (startId, copy) => [
+          'resume',
+          '--workdir',
+          root,
+          '--task-id',
+          startId,
+          `--from=${plan.stoppingStep}`,
+          `--source-path=${found.path}`,
+          ...(fullSteps.length > 0 ? ['--allow-full-access=page'] : []),
+          ...(plan.rerunNeedsAcknowledgement ? ['--yes'] : []),
+          ...confirmed.flatMap((id) => ['--confirm', id]),
+          '--',
+          runId,
+          copy,
+        ]);
+        child = starts.get(started.startId)?.finished;
+        return started;
+      } finally {
+        reserved -= 1;
+        if (child === undefined) {
+          resuming.delete(runId);
+        } else {
+          void child.finally(() => resuming.delete(runId));
+        }
+      }
+    },
+
     list: async (): Promise<WorkflowListResponse> => {
       const scan = await finder.list();
       return { workflows: await Promise.all(scan.found.map(describe)), truncated: scan.truncated };
@@ -545,7 +675,25 @@ export function createRunControl(
             steps: fullSteps,
           });
         }
-        return await launch(found, buffer, fullSteps.length > 0, confirmed, inputArgs);
+        // `--` before the file, so a name that starts with "-" is not an option; cwd is the root, as the file is
+        // resolved against the working directory (AC-03).
+        return await launch(found.root, found.path, buffer, (startId, copy) => [
+          'run',
+          '--workdir',
+          found.root,
+          '--task-id',
+          startId,
+          // The run records the file the copy was made from, so it can be resumed (specs/resume-run, AC-01).
+          `--source-path=${found.path}`,
+          // Only after the person saw the `full` steps listed for this content (specs/agent-permissions, AC-05).
+          ...(fullSteps.length > 0 ? ['--allow-full-access=page'] : []),
+          // Confirmed for this run only (specs/run-readiness, AC-12); one option per id, so no id is split or joined.
+          ...confirmed.flatMap((id) => ['--confirm', id]),
+          // Checked above; each is one argument, and no shell reads it (specs/tui-run-inputs, AC-07).
+          ...inputArgs,
+          '--',
+          copy,
+        ]);
       } finally {
         reserved -= 1;
       }

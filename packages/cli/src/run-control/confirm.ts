@@ -29,12 +29,12 @@ export function contentHash(buffer: Buffer): string {
 }
 
 /** Text from a workflow file shown to a person: no control sequence, a bounded length. */
-function item(text: string): string {
+export function item(text: string): string {
   const clean = sanitize(text).replace(/\s+/g, ' ').trim();
   return clean.length > MAX_USE_ITEM ? `${clean.slice(0, MAX_USE_ITEM - 1)}…` : clean;
 }
 
-function bounded(items: readonly string[]): string[] {
+export function bounded(items: readonly string[]): string[] {
   if (items.length <= MAX_USE_ITEMS) {
     return [...items];
   }

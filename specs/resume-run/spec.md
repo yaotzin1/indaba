@@ -1,7 +1,7 @@
 # Specification: Resume a failed or escalated run from the step that stopped it
 
-> **Status**: Release R1 (engine, trace and `indaba resume`) is implemented. Release R2 (the HTTP resource and the contract
-> types) is not, and neither is the later page slice. The decisions in section 8 are **proposed, awaiting the maintainer**.
+> **Status**: Release R1 (engine, trace and `indaba resume`) and release R2 (the HTTP resource and the contract types) are
+> implemented. The later page slice (T-20) is not. The decisions in section 8 are **proposed, awaiting the maintainer**.
 > **Stage entry**: 1
 > **Semver impact**: minor (below 1.0): a new CLI command and options, new optional exports, new optional members of
 > existing contract types, new span attributes and one new span event, one new HTTP resource. Confirmed in
@@ -221,14 +221,14 @@ the buttons themselves are a later slice of `@indaba/web` that this specificatio
 
 **The web contract and resource (R2)**
 
-- [ ] AC-30. `GET /api/v1/runs/{id}` also answers `resume`: whether the run is resumable, the stopping step, the steps that
+- [x] AC-30. `GET /api/v1/runs/{id}` also answers `resume`: whether the run is resumable, the stopping step, the steps that
       would be reused, and, when it is not resumable, the refusal code. `GET /api/v1/runs` lists `resumedFrom` and
       `resumedBy` for the runs a view should link.
-- [ ] AC-31. `POST /api/v1/runs/{id}/resume` with a body naming the step starts the resume as a child process in the same way
+- [x] AC-31. `POST /api/v1/runs/{id}/resume` with a body naming the step starts the resume as a child process in the same way
       `POST /api/v1/runs` starts a run (an argument array, no shell, `cwd` the root, the confirmed bytes written with `wx`
       to `.indaba/run-inputs/<startId>.yml`), and answers `202` with a `startId` that `GET /api/v1/starts/{startId}` follows.
       It needs the token, the `Host` check and an `Origin`, as every write does. The refusals are in api-surface.md.
-- [ ] AC-32. The page never sends a path, a flag or a trace file name. The server finds the workflow file by looking the
+- [x] AC-32. The page never sends a path, a flag or a trace file name. The server finds the workflow file by looking the
       recorded relative path up in a fresh scan of the root that holds the run, and answers `workflow_not_found` when it is
       not there.
 - [ ] AC-33. **For the later page slice.** The buttons **Resume from `<step>`** on the Runs row and on the run page are shown
