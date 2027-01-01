@@ -100,6 +100,10 @@ $env:OPENROUTER_API_KEY = "sk-or-..."          # Windows PowerShell
 Never write a key into a workflow file. The other variables Indaba reads are in
 [Runners and environment](runners.md#environment-variables).
 
+If a run fails or escalates, fix the cause and run `indaba resume <run-id>`. The steps that completed are not run
+again. The run id is the name of the trace file under `.indaba/traces/`, and [`indaba resume`](cli.md#resume) says what
+may change in between.
+
 ## Where to go next
 
 - [Review every commit and PR](cookbook-review.md): an agent reviews each change before it lands.

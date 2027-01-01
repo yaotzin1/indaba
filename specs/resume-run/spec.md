@@ -144,8 +144,10 @@ the buttons themselves are a later slice of `@indaba/web` that this specificatio
       is refused with `inputs_required`.
 - [ ] AC-14. **The guard baselines.** The resumed step's persisted guard baseline (`.indaba/baselines/<originalTaskId>/<stepId>.json`)
       is loaded and used if it exists, so a `frozen` guard is judged against the files as they were before the original's
-      first attempt and never against a tree the failed attempts changed. If the file is missing or corrupt for a step that
-      has a baseline-capable guard, the step **fails closed** with the reason of `specs/frozen-guard`. A guard that keeps no
+      first attempt and never against a tree the failed attempts changed. A baseline belongs to the guard it was taken for,
+      not to its position in the list. A guard that was added to the step or edited since has no earlier baseline and takes
+      a new one. If the file is missing or corrupt for a guard that had a baseline, the step **fails closed** with the reason
+      of `specs/frozen-guard`. A guard that keeps no
       persisted baseline (`diff_within_scope`, `read` fingerprints) computes it at the start of the resumed step, in the
       restored worktree, exactly as it does at the start of any attempt.
 - [ ] AC-15. **Retry counters.** The resumed run starts with every counter at zero: the `on_failure` retries of every step,

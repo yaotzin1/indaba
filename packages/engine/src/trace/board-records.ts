@@ -54,6 +54,7 @@ export function serializeBoardRecord(record: BoardRecord): string {
         ...(record.round !== undefined ? { round: record.round } : {}),
         text: record.text,
         cut: record.cut,
+        ...(record.carriedFrom !== undefined ? { carried_from: record.carriedFrom } : {}),
       });
     case 'settle':
       return JSON.stringify({
@@ -145,6 +146,7 @@ export function parseBoardRecord(line: string): BoardFileRecord {
       }
       const key = text(data.key);
       const round = whole(data.round, 1);
+      const carriedFrom = text(data.carried_from);
       const entry: BoardEntry = {
         seq,
         at,
@@ -158,6 +160,7 @@ export function parseBoardRecord(line: string): BoardFileRecord {
         ...(round !== undefined ? { round } : {}),
         text: body,
         cut: data.cut === true,
+        ...(carriedFrom !== undefined ? { carriedFrom } : {}),
       };
       return { type: 'post', ...entry };
     }

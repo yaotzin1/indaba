@@ -41,6 +41,23 @@ export function isRestorable(workspace: Workspace): workspace is RestorableWorks
 
 export interface WorkspaceManager {
   create(taskId: string, variant?: string): Promise<Workspace>;
+  /** Optional: without it a run cannot be resumed (specs/resume-run, AC-09). */
+  createAt?(taskId: string, commit: string): Promise<Workspace>;
+}
+
+/**
+ * A workspace whose changes can be kept and put back (specs/resume-run). Optional on purpose, like
+ * `RestorableWorkspace`: a run in any other workspace is not resumable.
+ */
+export interface RecordableWorkspace extends Workspace {
+  baseCommit(): Promise<string>;
+  snapshot(): Promise<string>;
+  changesBetween(from: string, to: string): Promise<string>;
+  applyPatch(patch: string): Promise<void>;
+}
+
+export function isRecordable(workspace: Workspace): workspace is RecordableWorkspace {
+  return 'baseCommit' in workspace && 'snapshot' in workspace && 'changesBetween' in workspace;
 }
 
 /** One place where a landing found both sides changed the same lines. Paths are project-relative and confined. */

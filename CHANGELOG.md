@@ -25,6 +25,12 @@ port". The PHP prototype that preceded them was never published.
 
 ### Added
 
+- **Resume a failed or escalated run** (`specs/resume-run`, release R1; a major that below 1.0 takes the next minor;
+  track `feature`). `indaba resume <run-id>` continues from the step that stopped the run, as a new run linked to the old
+  one; `--check` says whether it would, and `indaba run` gains `--source-path`. Runs now record digests of the workflow
+  and of each step, the base commit, and what each step added to the worktree (`.indaba/runs/`, removed when the run
+  completes). Runs made by earlier versions cannot be resumed.
+
 - **A step can require a reply a program can read** (`specs/reply-check`, a major that below 1.0 takes the next minor;
   track `feature`). The new guard
   `reply_is_json`, with an optional `keys` list, fails a step whose reply is not one JSON object with those keys, and

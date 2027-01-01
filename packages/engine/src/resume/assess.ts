@@ -1,0 +1,449 @@
+import { lstat, readFile, realpath } from 'node:fs/promises';
+import { isAbsolute, join, relative, sep } from 'node:path';
+import {
+  compareWorkflowDigests,
+  DagBuilder,
+  isShellStep,
+  MAX_RESUME_DEPTH,
+  MAX_RUN_LANDING_BYTES,
+  type ResolvedInputs,
+  type ResumeAssessment,
+  type ResumePlan,
+  type ResumeRefusal,
+  type ResumeRefusalCode,
+  StepStatus,
+  type WorkflowDefinition,
+} from '@indaba/core';
+import { WorkflowParser } from '../parser/parser.js';
+import { BoardReader } from '../trace/board-reader.js';
+import type { BoardFileRecord } from '../trace/board-records.js';
+import { isRunId, type RunRecord } from '../trace/records.js';
+import { summariseRun, TraceReader } from '../trace/trace-reader.js';
+import { Git } from '../workspace/git.js';
+import { headerDigest, sha256, stepDigest } from './digest.js';
+import { type LandingIndex, parseLandingIndex, readLandingPatch, runFolder } from './landings.js';
+
+/** What the original run recorded, as read from disk. Nothing of it is ever written to. */
+export interface ResumeSource {
+  readonly traceId: string;
+  readonly taskId: string;
+  /** The workflow file's path relative to the project, forward slashes. */
+  readonly workflowPath: string;
+  readonly workflowSha256: string;
+  readonly headerDigest: string;
+  readonly stepDigests: ReadonlyMap<string, string>;
+  /** For each step that saved guard baselines, the recorded `index:digest` list of the guards they belong to. */
+  readonly baselineGuards: ReadonlyMap<string, string>;
+  readonly completed: readonly string[];
+  readonly stopped: ReadonlySet<string>;
+  readonly inputsDigest: string | undefined;
+  /** The recorded values of the inputs that are recorded: every type but `text`. */
+  readonly inputValues: Readonly<Record<string, readonly string[]>>;
+  readonly depth: number;
+  readonly baseCommit: string | undefined;
+  readonly landings: readonly { readonly stepId: string; readonly patch: string }[];
+  readonly board: readonly BoardFileRecord[];
+}
+
+/** What `WorkflowEngine.run` takes to continue a run. */
+export interface ResumeStart {
+  readonly from: ResumeSource;
+  readonly plan: ResumePlan;
+}
+
+export type ResumeDecision =
+  | { readonly resumable: true; readonly plan: ResumePlan; readonly start: ResumeStart }
+  | { readonly resumable: false; readonly refusal: ResumeRefusal };
+
+export type ResumeRead =
+  | { readonly ok: true; readonly source: ResumeSource }
+  | { readonly ok: false; readonly refusal: ResumeRefusal };
+
+export interface AssessResumeInput {
+  readonly projectDir: string;
+  readonly runId: string;
+  readonly workflowSource: { readonly bytes: Uint8Array; readonly relativePath: string } | undefined;
+  /** The values supplied now; undefined when only asking what is possible. */
+  readonly inputs: ResolvedInputs | undefined;
+  readonly step?: string;
+  /** The parser of the composition root, so a plugin's guard types are known. */
+  readonly parser?: WorkflowParser;
+  readonly git?: Git;
+}
+
+const MESSAGES: Readonly<Record<ResumeRefusalCode, string>> = {
+  run_not_found: 'No run with that id was found in this project.',
+  run_completed: 'The run completed, so there is nothing to resume.',
+  run_cancelled: 'The run was cancelled; a cancelled run cannot be resumed.',
+  run_not_ended: 'The run has not ended. A run that is still going, or that crashed, cannot be resumed.',
+  recorded_before_resume: 'The run did not record what a resume needs, so it cannot be resumed.',
+  landing_missing: 'A recorded change of the run is missing.',
+  landing_damaged: 'A recorded change of the run is not as it was written.',
+  landing_too_large: 'A change of the run was too large to keep, or could not be kept.',
+  expanded_graph: 'The run added steps while it ran; such a run cannot be resumed yet.',
+  resume_depth_exceeded: `This run has already been resumed ${MAX_RESUME_DEPTH} times in a row; start a new run.`,
+  workflow_not_found: 'The workflow file of the run could not be read.',
+  workflow_invalid: 'The workflow file is not valid. Run "indaba validate" on it.',
+  workflow_changed: 'The workflow changed in a part that a resume would reuse; start a new run.',
+  inputs_changed: 'The inputs differ from those of the run.',
+  inputs_required: 'The run took inputs, and they have to be given again.',
+  base_commit_missing: 'The commit the run started from is no longer in the repository.',
+  landing_does_not_apply: 'A recorded change does not apply to the commit the run started from.',
+  step_mismatch: 'The run stopped at another step.',
+};
+
+export function refusal(code: ResumeRefusalCode, stepId?: string, message?: string): ResumeRefusal {
+  const step = stepId === undefined || stepId === '' ? {} : { stepId };
+  return { code, message: message ?? MESSAGES[code], ...step };
+}
+
+const refuse = (code: ResumeRefusalCode, stepId?: string, message?: string) =>
+  ({ ok: false, refusal: refusal(code, stepId, message) }) as const;
+
+type Attributes = Readonly<Record<string, string | number | boolean | readonly unknown[]>>;
+
+/** True when the path stays inside the root once links are followed. */
+export async function isInsideProject(projectDir: string, path: string): Promise<boolean> {
+  if (isAbsolute(path) || path === '' || path.split(/[\\/]/).includes('..')) {
+    return false;
+  }
+  try {
+    const root = await realpath(projectDir);
+    const rel = relative(root, await realpath(join(root, path)));
+    return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+  } catch {
+    // A file that is not there leaves nothing to follow; the written path was checked above.
+    return true;
+  }
+}
+
+async function realFile(path: string): Promise<boolean> {
+  try {
+    return (await lstat(path)).isFile();
+  } catch {
+    return false;
+  }
+}
+
+async function readLandings(
+  projectDir: string,
+  traceId: string,
+): Promise<{ readonly index: LandingIndex; readonly patches: ResumeSource['landings'] } | ResumeRefusal> {
+  const folder = runFolder(projectDir, traceId);
+  if (!(await isInsideProject(projectDir, `.indaba/runs/${traceId}`))) {
+    return refusal('landing_damaged');
+  }
+  let index: LandingIndex | undefined;
+  try {
+    index = parseLandingIndex(await readFile(join(folder, 'landings.json'), 'utf8'), traceId);
+  } catch {
+    return refusal('landing_missing');
+  }
+  if (index === undefined) {
+    return refusal('landing_damaged');
+  }
+  if (index.incomplete !== undefined) {
+    return refusal('landing_too_large', index.incomplete.stepId);
+  }
+  const patches: { stepId: string; patch: string }[] = [];
+  let total = 0;
+  for (const landing of index.landings) {
+    if (!(await realFile(join(folder, landing.file)))) {
+      return refusal('landing_missing', landing.stepId);
+    }
+    const patch = await readLandingPatch(folder, landing);
+    const content = Buffer.from(patch, 'latin1');
+    total += content.length;
+    if (sha256(content) !== landing.sha256 || total > MAX_RUN_LANDING_BYTES) {
+      return refusal('landing_damaged', landing.stepId);
+    }
+    patches.push({ stepId: landing.stepId, patch });
+  }
+  return { index, patches };
+}
+
+function recordedInputs(
+  records: readonly RunRecord[],
+  rootSpanId: string,
+): Record<string, readonly string[]> {
+  const values: Record<string, readonly string[]> = {};
+  for (const record of records) {
+    if (record.type !== 'span_ended' || record.spanId !== rootSpanId) {
+      continue;
+    }
+    for (const event of record.events) {
+      if (event.name !== 'inputs_resolved') {
+        continue;
+      }
+      for (const [key, value] of Object.entries(event.attributes)) {
+        if (!key.startsWith('value.')) {
+          continue;
+        }
+        values[key.slice('value.'.length)] = listOf(value);
+      }
+    }
+  }
+  return values;
+}
+
+/** A list is recorded as JSON text; anything else is one value. */
+function listOf(value: unknown): readonly string[] {
+  if (typeof value === 'string' && value.startsWith('[')) {
+    try {
+      const parsed: unknown = JSON.parse(value);
+      if (Array.isArray(parsed)) {
+        return parsed.map(String);
+      }
+    } catch {
+      return [value];
+    }
+  }
+  return [String(value)];
+}
+
+/** Reads a run's records and files. Changes nothing. */
+export async function readResumeSource(projectDir: string, runId: string): Promise<ResumeRead> {
+  if (!isRunId(runId)) {
+    return refuse('run_not_found');
+  }
+  const directory = join(projectDir, '.indaba', 'traces');
+  const records = await new TraceReader(directory).readAll(runId);
+  if (records.length === 0) {
+    return refuse('run_not_found');
+  }
+  const status = summariseRun(records).status;
+  if (status === 'completed') {
+    return refuse('run_completed');
+  }
+  if (status === 'cancelled') {
+    return refuse('run_cancelled');
+  }
+  if (status === 'running') {
+    return refuse('run_not_ended');
+  }
+  if (status !== 'failed' && status !== 'escalated') {
+    return refuse('recorded_before_resume');
+  }
+
+  let root: { readonly spanId: string; attributes: Attributes } | undefined;
+  const spans = new Map<string, Attributes>();
+  const lastStatus = new Map<string, string>();
+  const completedAt: string[] = [];
+  let taskId: string | undefined;
+  let expanded = false;
+  for (const record of records) {
+    if (record.type === 'span_started' || record.type === 'span_ended') {
+      spans.set(record.spanId, { ...spans.get(record.spanId), ...record.attributes });
+      if (record.type === 'span_started' && record.parentSpanId === undefined) {
+        root = { spanId: record.spanId, attributes: {} };
+      }
+      expanded ||= record.attributes['indaba.expander'] !== undefined;
+    } else if (record.type === 'step_status') {
+      taskId = record.taskId;
+      lastStatus.set(record.stepId, record.to);
+      if (record.to === StepStatus.Completed) {
+        completedAt.push(record.stepId);
+      }
+    }
+  }
+  if (expanded) {
+    return refuse('expanded_graph');
+  }
+  const attributes: Attributes = root === undefined ? {} : (spans.get(root.spanId) ?? {});
+  const text = (key: string): string | undefined => {
+    const value = attributes[key];
+    return typeof value === 'string' && value !== '' ? value : undefined;
+  };
+  const workflowPath = text('indaba.workflow.source');
+  const workflowSha256 = text('indaba.workflow.sha256');
+  const header = text('indaba.workflow.header_digest');
+  taskId ??= text('indaba.task.id');
+  if (
+    root === undefined ||
+    workflowPath === undefined ||
+    workflowSha256 === undefined ||
+    header === undefined ||
+    taskId === undefined
+  ) {
+    return refuse('recorded_before_resume');
+  }
+  const depth = attributes['indaba.run.resume.depth'];
+
+  const stepDigests = new Map<string, string>();
+  const baselineGuards = new Map<string, string>();
+  for (const span of spans.values()) {
+    const id = span['indaba.step.id'];
+    const digest = span['indaba.step.definition_digest'];
+    const guards = span['indaba.step.baseline_guards'];
+    if (typeof id === 'string' && typeof guards === 'string') {
+      baselineGuards.set(id, guards);
+    }
+    if (typeof id === 'string' && typeof digest === 'string') {
+      stepDigests.set(id, digest);
+    }
+  }
+  // Reused steps have no span, so their digests are carried on the root span of a resumed run.
+  const carried = text('indaba.run.resume.digests');
+  for (const entry of carried === undefined ? [] : carried.split(',')) {
+    const [id, digest] = entry.split('=');
+    if (id !== undefined && digest !== undefined && !stepDigests.has(id)) {
+      stepDigests.set(id, digest);
+    }
+  }
+
+  const completed = [...new Set(completedAt)].filter((id) => lastStatus.get(id) === StepStatus.Completed);
+  const undigested = completed.find((id) => !stepDigests.has(id));
+  if (undigested !== undefined) {
+    return refuse('recorded_before_resume', undigested);
+  }
+  const stopped = new Set(
+    [...lastStatus]
+      .filter(([, to]) => to === StepStatus.Failed || to === StepStatus.Escalated)
+      .map(([id]) => id),
+  );
+  if (stopped.size === 0) {
+    return refuse('recorded_before_resume');
+  }
+
+  const baseCommit = text('indaba.workspace.base_commit');
+  if (attributes['indaba.run.landings_complete'] === false && baseCommit === undefined) {
+    return refuse('landing_too_large');
+  }
+  let landings: ResumeSource['landings'] = [];
+  if (baseCommit !== undefined) {
+    const read = await readLandings(projectDir, runId);
+    if (!('index' in read)) {
+      return { ok: false, refusal: read };
+    }
+    if (read.index.baseCommit !== baseCommit) {
+      return refuse('landing_damaged');
+    }
+    if (attributes['indaba.run.landings_complete'] === false) {
+      return refuse('landing_too_large');
+    }
+    landings = read.patches;
+  }
+
+  return {
+    ok: true,
+    source: {
+      traceId: runId,
+      taskId,
+      workflowPath,
+      workflowSha256,
+      headerDigest: header,
+      stepDigests,
+      baselineGuards,
+      completed,
+      stopped,
+      inputsDigest: text('indaba.inputs.digest'),
+      inputValues: recordedInputs(records, root.spanId),
+      depth: typeof depth === 'number' ? depth : 0,
+      baseCommit,
+      landings,
+      board: await new BoardReader(directory).readAll(runId),
+    },
+  };
+}
+
+const no = (code: ResumeRefusalCode, stepId?: string, message?: string): ResumeDecision => ({
+  resumable: false,
+  refusal: refusal(code, stepId, message),
+});
+
+/** Decides whether a run can be resumed and what would happen, changing nothing. */
+export async function decideResume(input: AssessResumeInput): Promise<ResumeDecision> {
+  const read = await readResumeSource(input.projectDir, input.runId);
+  if (!read.ok) {
+    return { resumable: false, refusal: read.refusal };
+  }
+  const { source } = read;
+  if (source.depth >= MAX_RESUME_DEPTH) {
+    return no('resume_depth_exceeded');
+  }
+  const file = input.workflowSource;
+  if (file === undefined) {
+    return no('workflow_not_found');
+  }
+  let workflow: WorkflowDefinition;
+  try {
+    workflow = (input.parser ?? new WorkflowParser()).parse(Buffer.from(file.bytes).toString('utf8'), {
+      placeholders: true,
+    });
+  } catch {
+    return no('workflow_invalid');
+  }
+
+  const stoppingStep = workflow.steps.find((step) => source.stopped.has(step.id))?.id;
+  if (stoppingStep === undefined) {
+    return no('workflow_changed', undefined, 'The step the run stopped at is no longer in the workflow.');
+  }
+  if (input.step !== undefined && input.step !== stoppingStep) {
+    return no('step_mismatch', stoppingStep, `The run stopped at step "${stoppingStep}".`);
+  }
+  if (input.inputs !== undefined && input.inputs.digest !== source.inputsDigest) {
+    return no('inputs_changed');
+  }
+
+  // A run records its digests from the same parse, with placeholders for the inputs, so an input's value never counts as a change.
+  const comparison = compareWorkflowDigests(
+    { source: source.workflowSha256, header: source.headerDigest, steps: source.stepDigests },
+    {
+      source: sha256(file.bytes),
+      header: headerDigest(workflow),
+      steps: new Map(workflow.steps.map((step) => [step.id, stepDigest(step, workflow)])),
+    },
+    source.completed,
+  );
+  if (comparison.outcome === 'changed_where_it_matters') {
+    const parts = [
+      ...(comparison.headerChanged ? ['the header'] : []),
+      ...comparison.changedSteps.filter((id) => source.completed.includes(id)).map((id) => `step "${id}"`),
+    ];
+    return no(
+      'workflow_changed',
+      undefined,
+      `The workflow changed where a resume would reuse it: ${parts.join(', ')}.`,
+    );
+  }
+
+  let baseMovedBy: number | undefined;
+  if (source.baseCommit !== undefined) {
+    const git = input.git ?? new Git();
+    try {
+      await git.run(['cat-file', '-e', `${source.baseCommit}^{commit}`], input.projectDir);
+    } catch {
+      return no('base_commit_missing');
+    }
+    try {
+      const count = await git.run(
+        ['rev-list', '--count', `${source.baseCommit}..HEAD`, '--'],
+        input.projectDir,
+      );
+      baseMovedBy = Number.parseInt(count.trim(), 10);
+    } catch {
+      baseMovedBy = undefined;
+    }
+  }
+
+  const reused = source.completed;
+  const order = new DagBuilder().build(workflow);
+  const willRun = order.filter((step) => !reused.includes(step.id));
+  const shell = (id: string): boolean => workflow.steps.some((step) => step.id === id && isShellStep(step));
+  const plan: ResumePlan = {
+    stoppingStep,
+    reused,
+    willRun: willRun.map((step) => step.id),
+    changedSteps: comparison.changedSteps.filter((id) => !reused.includes(id)),
+    reusedShellSteps: reused.filter(shell),
+    rerunNeedsAcknowledgement: shell(stoppingStep),
+    baseMovedBy: baseMovedBy !== undefined && Number.isNaN(baseMovedBy) ? undefined : baseMovedBy,
+    baseCommit: source.baseCommit?.slice(0, 12) ?? '',
+  };
+  return { resumable: true, plan, start: { from: source, plan } };
+}
+
+export async function assessResume(input: AssessResumeInput): Promise<ResumeAssessment> {
+  const decision = await decideResume(input);
+  return decision.resumable ? { resumable: true, plan: decision.plan } : decision;
+}

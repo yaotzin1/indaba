@@ -998,6 +998,10 @@ attribute of the run's root span, one JSON string. A view can draw the whole gra
 and it describes the run even if the workflow file changes afterwards. Runs recorded by an earlier version do not have
 it.
 
+A run also records a digest of the file and of each step that ran, the commit it started from, and what each step added
+to the run's worktree. [`indaba resume`](cli.md#resume) uses them to continue a failed run without running completed
+steps again.
+
 ## For tools that write workflow files
 
 Three things in `@indaba/engine` let a program work with this format without copying it from this page:

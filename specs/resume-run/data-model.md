@@ -41,9 +41,9 @@ export interface LandingIndex {
 
 Rules:
 
-- A patch file is the binary diff `land()` computes for one step (`git diff --cached --binary HEAD` of the step's worktree), exactly
-  as it is applied. It is written before the landing is applied to the run worktree, so a landing that took effect always has
-  its file.
+- A patch file is the binary diff between two snapshots of the run worktree, before and after one completed step
+  (`git write-tree`, then `git diff --binary`). It is written after the step's change is in the worktree. It is kept and
+  applied byte for byte, because a file git treats as text need not be UTF-8.
 - The file name is made of a sequence number and a step id that the parser has already restricted to `[A-Za-z0-9_-]`; it is
   checked again where the path is built, and the folder is `.indaba/runs/<traceId>` with `traceId` checked by `isRunId`.
 - **Never holds** a prompt, an output text, an input value, an environment value or a path outside the project. It does hold
@@ -63,11 +63,13 @@ See [`events.md`](events.md). The shape of the digests:
 
 - `indaba.workflow.sha256`: SHA-256 of the file's bytes.
 - `indaba.step.definition_digest`: SHA-256 of the canonical JSON (keys sorted, no whitespace) of the parsed `StepDefinition`
-  after roles and defaults have been applied, so a change to a role that a step uses changes that step's digest.
+  together with the roles it names (`role`, `consensus_with`, `arbiter`) and the defaults that apply, so a change to a role
+  that a step uses changes that step's digest.
   The canonical form is the one `specs/workflow-inputs` uses for `canonicalInputs`, extended to a step; stage 3 task T-04
   fixes the exact field list and a test pins it.
 - `indaba.workflow.header_digest`: SHA-256 of the canonical JSON of the workflow's non-step part: `name`, `artifacts`, `inputs`
-  declarations, `owners`, `max_parallel`, `max_waits`, `mcp` servers, `defaults` and the declared `roles`.
+  declarations, `owners`, `max_parallel`, `max_waits`, `mcp` servers and `defaults`. Roles are **not** part of it: a role counts
+  only through the digests of the steps that name it, so changing the role of a step that has yet to run is accepted.
 
 ## The comparison (AC-17)
 

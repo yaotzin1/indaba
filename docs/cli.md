@@ -30,6 +30,7 @@ More logging settings are in the `logging:` section of `indaba.config` ([logging
 | [`validate [file]`](#validate) | Check a workflow file and print every problem |
 | [`plan [file]`](#plan) | Show the execution order without running it |
 | [`run [file]`](#run) | Execute a workflow |
+| [`resume <run-id>`](#resume) | Resume a failed or escalated run from the step that stopped it |
 | [`quick <goal>`](#quick) | Run one goal with the agents you name, without a workflow file |
 | [`graph`](#graph) | Show which features changed which files, read from git history |
 | [`watch [run]`](#watch) | Follow or read a run from the files it writes |
@@ -82,12 +83,53 @@ Press Ctrl+C once to cancel a run: the running step is stopped and worktrees are
 | `--parallel <n>` | How many steps may run at once (default 1; `INDABA_PARALLEL` or `parallel.max_steps` in `indaba.config` set it too) |
 | `--discussion-dir <dir>` | Where the messages of each debate are kept for the web view (default `.indaba/discussions`) |
 | `--plugin <spec>` | Load a plugin. Repeatable |
+| `--source-path <path>` | The workflow file to record for a resume, relative to `--workdir`, when the file that is run is a copy. It is recorded and never opened by this run |
 | `-v`, `--verbose` | Print the cost of each span; `-vv` also streams agent output |
 | `--tui` | Run in a process of its own and show it as a dashboard (needs a terminal and `@indaba/tui`). Closing it asks whether to detach (the run goes on) or cancel |
 | `--permissions [<step>=]<level>` | Lower what agents may do in this run: `read`, `edit` or `full`. Repeatable. It never raises a level and never writes the file; a step with no level takes only `read` |
 | `--allow-full-access` | Acknowledge the steps at level `full` when there is no terminal to ask at |
 | `--confirm <id>` | Confirm an item of the readiness report that only you can judge. Repeatable; the run starts either way |
 | `--input <name>=<value>` | A value for an input the workflow asks for. Repeatable; a list input is given by repeating it. An input left out is asked for at a terminal; with none, the run does not start (exit 2) |
+| `--input-file <name>=<path>` | The value of a text input, read from a file inside the project |
+
+## resume
+
+`indaba resume <run-id> [file] [options]`
+
+Resumes a failed or escalated run from the step that stopped it, as a new run that names the old one. The steps that
+completed are not run again: their status, their board entries and, for isolated steps, their changes are carried into
+the new run. The original run's files are never changed. The run id is the name of the trace file under `.indaba/traces/`.
+
+The workflow file is the one the run recorded; name `file` to use another. A change to the stopping step or a later one
+is allowed. A change to a step that is reused, or to the shared settings of the file, refuses the resume. Values of
+inputs that are not of type `text` are taken from the recorded run; give `text` inputs again, with the same value.
+
+What a reused step did outside the checkout (a shell command that published, migrated or sent something) is not undone,
+verified or repeated. A shell step that stopped the run starts again from its first command, so Indaba lists its commands
+and asks first.
+
+A refusal prints a code and a sentence on stderr and starts nothing. Exit codes: 0 completed, 1 failed or refused,
+2 escalated, or an answer is needed and cannot be asked for, 130 cancelled. Only runs made by a version that records
+what a resume needs can be resumed.
+
+| Option | Meaning |
+| :--- | :--- |
+| `--from <step>` | The step the run stopped at. Given so a script says what it expects; any other step is refused |
+| `--yes` | Acknowledge that a shell step that stopped runs again from its first command, when there is no terminal to ask at |
+| `--check` | Say whether the run can be resumed and what would happen, and start nothing (exit 0 or 1) |
+| `-w`, `--workdir <dir>` | Project directory of the run (default `.`) |
+| `--task-id <id>` | Task id of the new run; names the worktree and the trace |
+| `--timeout <secs>` | Per-step timeout in seconds (default 900) |
+| `--parallel <n>` | How many steps may run at once (default 1) |
+| `--max-fan-out <n>` | The most instances one `for_each` step may add |
+| `--discussion-dir <dir>` | Where the messages of each debate are kept for the web view |
+| `--plugin <spec>` | Load a plugin. Repeatable |
+| `-v`, `--verbose` | Print the cost of each span; `-vv` also streams agent output |
+| `--tui` | Show the resumed run as a dashboard (needs a terminal and `@indaba/tui`) |
+| `--permissions <level>` | Lower what agents may do in this run, as for `run` |
+| `--allow-full-access` | Acknowledge the steps at level `full` when there is no terminal to ask at |
+| `--confirm <id>` | Confirm an item of the readiness report that only you can judge. Repeatable |
+| `--input <name>=<value>` | A value for an input the workflow asks for. Repeatable |
 | `--input-file <name>=<path>` | The value of a text input, read from a file inside the project |
 
 ## quick
@@ -296,6 +338,7 @@ shows it. `--plugin <spec>` (repeatable) loads plugins first.
 | `.indaba/worktrees/<taskId>` | The git worktree of an isolated step. It exists only while the run is going and is removed when it ends, however it ends |
 | `.indaba/artifacts/<step>.transcript.md`, `<step>.ruling.md` | The messages of a debate step and, when an arbiter ruled, its ruling |
 | `.indaba/discussions/<traceId>.<stepId>.json` | The same messages of a debate, per run, for the web view to show (redacted, control sequences dropped). `indaba run --discussion-dir <dir>` keeps them elsewhere |
+| `.indaba/runs/<traceId>/` | What each completed step added to the run's worktree, as patches, so [`indaba resume`](#resume) can rebuild it. Kept for a run that did not complete and removed when it completes. The patches are your code; delete the folder when you no longer want to resume |
 | `.indaba/run-inputs/` | For a run started from `indaba ui`: the copy of the confirmed workflow file that the run reads |
 | `.indaba/registry/` | The list of `indaba workflows` for this folder (with its own `.gitignore`, so it stays on this machine) |
 | `.indaba/logs/`, `.indaba/reports/` | The log files of every command (see [Logging](logging.md)) and the folders `indaba report` makes |

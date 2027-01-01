@@ -11,6 +11,8 @@ export interface GitOptions {
 
 export interface GitRunOptions {
   readonly stdin?: string;
+  /** How `stdin` and stdout are encoded. `latin1` keeps every byte as one character, for content that is not UTF-8. */
+  readonly encoding?: 'utf8' | 'latin1';
   readonly signal?: AbortSignal;
   /** Stop git once it has written this many bytes, keep what was read and call `onTruncated`. */
   readonly maxBytes?: number;
@@ -87,7 +89,7 @@ export class Git {
       child.stdin.on('error', () => undefined);
       child.on('error', (error) => reject(describe(error.message)));
       child.on('close', (code, signalName) => {
-        const stdout = Buffer.concat(out).toString('utf8');
+        const stdout = Buffer.concat(out).toString(options.encoding ?? 'utf8');
         if (truncated) {
           options.onTruncated?.();
         }
@@ -98,7 +100,7 @@ export class Git {
         const stderr = Buffer.concat(err).toString('utf8');
         reject(describe(code === null ? `terminated by ${signalName ?? 'a signal'}` : stderr + stdout));
       });
-      child.stdin.end(options.stdin ?? '');
+      child.stdin.end(options.stdin ?? '', options.encoding ?? 'utf8');
     });
   }
 }

@@ -534,6 +534,21 @@ export {
   resolveStepContext,
   stepTimeoutSeconds,
 } from './workflow/resolve.js';
+export type {
+  ResumeAssessment,
+  ResumePlan,
+  ResumeRefusal,
+  ResumeRefusalCode,
+  WorkflowComparison,
+  WorkflowDigests,
+} from './workflow/resume.js';
+export {
+  compareWorkflowDigests,
+  MAX_LANDING_BYTES,
+  MAX_RESUME_DEPTH,
+  MAX_RUN_LANDING_BYTES,
+  resumeStepReason,
+} from './workflow/resume.js';
 export type { Admission, AdmitInput } from './workflow/schedule.js';
 export { admit, meets, mustWait, parallelGroups, runsInProject } from './workflow/schedule.js';
 export {
