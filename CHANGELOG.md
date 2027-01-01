@@ -22,6 +22,12 @@ port". The PHP prototype that preceded them was never published.
   run. While that next try is pending, the page no longer lets the person leave and then be pulled back by the reply. In the terminal, the note about changed inputs is shown once and no longer claims a change when nothing was asked,
   and an input named `constructor` no longer distorts the form's header. `docs/web-view.md` no longer lists the form as
   missing.
+- **Gaps in resuming a run** (`specs/resume-run`, minor; track `feature`). A run whose worktree cannot be recorded is now refused
+  instead of resumed without its changes. The first guard baseline of a step survives a chain of resumes, also through one
+  in which the step never started (new root span attribute `indaba.run.resume.baselines`). The landing index, folder and
+  patches are refused, and no landing is written, when a link leads them out of the project. The refusals
+  `landing_missing`, `landing_damaged` and `recorded_before_resume` name the step, and `workflow_invalid` lists the
+  problems of the file.
 
 ### Added
 

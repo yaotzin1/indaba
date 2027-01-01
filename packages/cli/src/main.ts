@@ -1760,7 +1760,8 @@ async function runInDashboard(
 /** A refusal is printed with its code and changes nothing (specs/resume-run, AC-28). */
 function refuseResume(io: Io, logger: CommandLogger, refused: ResumeRefusal): number {
   logger.info('cli.resume', 'resume refused', { code: refused.code });
-  io.stderr.write(refusalText(refused));
+  // A refusal can quote names from the workflow file, so it is redacted like any other message.
+  io.stderr.write(redact(refusalText(refused), io.env));
   return EXIT_FAILURE;
 }
 

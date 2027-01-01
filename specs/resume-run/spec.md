@@ -1,7 +1,7 @@
 # Specification: Resume a failed or escalated run from the step that stopped it
 
-> **Status**: Draft, specification only: nothing here is implemented and this change adds no code. Stages 1 to 5 are
-> written (specify, clarify, plan, tasks, analyze). The decisions in section 8 are **proposed, awaiting the maintainer**.
+> **Status**: Release R1 (engine, trace and `indaba resume`) is implemented. Release R2 (the HTTP resource and the contract
+> types) is not, and neither is the later page slice. The decisions in section 8 are **proposed, awaiting the maintainer**.
 > **Stage entry**: 1
 > **Semver impact**: minor (below 1.0): a new CLI command and options, new optional exports, new optional members of
 > existing contract types, new span attributes and one new span event, one new HTTP resource. Confirmed in

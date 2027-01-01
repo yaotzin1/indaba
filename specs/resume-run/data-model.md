@@ -18,6 +18,14 @@ Read only; the original's files are never opened for writing.
 A record that does not parse becomes an `unknown` record and makes the run not resumable (`recorded_before_resume`); it is never
 guessed.
 
+## Where a guard baseline is found (AC-14)
+
+For each step the resume reads, by guard digest, which task saved the baseline and at which position. It starts from
+`indaba.run.resume.baselines` of the original's root span, and what the original's own step spans record
+(`indaba.step.baseline_guards`) replaces the carried entry for the same guard. The baseline files are not copied. A chain
+therefore depends on the `.indaba/baselines/<taskId>/` folder of the run that first took a baseline, and the step fails
+closed when that file is gone.
+
 ## `.indaba/runs/<traceId>/`
 
 ```ts
