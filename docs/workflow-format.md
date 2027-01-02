@@ -691,7 +691,11 @@ on_failure:
 | `target` | For `retry_step`: the step to run again. It must be the failing step itself or one of its ancestors |
 | `max_retries` | For `retry_step`: an integer of at least 1 (default 0, which is invalid for `retry_step`); a value that is not an integer is an error |
 
-When a step fails with `retry_step`, the target and every step after it are reset and run again. The
+When a step fails with `retry_step`, the target, the steps between the target and the failed step, and the failed step
+are reset and run again. Any other step after the target is reset too unless it already completed: a completed side
+branch, such as a deploy that had nothing to do with the failure, keeps its result and is not run again, and the run logs
+that it was made before the retry. Under `--parallel`, a side branch that is still running at that moment is stopped
+and runs again. When the target is another step, the reason of each reset names the failed step and the target. The
 target's next prompt carries only the failure of the last attempt (trimmed to its last 4000 characters),
 never the history. After `max_retries` attempts the run ends `escalated`. `escalate` ends the run as
 `escalated` at once, and `fail` (or no `on_failure`) ends it as `failed`.

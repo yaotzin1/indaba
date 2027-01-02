@@ -21,6 +21,8 @@ export interface ResumeRequest {
   readonly from: string | undefined;
   readonly yes: boolean;
   readonly check: boolean;
+  /** Resume although the records do not match their seal. */
+  readonly trustRecords: boolean;
 }
 
 export const refusalText = (refusal: ResumeRefusal): string =>
@@ -109,6 +111,8 @@ export async function runSource(
   }
 }
 
+const MAX_RESTORED_SHOWN = 50;
+
 /** The confirmation: what is reused, what runs, and what running a shell step again means. */
 export function planLines(plan: ResumePlan, runId: string, workflow: WorkflowDefinition): readonly string[] {
   const list = (ids: readonly string[]): string => (ids.length === 0 ? 'none' : ids.join(', '));
@@ -117,6 +121,23 @@ export function planLines(plan: ResumePlan, runId: string, workflow: WorkflowDef
     `  Reused, not run again: ${list(plan.reused)}`,
     `  Will run: ${list(plan.willRun)}`,
   ];
+  const before = plan.resumedBefore ?? [];
+  if (before.length > 0) {
+    lines.push(
+      `  This run was already resumed as ${list(before)}; its changes are applied again and its steps run again.`,
+    );
+  }
+  for (const rerun of plan.retryReruns ?? []) {
+    lines.push(
+      `  If "${rerun.failing}" fails, it sends the work back to "${rerun.target}", which runs these reused steps again: ${list(rerun.steps)}`,
+    );
+  }
+  const restored = plan.restoredFiles ?? [];
+  if (restored.length > 0) {
+    const shown = restored.slice(0, MAX_RESTORED_SHOWN).map((file) => printableText(file));
+    const more = restored.length - shown.length;
+    lines.push(`  Restores the changes of the run to: ${list(shown)}${more > 0 ? `, and ${more} more` : ''}`);
+  }
   if (plan.changedSteps.length > 0) {
     lines.push(`  Changed since the run: ${list(plan.changedSteps)}`);
   }

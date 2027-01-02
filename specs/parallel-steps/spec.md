@@ -212,7 +212,8 @@ exactly today's.
 - [ ] AC-27. When a step fails and its policy does not retry, no new step is admitted. Steps already running finish,
   each to its own end state, including their review and landing; the run then ends `FAILED` or `ESCALATED` as today,
   with the reason of the first step that ended it (C-05).
-- [ ] AC-28. A retry resets the target and its descendants to `PENDING`, as today. What happens to a descendant depends on
+- [ ] AC-28. A retry resets the target and its descendants to `PENDING`, except a `COMPLETED` descendant that is on no
+  path from the target to the failed step (`resume-safety` AC-01, AC-02). What happens to a descendant depends on
   where it is in section 3, and the abort never counts against anyone's `max_retries`:
   - **before its fork** (`PENDING`: intent call, negotiation, waiting): the call or the negotiation is aborted, the step
     stays `PENDING`, its intent entries become `superseded`, and its wait count is reset;

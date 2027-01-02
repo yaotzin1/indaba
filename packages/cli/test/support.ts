@@ -6,6 +6,7 @@ import { afterEach } from 'vitest';
 import type { Io } from '../src/index.js';
 
 const tempDirs: string[] = [];
+const TEST_CONFIG = join(tmpdir(), 'indaba-cli-test-config');
 
 afterEach(async () => {
   for (const dir of tempDirs.splice(0)) {
@@ -70,7 +71,8 @@ export function captureIo(
           err += text;
         },
       },
-      env,
+      // A test never writes the person's own configuration: the key that seals runs goes to a folder of the tests.
+      env: { XDG_CONFIG_HOME: TEST_CONFIG, APPDATA: TEST_CONFIG, ...env },
       cwd,
       ...(signal === undefined ? {} : { signal }),
     },

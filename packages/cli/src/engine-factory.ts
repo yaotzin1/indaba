@@ -33,6 +33,7 @@ import {
   McpPlanner,
   RandomIdGenerator,
   RunEventWriter,
+  type RunSealer,
   StepExecutor,
   SystemClock,
   SystemTimer,
@@ -72,6 +73,8 @@ function compatibleEndpointEnv(source: Readonly<Record<string, string | undefine
 }
 
 export interface CreateEngineOptions {
+  /** Seals the records of a run, so a resume can tell that they are unchanged. */
+  readonly sealer?: RunSealer;
   /** The project the workflow runs against; traces go under `<projectDir>/.indaba/traces`. */
   readonly projectDir: string;
   /** The only source of configuration and secrets; never logged. */
@@ -252,6 +255,7 @@ export async function createEngine(options: CreateEngineOptions): Promise<Engine
     workspaces: new GitWorktreeManager(options.projectDir),
     projectDir: options.projectDir,
     ids,
+    ...(options.sealer === undefined ? {} : { sealer: options.sealer }),
     timer: new SystemTimer(),
     logger,
     board: { redact: (text) => redact(text, secrets) },
