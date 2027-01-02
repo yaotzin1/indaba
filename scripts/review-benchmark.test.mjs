@@ -25,6 +25,7 @@ import {
   ALL_ARMS,
   buildArmWorkflow,
   buildJudgeWorkflow,
+  CONTROL_ARMS,
   resolveJunieBinary,
 } from '../examples/review-benchmark/workflows.mjs';
 
@@ -99,7 +100,7 @@ test('workflows: resolves native Junie executable safely, adds reply_is_json, an
     /gitignore|withConfinedTemp|HELD_MAX|StepOutput|modelsDiffer|StepPanel|InputsForm|RunPanel|prototype|asymmetric|chunk boundaries/i;
 
   for (const scenario of SCENARIOS) {
-    for (const arm of ALL_ARMS) {
+    for (const arm of [...ALL_ARMS, ...CONTROL_ARMS]) {
       const yaml = buildArmWorkflow(arm, scenario, {
         secondaryVendor: 'junie',
         junieBin: 'junie',
@@ -111,6 +112,11 @@ test('workflows: resolves native Junie executable safely, adds reply_is_json, an
       if (['mixed', 'debate', 'sharded'].includes(arm)) {
         assert.match(yaml, /"--acp=true"/);
         assert.match(yaml, /model: "gpt-6.1-terra"/);
+      }
+      if (arm === 'sharded-claude') {
+        assert.doesNotMatch(yaml, /acp|gpt-6/);
+        const sharded = buildArmWorkflow('sharded', scenario, { junieBin: 'junie' });
+        assert.equal(yaml.slice(yaml.indexOf('steps:')), sharded.slice(sharded.indexOf('steps:')));
       }
       if (arm === 'debate') {
         assert.match(yaml, /consensus_with: \["partner"\]/);

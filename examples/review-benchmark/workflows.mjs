@@ -12,6 +12,9 @@ import { SHARD_IDS } from './scenarios.mjs';
 
 export const ALL_ARMS = Object.freeze(['single', 'team', 'mixed', 'debate', 'sharded']);
 
+/** Controls that run only when named in `--arm`, so `--arm all` stays the five setups. */
+export const CONTROL_ARMS = Object.freeze(['sharded-claude']);
+
 export const SECURITY_LENS =
   'security defects: authentication, paths that can leave their folder, secrets in logs, limits, concurrency and cleanup';
 export const LOGIC_LENS =
@@ -159,7 +162,9 @@ steps:
 `;
   }
 
-  if (arm === 'sharded') {
+  if (arm === 'sharded' || arm === 'sharded-claude') {
+    // The control keeps the shards and prompts and puts every role on Claude Code.
+    const mixedVendors = arm === 'sharded';
     const stepBlocks = SHARD_IDS.map(
       (shardId, idx) => `  - id: ${yamlQuote(shardId)}
     role: ${yamlQuote(shardId)}
@@ -175,12 +180,12 @@ steps:
     ).join('\n\n');
 
     return `version: "1.0"
-name: "bench-sharded-${scenario.id}"
+name: "bench-${arm}-${scenario.id}"
 roles:
-  shard_1: ${renderRole(pickVendor('shard_1', true), config)}
-  shard_2: ${renderRole(pickVendor('shard_2', true), config)}
-  shard_3: ${renderRole(pickVendor('shard_3', true), config)}
-  verifier: ${renderRole(pickVendor('verifier', true), config)}
+  shard_1: ${renderRole(pickVendor('shard_1', mixedVendors), config)}
+  shard_2: ${renderRole(pickVendor('shard_2', mixedVendors), config)}
+  shard_3: ${renderRole(pickVendor('shard_3', mixedVendors), config)}
+  verifier: ${renderRole(pickVendor('verifier', mixedVendors), config)}
 defaults:
   permissions: { level: read }
 steps:

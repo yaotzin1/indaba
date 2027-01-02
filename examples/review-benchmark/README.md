@@ -38,6 +38,14 @@ node examples/review-benchmark/bench.mjs --arm verify --check
 node examples/review-benchmark/bench.mjs --arm verify --runs 3
 ```
 
+### Control arm
+
+`sharded-claude` has the shards and prompts of `sharded` with every role on `claude-code`, which separates the effect of sharding from the effect of a second vendor. `--arm all` leaves it out, so name it:
+
+```bash
+node examples/review-benchmark/bench.mjs --arm single,team,sharded,sharded-claude --runs 3
+```
+
 ## Results: five scenarios, five arms (2027-01-02)
 
 One run per scenario-arm cell on Windows (`25` runs, all `ok`, `$39.26` for the review arms plus `$8.57` for judging; `claude-sonnet-5-6` on `claude-code`, Junie 26.12.2 over `acp` without an explicit model flag). Every ground-truth match was checked by hand during a three-round audit debate with Claude Code, and five rows in `adjudicate.csv` were overridden for consistency (`debate` in this run used an earlier 12-finding / 450-word turn cap, since raised to 24 in `workflows.mjs`):
