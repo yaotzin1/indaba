@@ -51,6 +51,13 @@ describe('the saved reply', () => {
     expect(files).toEqual([['json', '{ "a" : 1 }']]);
   });
 
+  it('drops the earlier value of a repeated key, which parsing would leave unread', async () => {
+    const { run, files } = await kept(`{"k":${JSON.stringify(SECRET)},"k":"safe"}`);
+    await run;
+
+    expect(files).toEqual([['json', '{"k":"safe"}']]);
+  });
+
   it('saves a reply nested too deep to rewrite as text', async () => {
     const { run, files } = await kept(`{"a":${'['.repeat(200000)}${']'.repeat(200000)}}`);
     await run;

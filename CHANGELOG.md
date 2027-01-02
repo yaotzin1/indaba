@@ -36,6 +36,10 @@ port". The PHP prototype that preceded them was never published.
 
 ### Fixed
 
+- **A stored reply no longer keeps the earlier value of a repeated key** (track `fix`). Such a reply was saved as it came
+  under `.indaba/replies/`, including a secret that parsing had discarded before redaction.
+- **A path behind a symbolic link is confined before its file exists** (track `fix`). A link in a parent folder could lead
+  a write, such as a stored reply, out of the working directory.
 - **A run started from the web page can be resumed** (track `feature`). Such a run recorded the temporary copy it was run
   from as its workflow file, so a resume could not find it. It now records the workflow file. A run that the page started
   before this change still has to be resumed with `indaba resume <run-id> <file>`.
