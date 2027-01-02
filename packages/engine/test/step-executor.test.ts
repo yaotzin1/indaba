@@ -441,6 +441,20 @@ describe('StepExecutor.validate and resolvePath', () => {
 
     expect(await executor.resolvePath(dir, 'link/secret.txt')).toBeUndefined();
   });
+
+  it('refuses a file that does not exist yet behind a symlink that leads out', async () => {
+    const dir = await makeTempDir();
+    const outside = await makeTempDir();
+    await writeFile(join(outside, 'secret.txt'), 'x');
+    try {
+      await symlink(outside, join(dir, 'link'), 'junction');
+    } catch {
+      return; // the platform does not allow creating links here
+    }
+    const { executor } = await fixture([]);
+
+    expect(await executor.resolvePath(dir, 'link/new/reply.json')).toBeUndefined();
+  });
 });
 
 describe('StepExecutor: streamed output as events', () => {

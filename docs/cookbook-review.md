@@ -314,3 +314,4 @@ the test, so start with a repository you can afford to spam, and read the job's 
 - [Getting started](cli.md#quick): every `indaba quick` option.
 - [Workflow format](workflow-format.md): when the review should be a file with steps, guards and a loop.
 - `examples/review-debate.workflow.ai.yml`: two agents debate a review of a folder.
+- [Pull-request review benchmark](review-benchmark.md): one reviewer against four multi-agent setups on five historical commits of this repository.

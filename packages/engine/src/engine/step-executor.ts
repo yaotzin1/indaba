@@ -1,5 +1,5 @@
 import { lstat, realpath, stat } from 'node:fs/promises';
-import { isAbsolute, relative, resolve } from 'node:path';
+import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import type {
   AdjudicatorRegistry,
   Clock,
@@ -174,12 +174,25 @@ function isInside(root: string, candidate: string): boolean {
   return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
 }
 
+/** The number of keys written in a valid JSON text: the strings that a colon follows. */
+function countWrittenKeys(json: string): number {
+  let keys = 0;
+  for (const match of json.matchAll(/"[^"\\]*(?:\\.[^"\\]*)*"(\s*:)?/g)) {
+    if (match[1] !== undefined) {
+      keys += 1;
+    }
+  }
+  return keys;
+}
+
 /**
  * A JSON text with its secrets removed that is still JSON: the redaction is applied to each key and value, because over
- * the whole text its shapes can cut through quotes and braces. A text with nothing to remove is returned as it came.
+ * the whole text its shapes can cut through quotes and braces. A text with nothing to remove is returned as it came,
+ * unless it repeats a key: parsing keeps only the last value, so the earlier ones would be stored unread.
  * `undefined` when it cannot be rewritten (nested too deep).
  */
 function redactedJson(json: string, redact: (text: string) => string): string | undefined {
+  let parsedKeys = 0;
   const clean = (key: string, value: unknown): unknown => {
     if (typeof value === 'string') {
       // A header's value is a credential whatever it looks like, as it is in the redaction of a dump.
@@ -188,14 +201,17 @@ function redactedJson(json: string, redact: (text: string) => string): string | 
     if (typeof value === 'number') {
       return redact(String(value)) === String(value) ? value : REDACTED;
     }
-    return typeof value === 'object' && value !== null && !Array.isArray(value)
-      ? Object.fromEntries(Object.entries(value).map(([name, held]) => [redact(name), held]))
-      : value;
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+      return value;
+    }
+    const entries = Object.entries(value);
+    parsedKeys += entries.length;
+    return Object.fromEntries(entries.map(([name, held]) => [redact(name), held]));
   };
   try {
     const parsed: unknown = JSON.parse(json);
     const out = JSON.stringify(parsed, clean);
-    return out === JSON.stringify(parsed) ? json : out;
+    return out === JSON.stringify(parsed) && countWrittenKeys(json) === parsedKeys ? json : out;
   } catch {
     return undefined;
   }
@@ -578,7 +594,7 @@ export class StepExecutor {
 
   /**
    * Resolves a workflow-relative path, refusing anything that escapes the working directory, by
-   * lexical form and, for something that exists, by where its symlinks lead.
+   * lexical form and by where the symlinks of its nearest existing part lead.
    */
   async resolvePath(workdir: string, relativePath: string): Promise<string | undefined> {
     if (relativePath.includes('\0')) {
@@ -594,13 +610,22 @@ export class StepExecutor {
     if (!isInside(base, candidate)) {
       return undefined;
     }
-    try {
-      await lstat(candidate);
-    } catch {
-      return candidate;
+    // A path that does not exist yet is judged by its nearest existing parent, which may be a link.
+    let existing = candidate;
+    while (existing !== base) {
+      try {
+        await lstat(existing);
+        break;
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code !== 'ENOENT' && code !== 'ENOTDIR') {
+          return undefined;
+        }
+        existing = dirname(existing);
+      }
     }
     try {
-      return isInside(base, await realpath(candidate)) ? candidate : undefined;
+      return isInside(base, await realpath(existing)) ? candidate : undefined;
     } catch {
       return undefined;
     }
