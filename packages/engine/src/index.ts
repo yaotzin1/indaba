@@ -226,6 +226,7 @@ export {
 export { isInsideProject } from './resume/confine.js';
 export { canonicalJson, headerDigest, sha256, stepDigest } from './resume/digest.js';
 export { type LandingIndex, LandingRecorder, parseLandingIndex, runFolder } from './resume/landings.js';
+export { hmacSealer, type RunSealer, type SealedFacts, sealedText } from './resume/seal.js';
 export { ResumeRefusedError } from './resume/start.js';
 export * from './trace/index.js';
 export type { CachedHistory } from './work-graph/cache.js';

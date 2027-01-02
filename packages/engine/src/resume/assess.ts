@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import {
   compareWorkflowDigests,
   DagBuilder,
+  FailureAction,
   isShellStep,
   MAX_RESUME_DEPTH,
   MAX_RUN_LANDING_BYTES,
@@ -11,6 +12,7 @@ import {
   type ResumePlan,
   type ResumeRefusal,
   type ResumeRefusalCode,
+  type RetryRerun,
   StepStatus,
   type WorkflowDefinition,
   WorkflowValidationError,
@@ -25,11 +27,14 @@ import { Git } from '../workspace/git.js';
 import { fileKind, isInsideProject } from './confine.js';
 import { headerDigest, sha256, stepDigest } from './digest.js';
 import { type LandingIndex, parseLandingIndex, readLandingPatch, runFolder } from './landings.js';
+import { baselineDigest, type RunSealer, readSeal, sealedProject, sealedText } from './seal.js';
 
 /** Where the persisted baseline of one guard is: in the folder of the task that took it, at the guard's position then. */
 export interface RecordedBaseline {
   readonly taskId: string;
   readonly index: number;
+  /** The digest of the file it is in; absent when the run was read without a sealer. */
+  readonly sha256?: string;
 }
 
 /** What the original run recorded, as read from disk. Nothing of it is ever written to. */
@@ -55,6 +60,8 @@ export interface ResumeSource {
   readonly baseCommit: string | undefined;
   readonly landings: readonly { readonly stepId: string; readonly patch: string }[];
   readonly board: readonly BoardFileRecord[];
+  /** Whether the records match their seal; absent when they were read without a sealer. */
+  readonly verified?: boolean;
 }
 
 /** What `WorkflowEngine.run` takes to continue a run. */
@@ -81,6 +88,10 @@ export interface AssessResumeInput {
   /** The parser of the composition root, so a plugin's guard types are known. */
   readonly parser?: WorkflowParser;
   readonly git?: Git;
+  /** Checks the seal of the run; without one nothing is checked (specs/resume-safety). */
+  readonly sealer?: RunSealer;
+  /** Continue with records that do not match their seal, on the person's word. */
+  readonly trustRecords?: boolean;
 }
 
 const MESSAGES: Readonly<Record<ResumeRefusalCode, string>> = {
@@ -102,6 +113,9 @@ const MESSAGES: Readonly<Record<ResumeRefusalCode, string>> = {
   base_commit_missing: 'The commit the run started from is no longer in the repository.',
   landing_does_not_apply: 'A recorded change does not apply to the commit the run started from.',
   step_mismatch: 'The run stopped at another step.',
+  records_unverified:
+    'The records of the run carry no seal that matches them: they were changed, or the run was made by an earlier ' +
+    'version, another user or another machine. indaba resume --trust-records continues if you trust the .indaba folder.',
 };
 
 /** The refusals whose own words name the step, because the person has to look at it (spec section 5). */
@@ -214,7 +228,7 @@ function recordedInputs(
 }
 
 /** A list is recorded as JSON text; anything else is one value. */
-function listOf(value: unknown): readonly string[] {
+export function listOf(value: unknown): readonly string[] {
   if (typeof value === 'string' && value.startsWith('[')) {
     try {
       const parsed: unknown = JSON.parse(value);
@@ -229,7 +243,11 @@ function listOf(value: unknown): readonly string[] {
 }
 
 /** Reads a run's records and files. Changes nothing. */
-export async function readResumeSource(projectDir: string, runId: string): Promise<ResumeRead> {
+export async function readResumeSource(
+  projectDir: string,
+  runId: string,
+  sealer?: RunSealer,
+): Promise<ResumeRead> {
   if (!isRunId(runId)) {
     return refuse('run_not_found');
   }
@@ -367,26 +385,123 @@ export async function readResumeSource(projectDir: string, runId: string): Promi
     landings = read.patches;
   }
 
-  return {
-    ok: true,
-    source: {
-      traceId: runId,
-      taskId,
-      workflowPath,
-      workflowSha256,
-      headerDigest: header,
-      stepDigests,
-      baselines,
-      completed,
-      stopped,
-      inputsDigest: text('indaba.inputs.digest'),
-      inputValues: recordedInputs(records, root.spanId),
-      depth: typeof depth === 'number' ? depth : 0,
-      baseCommit,
-      landings,
-      board: await new BoardReader(directory).readAll(runId),
-    },
+  const source: ResumeSource = {
+    traceId: runId,
+    taskId,
+    workflowPath,
+    workflowSha256,
+    headerDigest: header,
+    stepDigests,
+    baselines,
+    completed,
+    stopped,
+    inputsDigest: text('indaba.inputs.digest'),
+    inputValues: recordedInputs(records, root.spanId),
+    depth: typeof depth === 'number' ? depth : 0,
+    baseCommit,
+    landings,
+    board: await new BoardReader(directory).readAll(runId),
   };
+  return { ok: true, source: sealer === undefined ? source : await checkSeal(projectDir, source, sealer) };
+}
+
+/** The source with its baseline files digested and the answer to whether it matches the seal of the run. */
+async function checkSeal(projectDir: string, source: ResumeSource, sealer: RunSealer): Promise<ResumeSource> {
+  const baselines = new Map<string, ReadonlyMap<string, RecordedBaseline>>();
+  for (const [stepId, guards] of source.baselines) {
+    const digested = new Map<string, RecordedBaseline>();
+    for (const [guard, at] of guards) {
+      digested.set(guard, { ...at, sha256: await baselineDigest(projectDir, at.taskId, stepId) });
+    }
+    baselines.set(stepId, digested);
+  }
+  const content = sealedText({
+    project: await sealedProject(projectDir),
+    // A record that says it is incomplete is refused before it gets here.
+    complete: true,
+    traceId: source.traceId,
+    taskId: source.taskId,
+    workflowPath: source.workflowPath,
+    workflowSha256: source.workflowSha256,
+    headerDigest: source.headerDigest,
+    baseCommit: source.baseCommit,
+    landings: source.landings.map(
+      (landing) => [landing.stepId, sha256(Buffer.from(landing.patch, 'latin1'))] as const,
+    ),
+    completed: source.completed.map((id) => [id, source.stepDigests.get(id) ?? ''] as const),
+    stopped: [...source.stopped],
+    inputsDigest: source.inputsDigest,
+    inputValues: source.inputValues,
+    depth: source.depth,
+    baselines: [...baselines].flatMap(([stepId, guards]) =>
+      [...guards].map(([guard, at]) => [stepId, guard, at.taskId, at.index, at.sha256 ?? ''] as const),
+    ),
+    board: source.board.filter((record) => record.type !== 'unknown'),
+  });
+  const seal = await readSeal(projectDir, source.traceId);
+  return { ...source, baselines, verified: seal !== undefined && sealer.matches(content, seal) };
+}
+
+/**
+ * The files the patches change, as git itself reads them: a list made by looking for header lines can be talked out of
+ * naming a file. Undefined when git cannot read a patch.
+ */
+async function filesOf(
+  git: Git,
+  projectDir: string,
+  landings: ResumeSource['landings'],
+): Promise<readonly string[] | undefined> {
+  const files = new Set<string>();
+  const add = (name: string): void => {
+    files.add(sanitize(Buffer.from(name, 'latin1').toString('utf8')));
+  };
+  try {
+    // From the top: run from a folder below it, git passes over the files outside that folder.
+    const top = (await git.run(['rev-parse', '--show-toplevel'], projectDir)).trim();
+    for (const { patch } of landings) {
+      const counted = await git.run(['apply', '--numstat', '-z', '-'], top, {
+        stdin: patch,
+        encoding: 'latin1',
+      });
+      for (const entry of counted.split('\0')) {
+        const name = entry.split('\t').slice(2).join('\t');
+        if (name !== '') {
+          add(name);
+        }
+      }
+      // A patch this version writes has no renames; one that does removes a file that numstat does not name.
+      for (const line of patch.split('\n')) {
+        const [, removed] = line.match(/^rename from (.+)$/) ?? [];
+        if (removed !== undefined) {
+          add(removed);
+        }
+      }
+    }
+  } catch {
+    return undefined;
+  }
+  return [...files].sort();
+}
+
+/** The reused steps that a failure of a step still to run would send the run back to (specs/resume-safety, AC-04). */
+function retryReruns(
+  workflow: WorkflowDefinition,
+  willRun: readonly string[],
+  reused: readonly string[],
+): readonly RetryRerun[] {
+  const dag = new DagBuilder();
+  return workflow.steps.flatMap((step) => {
+    const route = step.onFailure;
+    const target = route?.target;
+    if (!willRun.includes(step.id) || route?.action !== FailureAction.RetryStep || target === undefined) {
+      return [];
+    }
+    const onPath = new Set([target, ...dag.descendantsOf(workflow, target)]);
+    const steps = reused.filter(
+      (id) => onPath.has(id) && (id === target || dag.ancestorsOf(workflow, step.id).includes(id)),
+    );
+    return steps.length === 0 ? [] : [{ failing: step.id, target, steps }];
+  });
 }
 
 const no = (code: ResumeRefusalCode, stepId?: string, message?: string): ResumeDecision => ({
@@ -396,11 +511,14 @@ const no = (code: ResumeRefusalCode, stepId?: string, message?: string): ResumeD
 
 /** Decides whether a run can be resumed and what would happen, changing nothing. */
 export async function decideResume(input: AssessResumeInput): Promise<ResumeDecision> {
-  const read = await readResumeSource(input.projectDir, input.runId);
+  const read = await readResumeSource(input.projectDir, input.runId, input.sealer);
   if (!read.ok) {
     return { resumable: false, refusal: read.refusal };
   }
   const { source } = read;
+  if (source.verified === false && input.trustRecords !== true) {
+    return no('records_unverified');
+  }
   if (source.depth >= MAX_RESUME_DEPTH) {
     return no('resume_depth_exceeded');
   }
@@ -451,6 +569,7 @@ export async function decideResume(input: AssessResumeInput): Promise<ResumeDeci
   }
 
   let baseMovedBy: number | undefined;
+  let restoredFiles: readonly string[] = [];
   if (source.baseCommit !== undefined) {
     const git = input.git ?? new Git();
     try {
@@ -467,6 +586,11 @@ export async function decideResume(input: AssessResumeInput): Promise<ResumeDeci
     } catch {
       baseMovedBy = undefined;
     }
+    const files = await filesOf(git, input.projectDir, source.landings);
+    if (files === undefined) {
+      return no('landing_does_not_apply');
+    }
+    restoredFiles = files;
   }
 
   const reused = source.completed;
@@ -482,6 +606,12 @@ export async function decideResume(input: AssessResumeInput): Promise<ResumeDeci
     rerunNeedsAcknowledgement: shell(stoppingStep),
     baseMovedBy: baseMovedBy !== undefined && Number.isNaN(baseMovedBy) ? undefined : baseMovedBy,
     baseCommit: source.baseCommit?.slice(0, 12) ?? '',
+    restoredFiles,
+    retryReruns: retryReruns(
+      workflow,
+      willRun.map((step) => step.id),
+      reused,
+    ),
   };
   return { resumable: true, plan, start: { from: source, plan } };
 }

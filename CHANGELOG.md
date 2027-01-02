@@ -15,6 +15,17 @@ port". The PHP prototype that preceded them was never published.
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking: a retry no longer runs completed side branches again** (`specs/resume-safety`, minor before 1.0; track
+  `feature`). `on_failure` with `retry_step` resets the target, the steps on the way to the failed step and the failed
+  step; a completed step off that way keeps its result (new root span event `indaba.step.kept`). The reason of a reset is
+  now `retry of <step>: it failed and sends the work back to <target>` when the target is another step.
+- **Breaking: `indaba resume` refuses records it cannot verify** (`records_unverified`). A failed or escalated run is
+  sealed with a key outside the project; `--trust-records` continues without a matching seal, which is needed for runs
+  made before this change. A resume plan now lists the files the restored changes write and the reused steps a retry
+  could run again.
+
 ### Fixed
 
 - **Starting a workflow with inputs** (track `fix`). The web page no longer sends a choice the file stopped offering, keeps

@@ -2,6 +2,7 @@ import { lstat, mkdir, readFile, realpath, rename, writeFile } from 'node:fs/pro
 import { isAbsolute, join, relative, sep } from 'node:path';
 import type { BaselineEntry, GuardBaseline } from '@indaba/core';
 import { WorkspaceError } from '@indaba/core';
+import { sha256 } from '../resume/digest.js';
 
 const SAFE_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 
@@ -128,6 +129,8 @@ export async function loadStepGuardBaselines(
   projectDir: string,
   taskId: string,
   stepId: string,
+  /** The digest the file had when it was verified; other content is refused (specs/resume-safety). */
+  expectedSha256?: string,
 ): Promise<ReadonlyMap<number, GuardBaseline> | undefined> {
   const filePath = await baselineFilePath(projectDir, taskId, stepId, false);
   let info: Awaited<ReturnType<typeof lstat>>;
@@ -149,6 +152,11 @@ export async function loadStepGuardBaselines(
   } catch {
     throw new WorkspaceError('Cannot read persisted guard baseline file.');
   }
+  if (expectedSha256 !== undefined && sha256(text) !== expectedSha256) {
+    throw new WorkspaceError(
+      'Persisted guard baseline file changed after the records of the run were checked.',
+    );
+  }
   return parsePersistedMap(text);
 }
 
@@ -158,9 +166,9 @@ export async function saveStepGuardBaselines(
   taskId: string,
   stepId: string,
   baselines: ReadonlyMap<number, GuardBaseline>,
-): Promise<void> {
+): Promise<string> {
   if (baselines.size === 0) {
-    return;
+    return '';
   }
   const filePath = await baselineFilePath(projectDir, taskId, stepId, true);
   const guardsObj: Record<string, GuardBaseline> = {};
@@ -176,4 +184,6 @@ export async function saveStepGuardBaselines(
     const detail = error instanceof Error ? error.message : String(error);
     throw new WorkspaceError(`Cannot persist guard baseline: ${detail}`);
   }
+  // The digest of what was written, never of what a file holds later.
+  return sha256(payload);
 }

@@ -50,9 +50,17 @@ import { loadStepGuardBaselines, saveStepGuardBaselines } from '../guard/baselin
 import { inputsAttributes, inputsEvent } from '../inputs/section.js';
 import { SystemTimer } from '../observability/system.js';
 import { readinessAttributes } from '../readiness/attributes.js';
-import type { ResumeStart } from '../resume/assess.js';
+import { listOf, type RecordedBaseline, type ResumeStart } from '../resume/assess.js';
 import { baselineGuardList, guardDigest, headerDigest, stepDigest } from '../resume/digest.js';
 import { RunRecording } from '../resume/recording.js';
+import {
+  baselineDigest,
+  type RunSealer,
+  type SealedFacts,
+  sealedProject,
+  sealedText,
+  writeSeal,
+} from '../resume/seal.js';
 import { restoreWorkspace } from '../resume/start.js';
 import {
   describeStructure,
@@ -88,6 +96,8 @@ const MAX_REF_NAME_LENGTH = 120;
 export type ParallelSource = 'flag' | 'env' | 'config' | 'workflow' | 'default';
 
 export interface WorkflowEngineOptions {
+  /** Seals the records of a run that can be resumed (specs/resume-safety, AC-05); without one nothing is sealed. */
+  readonly sealer?: RunSealer;
   readonly executor: StepExecutor;
   readonly tracer: Tracer;
   readonly events: EventDispatcher;
@@ -183,8 +193,10 @@ export class WorkflowEngine {
   private readonly expanderTimeoutSeconds: number;
   private readonly contestTimeoutSeconds: number;
   private readonly logger: Logger;
+  private readonly sealer: RunSealer | undefined;
 
   constructor(options: WorkflowEngineOptions) {
+    this.sealer = options.sealer;
     this.executor = options.executor;
     this.tracer = options.tracer;
     this.events = options.events;
@@ -309,6 +321,8 @@ export class WorkflowEngine {
     }
 
     // Every record of the board reaches the listeners in order; `delivered` is awaited before the run ends.
+    /** The board as the seal of the run holds it: from memory, not from the file a listener writes. */
+    const posted: unknown[] = [];
     let delivered: Promise<void> = Promise.resolve();
     const board = new RunBoard({
       traceId: root.traceId,
@@ -317,12 +331,14 @@ export class WorkflowEngine {
       ...(this.boardOptions.limits !== undefined ? { limits: this.boardOptions.limits } : {}),
       ...(this.boardOptions.redact !== undefined ? { redact: this.boardOptions.redact } : {}),
       sink: (record) => {
+        posted.push(record);
         delivered = delivered.then(() => this.events.dispatch(new BoardRecorded(root.traceId, record)));
       },
     });
 
     let workspace: Workspace | undefined = restored;
     let recording: RunRecording | undefined;
+    let unrecorded = false;
     const record = async (created: Workspace): Promise<void> => {
       if (source !== undefined) {
         recording = await RunRecording.start({
@@ -334,11 +350,16 @@ export class WorkflowEngine {
             ? {}
             : { carried: resume.from.landings, carriedFrom: resume.from.traceId }),
         });
+        unrecorded ||= recording === undefined;
       }
     };
     /** steps whose working directory is the worktree */
     const isolated = new Set<string>();
     const retries = new Map<string, number>();
+    /** Where the guard baselines of each step are, as the next resume has to find them and the seal holds them. */
+    const savedBaselines = new Map<string, Map<string, RecordedBaseline>>(
+      [...(resume?.from.baselines ?? [])].map(([id, guards]) => [id, new Map(guards)]),
+    );
     /** What each step at `read` was last compared with; a retry is held to what an earlier attempt changed. */
     const baselines = new Map<string, ReadBaseline>();
     /** Pre-Attempt-1 snapshots for `BaselineCapableGuard`s (specs/frozen-guard, AC-04, AC-06). */
@@ -583,6 +604,7 @@ export class WorkflowEngine {
             ownershipContext,
             baselines,
             guardBaselines,
+            savedBaselines,
             digest: digests.get(step.id),
             resume,
             keep: async (span) => recording?.keep(step.id, span),
@@ -1091,7 +1113,24 @@ export class WorkflowEngine {
           // The target and its descendants go back to PENDING and are admitted again in order. Steps that do not depend on
           // the target are not touched. A descendant that is still running is aborted and goes back to PENDING when it
           // settles (specs/parallel-steps, AC-28); it is not admitted again before, because the pool still holds it.
-          const dependants = [target, ...this.dag.descendantsOf(workflow, target)];
+          // A completed step that the failed one does not depend on had no part in the failure, so it keeps its result
+          // and what it did is not done twice (specs/resume-safety, AC-01, AC-02).
+          const path = new Set([step.id, ...this.dag.ancestorsOf(workflow, step.id)]);
+          const kept = (id: string): boolean =>
+            !path.has(id) && states.get(id)?.status() === StepStatus.Completed;
+          const descendants = this.dag.descendantsOf(workflow, target);
+          const dependants = [target, ...descendants.filter((id) => !kept(id))];
+          for (const id of descendants.filter(kept)) {
+            root.addEvent('indaba.step.kept', { 'indaba.step.id': id, 'indaba.retry.failed_step': step.id });
+            this.logger.info('engine.run', 'completed step kept through a retry', {
+              stepId: id,
+              failedStepId: step.id,
+            });
+          }
+          const why =
+            target === step.id
+              ? `retry of ${step.id}`
+              : `retry of ${step.id}: it failed and sends the work back to ${target}`;
           // An expanded step that is reset takes the steps it added that are not COMPLETED with it; a COMPLETED one whose
           // item is unchanged is kept when the step expands again (specs/step-fanout, AC-06).
           const reset = [
@@ -1127,14 +1166,14 @@ export class WorkflowEngine {
             }
             const other = states.get(id);
             if (pool.has(id)) {
-              retryAborted.set(id, `retry of ${step.id}`);
+              retryAborted.set(id, why);
               pool.abort(id);
             } else if (other !== undefined && other.status() !== StepStatus.Pending) {
               if (other.status() === StepStatus.Running) {
                 // An expanded step waiting for what it added: RUNNING cannot go straight back to PENDING.
-                await this.move(other, taskId, StepStatus.Failed, `retry of ${step.id}`);
+                await this.move(other, taskId, StepStatus.Failed, why);
               }
-              await this.move(other, taskId, StepStatus.Pending, `retry of ${step.id}`);
+              await this.move(other, taskId, StepStatus.Pending, why);
             }
             expanded.delete(id);
             considered.delete(id);
@@ -1191,6 +1230,36 @@ export class WorkflowEngine {
       await closeWait(id);
     }
     await delivered;
+    // A function, because the compiler does not follow the assignments made inside the closures above.
+    if (this.sealer !== undefined && source !== undefined && isResumable(status)) {
+      const sealed = recording?.sealed();
+      const values = this.inputs === undefined ? {} : inputsEvent(declared.inputs ?? {}, this.inputs);
+      await this.seal(root.traceId, {
+        project: await sealedProject(this.projectDir),
+        complete: !unrecorded && (sealed?.complete ?? true),
+        taskId,
+        workflowPath: source.path,
+        workflowSha256: source.sha256,
+        headerDigest: headerDigest(source.declared),
+        baseCommit: sealed?.baseCommit,
+        landings: sealed?.landings ?? [],
+        completed: [...states]
+          .filter(([, state]) => state.status() === StepStatus.Completed)
+          .map(([id]) => [id, digests.get(id) ?? ''] as const),
+        stopped: [...states].filter(([, state]) => isStopped(state.status())).map(([id]) => id),
+        inputsDigest: this.inputs?.digest,
+        inputValues: Object.fromEntries(
+          Object.entries(values)
+            .filter(([key]) => key.startsWith('value.'))
+            .map(([key, value]) => [key.slice('value.'.length), listOf(value)]),
+        ),
+        depth: resume === undefined ? 0 : resume.from.depth + 1,
+        baselines: [...savedBaselines].flatMap(([stepId, guards]) =>
+          [...guards].map(([guard, at]) => [stepId, guard, at.taskId, at.index, at.sha256 ?? ''] as const),
+        ),
+        board: posted,
+      });
+    }
     await this.closeTrace(root, status, reason ?? (failure === undefined ? undefined : 'The run failed.'));
     if (failure !== undefined) {
       throw failure.error;
@@ -1206,6 +1275,22 @@ export class WorkflowEngine {
       Object.fromEntries([...states].map(([id, s]) => [id, s.status()])),
       reason,
     );
+  }
+
+  /** Never throws into the run: a run that could not be sealed is one whose resume asks for the person's word. */
+  private async seal(traceId: string, facts: Omit<SealedFacts, 'traceId'>): Promise<void> {
+    const sealer = this.sealer;
+    if (sealer === undefined) {
+      return;
+    }
+    try {
+      if (await writeSeal(this.projectDir, traceId, sealer.seal(sealedText({ traceId, ...facts })))) {
+        return;
+      }
+    } catch {
+      // Logged below.
+    }
+    this.logger.warn('engine.resume', 'run records not sealed', { traceId });
   }
 
   /** The start of a resumed run: the reused steps as completed, the board as it was accepted (specs/resume-run). */
@@ -1289,6 +1374,7 @@ export class WorkflowEngine {
       readonly baselines: Map<string, ReadBaseline>;
       /** Pre-Attempt-1 baselines for baseline-capable guards, by step id. */
       readonly guardBaselines: Map<string, ReadonlyMap<number, GuardBaseline>>;
+      readonly savedBaselines: Map<string, Map<string, RecordedBaseline>>;
       /** The digest of the step as the file declares it; absent when the run records nothing for a resume. */
       readonly digest: string | undefined;
       readonly resume: ResumeStart | undefined;
@@ -1360,16 +1446,27 @@ export class WorkflowEngine {
       }
       if (stepGuardBaselines === undefined) {
         try {
-          const persisted = await loadStepGuardBaselines(this.projectDir, taskId, step.id);
+          // A resumed run takes its baselines from the verified run it continues, not from a file already there.
+          const persisted =
+            options.resume?.from.baselines.get(step.id) === undefined
+              ? await loadStepGuardBaselines(this.projectDir, taskId, step.id)
+              : undefined;
+          let written: string | undefined;
           if (persisted !== undefined) {
             stepGuardBaselines = persisted;
           } else {
             stepGuardBaselines = await this.executor.prepareGuards(step, workdir);
             stepGuardBaselines = await this.originalBaselines(step, stepGuardBaselines, options.resume);
-            await saveStepGuardBaselines(this.projectDir, taskId, step.id, stepGuardBaselines);
+            written = await saveStepGuardBaselines(this.projectDir, taskId, step.id, stepGuardBaselines);
           }
           options.guardBaselines.set(step.id, stepGuardBaselines);
           if (stepGuardBaselines.size > 0) {
+            const saved = options.savedBaselines.get(step.id) ?? new Map<string, RecordedBaseline>();
+            const digest = written ?? (await baselineDigest(this.projectDir, taskId, step.id));
+            for (const index of stepGuardBaselines.keys()) {
+              saved.set(guardDigest(step, index), { taskId, index, sha256: digest });
+            }
+            options.savedBaselines.set(step.id, saved);
             span.setAttribute(
               'indaba.step.baseline_guards',
               baselineGuardList(step, stepGuardBaselines.keys()),
@@ -1671,7 +1768,7 @@ export class WorkflowEngine {
       if (earlier === undefined) {
         continue;
       }
-      const original = await loadStepGuardBaselines(this.projectDir, earlier.taskId, step.id);
+      const original = await loadStepGuardBaselines(this.projectDir, earlier.taskId, step.id, earlier.sha256);
       const kept = original?.get(earlier.index);
       if (kept === undefined) {
         throw new WorkspaceError('Persisted guard baseline file of the resumed run is missing.');
@@ -1719,6 +1816,12 @@ export class WorkflowEngine {
     }
   }
 }
+
+const isStopped = (status: StepStatus): boolean =>
+  status === StepStatus.Failed || status === StepStatus.Escalated;
+
+const isResumable = (status: WorkflowStatus): boolean =>
+  status === WorkflowStatus.Failed || status === WorkflowStatus.Escalated;
 
 /** Step ids for an event: at most 50, then how many more. */
 function listed(ids: readonly string[]): string {

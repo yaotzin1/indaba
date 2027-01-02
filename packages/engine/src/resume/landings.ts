@@ -84,6 +84,11 @@ export class LandingRecorder {
     },
   ) {}
 
+  /** What was landed, as it was written: the step and the digest of each patch, in order. */
+  written(): readonly (readonly [stepId: string, sha256: string])[] {
+    return this.landings.map((landing) => [landing.stepId, landing.sha256] as const);
+  }
+
   complete(): boolean {
     return this.incomplete === undefined;
   }

@@ -168,7 +168,8 @@ the buttons themselves are a later slice of `@indaba/web` that this specificatio
 
 **Side effects of completed steps (R1)**
 
-- [ ] AC-18. A completed step is **never run again by a resume**, whatever it does. A resume does not undo, verify or replay
+- [ ] AC-18. A completed step is **never run again by a resume**, whatever it does, unless an `on_failure` retry sends the
+      work back to it in the new run (C-02); the plan names such a step first (`resume-safety` AC-04). A resume does not undo, verify or replay
       what a reused shell step did outside the checkout (a pushed branch, an opened pull request, an installed package, a
       file outside the project), and the confirmation says so in those words.
 - [ ] AC-19. The step that stopped the run **is** run again from its first command or first call, because a partial step

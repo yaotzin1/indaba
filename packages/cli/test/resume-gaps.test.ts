@@ -355,7 +355,8 @@ describe('indaba resume: guard baselines', () => {
     const { dir, runId } = await startedRun(() => guarded(['src/**']));
     await writeFile(await baselineOf(dir), 'not json');
     await writeFile(join(dir, 'ok'), '');
-    const resumed = await invoke(dir, ['resume', runId, '--yes']);
+    expect((await invoke(dir, ['resume', runId, '--yes'])).err).toContain('records_unverified');
+    const resumed = await invoke(dir, ['resume', runId, '--yes', '--trust-records']);
     expect(resumed.code).toBe(1);
     expect(resumed.out).toContain('corrupt');
   });

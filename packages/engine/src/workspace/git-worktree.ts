@@ -134,7 +134,19 @@ export class GitWorktree implements RestorableWorkspace, ForkableWorkspace {
       throw new WorkspaceError('The snapshot is not one this workspace made.');
     }
     return await this.git.run(
-      ['diff', '--binary', '--no-ext-diff', '--no-textconv', from, to, '--'],
+      [
+        'diff',
+        '--binary',
+        '--no-ext-diff',
+        '--no-textconv',
+        // Whatever the person's git settings say: a rename is a removal and an addition, and paths keep a/ and b/.
+        '--no-renames',
+        '--src-prefix=a/',
+        '--dst-prefix=b/',
+        from,
+        to,
+        '--',
+      ],
       this.worktreePath,
       { encoding: 'latin1' },
     );
