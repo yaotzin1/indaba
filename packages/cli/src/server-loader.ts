@@ -18,6 +18,8 @@ import type {
   RegistryResolveRootRequest,
   RegistryResolveRootResponse,
   RegistryScanResponse,
+  ResumeOffer,
+  ResumeRunRequest,
   SaveWorkflowSourceRequest,
   SaveWorkflowSourceResponse,
   SinkSettings,
@@ -111,6 +113,10 @@ export interface UiRunControl {
   start(request: StartRunRequest): Promise<StartRunResponse>;
   /** What a start of this workflow would find missing on this machine (specs/run-readiness); informs, never blocks. */
   readiness?(request: ReadinessRequest): Promise<ReadinessResponse>;
+  /** Whether a run can be resumed, and what a resume would do (specs/resume-run, AC-30). Changes nothing. */
+  resumeOffer?(runId: string): Promise<ResumeOffer>;
+  /** Resumes a run from the step that stopped it, as a start of its own (specs/resume-run, AC-31). */
+  resume?(runId: string, request: ResumeRunRequest): Promise<StartRunResponse>;
   startStatus(startId: string): StartStatusResponse | undefined;
   stop(runId: string): StopRunResponse | undefined;
   isAlive(runId: string): boolean;

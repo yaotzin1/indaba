@@ -18,6 +18,87 @@ export interface RunCost {
   readonly calls: number;
 }
 
+/** Why a run cannot be resumed. A reader treats an unknown member as "not resumable, see the message". */
+export type ResumeRefusalCode =
+  | 'run_not_found'
+  | 'run_completed'
+  | 'run_cancelled'
+  | 'run_not_ended'
+  | 'recorded_before_resume'
+  | 'landing_missing'
+  | 'landing_damaged'
+  | 'landing_too_large'
+  | 'expanded_graph'
+  | 'resume_depth_exceeded'
+  | 'workflow_not_found'
+  | 'workflow_invalid'
+  | 'workflow_changed'
+  | 'inputs_changed'
+  | 'inputs_required'
+  | 'base_commit_missing'
+  | 'landing_does_not_apply'
+  | 'records_unverified'
+  | 'step_mismatch';
+
+export interface ResumeRefusal {
+  readonly code: ResumeRefusalCode;
+  /**
+   * Plain words a person can act on. Never an absolute path, a secret or file content; a refusal about changed outputs
+   * names them as the workflow declares them.
+   */
+  readonly message: string;
+  /** The step the refusal is about, when it is about one. */
+  readonly stepId?: string;
+}
+
+/** What a resume would do, computed without changing anything. */
+export interface ResumePlan {
+  /** The first step, in declaration order, whose last status was FAILED or ESCALATED. */
+  readonly stoppingStep: string;
+  /** Steps whose result is reused and that are not run again, in the order they completed. */
+  readonly reused: readonly string[];
+  /** Steps that will run, in the order the engine would run them. */
+  readonly willRun: readonly string[];
+  /** Steps of `willRun` whose definition differs from the recorded one. */
+  readonly changedSteps: readonly string[];
+  /** Reused steps that are `shell` steps: they are not run again and their outside effects stay as they are. */
+  readonly reusedShellSteps: readonly string[];
+  /** The stopping step is a shell step, so its commands run again and the person must acknowledge that. */
+  readonly rerunNeedsAcknowledgement: boolean;
+  /** Commits between the recorded base and the project's `HEAD`; undefined when it could not be counted. */
+  readonly baseMovedBy: number | undefined;
+  /** The recorded base commit, abbreviated to 12 characters; empty when the run made no worktree. */
+  readonly baseCommit: string;
+  /** The files the restored changes write, relative to the project. */
+  readonly restoredFiles?: readonly string[];
+  /** The runs that already continued this one. */
+  readonly resumedBefore?: readonly string[];
+  /** Reused steps that run again when a retry sends the work back, and the step whose failure does it. */
+  readonly retryReruns?: readonly RetryRerun[];
+}
+
+export interface RetryRerun {
+  readonly failing: string;
+  readonly target: string;
+  readonly steps: readonly string[];
+}
+
+export type ResumeAssessment =
+  | { readonly resumable: true; readonly plan: ResumePlan }
+  | { readonly resumable: false; readonly refusal: ResumeRefusal };
+
+/** What a resumed run says of the run it continues (contract 1.14, specs/resume-run). */
+export interface RunResumeLink {
+  /** The trace id of the original run. */
+  readonly from: string;
+  /** The step the resume started at. */
+  readonly step: string;
+  /** Step ids not run in this run, a bounded number. */
+  readonly reused: readonly string[];
+  /** How many resumes the chain holds, from 1. */
+  readonly depth: number;
+}
+
 export interface RunSummary {
   readonly runId: string;
   readonly startedAt: string | undefined;
@@ -32,6 +113,10 @@ export interface RunSummary {
   readonly stoppedAt?: string | undefined;
   /** At most 80 characters of the goal the run recorded; absent when it recorded none. */
   readonly goal?: string | undefined;
+  /** The trace id of the run this one continues (contract 1.14). */
+  readonly resumedFrom?: string | undefined;
+  /** The trace ids of the runs that continued this one, newest first, at most 10 (contract 1.14). */
+  readonly resumedBy?: readonly string[] | undefined;
 }
 
 export interface RunnerView {
@@ -136,6 +221,11 @@ export interface StepView {
    * for another blocker, the first one stays until the wait ends.
    */
   readonly waitingFor?: string | undefined;
+  /**
+   * Set for a step shown COMPLETED that did not run in this run (contract 1.14). Its cost is in the run named here, and
+   * is not a zero in this one.
+   */
+  readonly reused?: { readonly fromRun: string } | undefined;
 }
 
 /** Where a step's failure leads, as the workflow declared it (`on_failure`). */
@@ -201,6 +291,8 @@ export interface RunState {
   readonly notes: readonly string[];
   /** Open and settled ownership requests of the run (specs/path-ownership, AC-16); absent when none occurred. */
   readonly ownershipRequests?: readonly OwnershipRequestView[];
+  /** Set for a run that continues another (contract 1.14). */
+  readonly resume?: RunResumeLink | undefined;
   /** span id to what it belongs to; internal to the reducer. */
   readonly owners: Readonly<Record<string, SpanOwner>>;
 }

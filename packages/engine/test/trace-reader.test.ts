@@ -662,3 +662,26 @@ describe('TraceReader: what it will not accept', () => {
     await expect(new TraceReader(notADirectory).listRuns()).rejects.toThrow();
   });
 });
+
+describe('TraceReader.listRuns: resumed runs (specs/resume-run, T-18)', () => {
+  it('says which run a run resumed and which runs resumed it, newest first', async () => {
+    const dir = await makeTempDir();
+    const first = '6'.repeat(32);
+    const second = '7'.repeat(32);
+    const third = '8'.repeat(32);
+    const from = (trace: string): Writable =>
+      ({ ...started(trace), attributes: { 'indaba.run.resumed_from': first } }) as Writable;
+    await runFile(dir, first, [started(first), ended(first, ROOT, 'FAILED')]);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await runFile(dir, second, [from(second)]);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await runFile(dir, third, [from(third)]);
+
+    const runs = await new TraceReader(dir).listRuns();
+    expect(runs.map((run) => [run.runId, run.resumedFrom, run.resumedBy])).toEqual([
+      [third, first, undefined],
+      [second, first, undefined],
+      [first, undefined, [third, second]],
+    ]);
+  });
+});

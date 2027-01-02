@@ -271,7 +271,7 @@ export class TraceReader {
       }
       const { startedAt, status, workflow } = summariseRun(records);
       // The reducer the run's own view uses, so the cost in the list is the cost on the run's screen.
-      const { cost, endedAt, steps } = reduceAll(records);
+      const { cost, endedAt, steps, resume } = reduceAll(records);
       const stoppedAt = stoppedStep(status, steps);
       const time = (await modified(this.eventsFile(runId))) ?? (await modified(this.traceFile(runId))) ?? 0;
       runs.push({
@@ -283,14 +283,38 @@ export class TraceReader {
           cost,
           ...(endedAt === undefined ? {} : { endedAt }),
           ...(stoppedAt === undefined ? {} : { stoppedAt }),
+          ...(resume === undefined ? {} : { resumedFrom: resume.from }),
         },
         time,
       });
     }
-    return runs
-      .sort((a, b) => b.time - a.time || a.summary.runId.localeCompare(b.summary.runId))
-      .map((r) => r.summary);
+    return linked(
+      runs
+        .sort((a, b) => b.time - a.time || a.summary.runId.localeCompare(b.summary.runId))
+        .map((r) => r.summary),
+    );
   }
+}
+
+/** The most later runs a run of the list names (specs/resume-run, AC-30). */
+const MAX_RESUMED_BY = 10;
+
+/** Each run that others continued, told which they were, in the list's order: newest first. */
+function linked(runs: readonly RunSummary[]): RunSummary[] {
+  const later = new Map<string, string[]>();
+  for (const run of runs) {
+    if (run.resumedFrom !== undefined) {
+      const ids = later.get(run.resumedFrom) ?? [];
+      later.set(run.resumedFrom, ids);
+      if (ids.length < MAX_RESUMED_BY) {
+        ids.push(run.runId);
+      }
+    }
+  }
+  return runs.map((run) => {
+    const resumedBy = later.get(run.runId);
+    return resumedBy === undefined ? run : { ...run, resumedBy };
+  });
 }
 
 /** The lines that are complete: a last line with no newline after it is still being written. */

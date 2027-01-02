@@ -26,6 +26,7 @@ output or a text input.
 | `indaba.run.resume.depth` | int | how many resumes the chain holds, from 1 |
 | `indaba.run.resume.changed_count` | int | how many steps that run differ from the recorded definition |
 | `indaba.run.resume.digests` | string | `stepId=digest` of each reused step, comma-separated, because a reused step has no span and a later resume needs its digest |
+| `indaba.run.resume.baselines` | string | `stepId=index:digest:taskId` of each guard baseline the chain holds, comma-separated: the step, the guard's position when the baseline was taken, the guard's digest and the task whose folder holds the file. A step that never starts in this run has no span, and a later resume still needs its first baseline. Absent when the chain holds none |
 
 ## Span attributes on a step span (every run, R1)
 

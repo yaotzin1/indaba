@@ -403,6 +403,7 @@ describe('the run control (T-12)', () => {
       root,
       '--task-id',
       started.startId,
+      '--source-path=demo.workflow.ai.yml',
       '--',
       `.indaba/run-inputs/${started.startId}.yml`,
     ]);
@@ -901,6 +902,7 @@ describe('the steps at full access (specs/agent-permissions AC-05)', () => {
       root,
       '--task-id',
       started.startId,
+      '--source-path=wide.workflow.ai.yml',
       '--allow-full-access=page',
       '--',
       `.indaba/run-inputs/${started.startId}.yml`,

@@ -110,13 +110,28 @@ and asks first.
 
 A refusal prints a code and a sentence on stderr and starts nothing. Exit codes: 0 completed, 1 failed or refused,
 2 escalated, or an answer is needed and cannot be asked for, 130 cancelled. Only runs made by a version that records
-what a resume needs can be resumed.
+what a resume needs can be resumed. The server of `indaba ui` offers the same resume
+([the web view](web-view.md#resume-over-the-local-server)).
+
+**Trusting the records.** A resume applies the patches under `.indaba/`, and Git shows no change there. A run that
+fails or escalates is therefore sealed with a key in your configuration folder (`indaba/run-seal.key`, beside the
+folder described under [Logging](logging.md), outside every project). Records that were changed, a run made by an earlier
+version, and a run of another user or machine do not match, and the resume is refused as `records_unverified`.
+`--trust-records` continues anyway; use it only if you know who can write the project folder. A program that runs with
+your own rights can read the key, so the seal does not protect against it.
+
+The seal also covers the declared `outputs` of completed steps as they lie in the project. When only those changed, the
+refusal names them; `--trust-records` continues if the edit is yours.
+
+The plan says when the run was already resumed. It lists the files that the restored changes write. It also names each reused step that a retry could run again,
+with the step whose failure would send the work back to it.
 
 | Option | Meaning |
 | :--- | :--- |
 | `--from <step>` | The step the run stopped at. Given so a script says what it expects; any other step is refused |
 | `--yes` | Acknowledge that a shell step that stopped runs again from its first command, when there is no terminal to ask at |
 | `--check` | Say whether the run can be resumed and what would happen, and start nothing (exit 0 or 1) |
+| `--trust-records` | Resume although the records of the run carry no matching seal (see below) |
 | `-w`, `--workdir <dir>` | Project directory of the run (default `.`) |
 | `--task-id <id>` | Task id of the new run; names the worktree and the trace |
 | `--timeout <secs>` | Per-step timeout in seconds (default 900) |
@@ -131,6 +146,7 @@ what a resume needs can be resumed.
 | `--confirm <id>` | Confirm an item of the readiness report that only you can judge. Repeatable |
 | `--input <name>=<value>` | A value for an input the workflow asks for. Repeatable |
 | `--input-file <name>=<path>` | The value of a text input, read from a file inside the project |
+| `--source-path <path>` | The workflow file to record, relative to `--workdir`, when the `file` that is resumed is a copy |
 
 ## quick
 
@@ -338,7 +354,7 @@ shows it. `--plugin <spec>` (repeatable) loads plugins first.
 | `.indaba/worktrees/<taskId>` | The git worktree of an isolated step. It exists only while the run is going and is removed when it ends, however it ends |
 | `.indaba/artifacts/<step>.transcript.md`, `<step>.ruling.md` | The messages of a debate step and, when an arbiter ruled, its ruling |
 | `.indaba/discussions/<traceId>.<stepId>.json` | The same messages of a debate, per run, for the web view to show (redacted, control sequences dropped). `indaba run --discussion-dir <dir>` keeps them elsewhere |
-| `.indaba/runs/<traceId>/` | What each completed step added to the run's worktree, as patches, so [`indaba resume`](#resume) can rebuild it. Kept for a run that did not complete and removed when it completes. The patches are your code; delete the folder when you no longer want to resume |
+| `.indaba/runs/<traceId>/` | What each completed step added to the run's worktree, as patches, so [`indaba resume`](#resume) can rebuild it. Kept for a run that did not complete and removed when it completes. A run that fails or escalates also gets a `seal.json` there (see [resume](#resume)). The patches are your code; delete the folder when you no longer want to resume |
 | `.indaba/run-inputs/` | For a run started from `indaba ui`: the copy of the confirmed workflow file that the run reads |
 | `.indaba/registry/` | The list of `indaba workflows` for this folder (with its own `.gitignore`, so it stays on this machine) |
 | `.indaba/logs/`, `.indaba/reports/` | The log files of every command (see [Logging](logging.md)) and the folders `indaba report` makes |

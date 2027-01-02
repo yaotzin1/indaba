@@ -948,3 +948,51 @@ describe('an expansion in the run view (specs/step-fanout, AC-07)', () => {
     expect(bad.structure).toHaveLength(3);
   });
 });
+
+describe('a run that resumes another (specs/resume-run, T-18)', () => {
+  const FROM = 'b'.repeat(32);
+  const resumed = (step: string, depth: number): RunRecord =>
+    root(T(0), {
+      'indaba.task.id': 'task-2',
+      'indaba.workflow.name': 'demo',
+      'indaba.run.resumed_from': FROM,
+      'indaba.run.resume.step': step,
+      'indaba.run.resume.depth': depth,
+    });
+  const moved = (id: string, to: string, reason?: string): RunRecord => ({
+    type: 'step_status',
+    at: T(2),
+    traceId: TRACE,
+    taskId: 'task-2',
+    stepId: id,
+    from: 'PENDING',
+    to,
+    reason,
+  });
+  const reusedFrom = `Reused from run ${FROM}: not run again.`;
+
+  it('names the link and marks the reused steps, which have no cost of their own', () => {
+    const state = reduceAll([resumed('verify', 2), moved('build', 'COMPLETED', reusedFrom)]);
+    expect(state.resume).toEqual({ from: FROM, step: 'verify', depth: 2, reused: ['build'] });
+    expect(state.steps[0]?.reused).toEqual({ fromRun: FROM });
+    expect(state.steps[0]?.runners).toEqual([]);
+  });
+
+  it('marks nothing without a link, for another reason, or once the step runs again', () => {
+    expect(reduceAll([root()]).resume).toBeUndefined();
+    const other = reduceAll([resumed('verify', 1), moved('build', 'COMPLETED', 'done')]);
+    expect(other.resume?.reused).toEqual([]);
+    const again = reduceAll([
+      resumed('verify', 1),
+      moved('build', 'COMPLETED', reusedFrom),
+      moved('build', 'RUNNING'),
+    ]);
+    expect(again.steps[0]?.reused).toBeUndefined();
+    expect(again.resume?.reused).toEqual([]);
+  });
+
+  it('ignores a link whose id is not a run id', () => {
+    const state = reduceAll([root(T(0), { 'indaba.run.resumed_from': '../etc' })]);
+    expect(state.resume).toBeUndefined();
+  });
+});

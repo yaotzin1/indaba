@@ -1,6 +1,8 @@
 import type {
   ReadinessRequest,
   ReadinessResponse,
+  ResumeOffer,
+  ResumeRunRequest,
   StartRunRequest,
   StartRunResponse,
   StartStatusResponse,
@@ -27,6 +29,20 @@ export interface RunControl {
    * `workflow_not_found` or `workflow_invalid`. It never blocks a start.
    */
   readiness?(request: ReadinessRequest): Promise<ReadinessResponse>;
+  /**
+   * Whether the run `runId` (a trace id) can be resumed and what would happen (specs/resume-run). A refusal is an answer
+   * with `available: false`, never a rejection. Optional: without it `GET /runs/{id}` carries no `resume`.
+   */
+  resumeOffer?(runId: string): Promise<ResumeOffer>;
+  /**
+   * Resumes the run from the step that stopped it; followed like a start. Rejects with a {@link RunControlError} whose
+   * `code` is `bad_request`, `run_not_found`, `not_resumable` (detail: refusal), `step_mismatch` (stoppingStep),
+   * `workflow_not_found`, `workflow_invalid` (problems), `workflow_changed` (changes), `confirmation_required`,
+   * `full_access_required`, `rerun_acknowledgement_required` (stepId, commands), `inputs_required`, `resume_in_progress`,
+   * `too_many_runs` or
+   * `start_failed`. Optional: without it the route answers 404 `runs_unavailable`.
+   */
+  resume?(runId: string, request: ResumeRunRequest): Promise<StartRunResponse>;
   /** `undefined` for an id this control never issued. */
   startStatus(startId: string): StartStatusResponse | undefined;
   /** `undefined` when this server did not start the run `runId` (a trace id). Idempotent. */

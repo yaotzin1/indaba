@@ -17,7 +17,7 @@ of `.agents/skills/api-surface`:
 | `StepState.restore` (new method on an exported class) | minor |
 | New span attributes and `indaba.run.resumed` | minor (nothing is renamed) |
 | New members of `RunSummary`, `RunState` and `RunResponse`, all optional | minor |
-| New resource `POST /api/v1/runs/{id}/resume` and new error codes | minor; `CONTRACT_VERSION` takes its next minor (it is `1.11.0` in `packages/server/src/server.ts` at the time of writing) |
+| New resource `POST /api/v1/runs/{id}/resume` and new error codes | minor; `CONTRACT_VERSION` takes its next minor (`1.13.0` before R2, and `1.14.0` with it) |
 | `WorkflowEngine` writes `.indaba/runs/<traceId>/` and records the attributes of AC-01 to AC-03 for every run | minor: new files and attributes, no change in what a run does |
 
 The list of refusal codes is a closed union that readers must treat as open: a reader that meets an unknown `reason` shows the
@@ -101,7 +101,7 @@ above, which the transition table does not allow for a run, and is allowed here 
 //   readonly resumedFrom?: string;               // trace id of the run this one continues
 //   readonly resumedBy?: readonly string[];      // trace ids of the runs that continued this one, newest first, at most 10
 
-// RunState and RunSnapshot gain one optional member:
+// RunState and RunSnapshot gain one optional member (the type is `RunResumeLink`):
 //   readonly resume?: {
 //     readonly from: string;                      // original trace id
 //     readonly step: string;                      // the step the resume started at
@@ -164,6 +164,13 @@ export interface RerunAcknowledgementRequired extends ApiError {
 
 ```ts
 export interface ResumeSource { /* the original run as read from disk; see data-model.md */ }
+// `ResumeDecision`, the refusal of `decideResume`, takes an optional `changes: readonly string[]` for `workflow_changed`.
+// `ResumeSource.baselines`: by step id, then by guard digest, a `RecordedBaseline`.
+export interface RecordedBaseline {
+  readonly taskId: string;  // the task whose folder under .indaba/baselines/ holds the file
+  readonly index: number;   // the guard's position in the step when the baseline was taken
+}
+// A resumed run's root span carries these on as `indaba.run.resume.baselines` (events.md).
 
 /** Reads the original's records and files and decides, changing nothing (AC-04, AC-06 to AC-08, AC-17). */
 export function assessResume(input: {
@@ -172,6 +179,7 @@ export function assessResume(input: {
   readonly workflowSource: { readonly bytes: Uint8Array; readonly relativePath: string } | undefined;
   readonly inputs: ResolvedInputs | undefined;  // the values supplied now, or undefined when only asking what is possible
   readonly step?: string;
+  readonly source?: ResumeSource;               // as `readResumeSource` just read it, so it is not read twice
 }): Promise<ResumeAssessment>;
 
 /** Recorded in every run (AC-03). `WorkflowEngine` calls it; a plugin never does. */
@@ -213,15 +221,19 @@ Options:
                              Used by `indaba ui`; the value is checked to stay inside the project and is recorded, never opened.
 ```
 
+`indaba resume` accepts `--source-path` too. `indaba ui` passes it for every run and every resume that it starts, because
+both run a copy of the workflow file.
+
 The text goes into `docs/cli.md` (a test fails otherwise). Exit codes are in AC-28.
 
 ## `@indaba/server`
 
 ```ts
-// RunControl gains two members (the CLI supplies them, so the server itself spawns nothing):
+// RunControl gains two OPTIONAL members, so an implementation written before them stays valid (the CLI supplies them,
+// so the server itself spawns nothing):
 //   resumeOffer(runId: string): Promise<ResumeOffer>;           // `available: false` with a refusal, never a throw for a refusal
 //   resume(runId: string, request: ResumeRunRequest): Promise<StartRunResponse>;
-//     // rejects with RunControlError whose `code` is one of: run_not_found, not_resumable, step_mismatch, workflow_not_found,
+//     // rejects with RunControlError whose `code` is one of: bad_request, resume_in_progress, run_not_found, not_resumable, step_mismatch, workflow_not_found,
 //     // workflow_invalid, workflow_changed, confirmation_required, full_access_required, rerun_acknowledgement_required,
 //     // inputs_required, too_many_runs, start_failed
 ```
@@ -230,14 +242,33 @@ The text goes into `docs/cli.md` (a test fails otherwise). Exit codes are in AC-
 | :--- | :--- | :--- |
 | `GET /api/v1/runs/{id}` | token | existing answer plus `resume` |
 | `GET /api/v1/runs` | token | existing answer; `RunSummary` gains `resumedFrom` and `resumedBy` |
-| `POST /api/v1/runs/{id}/resume` | token, `Origin`, JSON body | `202 StartRunResponse`; `404 run_not_found`; `404 workflow_not_found`; `409 not_resumable`, `step_mismatch`, `workflow_changed`, `confirmation_required`, `full_access_required`, `rerun_acknowledgement_required`, `inputs_required`; `422 workflow_invalid`; `429 too_many_runs`; `500 start_failed` |
+| `POST /api/v1/runs/{id}/resume` | token, `Origin`, JSON body | `202 StartRunResponse`; `400 bad_request` (a step or a field of the wrong shape); `404 run_not_found`; `404 workflow_not_found`; `409 not_resumable`, `resume_in_progress`, `step_mismatch`, `workflow_changed`, `confirmation_required`, `full_access_required`, `rerun_acknowledgement_required`, `inputs_required`; `422 workflow_invalid`; `429 too_many_runs`; `500 start_failed` |
 
-The resource is allowed only when `runs` was given to `startServer` (as `POST /runs` is), otherwise `404 runs_unavailable`.
-`{id}` is checked with `isRunId`; `step` is checked against the step-id alphabet before any other use; a body field other
-than the five of `ResumeRunRequest` is ignored; bodies over `MAX_BODY_BYTES` are `413`; a body that is not
-`application/json` is `415`. The child is started as `indaba resume <runId> --workdir <root> --task-id <startId> --from <step>
-[--allow-full-access=page] [--yes] <copy>` with an argument array and no shell; nothing from the body reaches a command
-line except the checked run id, the checked step and the server-generated `startId`.
+The resource is allowed only when `runs` was given to `startServer` and has `resume` (as `POST /runs` is), otherwise
+`404 runs_unavailable`, and `GET /api/v1/runs/{id}` carries no `resume` without `resumeOffer`. `{id}` is checked with
+`isRunId`; `step` is checked against the step-id alphabet (at most 256 characters) before any other use; a body field
+other than the five of `ResumeRunRequest` is ignored; bodies over `MAX_BODY_BYTES` are `413`; a body that is not
+`application/json` is `415`. The child is started as
+
+```text
+indaba resume --workdir <root> --task-id <startId> --from=<step> --source-path=<file> [--allow-full-access=page] [--yes]
+              [--confirm <id>]... -- <runId> <copy>
+```
+
+with an argument array and no shell. The only values of the request that reach the command line are the checked run id,
+the checked step and the confirmed readiness ids, as for a start. `<file>` comes from the scan of the run's project.
+
+How the answers are made:
+
+- A resume **never stores** a confirmation. Its `use` covers the steps that will run, everything that an `on_failure`
+  retry of one of them resets (the target and the steps that depend on it, reused ones included), and the roles that own
+  paths. A later start of the whole file therefore asks again.
+- `resume_in_progress` is answered while a resume of the same run, started by this server, is alive.
+- `full_access_required` lists the `full` steps of the **whole** file, as a start does and as the child checks them.
+- `inputs_required` is answered for every workflow that declares a `text` input, and for an input with no recorded value.
+- `landing_does_not_apply` is found only when the child rebuilds the worktree, so it appears as a failed start in
+  `GET /api/v1/starts/{startId}` rather than as an answer of this resource.
+- `resumeOffer` makes the same checks as a resume without a step, the recorded inputs included, and writes nothing.
 
 ## Files and records
 

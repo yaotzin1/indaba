@@ -155,7 +155,8 @@ describe('indaba resume', () => {
     for (const [code, damage] of cases) {
       const { dir, runId } = await failedRun();
       await damage(dir, runId);
-      const result = await invoke(dir, ['resume', runId, '--yes']);
+      // Each case edits the records, which the seal notices first; the later checks are reached on the person's word.
+      const result = await invoke(dir, ['resume', runId, '--yes', '--trust-records']);
       expect(result.err).toContain(`(${code})`);
       expect(result.code).toBe(1);
       expect(await traces(dir)).toHaveLength(1);
@@ -220,7 +221,8 @@ steps:
     expect(again.code).toBe(1);
     expect(again.out).toContain('src/app.txt');
     await rm(join(dir, '.indaba', 'baselines'), { recursive: true });
-    const missing = await invoke(dir, ['resume', runId, '--yes']);
+    expect((await invoke(dir, ['resume', runId, '--yes'])).err).toContain('records_unverified');
+    const missing = await invoke(dir, ['resume', runId, '--yes', '--trust-records']);
     expect(missing.code).not.toBe(0);
     expect(missing.out + missing.err).toContain('baseline');
   });
@@ -437,7 +439,8 @@ steps:
     for (const [code, damage] of cases) {
       const { dir, runId } = await failedRun();
       await damage(dir, runId);
-      const result = await invoke(dir, ['resume', runId, '--yes']);
+      // Some cases edit the records, which the seal notices first; the later checks are reached on the person's word.
+      const result = await invoke(dir, ['resume', runId, '--yes', '--trust-records']);
       expect(result.err).toContain(`(${code})`);
       expect(result.code).toBe(1);
       expect(await traces(dir)).toHaveLength(1);

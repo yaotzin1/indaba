@@ -58,6 +58,7 @@ import {
   type ResumeSource,
   type ResumeStart,
   type RunBound,
+  type RunSealer,
   readInputDeclarations,
   readOrigins,
   readProjectConfig,
@@ -156,6 +157,7 @@ import {
   tooManyOptions,
 } from './run-inputs.js';
 import { RUN_TUI_INSTALL, RUN_TUI_USAGE_NEEDS_TERMINAL, runWithDashboard } from './run-tui.js';
+import { userSealer } from './seal-key.js';
 import type {
   ServerLoad,
   UiRegistryControl,
@@ -284,11 +286,12 @@ Options:
       --from <step>       The step the run stopped at. Given so a script says what it expects; any other step is refused.
       --yes               Acknowledge that a shell step that stopped runs again from its first command, when there is no terminal
       --check             Say whether the run can be resumed and what would happen, and start nothing (exit 0 or 1)
+      --trust-records     Resume although the records of the run carry no matching seal, if you trust the .indaba folder
 
 And the options of "indaba run" that apply to a new run:
   -w, --workdir <dir>, --task-id <id>, --timeout <secs>, --parallel <n>, --max-fan-out <n>, --plugin <spec>,
   --discussion-dir <dir>, -v, --verbose, --tui, --permissions <level>, --allow-full-access, --confirm <id>,
-  --input <name>=<value>, --input-file <name>=<path>
+  --input <name>=<value>, --input-file <name>=<path>, --source-path <path>
 `,
   run: `Usage: indaba run [file] [options]
 
@@ -341,7 +344,7 @@ const RUN_ONLY_OPTIONS = [
 ] as const;
 
 /** The options only `resume` has. */
-const RESUME_ONLY_OPTIONS = ['from', 'yes', 'check'] as const;
+const RESUME_ONLY_OPTIONS = ['from', 'yes', 'check', 'trust-records'] as const;
 
 /** The options only `plan` has: another command refuses them as it refuses an option it does not know. */
 const PLAN_ONLY_OPTIONS = ['explain', 'json'] as const;
@@ -506,7 +509,7 @@ function parseCommand(command: string, rawArgs: readonly string[]): Parsed {
       throw new UsageError(`Unknown option '--${stray}' for "${command}".`);
     }
   }
-  if (command !== 'run' && values['source-path'] !== undefined) {
+  if (command !== 'run' && command !== 'resume' && values['source-path'] !== undefined) {
     throw new UsageError(`Unknown option '--source-path' for "${command}".`);
   }
   const most = command === 'resume' ? 2 : 1;
@@ -550,6 +553,7 @@ function parseCommand(command: string, rawArgs: readonly string[]): Parsed {
             from: values.from,
             yes: values.yes === true,
             check: values.check === true,
+            trustRecords: values['trust-records'] === true,
           },
         }
       : {}),
@@ -601,6 +605,7 @@ function parseWith(args: readonly string[]) {
       from: { type: 'string' },
       yes: { type: 'boolean' },
       check: { type: 'boolean' },
+      'trust-records': { type: 'boolean' },
       'source-path': { type: 'string' },
     },
   });
@@ -1028,6 +1033,8 @@ async function uiBackendsFor(io: Io, logger: Logger): Promise<UiBackends> {
         pid,
         ids: () => randomBytes(12).toString('hex'),
         parse,
+        parser,
+        sealer: (root) => sealerFor(io, root),
         readiness: (workflow, root, confirmed) =>
           analyzeReadiness(
             workflow,
@@ -1716,7 +1723,14 @@ async function runInDashboard(
     };
     // The child cannot ask about commands that run again, so it is asked here, before the dashboard takes the screen.
     if (target.resume !== undefined) {
-      const decision = await decide(target, target.resume, projectDir, parser, gathered.inputs);
+      const decision = await decide(
+        target,
+        target.resume,
+        projectDir,
+        parser,
+        gathered.inputs,
+        await sealerFor(io, projectDir),
+      );
       if (!decision.resumable) {
         return refuseResume(io, logger, decision.refusal);
       }
@@ -1760,7 +1774,8 @@ async function runInDashboard(
 /** A refusal is printed with its code and changes nothing (specs/resume-run, AC-28). */
 function refuseResume(io: Io, logger: CommandLogger, refused: ResumeRefusal): number {
   logger.info('cli.resume', 'resume refused', { code: refused.code });
-  io.stderr.write(refusalText(refused));
+  // A refusal can quote names from the workflow file, so it is redacted like any other message.
+  io.stderr.write(redact(refusalText(refused), io.env));
   return EXIT_FAILURE;
 }
 
@@ -1800,7 +1815,9 @@ async function run(given: Parsed, projectDir: string, io: Io, logger: CommandLog
   if (typeof gathered === 'number') {
     return parsed.resume?.check === true ? EXIT_FAILURE : gathered;
   }
+  const sealer = await sealerFor(io, projectDir);
   const { engine, parser, events, runners } = await createEngine({
+    sealer,
     ...(gathered.inputs === undefined ? {} : { inputs: gathered.inputs }),
     maxParallelSteps: limit.limit,
     maxParallelSource: limit.source,
@@ -1825,9 +1842,12 @@ async function run(given: Parsed, projectDir: string, io: Io, logger: CommandLog
   });
   let resume: ResumeStart | undefined;
   if (parsed.resume !== undefined) {
-    const decision = await decide(parsed, parsed.resume, projectDir, parser, gathered.inputs);
+    const decision = await decide(parsed, parsed.resume, projectDir, parser, gathered.inputs, sealer);
     if (!decision.resumable) {
       return refuseResume(io, logger, decision.refusal);
+    }
+    if (decision.start.from.verified === false) {
+      io.stderr.write('The records of this run are not verified; continuing on --trust-records.\n');
     }
     resume = decision.start;
   }
@@ -1947,6 +1967,18 @@ async function run(given: Parsed, projectDir: string, io: Io, logger: CommandLog
   }
 }
 
+/** The sealer of this user: the key is in the configuration folder, never in the project. */
+const sealerFor = async (io: Io, projectDir: string): Promise<RunSealer> =>
+  await userSealer(
+    userConfigFolder(
+      process.platform,
+      { appData: io.env.APPDATA, xdgConfigHome: io.env.XDG_CONFIG_HOME },
+      homedir(),
+    ),
+    projectDir,
+    (problem) => io.stderr.write(`${printableText(problem)}\n`),
+  );
+
 /** Whether the run the command names can be resumed with the file as it is now. */
 async function decide(
   parsed: Parsed,
@@ -1954,10 +1986,13 @@ async function decide(
   projectDir: string,
   parser: WorkflowParser,
   inputs: Extract<Gathered, { ok: true }>['inputs'],
+  sealer: RunSealer,
 ): Promise<ResumeDecision> {
   const file = resolve(projectDir, parsed.file);
   const bytes = await readFile(file).catch(() => undefined);
   return await decideResume({
+    sealer,
+    trustRecords: request.trustRecords,
     projectDir,
     runId: request.runId,
     workflowSource: bytes === undefined ? undefined : { bytes, relativePath: parsed.file },

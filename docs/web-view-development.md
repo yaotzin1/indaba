@@ -262,6 +262,15 @@ come from the schema (`GET /api/v1/editor`, with the catalog): `src/form-model.t
 changed meanwhile is dropped. `test/workflow-schema.json` is the schema the page's tests use; a test in
 `packages/cli/test/main-extra.test.ts` fails when it differs from `indaba schema`, and says how to write it again.
 
+### The contract version
+
+The page and the server compare `CONTRACT_VERSION` (`packages/server/src/server.ts`). A new optional field or a new
+resource takes the next minor, and a change that an older page cannot read takes the next major.
+
+| Contract | Added |
+| :--- | :--- |
+| `1.14.0` | `POST /api/v1/runs/{id}/resume`; `resume` on `GET /api/v1/runs/{id}`; `resumedFrom` and `resumedBy` in the run list; `resume` on a run's state and `reused` on a step ([`specs/resume-run`](../specs/resume-run/api-surface.md)) |
+
 ## Tests
 
 ```bash

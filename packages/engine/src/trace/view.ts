@@ -3,14 +3,16 @@ import {
   type OutputBlockView,
   type OwnershipRequestView,
   type RunnerView,
+  type RunResumeLink,
   type RunState,
   type RunStatus,
+  resumeStepReason,
   type SkippedRunnerView,
   type StepStructure,
   type StepView,
   Tracer,
 } from '@indaba/core';
-import type { RunRecord, SpanEndedRecord, SpanStartedRecord } from './records.js';
+import { isRunId, type RunRecord, type SpanEndedRecord, type SpanStartedRecord } from './records.js';
 import { sanitize } from './sanitize.js';
 import { EXPANSION_STRUCTURE_ATTRIBUTE, readStructure, WORKFLOW_STRUCTURE_ATTRIBUTE } from './structure.js';
 
@@ -46,6 +48,25 @@ export const MAX_ATTEMPTS_KEPT = 20;
  * `MAX_OUTPUT_LINES`.
  */
 export const MAX_OUTPUT_BLOCKS = 100;
+
+/** The most reused step ids kept for a resumed run's view. A display bound, not a measurement. */
+const MAX_REUSED_KEPT = 500;
+
+/** The run a root span says it continues; undefined for an ordinary run or a record that cannot be believed. */
+function resumeLink(attributes: Readonly<Record<string, unknown>>): RunResumeLink | undefined {
+  const from = attributes['indaba.run.resumed_from'];
+  if (typeof from !== 'string' || !isRunId(from)) {
+    return undefined;
+  }
+  const step = attributes['indaba.run.resume.step'];
+  const depth = attributes['indaba.run.resume.depth'];
+  return {
+    from,
+    step: typeof step === 'string' ? step : '',
+    reused: [],
+    depth: typeof depth === 'number' && Number.isFinite(depth) ? depth : 1,
+  };
+}
 
 /**
  * The structure after an expansion (specs/step-fanout, AC-07): what an earlier expansion of the same step added is replaced by
@@ -162,8 +183,10 @@ function startedSpan(state: RunState, record: SpanStartedRecord): RunState {
   if (record.parentSpanId === undefined) {
     const named =
       text(record.attributes['indaba.workflow.name']) ?? record.name.replace(/^indaba\.task\s+/, '');
+    const resume = resumeLink(record.attributes);
     return {
       ...base,
+      ...(resume === undefined ? {} : { resume }),
       traceId: record.traceId,
       taskId: text(record.attributes['indaba.task.id']),
       workflow: named,
@@ -566,6 +589,38 @@ function nextHistory(
   return [...step.history.slice(0, -1), updated];
 }
 
+/**
+ * One status record applied. In a resumed run a step that moves from `PENDING` to `COMPLETED` with the fixed reason did
+ * not run here (specs/resume-run, AC-16); if the engine runs it after all, the mark goes.
+ */
+function stepMoved(state: RunState, record: Extract<RunRecord, { type: 'step_status' }>): RunState {
+  const link = state.resume;
+  const reused =
+    link !== undefined &&
+    record.from === 'PENDING' &&
+    record.to === 'COMPLETED' &&
+    record.reason === resumeStepReason(link.from);
+  const runs = record.to === 'RUNNING';
+  const moved = withStep({ ...state, lastAt: record.at }, record.stepId, (step) => {
+    const { reused: before, ...rest } = step;
+    const mark = reused ? { fromRun: link.from } : runs ? undefined : before;
+    return {
+      ...rest,
+      ...(mark === undefined ? {} : { reused: mark }),
+      status: record.to,
+      attempts: runs ? step.attempts + 1 : step.attempts,
+      history: nextHistory(step, record.to, record.at, record.reason),
+      reason: runs ? undefined : (record.reason ?? step.reason),
+    };
+  });
+  if (link === undefined || (!reused && !runs)) {
+    return moved;
+  }
+  const others = link.reused.filter((id) => id !== record.stepId);
+  const ids = reused ? [...others, record.stepId].slice(0, MAX_REUSED_KEPT) : others;
+  return { ...moved, resume: { ...link, reused: ids } };
+}
+
 /** The next state after one more record. Never throws. */
 export function reduceRun(state: RunState, record: RunRecord): RunState {
   switch (record.type) {
@@ -574,13 +629,7 @@ export function reduceRun(state: RunState, record: RunRecord): RunState {
     case 'span_ended':
       return endedSpan(state, record);
     case 'step_status':
-      return withStep({ ...state, lastAt: record.at }, record.stepId, (step) => ({
-        ...step,
-        status: record.to,
-        attempts: record.to === 'RUNNING' ? step.attempts + 1 : step.attempts,
-        history: nextHistory(step, record.to, record.at, record.reason),
-        reason: record.to === 'RUNNING' ? undefined : (record.reason ?? step.reason),
-      }));
+      return stepMoved(state, record);
     case 'output': {
       const owner = state.owners[record.spanId];
       if (owner?.stepId === undefined) {

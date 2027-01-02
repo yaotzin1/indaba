@@ -15,13 +15,41 @@ port". The PHP prototype that preceded them was never published.
 
 ## [Unreleased]
 
+### Added
+
+- **Resume over the local server** (`specs/resume-run`, release R2, minor; track `feature`). `indaba ui` serves
+  `POST /api/v1/runs/{id}/resume`, `GET /api/v1/runs/{id}` answers whether the run can be resumed, and the run list names
+  `resumedFrom` and `resumedBy`. The contract version is `1.14.0`. `RunControl` takes two optional members,
+  `resumeOffer` and `resume`, and `indaba resume` accepts `--source-path`. The page has no buttons for it yet. It verifies the seal of a run as the command line does (`records_unverified`).
+
+### Changed
+
+- **Breaking: a retry no longer runs completed side branches again** (`specs/resume-safety`, minor before 1.0; track
+  `feature`). `on_failure` with `retry_step` resets the target, the steps on the way to the failed step and the failed
+  step; a completed step off that way keeps its result (new root span event `indaba.step.kept`). The reason of a reset is
+  now `retry of <step>: it failed and sends the work back to <target>` when the target is another step.
+- **Breaking: `indaba resume` refuses records it cannot verify** (`records_unverified`). A failed or escalated run is
+  sealed with a key outside the project; `--trust-records` continues without a matching seal, which is needed for runs
+  made before this change. The declared outputs of completed steps are part of the seal, and an edited one is named. A resume
+  plan says when the run was already resumed. A resume plan now lists the files the restored changes write and the reused steps a retry
+  could run again.
+
 ### Fixed
 
+- **A run started from the web page can be resumed** (track `feature`). Such a run recorded the temporary copy it was run
+  from as its workflow file, so a resume could not find it. It now records the workflow file. A run that the page started
+  before this change still has to be resumed with `indaba resume <run-id> <file>`.
 - **Starting a workflow with inputs** (track `fix`). The web page no longer sends a choice the file stopped offering, keeps
   the confirmations when the answers are changed, and offers to change the answers after a start that failed before its
   run. While that next try is pending, the page no longer lets the person leave and then be pulled back by the reply. In the terminal, the note about changed inputs is shown once and no longer claims a change when nothing was asked,
   and an input named `constructor` no longer distorts the form's header. `docs/web-view.md` no longer lists the form as
   missing.
+- **Gaps in resuming a run** (`specs/resume-run`, minor; track `feature`). A run whose worktree cannot be recorded is now refused
+  instead of resumed without its changes. The first guard baseline of a step survives a chain of resumes, also through one
+  in which the step never started (new root span attribute `indaba.run.resume.baselines`). The landing index, folder and
+  patches are refused, and no landing is written, when a link leads them out of the project. The refusals
+  `landing_missing`, `landing_damaged` and `recorded_before_resume` name the step, and `workflow_invalid` lists the
+  problems of the file.
 
 ### Added
 

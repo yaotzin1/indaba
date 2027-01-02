@@ -2,59 +2,15 @@
  * Resuming a failed or escalated run from the step that stopped it (specs/resume-run). Types, limits and the comparison of
  * two workflows by their digests; reading records and computing digests belong to the engine.
  */
+import type {
+  ResumeAssessment,
+  ResumePlan,
+  ResumeRefusal,
+  ResumeRefusalCode,
+  RetryRerun,
+} from '../web-contract/run.js';
 
-/** Why a run cannot be resumed. A reader treats an unknown member as "not resumable, see the message". */
-export type ResumeRefusalCode =
-  | 'run_not_found'
-  | 'run_completed'
-  | 'run_cancelled'
-  | 'run_not_ended'
-  | 'recorded_before_resume'
-  | 'landing_missing'
-  | 'landing_damaged'
-  | 'landing_too_large'
-  | 'expanded_graph'
-  | 'resume_depth_exceeded'
-  | 'workflow_not_found'
-  | 'workflow_invalid'
-  | 'workflow_changed'
-  | 'inputs_changed'
-  | 'inputs_required'
-  | 'base_commit_missing'
-  | 'landing_does_not_apply'
-  | 'step_mismatch';
-
-export interface ResumeRefusal {
-  readonly code: ResumeRefusalCode;
-  /** Plain words a person can act on. Never a path, a secret or file content. */
-  readonly message: string;
-  /** The step the refusal is about, when it is about one. */
-  readonly stepId?: string;
-}
-
-/** What a resume would do, computed without changing anything. */
-export interface ResumePlan {
-  /** The first step, in declaration order, whose last status was FAILED or ESCALATED. */
-  readonly stoppingStep: string;
-  /** Steps whose result is reused and that are not run again, in the order they completed. */
-  readonly reused: readonly string[];
-  /** Steps that will run, in the order the engine would run them. */
-  readonly willRun: readonly string[];
-  /** Steps of `willRun` whose definition differs from the recorded one. */
-  readonly changedSteps: readonly string[];
-  /** Reused steps that are `shell` steps: they are not run again and their outside effects stay as they are. */
-  readonly reusedShellSteps: readonly string[];
-  /** The stopping step is a shell step, so its commands run again and the person must acknowledge that. */
-  readonly rerunNeedsAcknowledgement: boolean;
-  /** Commits between the recorded base and the project's `HEAD`; undefined when it could not be counted. */
-  readonly baseMovedBy: number | undefined;
-  /** The recorded base commit, abbreviated to 12 characters; empty when the run made no worktree. */
-  readonly baseCommit: string;
-}
-
-export type ResumeAssessment =
-  | { readonly resumable: true; readonly plan: ResumePlan }
-  | { readonly resumable: false; readonly refusal: ResumeRefusal };
+export type { ResumeAssessment, ResumePlan, ResumeRefusal, ResumeRefusalCode, RetryRerun };
 
 /** How many resumes one chain may hold. A starting value, not a measurement. */
 export const MAX_RESUME_DEPTH = 5;
