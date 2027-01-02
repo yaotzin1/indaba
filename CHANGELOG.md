@@ -15,6 +15,11 @@ port". The PHP prototype that preceded them was never published.
 
 ## [Unreleased]
 
+### Fixed
+
+- The `acp` runner no longer runs two agent messages together on one line. It starts a new line when text follows a new
+  tool call or carries a new message id, so that a reply tag such as `AGREEMENT:` is read at the start of its line.
+
 ## [0.10.0-alpha.0] - 2027-01-02
 
 The fourteenth preview, published under the `next` tag. It resumes a failed or escalated run, lets a step require a reply

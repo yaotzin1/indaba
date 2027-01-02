@@ -313,6 +313,9 @@ export class AcpRunner implements Runner, McpCapable, PermissionCapable, ToolFre
     let sessionId: string | undefined;
     let promptSent = false;
     let costUsd: number | undefined;
+    // Chunks are pieces of one message, so they are joined as they are. A new tool call or message id ends it.
+    let messageEnded = false;
+    let messageId: string | undefined;
     /** An update repeats only the id of its tool call, so the kind is remembered from the call itself. */
     const toolKinds = new Map<string, string>();
     const calls = new AcpToolCalls(workdir);
@@ -328,8 +331,14 @@ export class AcpRunner implements Runner, McpCapable, PermissionCapable, ToolFre
             const content = update.content;
             const text = isRecord(content) && content.type === 'text' ? str(content.text) : undefined;
             if (text !== undefined && text !== '') {
-              output += text;
-              request.onOutput?.(text);
+              const id = str(update.messageId);
+              const another = id !== undefined && messageId !== undefined && id !== messageId;
+              const broken = (messageEnded || another) && output !== '' && !output.endsWith('\n');
+              const piece = broken ? `\n${text}` : text;
+              messageEnded = false;
+              messageId = id;
+              output += piece;
+              request.onOutput?.(piece);
             }
             break;
           }
@@ -345,6 +354,10 @@ export class AcpRunner implements Runner, McpCapable, PermissionCapable, ToolFre
           }
           case 'tool_call':
           case 'tool_call_update': {
+            // Only a new call ends a message: an update of an earlier one can arrive while text is streaming.
+            if (str(update.sessionUpdate) === 'tool_call') {
+              messageEnded = true;
+            }
             calls.update(update);
             const status = str(update.status);
             const id = str(update.toolCallId);
