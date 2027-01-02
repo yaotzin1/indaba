@@ -121,6 +121,58 @@ describe('AcpRunner: a normal run', () => {
     expect(recorded.events.map((e) => e.name)).toContain('indaba.acp.completion');
   });
 
+  it.each<[string, Record<string, unknown>[], string]>([
+    [
+      'a new tool call',
+      [
+        text('Opening the diff.'),
+        { sessionUpdate: 'tool_call', toolCallId: 't1', kind: 'read', status: 'pending' },
+        text('AGREEMENT: ok'),
+      ],
+      'Opening the diff.\nAGREEMENT: ok',
+    ],
+    [
+      'a new message id',
+      [
+        { ...text('Opening the diff.'), messageId: 'a' },
+        { ...text('AGREE'), messageId: 'b' },
+        { ...text('MENT: ok'), messageId: 'b' },
+      ],
+      'Opening the diff.\nAGREEMENT: ok',
+    ],
+    [
+      'no second newline when one is there',
+      [text('Reading.\n'), { sessionUpdate: 'tool_call', toolCallId: 't1' }, text('done')],
+      'Reading.\ndone',
+    ],
+    [
+      'no newline before the first text',
+      [{ sessionUpdate: 'tool_call', toolCallId: 't1' }, text('done')],
+      'done',
+    ],
+    [
+      'no break for a tool call update',
+      [
+        text('AGREE'),
+        { sessionUpdate: 'tool_call_update', toolCallId: 't1', status: 'completed' },
+        text('MENT:'),
+      ],
+      'AGREEMENT:',
+    ],
+  ])('separates messages at %s', async (_name, updates, expected) => {
+    const { result, recorded } = await run({
+      prompt: (_m, wire, reply) => {
+        for (const update of updates) {
+          wire.update(update);
+        }
+        reply({ stopReason: 'end_turn' });
+      },
+    });
+
+    expect(result.output).toBe(expected);
+    expect(recorded.output.join('')).toBe(expected);
+  });
+
   it('speaks protocol 1, advertises no terminal, and no files without permissions', async () => {
     const { agent, dir } = await run({});
     expect(agent.received[0]?.params).toMatchObject({
