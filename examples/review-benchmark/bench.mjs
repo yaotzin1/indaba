@@ -17,6 +17,7 @@ import { FALSE_NOTES, TRUE_NOTES } from './notes.mjs';
 import { partitionFilesIntoShards, resolveScenarios, SCENARIOS, SHARD_IDS } from './scenarios.mjs';
 import {
   applyJudgments,
+  applyOverrides,
   buildAdjudicateCsv,
   computeRunMetrics,
   parseCsvRows,
@@ -68,6 +69,23 @@ export function fates(notes, reply) {
     fate: taken.get(n.id)?.fate ?? 'missing',
     why: taken.get(n.id)?.why ?? '',
   }));
+}
+
+/**
+ * Runs `work` in a fresh temporary folder and moves the prepared repository under `--out` only afterwards. While a model
+ * runs, no earlier result, log or workspace sits next to the folder it reads.
+ */
+export function inIsolation(keepAt, work) {
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'indaba-bench-ws-'));
+  const archives = path.join(scratch, 'archives');
+  const dir = path.join(scratch, 'repo');
+  fs.mkdirSync(archives);
+  try {
+    return work(archives, dir);
+  } finally {
+    if (fs.existsSync(dir)) fs.cpSync(dir, keepAt, { recursive: true, verbatimSymlinks: true });
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
 }
 
 function runProcess(command, args, options = {}) {
@@ -141,8 +159,8 @@ export function prepareScenarioWorkspace(archiveDir, dir, scenario) {
 
 /**
  * Runs the optional read-only LLM-as-judge pass inside the scenario workspace so it can verify claims in source.
- * Omits keyword-matcher hints so the judge is not anchored, and deletes `judge-input.json` afterwards so later
- * sibling runs never have defect descriptions sitting on disk.
+ * Omits keyword-matcher hints so the judge is not anchored, and deletes `judge-input.json` afterwards so the
+ * kept workspace holds no copy of the defect cards.
  */
 function runJudgePass(dir, scenario, resolvedDefects, deterministicItems, judgeVendor, runnerConfig, rootDir, label) {
   if (judgeVendor === 'none' || deterministicItems.length === 0) {
@@ -201,8 +219,13 @@ function runJudgePass(dir, scenario, resolvedDefects, deterministicItems, judgeV
 
 function executeArmRun(rootDir, scenario, arm, index, runnerConfig, judgeVendor) {
   const label = `${scenario.id}-${arm}-${index}`;
-  const dir = path.join(rootDir, label);
-  const { defects } = prepareScenarioWorkspace(rootDir, dir, scenario);
+  return inIsolation(path.join(rootDir, label), (archives, dir) =>
+    executeInWorkspace(rootDir, archives, dir, label, scenario, arm, index, runnerConfig, judgeVendor),
+  );
+}
+
+function executeInWorkspace(rootDir, archives, dir, label, scenario, arm, index, runnerConfig, judgeVendor) {
+  const { defects } = prepareScenarioWorkspace(archives, dir, scenario);
 
   const wfFile = path.join(dir, '.indaba', 'review', 'bench.workflow.ai.yml');
   fs.writeFileSync(wfFile, buildArmWorkflow(arm, scenario, runnerConfig));
@@ -232,11 +255,7 @@ function executeArmRun(rootDir, scenario, arm, index, runnerConfig, judgeVendor)
   const rejected = Array.isArray(artifacts.reply?.rejected) ? artifacts.reply.rejected : [];
   const ok = child.status === 0 && Array.isArray(rawFindings);
 
-  const deterministicItems = scoreFindingsDeterministically(
-    ok ? rawFindings : [],
-    defects,
-    scenario.expectedClean,
-  );
+  const deterministicItems = scoreFindingsDeterministically(ok ? rawFindings : [], defects);
   const judged = ok
     ? runJudgePass(dir, scenario, defects, deterministicItems, judgeVendor, runnerConfig, rootDir, label)
     : { items: deterministicItems, judgeCost: 0, judgeOk: false };
@@ -244,7 +263,7 @@ function executeArmRun(rootDir, scenario, arm, index, runnerConfig, judgeVendor)
   const metrics = computeRunMetrics(judged.items, defects, scenario.expectedClean);
   const boardScored =
     arm !== 'single' && arm !== 'debate'
-      ? scoreFindingsDeterministically(artifacts.boardNotes, defects, scenario.expectedClean)
+      ? scoreFindingsDeterministically(artifacts.boardNotes, defects)
       : [];
 
   return {
@@ -364,6 +383,9 @@ function rescoreDirectory(targetDir) {
   const resultsFile = path.join(targetDir, 'results.json');
   if (!fs.existsSync(resultsFile)) throw new Error(`No results.json found in ${targetDir}`);
   const results = JSON.parse(fs.readFileSync(resultsFile, 'utf8'));
+  if (results.some((r) => r.arm === 'verify')) {
+    throw new Error('--rescore does not apply to --arm verify results, which hold no scored findings.');
+  }
   const csvFile = path.join(targetDir, 'adjudicate.csv');
   const overrides = new Map();
   if (fs.existsSync(csvFile)) {
@@ -377,18 +399,11 @@ function rescoreDirectory(targetDir) {
     const scenario = scenarioById.get(r.scenario);
     if (!scenario) return r;
     const validIds = new Set(scenario.defects.map((d) => d.id));
-    const findings = (r.findings ?? []).map((f) => {
-      const key = `${r.scenario}:${r.arm}:${r.index}:${f.index}`;
-      const ov = overrides.get(key);
-      if (!ov) return f;
-      if (validIds.has(ov)) {
-        return { ...f, verdict: 'matched_defect', bug: ov, humanOverride: ov, scoreSource: 'human_override' };
-      }
-      if (['bonus_true_defect', 'false_alarm', 'duplicate_output'].includes(ov)) {
-        return { ...f, verdict: ov, bug: '', humanOverride: ov, scoreSource: 'human_override' };
-      }
-      return f;
-    });
+    const findings = applyOverrides(
+      r.findings ?? [],
+      (f) => overrides.get(`${r.scenario}:${r.arm}:${r.index}:${f.index}`),
+      validIds,
+    );
     const metrics = computeRunMetrics(findings, scenario.defects, scenario.expectedClean);
     return { ...r, findings, metrics };
   });
@@ -483,27 +498,30 @@ function main() {
     }
     const results = [];
     for (let index = 1; index <= runs; index += 1) {
-      const dir = path.join(rootDir, `verify-${index}`);
-      const { notes, file } = prepareLegacyVerify(rootDir, dir, runnerConfig, opts['prompt-from']);
-      const started = Date.now();
-      const child = runProcess(process.execPath, [cli, 'run', path.relative(dir, file), '-v'], { cwd: dir });
-      const log = `${child.stdout}${child.stderr}`;
-      fs.writeFileSync(path.join(rootDir, `verify-${index}.log`), log);
-      const artifacts = readRunArtifacts(dir, log, 'verify');
-      const ok = child.status === 0 && Array.isArray(artifacts.reply?.findings);
-      const scoredNotes = fates(notes, artifacts.reply);
-      const result = {
-        arm: 'verify',
-        index,
-        ok,
-        seconds: Math.round((Date.now() - started) / 1000),
-        cost: artifacts.cost,
-        models: artifacts.models,
-        promptFrom: opts['prompt-from'],
-        notes: scoredNotes,
-        reply: artifacts.reply,
-        ...(ok ? {} : { raw: artifacts.rawReply }),
-      };
+      const result = inIsolation(path.join(rootDir, `verify-${index}`), (archives, dir) => {
+        const { notes, file } = prepareLegacyVerify(archives, dir, runnerConfig, opts['prompt-from']);
+        const started = Date.now();
+        const child = runProcess(process.execPath, [cli, 'run', path.relative(dir, file), '-v'], { cwd: dir });
+        const log = `${child.stdout}${child.stderr}`;
+        fs.writeFileSync(path.join(rootDir, `verify-${index}.log`), log);
+        const artifacts = readRunArtifacts(dir, log, 'verify');
+        const ok = child.status === 0 && Array.isArray(artifacts.reply?.findings);
+        const scoredNotes = fates(notes, artifacts.reply);
+        return {
+          arm: 'verify',
+          index,
+          ok,
+          seconds: Math.round((Date.now() - started) / 1000),
+          cost: artifacts.cost,
+          models: artifacts.models,
+          promptFrom: opts['prompt-from'],
+          notes: scoredNotes,
+          reply: artifacts.reply,
+          ...(ok ? {} : { raw: artifacts.rawReply }),
+        };
+      });
+      const scoredNotes = result.notes;
+      const ok = result.ok;
       results.push(result);
       fs.writeFileSync(path.join(rootDir, 'results.json'), JSON.stringify(results, null, 2));
       const ofKind = (k) => scoredNotes.filter((n) => n.kind === k);

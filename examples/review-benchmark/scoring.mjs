@@ -45,7 +45,7 @@ function countMatchedGroups(haystackLower, conceptGroups) {
  * Deterministic Stage-1 rubric scorer.
  * Assigns each ground-truth defect at most once; extra findings naming an already-matched defect become `duplicate_output`.
  */
-export function scoreFindingsDeterministically(findings, resolvedDefects, expectedClean = false) {
+export function scoreFindingsDeterministically(findings, resolvedDefects) {
   const list = Array.isArray(findings) ? findings : [];
   const candidates = list.map((finding, index) => {
     const file = normalizePath(finding.path);
@@ -119,16 +119,6 @@ export function scoreFindingsDeterministically(findings, resolvedDefects, expect
         reason: `Matched rubric for ${assigned.defectId} (${item.best.matchedGroups}/${item.best.totalGroups} concept groups).`,
       };
     }
-    if (expectedClean) {
-      return {
-        ...base,
-        verdict: 'false_alarm',
-        bug: '',
-        duplicateOf: '',
-        scoreSource: 'clean_baseline',
-        reason: 'Scenario is a verified clean PR with zero ground-truth defects.',
-      };
-    }
     return {
       ...base,
       verdict: 'unjudged',
@@ -157,27 +147,30 @@ export function applyJudgments(deterministicItems, judgments, resolvedDefects) {
       .map((j) => [Number(j.index), j]),
   );
 
-  const claimed = new Set();
-  return deterministicItems.map((item) => {
+  // A finding the judge left alone keeps its award, so its defect is taken before any judgment is applied.
+  const judgmentOf = (item) => {
     const j = byIndex.get(item.index);
-    if (!j || !VALID_VERDICTS.has(j.verdict)) return item;
+    return j && VALID_VERDICTS.has(j.verdict) ? j : undefined;
+  };
+  const claimed = new Set(
+    deterministicItems.filter((i) => !judgmentOf(i) && i.verdict === 'matched_defect').map((i) => i.bug),
+  );
+  return deterministicItems.map((item) => {
+    const j = judgmentOf(item);
+    if (!j) return item;
 
     let verdict = j.verdict;
     let defectId = typeof j.defect_id === 'string' ? j.defect_id.trim() : '';
     if (verdict === 'matched_defect') {
       if (!validIds.has(defectId)) {
         // Judge hallucinated an unknown defect id: keep deterministic verdict if it had one, else false_alarm.
-        if (item.deterministicBug && !claimed.has(item.deterministicBug)) {
-          defectId = item.deterministicBug;
-        } else {
-          verdict = 'false_alarm';
-          defectId = '';
-        }
-      } else if (claimed.has(defectId)) {
-        verdict = 'duplicate_output';
-      } else {
-        claimed.add(defectId);
+        defectId = item.deterministicBug;
+        if (!defectId) verdict = 'false_alarm';
       }
+    }
+    if (verdict === 'matched_defect') {
+      if (claimed.has(defectId)) verdict = 'duplicate_output';
+      else claimed.add(defectId);
     }
 
     return {
@@ -188,6 +181,35 @@ export function applyJudgments(deterministicItems, judgments, resolvedDefects) {
       scoreSource: 'llm_judge',
       reason: typeof j.reason === 'string' && j.reason.trim() !== '' ? j.reason.trim() : item.reason,
     };
+  });
+}
+
+/**
+ * Applies the `human_override` cells of `adjudicate.csv` to one run. A person's award wins over a scored one, and each
+ * defect is still awarded at most once. An unknown value throws, so that a typo is not silently erased.
+ */
+export function applyOverrides(findings, overrideOf, validIds) {
+  const plain = ['bonus_true_defect', 'false_alarm', 'duplicate_output'];
+  const claimed = new Set();
+  const overridden = findings.map((f) => {
+    const ov = overrideOf(f);
+    if (!ov) return f;
+    const marked = { ...f, humanOverride: ov, scoreSource: 'human_override', duplicateOf: '' };
+    if (plain.includes(ov)) return { ...marked, verdict: ov, bug: '' };
+    if (!validIds.has(ov)) {
+      throw new Error(`Unknown human_override "${ov}". Use one of: ${[...validIds, ...plain].join(', ')}.`);
+    }
+    if (claimed.has(ov)) return { ...marked, verdict: 'duplicate_output', bug: '', duplicateOf: ov };
+    claimed.add(ov);
+    return { ...marked, verdict: 'matched_defect', bug: ov };
+  });
+  return overridden.map((f) => {
+    if (overrideOf(f) || f.verdict !== 'matched_defect') return f;
+    if (!claimed.has(f.bug)) {
+      claimed.add(f.bug);
+      return f;
+    }
+    return { ...f, verdict: 'duplicate_output', bug: '', duplicateOf: f.bug };
   });
 }
 
@@ -210,18 +232,23 @@ export function computeRunMetrics(evaluatedFindings, resolvedDefects, expectedCl
 
   const recall = totalDefects > 0 ? foundIds.length / totalDefects : null;
   const weightedRecall = totalWeight > 0 ? foundWeight / totalWeight : null;
+  // An unjudged finding may be true or false, so no precision is claimed while one is left.
   const precision =
-    judgedCount > 0
-      ? trueFindings / judgedCount
-      : evaluatedFindings.length === 0 && expectedClean
-        ? 1
-        : null;
+    unjudged > 0
+      ? null
+      : judgedCount > 0
+        ? trueFindings / judgedCount
+        : evaluatedFindings.length === 0 && expectedClean
+          ? 1
+          : null;
   const f1 =
-    recall !== null && precision !== null && recall + precision > 0
-      ? (2 * recall * precision) / (recall + precision)
-      : recall === 0 || precision === 0
-        ? 0
-        : null;
+    unjudged > 0
+      ? null
+      : recall !== null && precision !== null && recall + precision > 0
+        ? (2 * recall * precision) / (recall + precision)
+        : recall === 0 || precision === 0
+          ? 0
+          : null;
 
   return {
     found: foundIds,
@@ -273,10 +300,16 @@ export function summarizeBenchmark(results, scenarios) {
 
     const recall = possibleDefects > 0 ? foundDefects / possibleDefects : null;
     const weightedRecall = possibleWeight > 0 ? foundWeight / possibleWeight : null;
+    const unjudged = okRuns.reduce((s, r) => s + (r.metrics.unjudged ?? 0), 0);
+    const judgeFailures = okRuns.filter((r) => r.judgeOk === false).length;
+    const cleanUnjudged = cleanRuns.some((r) => r.metrics.unjudged > 0);
     const judged = trueFindings + falseAlarms + duplicates;
-    const precision = judged > 0 ? trueFindings / judged : cleanRuns.length > 0 && falseAlarms === 0 ? 1 : null;
+    const precision =
+      unjudged > 0 ? null : judged > 0 ? trueFindings / judged : cleanRuns.length > 0 ? 1 : null;
     const f1 =
-      recall !== null && precision !== null && recall + precision > 0
+      unjudged > 0
+        ? null
+        : recall !== null && precision !== null && recall + precision > 0
         ? (2 * recall * precision) / (recall + precision)
         : recall === 0 || precision === 0
           ? 0
@@ -306,7 +339,9 @@ export function summarizeBenchmark(results, scenarios) {
       weightedRecall,
       bonusTrue,
       falseAlarms,
-      cleanFalseAlarmsMean: cleanRuns.length > 0 ? cleanFalseAlarms / cleanRuns.length : null,
+      cleanFalseAlarmsMean: cleanRuns.length > 0 && !cleanUnjudged ? cleanFalseAlarms / cleanRuns.length : null,
+      unjudged,
+      judgeFailures,
       precision,
       f1,
       meanCost,
@@ -323,16 +358,16 @@ export function summarizeBenchmark(results, scenarios) {
   const lines = [
     '# Indaba Pull-Request Review Benchmark Report',
     '',
-    `- **Scenarios evaluated**: ${scenarios.length} (${totalCorpusDefects} historical ground-truth defects, severity weight ${totalCorpusWeight}, plus ${scenarios.filter((s) => s.expectedClean).length} clean decoy PR)`,
+    `- **Scenarios evaluated**: ${scenarios.length} (${totalCorpusDefects} historical ground-truth defects, severity weight ${totalCorpusWeight}, plus ${scenarios.filter((s) => s.expectedClean).length} PR without a known prior fix)`,
     `- **Total runs**: ${results.length}`,
     '',
     '## Overall Comparison by Topology Arm',
     '',
-    '| Arm | Runs (ok) | Ground-Truth Recall | Weighted Recall | Precision | F1 | Clean-PR False Alarms / run | Bonus True | Mean Cost (USD) | USD / True Defect | Mean Time (s) |',
-    '| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
+    '| Arm | Runs (ok) | Ground-Truth Recall | Weighted Recall | Precision | F1 | Clean-PR False Alarms / run | Bonus True | Unjudged | Judge failures | Mean Cost (USD) | USD / True Defect | Mean Time (s) |',
+    '| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
     ...armSummaries.map(
       (a) =>
-        `| \`${a.arm}\` | ${a.okRuns}/${a.runs} | ${pct(a.recall)} (${a.foundDefects}/${a.possibleDefects}) | ${pct(a.weightedRecall)} | ${pct(a.precision)} | ${pct(a.f1)} | ${a.cleanFalseAlarmsMean === null ? 'n/a' : num(a.cleanFalseAlarmsMean, 2)} | ${a.bonusTrue} | ${a.meanCost === null ? `unknown (>=${num(a.reportedCostSum)})` : `$${num(a.meanCost, 2)}`} | ${a.costPerTrueDefect === null ? 'unknown' : `$${num(a.costPerTrueDefect, 2)}`} | ${num(a.meanSeconds, 0)} |`,
+        `| \`${a.arm}\` | ${a.okRuns}/${a.runs} | ${pct(a.recall)} (${a.foundDefects}/${a.possibleDefects}) | ${pct(a.weightedRecall)} | ${pct(a.precision)} | ${pct(a.f1)} | ${a.cleanFalseAlarmsMean === null ? 'n/a' : num(a.cleanFalseAlarmsMean, 2)} | ${a.bonusTrue} | ${a.unjudged} | ${a.judgeFailures} | ${a.meanCost === null ? `unknown (>=${num(a.reportedCostSum)})` : `$${num(a.meanCost, 2)}`} | ${a.costPerTrueDefect === null ? 'unknown' : `$${num(a.costPerTrueDefect, 2)}`} | ${num(a.meanSeconds, 0)} |`,
     ),
     '',
     '## Defect Discovery Matrix (Across Runs)',

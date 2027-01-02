@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { fates, score } from '../examples/review-benchmark/bench.mjs';
+import { fates, inIsolation, score } from '../examples/review-benchmark/bench.mjs';
 import {
   partitionFilesIntoShards,
   resolveScenarios,
@@ -12,6 +12,7 @@ import {
 } from '../examples/review-benchmark/scenarios.mjs';
 import {
   applyJudgments,
+  applyOverrides,
   buildAdjudicateCsv,
   computeRunMetrics,
   parseCsvRows,
@@ -343,7 +344,8 @@ test('scoring: hybrid rubric matches root causes, deduplicates repeats, flags cl
       [],
       true,
     );
-    assert.equal(cleanNoisy[0].verdict, 'false_alarm');
+    assert.equal(cleanNoisy[0].verdict, 'unjudged');
+    assert.equal(computeRunMetrics(cleanNoisy, [], true).precision, null);
 
     const runRecords = [
       {
@@ -379,7 +381,9 @@ test('scoring: hybrid rubric matches root causes, deduplicates repeats, flags cl
       SCENARIOS.find((s) => s.id === 'clean-reply-check'),
     ]);
     assert.match(summary.markdown, /Indaba Pull-Request Review Benchmark Report/);
-    assert.equal(summary.armSummaries[0].cleanFalseAlarmsMean, 1);
+    assert.equal(summary.armSummaries[0].cleanFalseAlarmsMean, null);
+    assert.equal(summary.armSummaries[0].precision, null);
+    assert.equal(summary.armSummaries[0].unjudged, 1);
 
     const csv = buildAdjudicateCsv(runRecords);
     const parsedCsv = parseCsvRows(csv);
@@ -399,4 +403,41 @@ test('legacy helpers: parseReply, score and fates remain compatible with verifie
     { findings: [], rejected: [{ path: 'a.ts', line: 12, reason: 'wrong', why: 'Checked line 10.' }] },
   );
   assert.equal(noteFates[0].fate, 'rejected:wrong');
+});
+
+const item = (index, bug) => ({ index, bug, deterministicBug: bug, verdict: bug ? 'matched_defect' : 'unjudged' });
+const award = (index, defectId) => ({ index, verdict: 'matched_defect', defect_id: defectId });
+
+test('scoring: a defect is awarded once when the judge skips a finding or names an unknown id', () => {
+  const defects = [{ id: 'HC-1' }];
+  const items = [item(0, 'HC-1'), item(1, '')];
+  for (const judgments of [[award(1, 'HC-1')], [award(0, 'ZZ'), award(1, 'HC-1')]]) {
+    const verdicts = applyJudgments(items, judgments, defects).map((f) => f.verdict);
+    assert.deepEqual(verdicts, ['matched_defect', 'duplicate_output']);
+  }
+});
+
+test('scoring: overrides award a defect once and refuse a mistyped value', () => {
+  const valid = new Set(['HC-1']);
+  const items = [item(0, 'HC-1'), item(1, '')];
+  const result = applyOverrides(items, (f) => (f.index === 1 ? 'HC-1' : undefined), valid);
+  assert.deepEqual(result.map((f) => f.verdict), ['duplicate_output', 'matched_defect']);
+  assert.throws(() => applyOverrides(items, () => 'HC1', valid), /Unknown human_override "HC1"/);
+});
+
+test('bench: a model runs in a folder with nothing of another run beside it', () => {
+  const out = makeTempDir();
+  try {
+    let used = '';
+    inIsolation(path.join(out, 'kept'), (_archives, dir) => {
+      used = dir;
+      assert.deepEqual(fs.readdirSync(path.dirname(dir)), ['archives']);
+      fs.mkdirSync(dir);
+      fs.writeFileSync(path.join(dir, 'a.txt'), 'x');
+    });
+    assert.equal(fs.existsSync(used), false);
+    assert.equal(fs.readFileSync(path.join(out, 'kept', 'a.txt'), 'utf8'), 'x');
+  } finally {
+    cleanup(out);
+  }
 });

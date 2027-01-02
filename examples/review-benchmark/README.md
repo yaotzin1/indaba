@@ -56,7 +56,7 @@ Key takeaways from the audited runs (detailed in [`docs/review-benchmark.md`](..
 - **Three-reviewer board pipelines found more than twice as many ground-truth defects as `single` in `sharded` (`8/14`) and `team` (`7/14`) vs `single` (`3/14`), at `2.5x` to `3.2x` the cost and `3` false alarms vs `1` on `6abb925`**, although at `n = 1` per cell 1-to-3-defect gaps among `sharded` (`8`), `team` (`7`), `mixed` (`5`), and `single` (`3`) need multi-run replicates (~`$48` per 25-run pass) before ranking board variants against each other.
 - **Mechanical sharding's unique `SR-2` hit came from cross-file reading**: `shard_3` held only docs and specs in its diff, followed them into `review-output.mjs` and `RunEventWriter.onText`, and found `SR-2`, while `shard_2` (Junie) independently found `SR-1` and `MM-2`.
 - **Junie over ACP exposed an Indaba chunk-boundary mismatch**: `AcpRunner` joins `agent_message_chunk` pieces with no separator, which left Junie's progress text ahead of `AGREEMENT:` on line 1 and caused all 20 Junie debate turns (including 12 containing `AGREEMENT:`) to be parsed as proposals.
-- **`6abb925` held real unfixed bugs**: all five arms found the duplicate-key secret redaction bypass in `step-executor.ts:196-198` (when redacting the parsed object changes nothing) and the symlinked-parent write path in `resolvePath`.
+- **`6abb925` held real bugs**: all five arms found a redaction gap for repeated JSON keys and a write path through a linked parent folder. Both are fixed in the pull request that added this benchmark.
 
 ## Earlier series: planted mutations (`bugs.mjs`) and standalone verifier (`notes.mjs`)
 
