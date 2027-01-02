@@ -13,7 +13,7 @@ tests, including a test that starts a real child process and speaks ACP to it. T
 published schema, and the first run against a real agent may find differences. If you try one, a report
 is valuable (see the end).
 
-Everything on this page is in `0.9.0-alpha.0` (`npx indaba@next`). `pnpm try:agent` and the scripted ACP agent of step 2 need a checkout (below).
+Everything on this page is in `0.10.0-alpha.0` (`npx indaba@next`). `pnpm try:agent` and the scripted ACP agent of step 2 need a checkout (below).
 
 ## Which transport, when
 
@@ -56,8 +56,9 @@ What npm has today, and what only a checkout of the repository has:
 
 | | npm | A checkout of `main` |
 | :--- | :--- | :--- |
-| Version | `next`: `0.9.0-alpha.0` (2026-12-24); `latest` is moved after a release is checked (`npm view indaba dist-tags`) | everything merged since `0.9.0-alpha.0` (the CHANGELOG's Unreleased section) |
+| Version | `next`: `0.10.0-alpha.0` (2027-01-02); `latest` is moved after a release is checked (`npm view indaba dist-tags`) | everything merged since `0.10.0-alpha.0` (the CHANGELOG's Unreleased section) |
 | `indaba validate`, `plan`, `run` | yes | yes |
+| `indaba resume` | yes, since `0.10.0-alpha.0` | yes |
 | `indaba watch`, `report`, `settings`, `schema`, `catalog`, `workflows` | yes | yes |
 | `indaba ui` (the web view) | yes, with `@indaba/server` next to `indaba` (`npx -p indaba@next -p @indaba/server@next indaba ui`) | yes |
 | `--log-level`, `--log-dir`, `--tui`, `--permissions`, `--allow-full-access` | yes | yes |

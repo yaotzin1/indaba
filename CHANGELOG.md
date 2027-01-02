@@ -19,9 +19,17 @@ port". The PHP prototype that preceded them was never published.
 
 The fourteenth preview, published under the `next` tag. It resumes a failed or escalated run, lets a step require a reply
 that a program can read, keeps each agent call's reply, asks for a workflow's inputs and redesigns the terminal app. It
-fixes two security problems: a stored reply could keep a secret behind a repeated JSON key, and a link in a parent folder
-could lead a write out of the working directory. **It holds breaking changes**, and the entries marked "breaking" below
+fixes a security problem of earlier releases, in which a link in a parent folder could lead a write out of the working
+directory. **It holds breaking changes**, and the entries marked "breaking" below
 describe them. `indaba`'s optional peer range for `@indaba/server` is now `>=0.10.0-alpha.0`.
+
+### Security
+
+- **A stored reply no longer keeps the earlier value of a repeated key** (track `fix`). Such a reply was saved as it came
+  under `.indaba/replies/`, including a secret that parsing had discarded before redaction. No published release had this
+  problem.
+- **A path behind a symbolic link is confined before its file exists** (track `fix`). A link in a parent folder could lead
+  a write, such as a stored reply, out of the working directory.
 
 ### Added
 
@@ -44,10 +52,6 @@ describe them. `indaba`'s optional peer range for `@indaba/server` is now `>=0.1
 
 ### Fixed
 
-- **A stored reply no longer keeps the earlier value of a repeated key** (track `fix`). Such a reply was saved as it came
-  under `.indaba/replies/`, including a secret that parsing had discarded before redaction.
-- **A path behind a symbolic link is confined before its file exists** (track `fix`). A link in a parent folder could lead
-  a write, such as a stored reply, out of the working directory.
 - **A run started from the web page can be resumed** (track `feature`). Such a run recorded the temporary copy it was run
   from as its workflow file, so a resume could not find it. It now records the workflow file. A run that the page started
   before this change still has to be resumed with `indaba resume <run-id> <file>`.

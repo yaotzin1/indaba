@@ -9,11 +9,23 @@ npm view indaba dist-tags      # where `next` and `latest` point
 npx indaba@next validate workflow.ai.yml   # runs the newest preview
 ```
 
-## After 0.9.0-alpha.0 (not released)
+## To 0.10.0-alpha.0
 
+Upgrade if you run workflows in folders that may hold links. In `0.9.0-alpha.0`, a link in a parent folder could lead a
+write out of the working directory. The entries marked "Breaking" are in the
+[CHANGELOG](../CHANGELOG.md#0100-alpha0---2027-01-02).
+
+- **A retry no longer runs completed side branches again.** `retry_step` resets the target, the steps on the way to the
+  failed step and the failed step. If a side branch has to run again, make it part of that way.
+- **The terminal app is redesigned.** `indaba watch --plain` marks a completed step `√` and a failed one `×`, so update a
+  script that reads the old marks. If your code uses the exported types of `@indaba/tui`, they have new members.
+- **`indaba resume` verifies the records of a run.** It refuses records whose seal does not match unless you give
+  `--trust-records`. Runs made by earlier releases cannot be resumed.
 - **`indaba.cost.usd` prefers what the runner reported** over the built-in pricing table, so totals for the models in the
   table can differ from earlier runs. `indaba.cost.source` says which it was: `reported` or `pricing_table`. A trace
   written before has no source.
+
+If you use `indaba ui`, install `@indaba/server` 0.10.0-alpha.0 or newer next to `indaba`.
 
 ## To 0.9.0-alpha.0
 
