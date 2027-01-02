@@ -47,13 +47,15 @@ One run per scenario-arm cell on Windows (`25` runs, all `ok`, `$39.26` for the 
 | `sharded` | 5/5 | 57.1% (8/14) | 53.6% | 3 | 28 | 80.0% | $1.64 | 261 s |
 | `team` | 5/5 | 50.0% (7/14) | 42.9% | 3 | 23 | 75.0% | $2.10 | 268 s |
 | `mixed` | 5/5 | 35.7% (5/14) | 35.7% | 2 | 31 | 80.0% | $1.72 | 294 s |
-| `debate` | 5/5 | 28.6% (4/14) | 28.6% | 2 | 25 | 80.6% | $1.73 | 352 s |
+| `debate` † | 5/5 | 28.6% (4/14) | 28.6% | 2 | 25 | 80.6% | $1.73 | 352 s |
 | `single` | 5/5 | 21.4% (3/14) | 21.4% | 1 | 22 | 80.6% | $0.66 | 90 s |
+
+† The `debate` row is confounded by an earlier, lower turn limit and an ACP message-boundary bug, so it does not measure the debate pattern.
 
 Key takeaways from the audited runs (detailed in [`docs/review-benchmark.md`](../../docs/review-benchmark.md)):
 
 - **Removing leaked prompt hints mattered**: an initial trial whose prompts named corpus-specific failure modes produced `2/2` on `host-containment` for `team`, whereas under the generic cookbook sentences all five arms scored `0/2` on `HC-1` and `HC-2`.
-- **Three-reviewer board pipelines found more than twice as many ground-truth defects as `single` in `sharded` (`8/14`) and `team` (`7/14`) vs `single` (`3/14`), at `2.5x` to `3.2x` the cost and `3` false alarms vs `1` on `6abb925`**, although at `n = 1` per cell 1-to-3-defect gaps among `sharded` (`8`), `team` (`7`), `mixed` (`5`), and `single` (`3`) need multi-run replicates (~`$48` per 25-run pass) before ranking board variants against each other.
+- **In this one pass, `sharded` (`8/14`) and `team` (`7/14`) found more than twice as many ground-truth defects as `single` (`3/14`)**, at `2.5x` to `3.2x` the cost and with `3` false alarms against `1` on `6abb925`. Each cell ran once, so run-to-run variance was not measured and every gap is a lead to test rather than an established ranking (a 25-run pass costs about `$48`).
 - **Mechanical sharding's unique `SR-2` hit came from cross-file reading**: `shard_3` held only docs and specs in its diff, followed them into `review-output.mjs` and `RunEventWriter.onText`, and found `SR-2`, while `shard_2` (Junie) independently found `SR-1` and `MM-2`.
 - **Junie over ACP exposed an Indaba chunk-boundary mismatch**: `AcpRunner` joins `agent_message_chunk` pieces with no separator, which left Junie's progress text ahead of `AGREEMENT:` on line 1 and caused all 20 Junie debate turns (including 12 containing `AGREEMENT:`) to be parsed as proposals.
 - **`6abb925` held real bugs**: all five arms found a redaction gap for repeated JSON keys and a write path through a linked parent folder. Both are fixed in the pull request that added this benchmark.
