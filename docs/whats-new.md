@@ -5,6 +5,21 @@ brought, newest first, and what to do when you upgrade. The [CHANGELOG](../CHANG
 class; [upgrading.md](upgrading.md) has the steps. What `latest` points to is not the same thing as the newest release:
 `npm view indaba dist-tags` says where each tag is.
 
+## 0.10.0-alpha.0 (2027-01-02)
+
+A run that stopped can be resumed, and the terminal app is redesigned. **It holds breaking changes, hence the minor.**
+
+- **`indaba resume`** continues a failed or escalated run from the step that stopped it.
+- **`reply_is_json`** is a guard that fails a step whose reply a program cannot read.
+- **Each agent call** keeps its whole reply and what it read under `.indaba/traces/`.
+- **Workflow inputs** are asked for in Home and in the web view.
+- **`write_file`** lets a model without tools write one file.
+- **Breaking:** a retry no longer runs completed side branches again, and the terminal app has a new design.
+- **Security:** a link in a parent folder could lead a write out of the working directory. `0.9.0-alpha.0` has this
+  problem.
+
+Steps: [upgrading.md](upgrading.md#to-0100-alpha0).
+
 ## 0.9.0-alpha.0 (2026-12-24)
 
 The web view is redesigned, and a workflow can start from a goal. **It holds breaking changes, hence the minor.**
