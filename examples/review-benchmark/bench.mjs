@@ -26,7 +26,7 @@ import {
   summarizeBenchmark,
 } from './scoring.mjs';
 import { parseReply, readRunArtifacts } from './traces.mjs';
-import { ALL_ARMS, buildArmWorkflow, buildJudgeWorkflow, renderRole, resolveJunieBinary } from './workflows.mjs';
+import { ALL_ARMS, buildArmWorkflow, CONTROL_ARMS, buildJudgeWorkflow, renderRole, resolveJunieBinary } from './workflows.mjs';
 
 export { parseReply };
 
@@ -237,7 +237,7 @@ function executeInWorkspace(rootDir, archives, dir, label, scenario, arm, index,
     path.relative(dir, wfFile),
     '-v',
     ...(arm === 'debate' ? ['--plugin', pluginPath] : []),
-    ...(['team', 'mixed', 'sharded'].includes(arm) ? ['--parallel', '3'] : []),
+    ...(['team', 'mixed', 'sharded', 'sharded-claude'].includes(arm) ? ['--parallel', '3'] : []),
   ];
 
   const started = Date.now();
@@ -460,14 +460,14 @@ function main() {
     runs < 1 ||
     !scenarios ||
     arms.length === 0 ||
-    !arms.every((a) => [...ALL_ARMS, 'verify'].includes(a)) ||
+    !arms.every((a) => [...ALL_ARMS, ...CONTROL_ARMS, 'verify'].includes(a)) ||
     !validVendors.includes(opts['secondary-vendor']) ||
     !validJudges.includes(opts.judge) ||
     ![claudeModel, opts['junie-model'], opts['agy-model']].every((m) => /^[\w./:-]*$/.test(m))
   ) {
     fail(
       'Usage: node bench.mjs [--check] [--runs N] [--scenario all|quick|defective|clean|<ids>] ' +
-        '[--arm all|single,team,mixed,debate,sharded|verify] [--judge claude|junie|none] ' +
+        '[--arm all|single,team,mixed,debate,sharded,sharded-claude|verify] [--judge claude|junie|none] ' +
         '[--secondary-vendor junie|antigravity|claude] [--junie-roles logic,shard_2] ' +
         '[--junie-bin PATH] [--junie-model ID] [--claude-model ID] [--rescore DIR] [--out DIR]',
     );
