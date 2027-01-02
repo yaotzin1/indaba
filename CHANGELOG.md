@@ -15,6 +15,14 @@ port". The PHP prototype that preceded them was never published.
 
 ## [Unreleased]
 
+## [0.10.0-alpha.0] - 2027-01-02
+
+The fourteenth preview, published under the `next` tag. It resumes a failed or escalated run, lets a step require a reply
+that a program can read, keeps each agent call's reply, asks for a workflow's inputs and redesigns the terminal app. It
+fixes two security problems: a stored reply could keep a secret behind a repeated JSON key, and a link in a parent folder
+could lead a write out of the working directory. **It holds breaking changes**, and the entries marked "breaking" below
+describe them. `indaba`'s optional peer range for `@indaba/server` is now `>=0.10.0-alpha.0`.
+
 ### Added
 
 - **Resume over the local server** (`specs/resume-run`, release R2, minor; track `feature`). `indaba ui` serves
@@ -1306,7 +1314,8 @@ published, so nothing below was ever released.
 - Development governance: `workflow.ai.yml` (the *development* workflow, not the format Indaba
   executes), the agent instruction set, skills, rules, hooks and CI.
 
-[Unreleased]: https://github.com/yaotzin1/indaba/compare/v0.9.0-alpha.0...HEAD
+[Unreleased]: https://github.com/yaotzin1/indaba/compare/v0.10.0-alpha.0...HEAD
+[0.10.0-alpha.0]: https://github.com/yaotzin1/indaba/compare/v0.9.0-alpha.0...v0.10.0-alpha.0
 [0.9.0-alpha.0]: https://github.com/yaotzin1/indaba/compare/v0.8.0-alpha.0...v0.9.0-alpha.0
 [0.8.0-alpha.0]: https://github.com/yaotzin1/indaba/compare/v0.7.0-alpha.0...v0.8.0-alpha.0
 [0.7.0-alpha.0]: https://github.com/yaotzin1/indaba/compare/v0.6.0-alpha.0...v0.7.0-alpha.0
