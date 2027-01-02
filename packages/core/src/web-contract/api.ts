@@ -1,5 +1,5 @@
 /** The request and response shapes of the local web API (`specs/web-app/api-surface.md`), delivery step 1. */
-import type { RunSnapshot, RunSummary } from './run.js';
+import type { ResumePlan, ResumeRefusal, RunSnapshot, RunSummary } from './run.js';
 
 /** The version of the contract between the page and the server. */
 export interface ContractResponse {
@@ -52,6 +52,58 @@ export interface RunResponse {
   readonly run: RunSnapshot;
   /** True only while a run this server started is alive, so the page offers Stop (contract 1.1). */
   readonly canStop: boolean;
+  /** Absent from a server that does not offer resume; the page then shows no button (contract 1.14). */
+  readonly resume?: ResumeOffer;
+}
+
+/** What the page needs to show or hide the button (contract 1.14, specs/resume-run). */
+export interface ResumeOffer {
+  readonly available: boolean;
+  /** Present when `available`. */
+  readonly plan?: ResumePlan;
+  /** Present when not `available`. */
+  readonly refusal?: ResumeRefusal;
+}
+
+/** The body of `POST /runs/{id}/resume` (contract 1.14). The answer is a {@link StartRunResponse}. */
+export interface ResumeRunRequest {
+  /** The step the person read; it must be the stopping step. */
+  readonly step: string;
+  /** The `contentHash` of a `confirmation_required` answer, as for a start. */
+  readonly confirmedHash?: string;
+  /** The hash of the file whose `full` steps the person saw listed, as for a start. */
+  readonly fullAccessConfirmedHash?: string;
+  /** Readiness items confirmed for this run, as for a start. */
+  readonly confirmed?: readonly string[];
+  /** True when the person acknowledged that a stopping shell step runs again. Never defaulted by the page. */
+  readonly rerunAcknowledged?: boolean;
+}
+
+/** `409`: the run cannot be resumed (contract 1.14). */
+export interface NotResumable extends ApiError {
+  readonly code: 'not_resumable';
+  readonly refusal: ResumeRefusal;
+}
+
+/** `409`: the request names another step than the one the run stopped at (contract 1.14). */
+export interface StepMismatch extends ApiError {
+  readonly code: 'step_mismatch';
+  readonly stoppingStep: string;
+}
+
+/** `409`: the workflow changed in a part a resume would reuse (contract 1.14). */
+export interface WorkflowChangedForResume extends ApiError {
+  readonly code: 'workflow_changed';
+  /** One plain sentence per change. */
+  readonly changes: readonly string[];
+}
+
+/** `409`: the stopping step is a shell step and its re-run was not acknowledged (contract 1.14). */
+export interface RerunAcknowledgementRequired extends ApiError {
+  readonly code: 'rerun_acknowledgement_required';
+  readonly stepId: string;
+  /** The step's commands and `touches`, each cut to a bounded length. */
+  readonly commands: readonly string[];
 }
 
 /** One declared input of a workflow as a form draws it (contract 1.13); `InputDescription` of the domain fits it. */

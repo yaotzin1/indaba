@@ -291,7 +291,7 @@ Options:
 And the options of "indaba run" that apply to a new run:
   -w, --workdir <dir>, --task-id <id>, --timeout <secs>, --parallel <n>, --max-fan-out <n>, --plugin <spec>,
   --discussion-dir <dir>, -v, --verbose, --tui, --permissions <level>, --allow-full-access, --confirm <id>,
-  --input <name>=<value>, --input-file <name>=<path>
+  --input <name>=<value>, --input-file <name>=<path>, --source-path <path>
 `,
   run: `Usage: indaba run [file] [options]
 
@@ -509,7 +509,7 @@ function parseCommand(command: string, rawArgs: readonly string[]): Parsed {
       throw new UsageError(`Unknown option '--${stray}' for "${command}".`);
     }
   }
-  if (command !== 'run' && values['source-path'] !== undefined) {
+  if (command !== 'run' && command !== 'resume' && values['source-path'] !== undefined) {
     throw new UsageError(`Unknown option '--source-path' for "${command}".`);
   }
   const most = command === 'resume' ? 2 : 1;
@@ -1033,6 +1033,8 @@ async function uiBackendsFor(io: Io, logger: Logger): Promise<UiBackends> {
         pid,
         ids: () => randomBytes(12).toString('hex'),
         parse,
+        parser,
+        sealer: (root) => sealerFor(io, root),
         readiness: (workflow, root, confirmed) =>
           analyzeReadiness(
             workflow,

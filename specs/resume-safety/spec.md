@@ -1,6 +1,6 @@
 # Resume safety: what a retry runs again, and whether a run's records can be trusted
 
-> **Status**: Implemented on `feat/retry-path-and-sealed-records`; not released. The maintainer approved the two decisions
+> **Status**: Implemented and merged in #305; not released. The maintainer approved the two decisions
 > on 2027-01-02.
 
 ## 1. Why
@@ -39,6 +39,8 @@ A security review of `specs/resume-run` found two problems that exist without th
       changed is refused, naming it; `--trust-records` continues.
 - [x] AC-10. A resume plan says which runs already continued the run. It does not refuse, because a resume that was
       cancelled has to stay possible to repeat.
+
+- [x] AC-11. The resume offer of `indaba ui` verifies the seal as the command line does; the page cannot override it.
 
 ## 3. Limits
 

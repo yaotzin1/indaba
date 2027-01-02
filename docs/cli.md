@@ -110,7 +110,8 @@ and asks first.
 
 A refusal prints a code and a sentence on stderr and starts nothing. Exit codes: 0 completed, 1 failed or refused,
 2 escalated, or an answer is needed and cannot be asked for, 130 cancelled. Only runs made by a version that records
-what a resume needs can be resumed.
+what a resume needs can be resumed. The server of `indaba ui` offers the same resume
+([the web view](web-view.md#resume-over-the-local-server)).
 
 **Trusting the records.** A resume applies the patches under `.indaba/`, and Git shows no change there. A run that
 fails or escalates is therefore sealed with a key in your configuration folder (`indaba/run-seal.key`, beside the
@@ -145,6 +146,7 @@ with the step whose failure would send the work back to it.
 | `--confirm <id>` | Confirm an item of the readiness report that only you can judge. Repeatable |
 | `--input <name>=<value>` | A value for an input the workflow asks for. Repeatable |
 | `--input-file <name>=<path>` | The value of a text input, read from a file inside the project |
+| `--source-path <path>` | The workflow file to record, relative to `--workdir`, when the `file` that is resumed is a copy |
 
 ## quick
 

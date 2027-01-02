@@ -16,6 +16,8 @@ import {
   MAX_WORK_SETTINGS_BYTES,
   noopLogger,
   parseWorkSettings,
+  type ResumeOffer,
+  type ResumeRefusal,
   type RunListResponse,
   type RunResponse,
   resolveLoggingSettings,
@@ -69,7 +71,7 @@ import {
 } from './workflow-store.js';
 
 /** The contract between the page and the server; the major is what the page checks. */
-export const CONTRACT_VERSION = '1.13.0';
+export const CONTRACT_VERSION = '1.14.0';
 
 const API = '/api/v1';
 const SETTINGS_PATH = `${API}/settings/logging`;
@@ -81,6 +83,10 @@ const GRAPH_SETTINGS_PATH = `${API}/graph/settings`;
 const REGISTRY_PATH = `${API}/registry`;
 /** `/api/v1/runs/{id}/stop`; the id is checked for shape when the request is handled, not here. */
 const STOP_PATH = /^\/api\/v1\/runs\/[^/]+\/stop$/;
+/** `/api/v1/runs/{id}/resume`; the id is checked for shape when the request is handled, as for a stop. */
+const RESUME_PATH = /^\/api\/v1\/runs\/[^/]+\/resume$/;
+/** A step id as the parser accepts one; nothing else is handed to the run control. */
+const STEP_NAME = /^[A-Za-z0-9_-]{1,256}$/;
 
 /** The longest workflow id a request may name. A scan's id is far shorter; this bounds what is compared. */
 const MAX_WORKFLOW_ID = 256;
@@ -459,7 +465,7 @@ function methodsOf(
   if (runs && path === RUNS_PATH) {
     return ['GET', 'POST'];
   }
-  if (runs && STOP_PATH.test(path)) {
+  if (runs && (STOP_PATH.test(path) || RESUME_PATH.test(path))) {
     return ['POST'];
   }
   if (settings && path === SETTINGS_PATH) {
@@ -769,6 +775,109 @@ function startRefusal(error: Refusal): { status: number; error: ApiError } | und
   }
 }
 
+const textsOf = (value: unknown): readonly string[] =>
+  Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+
+/** The refusal of the domain as a control's detail carries it; undefined when it has another shape. */
+function domainRefusal(value: unknown): ResumeRefusal | undefined {
+  const { code, message, stepId } = (value ?? {}) as Partial<Record<keyof ResumeRefusal, unknown>>;
+  if (typeof code !== 'string' || typeof message !== 'string') {
+    return undefined;
+  }
+  return {
+    code: code as ResumeRefusal['code'],
+    message,
+    ...(typeof stepId === 'string' ? { stepId } : {}),
+  };
+}
+
+/**
+ * The status and answer of each refusal of a resume. The codes a start shares keep a start's words; the control's own
+ * message is never sent, and what it carries as detail was made safe where it was read from.
+ */
+function resumeRefusal(error: Refusal): { status: number; error: ApiError } | undefined {
+  const { code, detail } = error;
+  switch (code) {
+    case 'bad_request':
+      return { status: 400, error: { code, message: 'The request does not name a step.' } };
+    case 'run_not_found':
+      return { status: 404, error: { code, message: 'No run has this id.' } };
+    case 'workflow_not_found':
+      return {
+        status: 404,
+        error: {
+          code,
+          message: 'The workflow file of this run is not among the workflows of the project.',
+          nextAction: 'Resume it with indaba resume and name the file.',
+        },
+      };
+    case 'not_resumable': {
+      const refusal = domainRefusal(detail?.refusal);
+      return refusal === undefined
+        ? undefined
+        : { status: 409, error: { code, message: refusal.message, refusal } as ApiError };
+    }
+    case 'inputs_required':
+      return {
+        status: 409,
+        error: {
+          code,
+          message: 'This run took inputs the page cannot supply, so it cannot be resumed here.',
+          nextAction: 'Resume it with indaba resume in a terminal.',
+        },
+      };
+    case 'resume_in_progress':
+      return {
+        status: 409,
+        error: {
+          code,
+          message: 'A resume of this run is already running.',
+          nextAction: 'Wait for it to end, or stop it.',
+        },
+      };
+    case 'step_mismatch': {
+      const stoppingStep = detail?.stoppingStep;
+      return typeof stoppingStep !== 'string'
+        ? undefined
+        : {
+            status: 409,
+            error: {
+              code,
+              message: 'The run stopped at another step than the one this page showed.',
+              nextAction: 'Open the run again.',
+              stoppingStep,
+            } as ApiError,
+          };
+    }
+    case 'workflow_changed':
+      return {
+        status: 409,
+        error: {
+          code,
+          message: 'The workflow changed in a part that a resume would reuse.',
+          nextAction: 'Start a new run.',
+          changes: textsOf(detail?.changes),
+        } as ApiError,
+      };
+    case 'rerun_acknowledgement_required': {
+      const stepId = detail?.stepId;
+      return typeof stepId !== 'string'
+        ? undefined
+        : {
+            status: 409,
+            error: {
+              code,
+              message: 'The step that stopped the run runs its commands again. Acknowledge that to resume.',
+              stepId,
+              commands: textsOf(detail?.commands),
+            } as ApiError,
+          };
+    }
+    default:
+      return startRefusal(error);
+  }
+}
+
 /**
  * Starts the local server on 127.0.0.1. It reads files and serves them; it writes and starts nothing itself. Every
  * `/api/v1` request needs the token; the files of the page do not, because a browser navigation cannot send a
@@ -997,6 +1106,10 @@ export async function startServer(options: ServerOptions): Promise<ServerHandle>
       await handleStop(req, res, runId);
       return;
     }
+    if (head === 'runs' && runId !== undefined && tail === 'resume' && parts.length === 3) {
+      await handleResume(req, res, runId);
+      return;
+    }
     if (head === 'events' && parts.length === 1) {
       await stream(res, { stream: 'server' }, (signal) => streamServer(source, res, signal, pollMs, sleep));
       return;
@@ -1021,7 +1134,12 @@ export async function startServer(options: ServerOptions): Promise<ServerHandle>
         missing(req, res, { code: 'run_not_found', message: 'No run has this id.' });
         return;
       }
-      const body: RunResponse = { run, canStop: options.runs?.isAlive(runId) ?? false };
+      const resume = await resumeOfferOf(runId);
+      const body: RunResponse = {
+        run,
+        canStop: options.runs?.isAlive(runId) ?? false,
+        ...(resume === undefined ? {} : { resume }),
+      };
       sendJson(res, 200, body);
       return;
     }
@@ -1629,6 +1747,84 @@ export async function startServer(options: ServerOptions): Promise<ServerHandle>
         throw error;
       }
       log.info('server.runs', 'start refused', { code: error.code });
+      sendError(res, answer.status, answer.error);
+    }
+  };
+
+  /** The offer is an extra of the run's answer: a control that fails to give one never takes the run away. */
+  const resumeOfferOf = async (runId: string): Promise<ResumeOffer | undefined> => {
+    try {
+      return await options.runs?.resumeOffer?.(runId);
+    } catch (error) {
+      log.info('server.runs', 'the resume offer could not be made', {
+        runId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return undefined;
+    }
+  };
+
+  const handleResume = async (req: IncomingMessage, res: ServerResponse, runId: string): Promise<void> => {
+    const runs = options.runs;
+    if (runs?.resume === undefined) {
+      missing(req, res, RUNS_UNAVAILABLE);
+      return;
+    }
+    if (!isRunId(runId)) {
+      missing(req, res, { code: 'run_not_found', message: 'No run has this id.' });
+      return;
+    }
+    let body: unknown;
+    try {
+      body = await readJson(req);
+    } catch (error) {
+      if (error instanceof BodyProblem) {
+        refuse(req, res, error.status, error.error);
+        return;
+      }
+      throw error;
+    }
+    // Only the five fields of the request are read; a path, a flag or a file name in the body is ignored (AC-32).
+    const step = fieldOf(body, 'step');
+    const confirmedHash = fieldOf(body, 'confirmedHash');
+    const fullAccessConfirmedHash = fieldOf(body, 'fullAccessConfirmedHash');
+    const confirmed = fieldOf(body, 'confirmed');
+    const rerunAcknowledged = fieldOf(body, 'rerunAcknowledged');
+    const bad = (message: string): void => refuse(req, res, 400, { code: 'bad_request', message });
+    if (typeof step !== 'string' || !STEP_NAME.test(step)) {
+      bad('The request does not name a step.');
+      return;
+    }
+    const isHash = (value: unknown): value is string | undefined =>
+      value === undefined || (typeof value === 'string' && CONTENT_HASH.test(value));
+    if (!isHash(confirmedHash) || !isHash(fullAccessConfirmedHash)) {
+      bad('The confirmation sent is not one this server gave.');
+      return;
+    }
+    if (confirmed !== undefined && !isConfirmedList(confirmed)) {
+      bad('The confirmations sent are not ones this server gave.');
+      return;
+    }
+    if (rerunAcknowledged !== undefined && typeof rerunAcknowledged !== 'boolean') {
+      bad('The acknowledgement sent is not true or false.');
+      return;
+    }
+    try {
+      const started = await runs.resume(runId, {
+        step,
+        ...(confirmedHash === undefined ? {} : { confirmedHash }),
+        ...(fullAccessConfirmedHash === undefined ? {} : { fullAccessConfirmedHash }),
+        ...(confirmed === undefined ? {} : { confirmed }),
+        ...(rerunAcknowledged === undefined ? {} : { rerunAcknowledged }),
+      });
+      log.info('server.runs', 'resume requested', { runId, startId: started.startId });
+      sendJson(res, 202, started);
+    } catch (error) {
+      const answer = isRunControlError(error) ? resumeRefusal(error) : undefined;
+      if (answer === undefined) {
+        throw error;
+      }
+      log.info('server.runs', 'resume refused', { runId, code: answer.error.code });
       sendError(res, answer.status, answer.error);
     }
   };

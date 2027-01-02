@@ -78,9 +78,12 @@ function cleanStep(step: StepView): StepView {
  * names and ids are cleaned as well as output (T-12).
  */
 export function snapshotOf(state: RunState): RunSnapshot {
-  const { owners: _owners, ...rest } = state;
+  const { owners: _owners, resume, ...rest } = state;
   return {
     ...rest,
+    ...(resume === undefined
+      ? {}
+      : { resume: { ...resume, step: clean(resume.step), reused: resume.reused.map(clean) } }),
     workflow: cleanOptional(rest.workflow),
     taskId: cleanOptional(rest.taskId),
     steps: rest.steps.map(cleanStep),

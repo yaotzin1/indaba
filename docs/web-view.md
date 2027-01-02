@@ -159,7 +159,8 @@ says **Could not copy** for three seconds. The actions are beside the name:
   It does not replay the inputs of earlier runs, and its tooltip says so; for a workflow that declares inputs, the form opens empty. It is disabled
   while the run is running, and when the workflow is not in the registry or has problems.
 - **Stop run** is the main button while a run that this page started is running (see "Run and Stop"). Once the run has
-  ended, **Run again** is the main button. There is no **Resume**: Indaba cannot continue a run from a step.
+  ended, **Run again** is the main button. The page has no **Resume** button yet. The server of `indaba ui` can already
+  resume a run ([Resume over the local server](#resume-over-the-local-server)), and `indaba resume` does it in a terminal.
 
 | Part | Shows |
 | :--- | :--- |
@@ -289,6 +290,28 @@ would: the running step is cancelled and its worktree removed. A run started in 
 seconds, then ends any that did not stop, with everything they started. The page says so before your first run. If
 `indaba ui` itself crashes, or is killed, its runs keep going without it; the next `indaba ui` in that project removes the
 copies they left under `.indaba/run-inputs/`.
+
+### Resume over the local server
+
+The server of `indaba ui` offers the resume that [`indaba resume`](cli.md#resume) does, for a program that talks to it
+with the token and for the buttons that a later version of the page adds. The page itself shows nothing of it yet.
+
+- `GET /api/v1/runs/{id}` carries `resume`. It says whether the run can be resumed, with the step that stopped it, the
+  steps that would be reused and the steps that would run, or else the reason why it cannot.
+- `GET /api/v1/runs` names `resumedFrom` on a run that continues another, and `resumedBy` on the run it continues.
+- `POST /api/v1/runs/{id}/resume` with `{"step": "<the stopping step>"}` starts the resume as a process of its own and
+  answers a `startId`, which `GET /api/v1/starts/{startId}` follows. Like every write it needs the token and the page's
+  own `Origin`, and it counts against the four runs alive at once. A second resume of a run is refused while the first
+  one is alive.
+
+A resume asks what a start asks, and the request is sent again with each answer: the confirmation of what the steps that
+can run use (a retry can run a reused step again, and such a step is listed), and the steps at full access (every time). A shell step that stopped the run starts again from its first
+command, so its commands are listed and `rerunAcknowledged` has to be `true`. Confirming a resume does not confirm the
+file for a later **Run**, because a resume shows only a part of it.
+
+The request names no file. The server takes the workflow path that the run recorded and looks it up among the workflows
+of the run's project. It takes the recorded values of the inputs, and a run of a workflow with a `text` input cannot be
+resumed here, because that value is never stored. The changes of earlier steps are never part of an answer or of the log.
 
 ## Graph
 
@@ -516,7 +539,7 @@ Messages in the Run a workflow panel:
 
 From [`specs/web-app`](../specs/web-app/spec.md) and [roadmap.md](roadmap.md), in the order they are planned: a
 published `@indaba/server` that installs, so `indaba ui` works from npm; a health column on the Workflows screen (it needs the health
-report); "run this step"; answering
+report); the **Resume** buttons on the page; "run this step"; answering
 an agent's questions; applying or discarding a run's changes.
 
 Working on the page itself: [web-view-development.md](web-view-development.md).

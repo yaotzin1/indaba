@@ -1,10 +1,11 @@
-import { readFile } from 'node:fs/promises';
+import { lstat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   compareWorkflowDigests,
   DagBuilder,
   FailureAction,
   isShellStep,
+  MAX_LANDING_BYTES,
   MAX_RESUME_DEPTH,
   MAX_RUN_LANDING_BYTES,
   type ResolvedInputs,
@@ -82,7 +83,12 @@ export interface ResumeStart {
 
 export type ResumeDecision =
   | { readonly resumable: true; readonly plan: ResumePlan; readonly start: ResumeStart }
-  | { readonly resumable: false; readonly refusal: ResumeRefusal };
+  | {
+      readonly resumable: false;
+      readonly refusal: ResumeRefusal;
+      /** For `workflow_changed`: one plain sentence per change. */
+      readonly changes?: readonly string[];
+    };
 
 export type ResumeRead =
   | { readonly ok: true; readonly source: ResumeSource }
@@ -95,6 +101,8 @@ export interface AssessResumeInput {
   /** The values supplied now; undefined when only asking what is possible. */
   readonly inputs: ResolvedInputs | undefined;
   readonly step?: string;
+  /** The run as {@link readResumeSource} just read it, so its landings are not read and hashed twice. */
+  readonly source?: ResumeSource;
   /** The parser of the composition root, so a plugin's guard types are known. */
   readonly parser?: WorkflowParser;
   readonly git?: Git;
@@ -201,6 +209,11 @@ async function readLandings(
     const kind = await fileKind(projectDir, `${within}/${landing.file}`);
     if (kind !== 'file') {
       return refusal(kind === 'absent' ? 'landing_missing' : 'landing_damaged', landing.stepId);
+    }
+    // The size is looked at before anything is loaded: a planted file is not read into memory to be refused.
+    const { size } = await lstat(join(folder, landing.file));
+    if (size > MAX_LANDING_BYTES || total + size > MAX_RUN_LANDING_BYTES) {
+      return refusal('landing_damaged', landing.stepId);
     }
     const patch = await readLandingPatch(folder, landing);
     const content = Buffer.from(patch, 'latin1');
@@ -546,13 +559,24 @@ const no = (code: ResumeRefusalCode, stepId?: string, message?: string): ResumeD
   refusal: refusal(code, stepId, message),
 });
 
+const changed = (message: string, changes: readonly string[]): ResumeDecision => ({
+  resumable: false,
+  refusal: refusal('workflow_changed', undefined, message),
+  changes,
+});
+
 /** Decides whether a run can be resumed and what would happen, changing nothing. */
 export async function decideResume(input: AssessResumeInput): Promise<ResumeDecision> {
-  const read = await readResumeSource(input.projectDir, input.runId, input.sealer);
-  if (!read.ok) {
-    return { resumable: false, refusal: read.refusal };
+  let { source } = input;
+  // A source that was read without the sealer has not been verified, so it is read again.
+  const unverified = input.sealer !== undefined && source?.verified === undefined;
+  if (source === undefined || source.traceId !== input.runId || unverified) {
+    const read = await readResumeSource(input.projectDir, input.runId, input.sealer);
+    if (!read.ok) {
+      return { resumable: false, refusal: read.refusal };
+    }
+    ({ source } = read);
   }
-  const { source } = read;
   if (source.verified === false && input.trustRecords !== true) {
     return no('records_unverified', undefined, changedMessage(source.changedArtifacts ?? []));
   }
@@ -574,7 +598,8 @@ export async function decideResume(input: AssessResumeInput): Promise<ResumeDeci
 
   const stoppingStep = workflow.steps.find((step) => source.stopped.has(step.id))?.id;
   if (stoppingStep === undefined) {
-    return no('workflow_changed', undefined, 'The step the run stopped at is no longer in the workflow.');
+    const gone = 'The step the run stopped at is no longer in the workflow.';
+    return changed(gone, [gone]);
   }
   if (input.step !== undefined && input.step !== stoppingStep) {
     return no('step_mismatch', stoppingStep, `The run stopped at step "${stoppingStep}".`);
@@ -594,15 +619,19 @@ export async function decideResume(input: AssessResumeInput): Promise<ResumeDeci
     source.completed,
   );
   if (comparison.outcome === 'changed_where_it_matters') {
+    const steps = comparison.changedSteps.filter((id) => source.completed.includes(id));
     const parts = [
       ...(comparison.headerChanged ? ['the header'] : []),
-      ...comparison.changedSteps.filter((id) => source.completed.includes(id)).map((id) => `step "${id}"`),
+      ...steps.map((id) => `step "${id}"`),
+      ...(comparison.reusedSetChanged ? ['the set of reused steps or their dependencies'] : []),
     ];
-    return no(
-      'workflow_changed',
-      undefined,
-      `The workflow changed where a resume would reuse it: ${parts.join(', ')}.`,
-    );
+    return changed(`The workflow changed where a resume would reuse it: ${parts.join(', ')}.`, [
+      ...(comparison.headerChanged ? ['The header of the workflow changed.'] : []),
+      ...steps.map((id) => `Step "${id}" changed, and a resume would reuse its result.`),
+      ...(comparison.reusedSetChanged
+        ? ['A reused step was removed from the workflow or its dependencies changed.']
+        : []),
+    ]);
   }
 
   let baseMovedBy: number | undefined;
@@ -656,5 +685,7 @@ export async function decideResume(input: AssessResumeInput): Promise<ResumeDeci
 
 export async function assessResume(input: AssessResumeInput): Promise<ResumeAssessment> {
   const decision = await decideResume(input);
-  return decision.resumable ? { resumable: true, plan: decision.plan } : decision;
+  return decision.resumable
+    ? { resumable: true, plan: decision.plan }
+    : { resumable: false, refusal: decision.refusal };
 }

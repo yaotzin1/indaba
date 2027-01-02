@@ -57,12 +57,12 @@ satisfies; `[x]` means done. A task of R2 or of a later slice left `[ ]` is not 
 
 ## R2: the server and the contract
 
-- [ ] T-17. Web-contract types and the `CONTRACT_VERSION` minor bump. (AC-30)
-- [ ] T-18. `RunControl.resumeOffer` and `RunControl.resume` in the CLI's `run-control/`; the resource in `@indaba/server`;
+- [x] T-17. Web-contract types and the `CONTRACT_VERSION` minor bump. (AC-30)
+- [x] T-18. `RunControl.resumeOffer` and `RunControl.resume` in the CLI's `run-control/`; the resource in `@indaba/server`;
       `RunSummary.resumedFrom` and `resumedBy` from the reader. Tests mirror `run-control.test.ts` for a start: each answer
       of api-surface.md, the exact-bytes rule, the concurrency limit, the `Origin` rule, an id and a step of the wrong shape.
       (AC-30 to AC-32)
-- [ ] T-19. Update `docs/web-view.md` and the contract table of `docs/web-view-development.md`. (AC-30)
+- [x] T-19. Update `docs/web-view.md` and the contract table of `docs/web-view-development.md`. (AC-30)
 
 ## Later slice (not part of this specification's release)
 

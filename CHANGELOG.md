@@ -15,6 +15,13 @@ port". The PHP prototype that preceded them was never published.
 
 ## [Unreleased]
 
+### Added
+
+- **Resume over the local server** (`specs/resume-run`, release R2, minor; track `feature`). `indaba ui` serves
+  `POST /api/v1/runs/{id}/resume`, `GET /api/v1/runs/{id}` answers whether the run can be resumed, and the run list names
+  `resumedFrom` and `resumedBy`. The contract version is `1.14.0`. `RunControl` takes two optional members,
+  `resumeOffer` and `resume`, and `indaba resume` accepts `--source-path`. The page has no buttons for it yet. It verifies the seal of a run as the command line does (`records_unverified`).
+
 ### Changed
 
 - **Breaking: a retry no longer runs completed side branches again** (`specs/resume-safety`, minor before 1.0; track
@@ -29,6 +36,9 @@ port". The PHP prototype that preceded them was never published.
 
 ### Fixed
 
+- **A run started from the web page can be resumed** (track `feature`). Such a run recorded the temporary copy it was run
+  from as its workflow file, so a resume could not find it. It now records the workflow file. A run that the page started
+  before this change still has to be resumed with `indaba resume <run-id> <file>`.
 - **Starting a workflow with inputs** (track `fix`). The web page no longer sends a choice the file stopped offering, keeps
   the confirmations when the answers are changed, and offers to change the answers after a start that failed before its
   run. While that next try is pending, the page no longer lets the person leave and then be pulled back by the reply. In the terminal, the note about changed inputs is shown once and no longer claims a change when nothing was asked,
