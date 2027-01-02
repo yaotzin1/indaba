@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { mkdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { isInsideProject } from './confine.js';
 import { canonicalJson, sha256 } from './digest.js';
 import { runFolder } from './landings.js';
@@ -49,6 +49,8 @@ export interface SealedFacts {
     sha256: string,
   ])[];
   readonly board: readonly unknown[];
+  /** The declared outputs of completed steps as they lie in the project; an empty digest means there was no file. */
+  readonly artifacts: readonly (readonly [path: string, sha256: string])[];
 }
 
 const sorted = <T>(items: readonly T[]): readonly T[] =>
@@ -62,6 +64,7 @@ export function sealedText(facts: SealedFacts): string {
     completed: sorted(facts.completed),
     stopped: sorted(facts.stopped),
     baselines: sorted(facts.baselines),
+    artifacts: sorted(facts.artifacts),
     // As it comes back from a file: a member that is undefined is not there.
     board: facts.board.map((record) => JSON.parse(JSON.stringify(record)) as unknown),
   });
@@ -79,11 +82,29 @@ export async function baselineDigest(projectDir: string, taskId: string, stepId:
   }
 }
 
+/** More paths than a workflow declares; a seal file with more is not one this version wrote. */
+const MAX_SEALED_ARTIFACTS = 1000;
+
+/** The digest of a declared output in the project; empty when there is no file there, or none inside it. */
+export async function artifactDigest(projectDir: string, path: string): Promise<string> {
+  try {
+    return (await isInsideProject(projectDir, path)) ? sha256(await readFile(resolve(projectDir, path))) : '';
+  } catch {
+    return '';
+  }
+}
+
 export async function sealedProject(projectDir: string): Promise<string> {
   return await realpath(projectDir).catch(() => projectDir);
 }
 
-export async function writeSeal(projectDir: string, traceId: string, seal: string): Promise<boolean> {
+export interface SealFile {
+  readonly seal: string;
+  /** What `SealedFacts.artifacts` held. The seal covers it, so it cannot be edited without being noticed. */
+  readonly artifacts: SealedFacts['artifacts'];
+}
+
+export async function writeSeal(projectDir: string, traceId: string, file: SealFile): Promise<boolean> {
   // Nothing is written through a link that leads out of the project.
   if (
     !(await isInsideProject(projectDir, '.indaba')) ||
@@ -97,19 +118,31 @@ export async function writeSeal(projectDir: string, traceId: string, seal: strin
   const target = join(folder, 'seal.json');
   // Removed first and then made new, so a link left in its place is never written through.
   await rm(`${target}.tmp`, { force: true });
-  await writeFile(`${target}.tmp`, `${JSON.stringify({ version: 1, seal })}\n`, { flag: 'wx', mode: 0o600 });
+  await writeFile(`${target}.tmp`, `${JSON.stringify({ version: 1, ...file })}\n`, {
+    flag: 'wx',
+    mode: 0o600,
+  });
   await rename(`${target}.tmp`, target);
   return true;
 }
 
-export async function readSeal(projectDir: string, traceId: string): Promise<string | undefined> {
+export async function readSeal(projectDir: string, traceId: string): Promise<SealFile | undefined> {
   const within = `.indaba/runs/${traceId}/seal.json`;
   try {
     if (!(await isInsideProject(projectDir, within))) {
       return undefined;
     }
-    const data = JSON.parse(await readFile(join(projectDir, within), 'utf8')) as { seal?: unknown };
-    return typeof data?.seal === 'string' ? data.seal : undefined;
+    const data = JSON.parse(await readFile(join(projectDir, within), 'utf8')) as Record<string, unknown>;
+    const { seal, artifacts } = data;
+    if (typeof seal !== 'string' || !Array.isArray(artifacts) || artifacts.length > MAX_SEALED_ARTIFACTS) {
+      return undefined;
+    }
+    const listed = (artifacts as unknown[]).flatMap((entry) =>
+      Array.isArray(entry) && typeof entry[0] === 'string' && typeof entry[1] === 'string'
+        ? [[entry[0], entry[1]] as const]
+        : [],
+    );
+    return listed.length === artifacts.length ? { seal, artifacts: listed } : undefined;
   } catch {
     return undefined;
   }

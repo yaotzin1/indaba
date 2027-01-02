@@ -23,7 +23,8 @@ port". The PHP prototype that preceded them was never published.
   now `retry of <step>: it failed and sends the work back to <target>` when the target is another step.
 - **Breaking: `indaba resume` refuses records it cannot verify** (`records_unverified`). A failed or escalated run is
   sealed with a key outside the project; `--trust-records` continues without a matching seal, which is needed for runs
-  made before this change. A resume plan now lists the files the restored changes write and the reused steps a retry
+  made before this change. The declared outputs of completed steps are part of the seal, and an edited one is named. A resume
+  plan says when the run was already resumed. A resume plan now lists the files the restored changes write and the reused steps a retry
   could run again.
 
 ### Fixed

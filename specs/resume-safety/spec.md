@@ -35,13 +35,19 @@ A security review of `specs/resume-run` found two problems that exist without th
 - [x] AC-07. A resume of records with no seal, or with a seal that does not match them, is refused as
       `records_unverified`. `indaba resume --trust-records` continues anyway and says so.
 - [x] AC-08. A resume plan lists the files that the restored changes write.
+- [x] AC-09. The seal covers the declared outputs of completed steps as they lie in the project. A resume after one
+      changed is refused, naming it; `--trust-records` continues.
+- [x] AC-10. A resume plan says which runs already continued the run. It does not refuse, because a resume that was
+      cancelled has to stay possible to repeat.
 
 ## 3. Limits
 
-- The declared artifacts of completed steps are files of the project and are **not** sealed. An artifact edited between
-  the failure and the resume is read as it is, also into prompts and into a `for_each` list that had not expanded yet.
+- With `--parallel` above 1, a side branch that is **still running** when the failure happens is stopped and runs again
+  (`specs/parallel-steps`, AC-28). Only a completed one is kept.
+- A declared output is digested when the run ends, so a change made by a later step of the same run is sealed with it.
+  Files that no step declares in `outputs` are not covered.
 - The workflow file for the steps that had not completed is not sealed; a resume allows it to change.
-- A seal does not expire: a run that was already resumed can be resumed again, which applies its changes again.
+- A seal does not expire. The note of earlier resumes that the plan shows is not sealed and can be deleted.
 - A kept step keeps a result made before the retry, even when a step it depends on was run again. This holds for the
   instances of a `for_each` step too.
 - Outside a resume, a guard baseline file already present for the task id is used as before (`specs/frozen-guard`).

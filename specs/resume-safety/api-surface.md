@@ -32,3 +32,5 @@ All additions are optional. Two changes of behaviour are breaking, which below 1
 - The sealed facts also hold the real path of the project and whether every change of the run was kept.
 - `changesBetween` diffs with `--no-renames --src-prefix=a/ --dst-prefix=b/`, whatever the git settings of the person are.
 - `ResumePlan.restoredFiles` is read with `git apply --numstat`; a patch git cannot read is `landing_does_not_apply`.
+- `seal.json` is `{ version: 1, seal, artifacts }`; `ResumeSource.changedArtifacts?`, `ResumePlan.resumedBefore?`, and the
+  file `.indaba/runs/<traceId>/resumed.txt`, one run id per line.

@@ -53,6 +53,8 @@ export interface ResumePlan {
   readonly baseCommit: string;
   /** The files the restored changes write, relative to the project. */
   readonly restoredFiles?: readonly string[];
+  /** The runs that already continued this one. */
+  readonly resumedBefore?: readonly string[];
   /** Reused steps that run again when a retry sends the work back, and the step whose failure does it. */
   readonly retryReruns?: readonly RetryRerun[];
 }

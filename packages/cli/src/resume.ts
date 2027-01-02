@@ -121,6 +121,12 @@ export function planLines(plan: ResumePlan, runId: string, workflow: WorkflowDef
     `  Reused, not run again: ${list(plan.reused)}`,
     `  Will run: ${list(plan.willRun)}`,
   ];
+  const before = plan.resumedBefore ?? [];
+  if (before.length > 0) {
+    lines.push(
+      `  This run was already resumed as ${list(before)}; its changes are applied again and its steps run again.`,
+    );
+  }
   for (const rerun of plan.retryReruns ?? []) {
     lines.push(
       `  If "${rerun.failing}" fails, it sends the work back to "${rerun.target}", which runs these reused steps again: ${list(rerun.steps)}`,

@@ -119,7 +119,10 @@ version, and a run of another user or machine do not match, and the resume is re
 `--trust-records` continues anyway; use it only if you know who can write the project folder. A program that runs with
 your own rights can read the key, so the seal does not protect against it.
 
-The plan lists the files that the restored changes write. It also names each reused step that a retry could run again,
+The seal also covers the declared `outputs` of completed steps as they lie in the project. When only those changed, the
+refusal names them; `--trust-records` continues if the edit is yours.
+
+The plan says when the run was already resumed. It lists the files that the restored changes write. It also names each reused step that a retry could run again,
 with the step whose failure would send the work back to it.
 
 | Option | Meaning |

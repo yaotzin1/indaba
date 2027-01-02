@@ -27,7 +27,15 @@ import { Git } from '../workspace/git.js';
 import { fileKind, isInsideProject } from './confine.js';
 import { headerDigest, sha256, stepDigest } from './digest.js';
 import { type LandingIndex, parseLandingIndex, readLandingPatch, runFolder } from './landings.js';
-import { baselineDigest, type RunSealer, readSeal, sealedProject, sealedText } from './seal.js';
+import { resumedBefore } from './resumed.js';
+import {
+  artifactDigest,
+  baselineDigest,
+  type RunSealer,
+  readSeal,
+  sealedProject,
+  sealedText,
+} from './seal.js';
 
 /** Where the persisted baseline of one guard is: in the folder of the task that took it, at the guard's position then. */
 export interface RecordedBaseline {
@@ -62,6 +70,8 @@ export interface ResumeSource {
   readonly board: readonly BoardFileRecord[];
   /** Whether the records match their seal; absent when they were read without a sealer. */
   readonly verified?: boolean;
+  /** The outputs of reused steps that differ from what was sealed, when nothing else does. */
+  readonly changedArtifacts?: readonly string[];
 }
 
 /** What `WorkflowEngine.run` takes to continue a run. */
@@ -415,7 +425,12 @@ async function checkSeal(projectDir: string, source: ResumeSource, sealer: RunSe
     }
     baselines.set(stepId, digested);
   }
-  const content = sealedText({
+  const file = await readSeal(projectDir, source.traceId);
+  const recorded = file?.artifacts ?? [];
+  const current = await Promise.all(
+    recorded.map(async ([path]) => [path, await artifactDigest(projectDir, path)] as const),
+  );
+  const facts = {
     project: await sealedProject(projectDir),
     // A record that says it is incomplete is refused before it gets here.
     complete: true,
@@ -437,9 +452,17 @@ async function checkSeal(projectDir: string, source: ResumeSource, sealer: RunSe
       [...guards].map(([guard, at]) => [stepId, guard, at.taskId, at.index, at.sha256 ?? ''] as const),
     ),
     board: source.board.filter((record) => record.type !== 'unknown'),
-  });
-  const seal = await readSeal(projectDir, source.traceId);
-  return { ...source, baselines, verified: seal !== undefined && sealer.matches(content, seal) };
+  };
+  const matches = (artifacts: typeof current): boolean =>
+    file !== undefined && sealer.matches(sealedText({ ...facts, artifacts }), file.seal);
+  if (matches(current)) {
+    return { ...source, baselines, verified: true };
+  }
+  // The records are as they were sealed and only outputs differ: the person is told which.
+  const changed = matches([...recorded])
+    ? recorded.filter(([, digest], index) => current[index]?.[1] !== digest).map(([path]) => path)
+    : [];
+  return { ...source, baselines, verified: false, changedArtifacts: changed };
 }
 
 /**
@@ -504,6 +527,20 @@ function retryReruns(
   });
 }
 
+/** Names the outputs that changed, when they are the only thing that did. */
+function changedMessage(paths: readonly string[]): string | undefined {
+  if (paths.length === 0) {
+    return undefined;
+  }
+  const shown = paths.slice(0, MAX_PROBLEMS).map((path) => sanitize(path).slice(0, MAX_PROBLEM_CHARS));
+  const more = paths.length - shown.length;
+  return (
+    `Outputs of completed steps changed since the run ended: ${shown.join(', ')}` +
+    `${more > 0 ? ` and ${more} more` : ''}. A resume would use them as they are now. ` +
+    'indaba resume --trust-records continues if you made or accept these changes.'
+  );
+}
+
 const no = (code: ResumeRefusalCode, stepId?: string, message?: string): ResumeDecision => ({
   resumable: false,
   refusal: refusal(code, stepId, message),
@@ -517,7 +554,7 @@ export async function decideResume(input: AssessResumeInput): Promise<ResumeDeci
   }
   const { source } = read;
   if (source.verified === false && input.trustRecords !== true) {
-    return no('records_unverified');
+    return no('records_unverified', undefined, changedMessage(source.changedArtifacts ?? []));
   }
   if (source.depth >= MAX_RESUME_DEPTH) {
     return no('resume_depth_exceeded');
@@ -607,6 +644,7 @@ export async function decideResume(input: AssessResumeInput): Promise<ResumeDeci
     baseMovedBy: baseMovedBy !== undefined && Number.isNaN(baseMovedBy) ? undefined : baseMovedBy,
     baseCommit: source.baseCommit?.slice(0, 12) ?? '',
     restoredFiles,
+    resumedBefore: await resumedBefore(input.projectDir, source.traceId),
     retryReruns: retryReruns(
       workflow,
       willRun.map((step) => step.id),

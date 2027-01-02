@@ -53,7 +53,9 @@ import { readinessAttributes } from '../readiness/attributes.js';
 import { listOf, type RecordedBaseline, type ResumeStart } from '../resume/assess.js';
 import { baselineGuardList, guardDigest, headerDigest, stepDigest } from '../resume/digest.js';
 import { RunRecording } from '../resume/recording.js';
+import { noteResumed } from '../resume/resumed.js';
 import {
+  artifactDigest,
   baselineDigest,
   type RunSealer,
   type SealedFacts,
@@ -1258,6 +1260,15 @@ export class WorkflowEngine {
           [...guards].map(([guard, at]) => [stepId, guard, at.taskId, at.index, at.sha256 ?? ''] as const),
         ),
         board: posted,
+        artifacts: await Promise.all(
+          [
+            ...new Set(
+              workflow.steps
+                .filter((step) => states.get(step.id)?.status() === StepStatus.Completed)
+                .flatMap((step) => step.outputs),
+            ),
+          ].map(async (path) => [path, await artifactDigest(this.projectDir, path)] as const),
+        ),
       });
     }
     await this.closeTrace(root, status, reason ?? (failure === undefined ? undefined : 'The run failed.'));
@@ -1284,7 +1295,8 @@ export class WorkflowEngine {
       return;
     }
     try {
-      if (await writeSeal(this.projectDir, traceId, sealer.seal(sealedText({ traceId, ...facts })))) {
+      const file = { seal: sealer.seal(sealedText({ traceId, ...facts })), artifacts: facts.artifacts };
+      if (await writeSeal(this.projectDir, traceId, file)) {
         return;
       }
     } catch {
@@ -1304,6 +1316,7 @@ export class WorkflowEngine {
     taskId: string,
   ): Promise<void> {
     const { from, plan } = resume;
+    await noteResumed(this.projectDir, from.traceId, root.traceId);
     root.addEvent('indaba.run.resumed', {
       'indaba.run.resumed_from': from.traceId,
       'indaba.run.resume.step': plan.stoppingStep,

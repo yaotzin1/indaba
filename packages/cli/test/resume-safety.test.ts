@@ -79,6 +79,19 @@ describe('a retry (AC-01 to AC-04)', () => {
     expect(events).toContain('indaba.step.kept');
   });
 
+  it('keeps a side branch that ran beside the failing one', async () => {
+    const dir = await makeGitRepo();
+    // The failure waits for the side branch to finish; one still running then is stopped and run again.
+    const late = sideBranch(dir).replace(
+      'node -e "process.exit(',
+      'node -e "setTimeout(()=>{},3000)"\n      - node -e "process.exit(',
+    );
+    await writeWorkflow(dir, 'flow.yml', late);
+    await invoke(dir, ['run', 'flow.yml', '--parallel', '2']);
+    expect(await times(dir, 'built')).toBe(2);
+    expect(await times(dir, 'deployed')).toBe(1);
+  });
+
   it('still runs a step between the target and the failed step again', async () => {
     const chain = (dir: string): string =>
       `${branching(dir)}    on_failure: { action: retry_step, target: build, max_retries: 1 }\n`;
@@ -235,6 +248,50 @@ process.exit(1);
     const check = await invoke(dir, ['resume', runId, '--check', '--yes']);
     expect(check.err).toBe('');
     expect(check.out).toContain('Restores the changes of the run to: new.txt, old.txt, x b/café.txt');
+  });
+
+  it("names an output of a completed step that changed, and goes on only on the person's word", async () => {
+    // Neither step is isolated or follows an isolated one, so the output lies in the project.
+    const writing = (project: string): string => `version: "1.0"
+name: writing
+steps:
+  - id: plan
+    runner: shell
+    commands:
+      - node -e "require('fs').writeFileSync('plan.md','agreed')"
+    outputs: [plan.md]
+  - id: test
+    runner: shell
+    depends_on: [plan]
+    commands:
+      - node -e "process.exit(require('fs').existsSync('${at(project, 'ok')}')?0:1)"
+`;
+    const { dir, runId } = await failedRun(writing);
+    await writeFile(join(dir, 'plan.md'), 'edited');
+    const refused = await invoke(dir, ['resume', runId, '--yes']);
+    expect(refused.err).toContain('Outputs of completed steps changed since the run ended: plan.md.');
+
+    // Editing the recorded digest to match does not help: the seal covers the list.
+    const sealFile = join(dir, '.indaba', 'runs', runId, 'seal.json');
+    const sealed = await readFile(sealFile, 'utf8');
+    const { createHash } = await import('node:crypto');
+    const digest = (text: string): string => createHash('sha256').update(text).digest('hex');
+    await writeFile(sealFile, sealed.replace(digest('agreed'), digest('edited')));
+    expect((await invoke(dir, ['resume', runId, '--yes'])).err).toContain('carry no seal that matches');
+
+    await writeFile(sealFile, sealed);
+    await writeFile(join(dir, 'ok'), '');
+    const trusted = await invoke(dir, ['resume', runId, '--yes', '--trust-records']);
+    expect(trusted.code, trusted.err).toBe(0);
+  });
+
+  it('says that a run was already resumed', async () => {
+    const { dir, runId } = await failedRun(branching);
+    expect((await invoke(dir, ['resume', runId, '--check', '--yes'])).out).not.toContain('already resumed');
+    await invoke(dir, ['resume', runId, '--yes']);
+    const next = (await runs(dir)).find((id) => id !== runId) ?? '';
+    const again = await invoke(dir, ['resume', runId, '--check', '--yes']);
+    expect(again.out).toContain(`This run was already resumed as ${next};`);
   });
 
   it('refuses a run without a seal', async () => {
