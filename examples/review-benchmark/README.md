@@ -1,79 +1,65 @@
-# Benchmark: Indaba pull-request review topologies on historical commits
+# Benchmark: Indaba pull-request review setups on historical commits
 
-This benchmark evaluates whether multi-agent Indaba review topologies deliver higher defect recall and lower false-alarm noise than a single reviewer, and measures what each topology costs in dollars and wall-clock time.
+This benchmark measures what five Indaba review setups find and what they cost across five real commits of this repository, pairing **Claude Code** (`claude-code`) with **JetBrains Junie** (`acp`). For the full write-up on the documentation site, see [`docs/review-benchmark.md`](../../docs/review-benchmark.md).
 
-## Why the suite uses real historical commits and a clean decoy
+## Corpus (`scenarios.mjs`)
 
-An earlier single-commit experiment planted eight single-line mutations ([`bugs.mjs`](bugs.mjs)) into commit `8b525e8`. Six of the seven valid mutations were caught on every run by a single reviewer (6.0 of 7 versus 6.2 of 7 for a single-vendor team), because local operator swaps inside a diff leave almost no headroom to separate topologies, while evaluating one defect-heavy diff cannot measure alert fatigue on healthy pull requests.
+Four unedited commits are scored against the **14 defects** that later pull requests fixed, and a fifth recent commit (`clean-reply-check`, `6abb925`) had no known fix commit when the benchmark began:
 
-The primary benchmark corpus ([`scenarios.mjs`](scenarios.mjs)) evaluates **five unedited historical commits** from Indaba's git history that originally passed Biome, strict TypeScript type-checking and Vitest with an 85% coverage floor:
+| Scenario | Commit (PR) | Defects |
+| :--- | :--- | :--- |
+| `host-containment` | `d444f1f` (#139) | `HC-1` (high, `5640027`): missing `.git` barrier in `<workdir>/.indaba/tmp`; `HC-2` (high, `bcaa6b3`): `git add -A -- . :(exclude).indaba` fails when `.indaba/` is gitignored |
+| `stream-redaction` | `7c7f335` (#226) | `SR-1` (high, `f02102e`): `overflow()` cuts >64 KiB lines and can leave the tail of a split token in clear; `SR-2` (high, `f02102e`): line-buffered redaction runs only in `printed()`, leaving chunk-by-chunk redaction in non-terminal sinks |
+| `model-mismatch` | `12c2a1e` (#201) | `MM-1..4` (2 medium, 2 low, `bd4b413`): one-way `modelsDiffer` on dated IDs, missing notice on empty web output, missing empty-output line in TUI, and `spec.md` C-02 `warn` against `info` in code |
+| `run-inputs` | `8b525e8` (#291) | `RI-1..6` (4 medium, 2 low, `edc01d5`): `problems[name]` prototype lookup, stale `choice` submission, lost confirmations on re-ask, missing `Change inputs` / enabled `Back` during busy retry on `failed`, sticky `state.note`, and false `askAgain` wording when nothing was declared |
+| `clean-reply-check` | `6abb925` (#298) | `0` pre-recorded fixes (counts false alarms and checks for previously unknown defects) |
 
-| Scenario ID | Commit (PR) | Kind | Ground-truth defects (fixed later in git history) |
-| :--- | :--- | :--- | :--- |
-| `host-containment` | `d444f1f` (#139) | Multi-package security & git worktree | **2 high** (`HC-1` fixed in `5640027`: missing `.git` barrier inside `<workdir>/.indaba/tmp` lets child `git` processes walk up into the parent repository; `HC-2` fixed in `bcaa6b3`: `git add -A -- . :(exclude).indaba` fails whenever `.gitignore` ignores `.indaba/`) |
-| `stream-redaction` | `7c7f335` (#226) | Streaming credential redaction | **2 high** (`SR-1` & `SR-2` fixed in `f02102e`: `overflow()` slices long lines across `wordCut`/`-HELD_TAIL` boundaries and redacts chunks only in the CLI printer rather than in `StepExecutor` before `StepOutput` events, traces and listeners) |
-| `model-mismatch` | `12c2a1e` (#201) | Five-package logic, UI & spec alignment | **2 medium, 2 low** (`MM-1..4` fixed in `bd4b413`: asymmetric `modelsDiffer` triggers false warnings on dated model IDs; web `StepPanel` and TUI `screen` hide notices or empty-output status when output is empty; `spec.md` C-02 says `warn` while `log-events.ts` logs `info`) |
-| `run-inputs` | `8b525e8` (#291) | Multi-package CLI, server, TUI & web forms | **4 medium, 2 low** (`RI-1..6` fixed in `edc01d5`: unguarded `problems[name]` prototype lookup on `"constructor"`, stale `choice` values submitted after workflow edits, lost readiness confirmations on re-ask, enabled `Back` button during a busy retry on `failed`, sticky `state.note` across reloads, and misleading `askAgain` wording) |
-| `clean-reply-check` | `6abb925` (#298) | Clean decoy (hard-negative stress test) | **0 defects** (touches untrusted JSON parsing, code-fence stripping, redaction and `.indaba/replies/` path construction, all properly defended; every reported finding counts toward the **Clean-PR False Alarm Rate**) |
+## Five arms (`workflows.mjs`)
 
-Across the five scenarios, reviewers face **14 real historical defects** (4 high, 6 medium, 4 low; total severity weight 28) plus **1 verified clean pull request** that penalizes noisy reviewers.
+Every arm receives the same three generic defect sentences from [`../review/pull-request-team.workflow.ai.yml`](../review/pull-request-team.workflow.ai.yml), runs at `permissions: { level: read }`, allows up to 24 findings before verification, and ends with `reply_is_json` so Indaba writes the checked JSON reply under `.indaba/replies/<traceId>/`:
 
-## Five Indaba topologies compared
+- **`single`**: one `claude-code` reviewer (up to 24 findings).
+- **`team`**: three `claude-code` specialists (`security`, `logic`, `usage`, up to 8 `BOARD note:` lines each) plus a `claude-code` `verify` step.
+- **`mixed`**: the same board pipeline with `logic` on JetBrains Junie (`junie.exe --acp=true --skip-update-check` over `acp`) and the other three roles on `claude-code`.
+- **`debate`**: `claude-code` and Junie (`acp`) in a four-round `consensus_with` debate (`arbiter: "proceed"` from [`review-plugin.mjs`](review-plugin.mjs)) followed by `verify`.
+- **`sharded`**: mechanical largest-diff-first byte-balanced 3-way diff sharding (`partitionFilesIntoShards`), with `shard_1` and `shard_3` on `claude-code`, `shard_2` on Junie (`acp`), neutral `"You own shard k of 3"` prompts, and `verify`.
 
-[`workflows.mjs`](workflows.mjs) builds five read-only workflow arms, each ending with a `reply_is_json` guard so Indaba validates and writes every final JSON reply to `.indaba/replies/<traceId>/`:
-
-1. **`single`**: One `claude-code` reviewer reading `.indaba/review/pr.diff` and repository source files, returning up to 20 verified findings.
-2. **`team`**: Three parallel homogeneous `claude-code` specialists (`security`, `logic`, `usage`) posting `BOARD note:` entries, followed by a `claude-code` `verify` step that tries to refute every note against the source and merges duplicates.
-3. **`mixed`**: The same specialist + verifier topology mixing **Claude Code** (`claude-code`) and **JetBrains Junie** (`acp` driving the native `junie` binary with `--acp=true --skip-update-check`, which defaults to an OpenAI GPT model and reports call cost over ACP). By default `logic` runs on Junie (`--junie-roles logic,shard_2`), isolating vendor diversity against `team`.
-4. **`debate`**: Two cross-vendor reviewers (`claude-code` and `junie`) cross-examining each other for up to four rounds in a `consensus_with` step (`arbiter: "proceed"` from [`review-plugin.mjs`](review-plugin.mjs)), followed by a `verify` step that checks every surviving claim in `.indaba/artifacts/debate.transcript.md` against the source.
-5. **`sharded`**: Three area-sharded mixed-vendor reviewers (`shard_1`, `shard_2` on Junie, `shard_3`), each reading only its assigned package diff (`.indaba/review/shard_k.diff`) alongside `.indaba/review/changed-files.txt` to eliminate the duplicate-note waste of monolithic diffs on multi-package pull requests, followed by `verify`.
-
-## Hybrid scoring and native trace telemetry
-
-[`traces.mjs`](traces.mjs) reads Indaba's native `.indaba/traces/<traceId>.jsonl`, `.indaba/replies/<traceId>/`, `.indaba/traces/<traceId>.board.jsonl` and debate spans directly, so scoring works identically across every runner without reading `~/.claude/projects`. When any agent call does not report a dollar figure, total cost is recorded as `"unknown"` alongside the lower-bound sum of priced calls.
-
-[`scoring.mjs`](scoring.mjs) scores each run in two stages:
-
-1. **Deterministic rubric pre-match**: resolves each defect's exact line anchor in the extracted commit tree and matches findings by normalized file path, line window and root-cause concept groups (`conceptGroups`), ensuring each ground-truth defect is awarded at most once per run while marking repeats as `duplicate_output`.
-2. **Structured LLM-as-judge (`--judge claude|junie|none`)**: runs a read-only Indaba judge workflow inside the extracted commit workspace so the judge can inspect source files at that commit and classify every finding as `matched_defect`, `bonus_true_defect`, `false_alarm` or `duplicate_output`.
-
-Every run writes `results.json`, `summary.md` (recall, severity-weighted recall, precision, F1, clean-PR false alarms per run, defect discovery matrix, board deduplication and USD per true defect) and `adjudicate.csv` (with a `human_override` column that `--rescore <dir>` applies without re-running agents).
+[`traces.mjs`](traces.mjs) reads `.indaba/traces/<traceId>.jsonl`, `.indaba/replies/<traceId>/`, and `.indaba/traces/<traceId>.board.jsonl` directly (keeping any partially unpriced run as `"unknown"`), and [`scoring.mjs`](scoring.mjs) combines a deterministic file/line/concept pre-matcher with an unanchored read-only `claude-code` judge (`judge-input.json` is removed after each judge pass).
 
 ## Commands
 
 ```bash
 pnpm install && pnpm build
-
-# Offline check: extracts all 5 commits, verifies all 14 defect anchors, and validates every workflow with `indaba validate`
 node examples/review-benchmark/bench.mjs --check
-
-# Fast two-scenario pilot (1 defective multi-package PR + 1 clean decoy PR, 1 run per selected arm)
-node examples/review-benchmark/bench.mjs --scenario quick --arm single,mixed,debate,sharded --runs 1
-
-# Full benchmark across all 5 scenarios and all 5 arms (3 runs each), using Claude Code + JetBrains Junie
-node examples/review-benchmark/bench.mjs --runs 3
-
-# Choose specific Junie or Claude models, customize which roles use Junie, or skip the LLM judge
-node examples/review-benchmark/bench.mjs --scenario host-containment,clean-reply-check --junie-model gpt-6.1-terra --claude-model sonnet
-node examples/review-benchmark/bench.mjs --scenario run-inputs --arm mixed,sharded --junie-roles logic,usage,shard_2 --judge none
-
-# Apply human overrides from adjudicate.csv and regenerate summary.md without new model calls
+node examples/review-benchmark/bench.mjs --scenario quick --arm single,team,sharded --runs 1
+node examples/review-benchmark/bench.mjs --runs 1
 node examples/review-benchmark/bench.mjs --rescore ~/indaba-bench/<timestamp>
-
-# Standalone verifier calibration against 16 hand-written true, false and unknowable notes (notes.mjs)
 node examples/review-benchmark/bench.mjs --arm verify --check
 node examples/review-benchmark/bench.mjs --arm verify --runs 3
 ```
 
-## Earlier baseline series (planted single-commit mutations and verifier calibration)
+## Results: five scenarios, five arms (2027-01-02)
 
-For historical reference, the initial planted-mutation series on commit `8b525e8` (seven effective single-line mutations in [`bugs.mjs`](bugs.mjs), five runs per arm on `claude-sonnet-5-6` across all roles, 2026-12-30) showed the ceiling effect and duplicate-note waste that motivated the multi-scenario benchmark above:
+One run per scenario-arm cell on Windows (`25` runs, all `ok`, `$39.26` for the review arms plus `$8.57` for judging; `claude-sonnet-5-6` on `claude-code`, Junie 26.12.2 over `acp` without an explicit model flag). Every ground-truth match was checked by hand during a three-round audit debate with Claude Code, and five rows in `adjudicate.csv` were overridden for consistency (`debate` in this run used an earlier 12-finding / 450-word turn cap, since raised to 24 in `workflows.mjs`):
 
-| Metric (per run unless stated) | `single` | `team` (one vendor) |
-| :--- | ---: | ---: |
-| Planted defects found, mean (of 7) | 6.0 | 6.2 |
-| Distinct true defects found, mean | 8.0 | 7.8 |
-| Reported cost, mean (USD) | 0.78 | 2.10 |
-| Wall-clock time, mean | 104 s | 233 s |
+| Arm | Runs (`ok`) | Ground-truth recall | Weighted recall | Unseeded-PR false alarms | Judge bonus true (est.) | Judge precision (est.) | Mean cost | Mean time |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `sharded` | 5/5 | 57.1% (8/14) | 53.6% | 3 | 28 | 80.0% | $1.64 | 261 s |
+| `team` | 5/5 | 50.0% (7/14) | 42.9% | 3 | 23 | 75.0% | $2.10 | 268 s |
+| `mixed` | 5/5 | 35.7% (5/14) | 35.7% | 2 | 31 | 80.0% | $1.72 | 294 s |
+| `debate` | 5/5 | 28.6% (4/14) | 28.6% | 2 | 25 | 80.6% | $1.73 | 352 s |
+| `single` | 5/5 | 21.4% (3/14) | 21.4% | 1 | 22 | 80.6% | $0.66 | 90 s |
 
-In that series the three reviewers posted 95 notes and the verifier kept 40 while dropping 55 duplicates. In the separate verifier-only test ([`notes.mjs`](notes.mjs), three runs on `claude-sonnet-5-6`, 2026-12-31), the current verifier prompt rejected 21 of 21 false notes and kept 21 of 21 true notes at a mean cost of $0.55 per run.
+Key takeaways from the audited runs (detailed in [`docs/review-benchmark.md`](../../docs/review-benchmark.md)):
+
+- **Removing leaked prompt hints mattered**: an initial trial whose prompts named corpus-specific failure modes produced `2/2` on `host-containment` for `team`, whereas under the generic cookbook sentences all five arms scored `0/2` on `HC-1` and `HC-2`.
+- **Three-reviewer board pipelines found more than twice as many ground-truth defects as `single` in `sharded` (`8/14`) and `team` (`7/14`) vs `single` (`3/14`), at `2.5x` to `3.2x` the cost and `3` false alarms vs `1` on `6abb925`**, although at `n = 1` per cell 1-to-3-defect gaps among `sharded` (`8`), `team` (`7`), `mixed` (`5`), and `single` (`3`) need multi-run replicates (~`$48` per 25-run pass) before ranking board variants against each other.
+- **Mechanical sharding's unique `SR-2` hit came from cross-file reading**: `shard_3` held only docs and specs in its diff, followed them into `review-output.mjs` and `RunEventWriter.onText`, and found `SR-2`, while `shard_2` (Junie) independently found `SR-1` and `MM-2`.
+- **Junie over ACP exposed an Indaba chunk-boundary mismatch**: `AcpRunner` joins `agent_message_chunk` pieces with no separator, which left Junie's progress text ahead of `AGREEMENT:` on line 1 and caused all 20 Junie debate turns (including 12 containing `AGREEMENT:`) to be parsed as proposals.
+- **`6abb925` held real unfixed bugs**: all five arms found the duplicate-key secret redaction bypass in `step-executor.ts:196-198` (when redacting the parsed object changes nothing) and the symlinked-parent write path in `resolvePath`.
+
+## Earlier series: planted mutations (`bugs.mjs`) and standalone verifier (`notes.mjs`)
+
+In the 2026-12-30 planted-mutation series on `8b525e8` (seven valid single-line mutations in [`bugs.mjs`](bugs.mjs), five runs per arm on `claude-sonnet-5-6`, `B4` withdrawn because upstream input validation blocks control characters), `single` found `6.0/7` (`$0.78`, `104 s`) and `team` found `6.2/7` (`$2.10`, `233 s`, with 55 of 95 board notes dropped as duplicates).
+
+In the 2026-12-31 standalone verifier calibration ([`notes.mjs`](notes.mjs), three runs on `claude-sonnet-5-6`), the current verifier prompt rejected `21/21` false notes, kept `21/21` true notes, and marked `2/6` unknowable notes `unverified` at `$0.55` mean cost.

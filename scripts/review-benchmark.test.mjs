@@ -4,7 +4,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fates, score } from '../examples/review-benchmark/bench.mjs';
-import { resolveScenarios, SCENARIOS } from '../examples/review-benchmark/scenarios.mjs';
+import {
+  partitionFilesIntoShards,
+  resolveScenarios,
+  SCENARIOS,
+  SHARD_IDS,
+} from '../examples/review-benchmark/scenarios.mjs';
 import {
   applyJudgments,
   buildAdjudicateCsv,
@@ -30,7 +35,7 @@ function cleanup(dir) {
   fs.rmSync(dir, { recursive: true, force: true });
 }
 
-test('scenarios: corpus covers four historical defective PRs (14 atomic defects) and one clean decoy PR', () => {
+test('scenarios: corpus covers four historical defective PRs (14 atomic defects), one unseeded PR, and mechanical sharding', () => {
   assert.equal(SCENARIOS.length, 5);
   const defective = SCENARIOS.filter((s) => !s.expectedClean);
   const clean = SCENARIOS.filter((s) => s.expectedClean);
@@ -44,9 +49,17 @@ test('scenarios: corpus covers four historical defective PRs (14 atomic defects)
   assert.equal(allDefects.length, 14);
   assert.equal(new Set(allDefects.map((d) => d.id)).size, 14);
 
-  for (const scenario of SCENARIOS) {
-    assert.equal(scenario.shards.length, 3);
-  }
+  const shards = partitionFilesIntoShards(
+    [
+      { file: 'a.ts', bytes: 500 },
+      { file: 'b.ts', bytes: 400 },
+      { file: 'c.ts', bytes: 300 },
+      { file: 'd.ts', bytes: 250 },
+    ],
+    SHARD_IDS,
+  );
+  assert.equal(shards.length, 3);
+  assert.deepEqual(shards.map((s) => s.files), [['a.ts'], ['b.ts'], ['c.ts', 'd.ts']]);
 
   assert.equal(resolveScenarios('all')?.length, 5);
   assert.deepEqual(
@@ -61,7 +74,7 @@ test('scenarios: corpus covers four historical defective PRs (14 atomic defects)
   assert.equal(resolveScenarios(''), undefined);
 });
 
-test('workflows: resolves native Junie executable safely and generates all five arms with reply_is_json', () => {
+test('workflows: resolves native Junie executable safely, adds reply_is_json, and leaks zero defect-specific hints', () => {
   const dir = makeTempDir();
   try {
     const junieShare = path.join(dir, '.local', 'share', 'junie');
@@ -74,29 +87,34 @@ test('workflows: resolves native Junie executable safely and generates all five 
     assert.equal(resolveJunieBinary('', dir, 'win32'), exePath);
     assert.equal(resolveJunieBinary('custom-junie', dir, 'win32'), 'custom-junie');
 
-    // Rejects unsafe version strings such as traversal segments.
     fs.writeFileSync(path.join(junieShare, 'current'), '../evil\n');
     assert.equal(resolveJunieBinary('', dir, 'win32'), 'junie');
   } finally {
     cleanup(dir);
   }
 
-  const scenario = SCENARIOS[0];
-  for (const arm of ALL_ARMS) {
-    const yaml = buildArmWorkflow(arm, scenario, {
-      secondaryVendor: 'junie',
-      junieBin: 'junie',
-      junieModel: 'gpt-6.1-terra',
-      claudeModel: 'sonnet',
-    });
-    assert.match(yaml, /type: "reply_is_json"/);
-    if (['mixed', 'debate', 'sharded'].includes(arm)) {
-      assert.match(yaml, /"--acp=true"/);
-      assert.match(yaml, /model: "gpt-6.1-terra"/);
-    }
-    if (arm === 'debate') {
-      assert.match(yaml, /consensus_with: \["partner"\]/);
-      assert.match(yaml, /arbiter: "proceed"/);
+  // Regression guard against prompt leakage: no generated reviewer workflow may mention scenario-specific identifiers.
+  const bannedHints =
+    /gitignore|withConfinedTemp|HELD_MAX|StepOutput|modelsDiffer|StepPanel|InputsForm|RunPanel|prototype|asymmetric|chunk boundaries/i;
+
+  for (const scenario of SCENARIOS) {
+    for (const arm of ALL_ARMS) {
+      const yaml = buildArmWorkflow(arm, scenario, {
+        secondaryVendor: 'junie',
+        junieBin: 'junie',
+        junieModel: 'gpt-6.1-terra',
+        claudeModel: 'sonnet',
+      });
+      assert.match(yaml, /type: "reply_is_json"/);
+      assert.doesNotMatch(yaml, bannedHints, `${scenario.id}/${arm} leaked a defect hint`);
+      if (['mixed', 'debate', 'sharded'].includes(arm)) {
+        assert.match(yaml, /"--acp=true"/);
+        assert.match(yaml, /model: "gpt-6.1-terra"/);
+      }
+      if (arm === 'debate') {
+        assert.match(yaml, /consensus_with: \["partner"\]/);
+        assert.match(yaml, /arbiter: "proceed"/);
+      }
     }
   }
 
@@ -226,7 +244,6 @@ test('traces: reads native .indaba/replies/, call costs, board notes and debate 
     assert.equal(notes[0].severity, 'high');
     assert.equal(notes[0].path, 'packages/runners/src/env.ts');
 
-    // When one agent call has no reported cost, total cost must be 'unknown', never an understated sum.
     delete spans[1].attributes['indaba.cost.usd'];
     fs.writeFileSync(
       path.join(tracesDir, `${traceId}.jsonl`),
@@ -260,28 +277,24 @@ test('scoring: hybrid rubric matches root causes, deduplicates repeats, flags cl
     assert.equal(defects.length, 2);
 
     const findings = [
-      // Wrong line number (line 10 instead of 131), but matches file + both root-cause concept groups -> deterministic hit!
       {
         path: 'packages/runners/src/env.ts',
         line: 10,
         severity: 'high',
         body: 'withConfinedTemp creates .indaba/tmp inside the project without a .git barrier, so git walks up to the parent repository.',
       },
-      // Duplicate finding for HC-1 -> must not double-count recall!
       {
         path: 'packages/runners/src/env.ts',
         line: 132,
         severity: 'medium',
         body: 'Child git invocations in TEMP (.indaba/tmp) discover the surrounding repository.',
       },
-      // Coincidental proximity to HC-2 line 116 with completely unrelated stylistic claim -> must NOT deterministically match HC-2!
       {
         path: 'packages/engine/src/workspace/git-worktree.ts',
         line: 117,
         severity: 'low',
         body: 'Consider renaming this private helper method for readability.',
       },
-      // Unlisted finding to be judged by LLM judge as a bonus true defect.
       {
         path: 'packages/runners/src/process.ts',
         line: 42,
@@ -321,7 +334,6 @@ test('scoring: hybrid rubric matches root causes, deduplicates repeats, flags cl
     assert.equal(metrics.duplicates, 1);
     assert.equal(metrics.precision, 0.5);
 
-    // Clean decoy PR scoring: any reported finding is a false alarm; empty findings gives precision 1.
     const cleanEmpty = computeRunMetrics(scoreFindingsDeterministically([], [], true), [], true);
     assert.equal(cleanEmpty.falseAlarms, 0);
     assert.equal(cleanEmpty.precision, 1);

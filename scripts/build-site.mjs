@@ -41,6 +41,7 @@ export const PAGES = [
         group: 'Cookbooks and tutorials',
         items: [
             { file: 'cookbook-review.md', label: 'Review every commit and PR', blurb: 'A real team review of a large pull request, then an agent on each commit and each pull request' },
+            { file: 'review-benchmark.md', label: 'PR review benchmark', blurb: 'One reviewer against four multi-agent setups on five real pull requests: what each found, what it cost, and what broke' },
             { file: 'cookbook-quick-start.md', label: 'Idea to tested app', blurb: 'Write a few sentences; agents debate them and build a tested app with its spec, skills and AGENTS.md' },
             { file: 'cookbook-spec-first.md', label: 'Spec-driven by hand', blurb: 'You write the specs; agents review each spec and its code, then the process is kept as a workflow.ai.yml' },
             { file: 'cookbook-crud.md', label: 'CRUD, step by step', blurb: 'Every stage explained: spec-kit, AGENTS.md, a project skill, tests first, three gates, review' },

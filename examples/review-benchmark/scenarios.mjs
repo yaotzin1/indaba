@@ -1,14 +1,36 @@
 // Real historical pull-request scenarios mined from Indaba's git history.
 //
-// Four defective commits are evaluated exactly as they originally landed (all passed Biome, strict tsc and Vitest),
-// scored against the 14 atomic defects later fixed in follow-up pull requests. One clean security-sensitive commit
-// (`clean-reply-check`) has zero defects and measures false-alarm rate (alert fatigue) on valid code.
+// Four defective commits are evaluated as they originally landed (all passed Biome, strict tsc and Vitest),
+// scored against the 14 atomic defects later fixed in follow-up pull requests. One recent commit without a known
+// follow-up fix (`clean-reply-check`) measures false alarms alongside any newly discovered defects.
 
 export const SEVERITY_WEIGHT = Object.freeze({
   high: 3,
   medium: 2,
   low: 1,
 });
+
+export const SHARD_IDS = Object.freeze(['shard_1', 'shard_2', 'shard_3']);
+
+/**
+ * Deterministically partitions a list of `{ file, bytes }` diff entries into `count` balanced shards
+ * without any human knowledge of where defects live: files are ordered largest-diff-first (ties broken
+ * lexically) and placed into the shard with the smallest total byte count (ties broken by shard index).
+ */
+export function partitionFilesIntoShards(entries, shardIds = SHARD_IDS) {
+  const buckets = shardIds.map((id) => ({ id, bytes: 0, files: [] }));
+  const ordered = [...entries].sort((a, b) => b.bytes - a.bytes || a.file.localeCompare(b.file));
+  for (const entry of ordered) {
+    let target = buckets[0];
+    for (const bucket of buckets) {
+      if (bucket.bytes < target.bytes) target = bucket;
+    }
+    target.files.push(entry.file);
+    target.bytes += entry.bytes;
+  }
+  for (const bucket of buckets) bucket.files.sort();
+  return buckets;
+}
 
 export const SCENARIOS = Object.freeze([
   {
@@ -17,23 +39,6 @@ export const SCENARIOS = Object.freeze([
     commit: 'd444f1f',
     expectedClean: false,
     diffPaths: ['packages/*/src/*', 'specs/*', 'docs/*', 'SECURITY.md'],
-    shards: [
-      {
-        id: 'shard_1',
-        area: 'process environment and confined temp folders in packages/runners/src',
-        paths: ['packages/runners/src/*'],
-      },
-      {
-        id: 'shard_2',
-        area: 'git worktree staging, ref snapshots and engine execution in packages/engine/src',
-        paths: ['packages/engine/src/*'],
-      },
-      {
-        id: 'shard_3',
-        area: 'specifications and security promises in specs/, docs/ and SECURITY.md',
-        paths: ['specs/*', 'docs/*', 'SECURITY.md'],
-      },
-    ],
     defects: [
       {
         id: 'HC-1',
@@ -72,23 +77,6 @@ export const SCENARIOS = Object.freeze([
     commit: '7c7f335',
     expectedClean: false,
     diffPaths: ['packages/*/src/*', 'examples/*', 'specs/*', 'docs/*'],
-    shards: [
-      {
-        id: 'shard_1',
-        area: 'stream buffering and redaction in packages/cli/src/main.ts',
-        paths: ['packages/cli/src/main.ts'],
-      },
-      {
-        id: 'shard_2',
-        area: 'quick command options and trace output reader in packages/cli/src/quick.ts and examples/',
-        paths: ['packages/cli/src/quick.ts', 'examples/*'],
-      },
-      {
-        id: 'shard_3',
-        area: 'redaction guarantees promised in specs/quick-run and docs/',
-        paths: ['specs/*', 'docs/*'],
-      },
-    ],
     defects: [
       {
         id: 'SR-1',
@@ -109,12 +97,12 @@ export const SCENARIOS = Object.freeze([
         severity: 'high',
         category: 'architecture-security',
         fixCommit: 'f02102e',
-        files: ['packages/cli/src/main.ts', 'specs/quick-run/spec.md'],
+        files: ['packages/cli/src/main.ts', 'packages/engine/src/trace/event-writer.ts', 'specs/quick-run/spec.md'],
         anchor: 'onStepOutput: output.write',
         window: 40,
         what: 'Line-buffered stream redaction is implemented only in the CLI terminal printer (printed() in main.ts) rather than in StepExecutor before StepOutput events, traces and plugin listeners receive chunks, leaving split secrets exposed to non-terminal sinks.',
         conceptGroups: [
-          ['StepOutput', 'onStepOutput', 'printed', 'trace', 'events', 'listener', 'StepExecutor'],
+          ['StepOutput', 'onStepOutput', 'printed', 'trace', 'events', 'listener', 'StepExecutor', 'event-writer'],
           ['chunk', 'split', 'redact', 'sink', 'stream'],
         ],
       },
@@ -127,23 +115,6 @@ export const SCENARIOS = Object.freeze([
     commit: '12c2a1e',
     expectedClean: false,
     diffPaths: ['packages/*/src/*', 'specs/model-mismatch-notice/*', 'docs/*'],
-    shards: [
-      {
-        id: 'shard_1',
-        area: 'model name matching and span/log recording in packages/core/src and packages/engine/src',
-        paths: ['packages/core/src/*', 'packages/engine/src/*'],
-      },
-      {
-        id: 'shard_2',
-        area: 'terminal and TUI notice rendering in packages/cli/src and packages/tui/src',
-        paths: ['packages/cli/src/*', 'packages/tui/src/*'],
-      },
-      {
-        id: 'shard_3',
-        area: 'web StepPanel rendering and specification alignment in packages/web/src, packages/server/src, specs/ and docs/',
-        paths: ['packages/web/src/*', 'packages/server/src/*', 'specs/model-mismatch-notice/*', 'docs/*'],
-      },
-    ],
     defects: [
       {
         id: 'MM-1',
@@ -210,23 +181,6 @@ export const SCENARIOS = Object.freeze([
     commit: '8b525e8',
     expectedClean: false,
     diffPaths: ['packages/*/src/*', 'specs/tui-run-inputs/*', 'docs/*'],
-    shards: [
-      {
-        id: 'shard_1',
-        area: 'CLI run-control and HTTP input validation in packages/cli/src and packages/server/src',
-        paths: ['packages/cli/src/*', 'packages/server/src/*'],
-      },
-      {
-        id: 'shard_2',
-        area: 'TUI input form and flow reducer in packages/tui/src',
-        paths: ['packages/tui/src/*'],
-      },
-      {
-        id: 'shard_3',
-        area: 'web InputsForm and RunPanel state transitions in packages/web/src, specs/ and docs/',
-        paths: ['packages/web/src/*', 'specs/tui-run-inputs/*', 'docs/*'],
-      },
-    ],
     defects: [
       {
         id: 'RI-1',
@@ -317,31 +271,14 @@ export const SCENARIOS = Object.freeze([
   },
   {
     id: 'clean-reply-check',
-    title: 'Machine-readable JSON reply guard and redacted reply persistence (PR #298 — clean decoy)',
+    title: 'Machine-readable JSON reply guard and redacted reply persistence (PR #298 — no prior fix commit)',
     commit: '6abb925',
     expectedClean: true,
     diffPaths: ['packages/*/src/*', 'specs/reply-check/*', 'docs/*'],
-    shards: [
-      {
-        id: 'shard_1',
-        area: 'pure JSON reply validator and fence stripper in packages/core/src',
-        paths: ['packages/core/src/*'],
-      },
-      {
-        id: 'shard_2',
-        area: 'reply_is_json guard, parser rules and redacted reply file writer in packages/engine/src',
-        paths: ['packages/engine/src/*'],
-      },
-      {
-        id: 'shard_3',
-        area: 'plan --explain formatting, specification and documentation in packages/cli/src, specs/ and docs/',
-        paths: ['packages/cli/src/*', 'specs/reply-check/*', 'docs/*'],
-      },
-    ],
     defects: [],
     traps: [
       'packages/core/src/support/json-reply.ts enforces MAX_REPLY_CHARS (1,048,576) before scanning or parsing, strips at most one whole Markdown fence, checks required keys with Object.hasOwn (avoiding prototype properties), and builds its own syntax error with line/column without echoing untrusted model text from Node JSON.parse.',
-      'packages/engine/src/engine/step-executor.ts validates traceId (/^[0-9a-f]{16,64}$/), stepId (/^[A-Za-z0-9_-]+$/) and positive integer attempt before joining under .indaba/replies/, and redacts every key and string value before re-serializing JSON.',
+      'packages/engine/src/engine/step-executor.ts validates traceId (/^[0-9a-f]{16,64}$/), stepId (/^[A-Za-z0-9_-]+$/) and positive integer attempt before joining under .indaba/replies/.',
       'Guard checks are intentionally skipped on conflict-resolution and ownership-owner internal calls (documented in specs/reply-check/spec.md section 5) because those calls use their own engine reply format.',
     ],
   },

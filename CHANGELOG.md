@@ -47,13 +47,12 @@ port". The PHP prototype that preceded them was never published.
   `ToolCallReport`, `ToolCallRecord`, `MAX_TOOL_CALLS`, `CallRecordWriter`, `StepExecutorOptions.callRecords` and the
   `indaba.reply.*` and `indaba.tools.*` span attributes. No command line of any tool changed.
   `.indaba/traces` now holds a folder beside the files, so a script that reads every entry there has to skip it.
-- **A benchmark of pull-request review topologies on historical commits** (`examples/review-benchmark/`, track `chore`).
-  Evaluates five Indaba review topologies (`single`, homogeneous `team`, mixed-vendor `mixed` pairing Claude Code with
-  JetBrains Junie over ACP, cross-vendor `debate`, and area-`sharded`) across four historical pull-request commits with
-  14 real defects plus one clean decoy commit that measures false-alarm noise. Reads native `.indaba/replies/` and trace
-  spans rather than private CLI session folders, and scores runs with a deterministic root-cause rubric paired with an
-  optional structured LLM-as-judge pass and `--rescore` human CSV overrides. Retains the earlier planted-mutation series
-  and the `verify` calibration arm.
+- **A benchmark of five pull-request review setups on historical commits** (`examples/review-benchmark/`, `docs/review-benchmark.md`, track `chore`).
+  Compares one reviewer against four multi-agent setups (`team`, `mixed` pairing Claude Code with JetBrains Junie over
+  ACP, `debate`, and mechanically byte-balanced `sharded`) across four historical commits with 14 later-fixed defects
+  and one unseeded recent commit, reading native `.indaba/replies/` and trace spans. Records the 25-run audited series
+  (debated across three audit rounds with Claude Code), the prompt-leakage regression test, the ACP message-chunk
+  boundary finding with Junie, and the defects uncovered in `6abb925`.
 - **Home and the web page ask for a workflow's inputs** (`specs/tui-run-inputs`, minor; track `feature`). A workflow
   that declares `inputs` can now be started from Home, the workflow list, Run again and the web Run panel. Every declared
   input is asked, an empty answer keeps its default, and a refused value is shown with its question. New in the web

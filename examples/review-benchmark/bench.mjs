@@ -2,9 +2,9 @@
 // Multi-scenario PR review benchmark for Indaba.
 //
 // Evaluates five Indaba topologies (`single`, `team`, `mixed`, `debate`, `sharded`) across real historical PR commits
-// (defective commits before their bug-fix PRs, plus a clean security-sensitive PR to measure false-alarm rate), using
-// Claude Code (`claude-code`) and JetBrains Junie (`acp`), native `.indaba/replies/` & trace telemetry, and hybrid
-// deterministic + structured LLM-as-judge scoring. Also keeps `--arm verify` for verifier-only calibration.
+// (defective commits before their bug-fix PRs, plus a recent PR without a known prior fix), using Claude Code
+// (`claude-code`) and JetBrains Junie (`acp`), native `.indaba/replies/` & trace telemetry, and hybrid deterministic
+// + structured LLM-as-judge scoring. Also keeps `--arm verify` for verifier-only calibration.
 
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { BUGS, CHANGE } from './bugs.mjs';
 import { FALSE_NOTES, TRUE_NOTES } from './notes.mjs';
-import { resolveScenarios, SCENARIOS } from './scenarios.mjs';
+import { partitionFilesIntoShards, resolveScenarios, SCENARIOS, SHARD_IDS } from './scenarios.mjs';
 import {
   applyJudgments,
   buildAdjudicateCsv,
@@ -97,8 +97,8 @@ const commitAll = (dir, message) => {
 
 /**
  * Prepares an isolated two-commit git repository (`before` and `change`) for a historical PR scenario,
- * writes `.indaba/review/pr.diff`, `.indaba/review/changed-files.txt`, and per-area shard diffs, and
- * verifies every ground-truth defect anchor against the checked-out files.
+ * writes `.indaba/review/pr.diff`, `.indaba/review/changed-files.txt`, and three mechanically balanced
+ * diff shards (`shard_1.diff..shard_3.diff`), and verifies every ground-truth defect anchor.
  */
 export function prepareScenarioWorkspace(archiveDir, dir, scenario) {
   fs.mkdirSync(dir, { recursive: true });
@@ -115,24 +115,41 @@ export function prepareScenarioWorkspace(archiveDir, dir, scenario) {
   const prDiff = git(dir, 'diff', 'HEAD~1', 'HEAD', '--', ...scenario.diffPaths);
   fs.writeFileSync(path.join(reviewDir, 'pr.diff'), prDiff);
 
-  const changedFiles = git(dir, 'diff', '--name-only', 'HEAD~1', 'HEAD', '--', ...scenario.diffPaths);
-  fs.writeFileSync(path.join(reviewDir, 'changed-files.txt'), changedFiles);
+  const changedList = git(dir, 'diff', '--name-only', 'HEAD~1', 'HEAD', '--', ...scenario.diffPaths)
+    .split('\n')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  fs.writeFileSync(path.join(reviewDir, 'changed-files.txt'), `${changedList.join('\n')}\n`);
 
-  for (const shard of scenario.shards) {
-    const shardDiff = git(dir, 'diff', 'HEAD~1', 'HEAD', '--', ...shard.paths);
-    fs.writeFileSync(path.join(reviewDir, `${shard.id}.diff`), shardDiff);
+  const perFileDiffs = new Map();
+  for (const file of changedList) {
+    const fileDiff = git(dir, 'diff', 'HEAD~1', 'HEAD', '--', file);
+    perFileDiffs.set(file, fileDiff);
+  }
+  const shards = partitionFilesIntoShards(
+    changedList.map((file) => ({ file, bytes: Buffer.byteLength(perFileDiffs.get(file) ?? '', 'utf8') })),
+    SHARD_IDS,
+  );
+  for (const shard of shards) {
+    const combined = shard.files.map((file) => perFileDiffs.get(file) ?? '').join('');
+    fs.writeFileSync(path.join(reviewDir, `${shard.id}.diff`), combined);
   }
 
   const defects = resolveScenarioDefects(dir, scenario);
-  return { prDiffLines: prDiff.split('\n').length, defects };
+  return { prDiffLines: prDiff.split('\n').length, defects, shards };
 }
 
-/** Runs the optional read-only LLM-as-judge pass inside the scenario workspace so it can verify claims in source. */
+/**
+ * Runs the optional read-only LLM-as-judge pass inside the scenario workspace so it can verify claims in source.
+ * Omits keyword-matcher hints so the judge is not anchored, and deletes `judge-input.json` afterwards so later
+ * sibling runs never have defect descriptions sitting on disk.
+ */
 function runJudgePass(dir, scenario, resolvedDefects, deterministicItems, judgeVendor, runnerConfig, rootDir, label) {
   if (judgeVendor === 'none' || deterministicItems.length === 0) {
     return { items: deterministicItems, judgeCost: 0, judgeOk: true };
   }
   const reviewDir = path.join(dir, '.indaba', 'review');
+  const judgeInputPath = path.join(reviewDir, 'judge-input.json');
   const payload = {
     scenario: scenario.id,
     title: scenario.title,
@@ -151,33 +168,35 @@ function runJudgePass(dir, scenario, resolvedDefects, deterministicItems, judgeV
       path: f.path,
       line: f.line,
       severity: f.severity,
-      deterministic_pre_match: f.deterministicBug || null,
-      candidate_hint: f.candidateBug || null,
       body: f.body,
     })),
   };
-  fs.writeFileSync(path.join(reviewDir, 'judge-input.json'), JSON.stringify(payload, null, 2));
+  fs.writeFileSync(judgeInputPath, JSON.stringify(payload, null, 2));
   const wfPath = path.join(reviewDir, 'judge.workflow.ai.yml');
   fs.writeFileSync(wfPath, buildJudgeWorkflow(judgeVendor, runnerConfig));
 
-  const cli = path.join(repo, 'packages/cli/dist/bin.js');
-  const child = runProcess(process.execPath, [cli, 'run', path.relative(dir, wfPath), '-v'], {
-    cwd: dir,
-    env: { ...process.env, INDABA_ACP_PASS_ENV: 'JUNIE_*,EJ_*' },
-  });
-  const log = `${child.stdout}${child.stderr}`;
-  fs.writeFileSync(path.join(rootDir, `${label}.judge.log`), log);
+  try {
+    const cli = path.join(repo, 'packages/cli/dist/bin.js');
+    const child = runProcess(process.execPath, [cli, 'run', path.relative(dir, wfPath), '-v'], {
+      cwd: dir,
+      env: { ...process.env, INDABA_ACP_PASS_ENV: 'JUNIE_*,EJ_*' },
+    });
+    const log = `${child.stdout}${child.stderr}`;
+    fs.writeFileSync(path.join(rootDir, `${label}.judge.log`), log);
 
-  const artifacts = readRunArtifacts(dir, log, 'judge');
-  const judgments = artifacts.reply?.judgments;
-  if (child.status !== 0 || !Array.isArray(judgments)) {
-    return { items: deterministicItems, judgeCost: artifacts.reportedCost, judgeOk: false };
+    const artifacts = readRunArtifacts(dir, log, 'judge');
+    const judgments = artifacts.reply?.judgments;
+    if (child.status !== 0 || !Array.isArray(judgments)) {
+      return { items: deterministicItems, judgeCost: artifacts.reportedCost, judgeOk: false };
+    }
+    return {
+      items: applyJudgments(deterministicItems, judgments, resolvedDefects),
+      judgeCost: artifacts.reportedCost,
+      judgeOk: true,
+    };
+  } finally {
+    fs.rmSync(judgeInputPath, { force: true });
   }
-  return {
-    items: applyJudgments(deterministicItems, judgments, resolvedDefects),
-    judgeCost: artifacts.reportedCost,
-    judgeOk: true,
-  };
 }
 
 function executeArmRun(rootDir, scenario, arm, index, runnerConfig, judgeVendor) {
@@ -502,9 +521,9 @@ function main() {
     console.log(`resolved junie binary: ${resolveJunieBinary(opts['junie-bin'])}`);
     for (const scenario of scenarios) {
       const dir = path.join(rootDir, `check-${scenario.id}`);
-      const { prDiffLines, defects } = prepareScenarioWorkspace(rootDir, dir, scenario);
+      const { prDiffLines, defects, shards } = prepareScenarioWorkspace(rootDir, dir, scenario);
       console.log(
-        `[${scenario.id}] commit=${scenario.commit} diff=${prDiffLines} lines defects=${defects.length}${scenario.expectedClean ? ' (clean decoy)' : ''}`,
+        `[${scenario.id}] commit=${scenario.commit} diff=${prDiffLines} lines defects=${defects.length} shards=${shards.map((s) => `${s.id}(${s.files.length}f/${s.bytes}B)`).join(',')}`,
       );
       for (const defect of defects) {
         console.log(`  ${defect.id} (${defect.severity}) ${defect.anchorFile}:${defect.line} - ${defect.category}`);
