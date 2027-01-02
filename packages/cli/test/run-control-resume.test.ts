@@ -1,9 +1,10 @@
 import { access, mkdir, readdir, readFile, rename, rm, truncate, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MAX_LANDING_BYTES } from '@indaba/core';
 import { parseWorkflow, TraceReader } from '@indaba/engine';
 import { describe, expect, it, vi } from 'vitest';
+import { userConfigFolder } from '../src/config-folder.js';
 import { main } from '../src/index.js';
 import type { RunChild, RunStarter } from '../src/run-child.js';
 import { createRunControl, RUN_INPUTS, RunControlError } from '../src/run-control/index.js';
@@ -110,6 +111,12 @@ function held() {
   return { starter, runs };
 }
 
+/** Where the command line that sealed the records looked for the key: macOS ignores the variables `captureIo` sets. */
+const cliConfigFolder = (): string => {
+  const variable = join(tmpdir(), 'indaba-cli-test-config');
+  return userConfigFolder(process.platform, { appData: variable, xdgConfigHome: variable }, homedir());
+};
+
 async function controlFor(dir: string, starter: RunStarter, maxConcurrent?: number, sealed = false) {
   const config = await makeTempDir();
   let counter = 0;
@@ -125,10 +132,7 @@ async function controlFor(dir: string, starter: RunStarter, maxConcurrent?: numb
     },
     parse: (source) => parseWorkflow(source),
     ...(maxConcurrent === undefined ? {} : { maxConcurrent }),
-    // The user's key, where `captureIo` puts the configuration folder of the run that sealed the records.
-    ...(sealed
-      ? { sealer: (root: string) => userSealer(join(tmpdir(), 'indaba-cli-test-config'), root) }
-      : {}),
+    ...(sealed ? { sealer: (root: string) => userSealer(cliConfigFolder(), root) } : {}),
   });
 }
 
