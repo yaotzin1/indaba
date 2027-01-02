@@ -15,6 +15,7 @@ import {
   decideResume,
   isRunId,
   type ResumeSource,
+  type RunSealer,
   readResumeSource,
   resolveInputs,
   sanitize,
@@ -39,6 +40,8 @@ export const isStepName = (step: unknown): step is string => typeof step === 'st
 /** How many problems of a workflow file an answer lists, and how long each may be: as the command line's refusal. */
 const MAX_PROBLEMS = 20;
 const MAX_PROBLEM_CHARS = 300;
+/** How many restored files an answer names, so a large change cannot make a large answer. */
+const MAX_RESTORED_FILES = 200;
 
 /** Text that leaves for HTTP: without control characters and without anything shaped like a credential. */
 export const safeText = (text: string, environment: Environment): string =>
@@ -70,6 +73,19 @@ export function safePlan(plan: ResumePlan, environment: Environment): ResumePlan
     willRun: safe(plan.willRun),
     changedSteps: safe(plan.changedSteps),
     reusedShellSteps: safe(plan.reusedShellSteps),
+    ...(plan.restoredFiles === undefined
+      ? {}
+      : { restoredFiles: safe(plan.restoredFiles.slice(0, MAX_RESTORED_FILES)) }),
+    ...(plan.resumedBefore === undefined ? {} : { resumedBefore: safe(plan.resumedBefore) }),
+    ...(plan.retryReruns === undefined
+      ? {}
+      : {
+          retryReruns: plan.retryReruns.map((rerun) => ({
+            failing: safeText(rerun.failing, environment),
+            target: safeText(rerun.target, environment),
+            steps: safe(rerun.steps),
+          })),
+        }),
   };
 }
 
@@ -79,6 +95,8 @@ export interface ResumeAssessOptions {
   readonly parse: (source: string) => WorkflowDefinition;
   /** The parser of the composition root, so its guard types are known to the digests. */
   readonly parser?: WorkflowParser;
+  /** What verifies the records of a run in a project; without it they are not checked. */
+  readonly sealer?: (projectDir: string) => Promise<RunSealer>;
 }
 
 /** Everything a resume is started from. The bytes are the ones assessed, confirmed and handed to the child. */
@@ -114,7 +132,7 @@ const NO_WORKFLOW = no(
 
 /** The first served root that holds the run's records. */
 async function rootOfRun(
-  roots: readonly string[],
+  { roots, sealer }: ResumeAssessOptions,
   runId: string,
 ): Promise<{ readonly root: string; readonly rootKey: string; readonly source: ResumeSource } | NotResumed> {
   for (const root of roots) {
@@ -124,7 +142,7 @@ async function rootOfRun(
     } catch {
       continue;
     }
-    const read = await readResumeSource(rootKey, runId);
+    const read = await readResumeSource(rootKey, runId, await sealer?.(rootKey));
     if (read.ok) {
       return { root, rootKey, source: read.source };
     }
@@ -172,7 +190,7 @@ async function assess(
   if (!isRunId(runId)) {
     return NOT_FOUND;
   }
-  const located = await rootOfRun(options.roots, runId);
+  const located = await rootOfRun(options, runId);
   if ('ok' in located) {
     return located;
   }
@@ -203,6 +221,7 @@ async function assess(
   if (!inputs.ok) {
     return inputs;
   }
+  const sealer = await options.sealer?.(rootKey);
   const decision = await decideResume({
     projectDir: rootKey,
     runId,
@@ -211,6 +230,7 @@ async function assess(
     inputs: inputs.inputs,
     ...(step === undefined ? {} : { step }),
     ...(options.parser === undefined ? {} : { parser: options.parser }),
+    ...(sealer === undefined ? {} : { sealer }),
   });
   if (!decision.resumable) {
     const { refusal, changes } = decision;
@@ -253,33 +273,38 @@ export async function assessForPage(
   };
 }
 
-/** The step and everything that depends on it, as the engine resets them for a retry of that step. */
-function withDescendants(steps: readonly StepDefinition[], target: string): ReadonlySet<string> {
-  const reset = new Set([target]);
+/** The steps and everything they depend on, or that depends on them, by the links `next` follows. */
+function closure(start: string, next: (id: string) => readonly string[]): ReadonlySet<string> {
+  const found = new Set([start]);
   // A set is visited in insertion order, including what is added while it is walked.
-  for (const id of reset) {
-    for (const step of steps) {
-      if (step.dependsOn.includes(id)) {
-        reset.add(step.id);
-      }
+  for (const id of found) {
+    for (const linked of next(id)) {
+      found.add(linked);
     }
   }
-  return reset;
+  return found;
 }
 
 /**
  * The workflow reduced to what a resume can execute, from which the summary of use is built (AC-21): the steps that will
- * run, what an `on_failure` retry of one of them resets (the target and everything after it, reused steps included), and
- * the roles and MCP servers those name. The roles that own paths are kept, because any step may call one.
+ * run, the reused steps that an `on_failure` retry runs again (those from the target to the failed step,
+ * specs/resume-safety), and the roles and MCP servers those name. The roles that own paths are kept, because any step may
+ * call one.
  */
 export function mayRun(workflow: WorkflowDefinition, willRun: readonly string[]): WorkflowDefinition {
   const ids = new Set(willRun);
   const byId = new Map(workflow.steps.map((step) => [step.id, step]));
+  const dependencies = (id: string): readonly string[] => byId.get(id)?.dependsOn ?? [];
+  const dependents = (id: string): readonly string[] =>
+    workflow.steps.filter((step) => step.dependsOn.includes(id)).map((step) => step.id);
   for (const id of ids) {
     const route = byId.get(id)?.onFailure;
     if (route?.action === FailureAction.RetryStep && route.target !== undefined) {
-      for (const reset of withDescendants(workflow.steps, route.target)) {
-        ids.add(reset);
+      const after = closure(route.target, dependents);
+      for (const reset of closure(id, dependencies)) {
+        if (after.has(reset)) {
+          ids.add(reset);
+        }
       }
     }
   }

@@ -9,6 +9,7 @@ import { LandingRecorder, runFolder } from './landings.js';
  */
 export class RunRecording {
   private tree = '';
+  private base = '';
   private constructor(
     private readonly workspace: RecordableWorkspace,
     private readonly recorder: LandingRecorder,
@@ -47,6 +48,7 @@ export class RunRecording {
       const base = await workspace.baseCommit();
       const recorder = new LandingRecorder(runFolder(projectDir, root.traceId), root.traceId, base);
       const recording = new RunRecording(workspace, recorder, root, input.logger);
+      recording.base = base;
       await recorder.open();
       for (const landing of input.carried ?? []) {
         await recorder.record({
@@ -84,6 +86,15 @@ export class RunRecording {
     if (!this.recorder.complete()) {
       this.logger.warn('engine.resume', 'landing not recorded', { stepId, reason: 'incomplete' });
     }
+  }
+
+  /** What the seal of the run says about its changes. */
+  sealed(): {
+    readonly baseCommit: string;
+    readonly landings: ReturnType<LandingRecorder['written']>;
+    readonly complete: boolean;
+  } {
+    return { baseCommit: this.base, landings: this.recorder.written(), complete: this.recorder.complete() };
   }
 
   async end(completed: boolean): Promise<void> {

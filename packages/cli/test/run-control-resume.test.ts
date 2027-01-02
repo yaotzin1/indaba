@@ -1,4 +1,5 @@
-import { access, mkdir, readdir, readFile, rename, truncate, writeFile } from 'node:fs/promises';
+import { access, mkdir, readdir, readFile, rename, rm, truncate, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MAX_LANDING_BYTES } from '@indaba/core';
 import { parseWorkflow, TraceReader } from '@indaba/engine';
@@ -7,6 +8,7 @@ import { main } from '../src/index.js';
 import type { RunChild, RunStarter } from '../src/run-child.js';
 import { createRunControl, RUN_INPUTS, RunControlError } from '../src/run-control/index.js';
 import { mayRun } from '../src/run-control/resume.js';
+import { userSealer } from '../src/seal-key.js';
 import { captureIo, makeGitRepo, makeTempDir, writeWorkflow } from './support.js';
 
 /** specs/resume-run, T-18 (AC-30 to AC-32): resume through the run control, mirroring the tests of a start. */
@@ -108,7 +110,7 @@ function held() {
   return { starter, runs };
 }
 
-async function controlFor(dir: string, starter: RunStarter, maxConcurrent?: number) {
+async function controlFor(dir: string, starter: RunStarter, maxConcurrent?: number, sealed = false) {
   const config = await makeTempDir();
   let counter = 0;
   return createRunControl({
@@ -123,6 +125,10 @@ async function controlFor(dir: string, starter: RunStarter, maxConcurrent?: numb
     },
     parse: (source) => parseWorkflow(source),
     ...(maxConcurrent === undefined ? {} : { maxConcurrent }),
+    // The user's key, where `captureIo` puts the configuration folder of the run that sealed the records.
+    ...(sealed
+      ? { sealer: (root: string) => userSealer(join(tmpdir(), 'indaba-cli-test-config'), root) }
+      : {}),
   });
 }
 
@@ -145,6 +151,23 @@ async function hashFor(control: Control, runId: string): Promise<string> {
   expect(asked.code).toBe('confirmation_required');
   return String(asked.detail?.contentHash);
 }
+
+describe('the seal of a run over the page (specs/resume-safety)', () => {
+  it('offers a run as it was sealed and refuses one whose records were edited, naming no content', async () => {
+    const { dir, runId } = await failedRun();
+    const control = await controlFor(dir, held().starter, undefined, true);
+    expect(await control.resumeOffer(runId)).toMatchObject({
+      available: true,
+      plan: { restoredFiles: ['one.txt'] },
+    });
+
+    await rm(join(dir, '.indaba', 'runs', runId, 'seal.json'));
+    const offer = await control.resumeOffer(runId);
+    expect(offer).toMatchObject({ available: false, refusal: { code: 'records_unverified' } });
+    expect(JSON.stringify(offer)).not.toContain(IN_A_LANDING);
+    expect((await refusalOf(control.resume(runId, { step: 'last' }))).code).toBe('not_resumable');
+  });
+});
 
 describe('the resume offer (AC-30)', () => {
   it('says which steps are reused and run, without any content of a landing, and writes nothing', async () => {
@@ -460,7 +483,7 @@ describe('resume through the run control (AC-31, AC-32)', () => {
 });
 
 describe('what a resume can execute', () => {
-  it('includes what a retry resets and the roles that own paths, with only the servers those name', () => {
+  it('includes what a retry runs again and the roles that own paths, leaving a finished side branch out', () => {
     const parsed = parseWorkflow(`version: "1.0"
 name: m
 roles:
@@ -490,7 +513,8 @@ steps:
     commands: [npm run deploy]
 `);
     const reduced = mayRun(parsed, ['check']);
-    expect(reduced.steps.map((step) => step.id)).toEqual(['build', 'check', 'deploy']);
+    // `deploy` is reused and not on the way from `build` to `check`, so a retry keeps it (specs/resume-safety).
+    expect(reduced.steps.map((step) => step.id)).toEqual(['build', 'check']);
     expect(Object.keys(reduced.roles)).toEqual(['b', 'keeper']);
     expect(Object.keys(reduced.mcpServers)).toEqual(['files']);
   });

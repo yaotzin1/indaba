@@ -546,6 +546,7 @@ export type {
   ResumePlan,
   ResumeRefusal,
   ResumeRefusalCode,
+  RetryRerun,
   WorkflowComparison,
   WorkflowDigests,
 } from './workflow/resume.js';

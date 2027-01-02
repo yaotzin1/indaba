@@ -2,9 +2,15 @@
  * Resuming a failed or escalated run from the step that stopped it (specs/resume-run). Types, limits and the comparison of
  * two workflows by their digests; reading records and computing digests belong to the engine.
  */
-import type { ResumeAssessment, ResumePlan, ResumeRefusal, ResumeRefusalCode } from '../web-contract/run.js';
+import type {
+  ResumeAssessment,
+  ResumePlan,
+  ResumeRefusal,
+  ResumeRefusalCode,
+  RetryRerun,
+} from '../web-contract/run.js';
 
-export type { ResumeAssessment, ResumePlan, ResumeRefusal, ResumeRefusalCode };
+export type { ResumeAssessment, ResumePlan, ResumeRefusal, ResumeRefusalCode, RetryRerun };
 
 /** How many resumes one chain may hold. A starting value, not a measurement. */
 export const MAX_RESUME_DEPTH = 5;

@@ -21,7 +21,14 @@ import {
   type WorkflowSummary,
   WorkflowValidationError,
 } from '@indaba/core';
-import { isRunId, parseRecord, resolveInputs, sanitize, type WorkflowParser } from '@indaba/engine';
+import {
+  isRunId,
+  parseRecord,
+  type RunSealer,
+  resolveInputs,
+  sanitize,
+  type WorkflowParser,
+} from '@indaba/engine';
 import { redact } from '../redact.js';
 import type { RunChild, RunStarter } from '../run-child.js';
 import type { UiRunControl } from '../server-loader.js';
@@ -94,6 +101,8 @@ export interface RunControlOptions {
   readonly parse: (source: string) => WorkflowDefinition;
   /** The parser a resume compares step digests with; a plain one when absent. */
   readonly parser?: WorkflowParser;
+  /** What verifies the records of a run before a resume is offered; without it they are not checked. */
+  readonly sealer?: (projectDir: string) => Promise<RunSealer>;
   /**
    * The readiness of a parsed workflow in a project folder on this machine (specs/run-readiness); the command line builds it
    * with the probe and the runners. Without it every report is empty.
@@ -488,6 +497,7 @@ export function createRunControl(
     environment: options.environment,
     parse: options.parse,
     ...(options.parser === undefined ? {} : { parser: options.parser }),
+    ...(options.sealer === undefined ? {} : { sealer: options.sealer }),
   };
 
   /** The refusal of an assessment, under the code the server knows it by (specs/resume-run, api-surface.md). */

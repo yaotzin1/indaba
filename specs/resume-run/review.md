@@ -46,7 +46,7 @@ A separate AI agent reviewed the diff on 2027-01-02 without editing it. No perso
 | The roles that own paths were missing from the summary of use | Medium | Fixed with a test |
 | A landing patch of any size was read into memory before it was refused, and repeated `GET` requests did the work in parallel | Medium | Fixed: the size is checked first (with a test), and one offer per run is made at a time. The offer is still not cached |
 | One run could be resumed twice at the same time | Medium | Fixed for one server, with a test. A terminal and a second server are not covered |
-| The restored files are checked only against digests kept inside the project, and no confirmation lists them. A planted `.indaba/` folder can therefore change a file that a confirmed command calls | Medium | Open. This is the design of R1 and needs a decision |
+| The restored files are checked only against digests kept inside the project, and no confirmation lists them. A planted `.indaba/` folder can therefore change a file that a confirmed command calls | Medium | Addressed by `specs/resume-safety` (#305): the records are sealed with a key outside the project, the server verifies the seal, and the plan lists the restored files. The merge of that change into R2 was not reviewed by a separate agent |
 | The acknowledgement of a re-run covers only the stopping step, is not bound to the content hash, and shows redacted and shortened commands | Low | Open (AC-19 and C-03) |
 | The child does not check the copy against the confirmed hash, as for a start | Low | Open |
 

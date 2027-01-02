@@ -20,7 +20,19 @@ port". The PHP prototype that preceded them was never published.
 - **Resume over the local server** (`specs/resume-run`, release R2, minor; track `feature`). `indaba ui` serves
   `POST /api/v1/runs/{id}/resume`, `GET /api/v1/runs/{id}` answers whether the run can be resumed, and the run list names
   `resumedFrom` and `resumedBy`. The contract version is `1.14.0`. `RunControl` takes two optional members,
-  `resumeOffer` and `resume`, and `indaba resume` accepts `--source-path`. The page has no buttons for it yet.
+  `resumeOffer` and `resume`, and `indaba resume` accepts `--source-path`. The page has no buttons for it yet. It verifies the seal of a run as the command line does (`records_unverified`).
+
+### Changed
+
+- **Breaking: a retry no longer runs completed side branches again** (`specs/resume-safety`, minor before 1.0; track
+  `feature`). `on_failure` with `retry_step` resets the target, the steps on the way to the failed step and the failed
+  step; a completed step off that way keeps its result (new root span event `indaba.step.kept`). The reason of a reset is
+  now `retry of <step>: it failed and sends the work back to <target>` when the target is another step.
+- **Breaking: `indaba resume` refuses records it cannot verify** (`records_unverified`). A failed or escalated run is
+  sealed with a key outside the project; `--trust-records` continues without a matching seal, which is needed for runs
+  made before this change. The declared outputs of completed steps are part of the seal, and an edited one is named. A resume
+  plan says when the run was already resumed. A resume plan now lists the files the restored changes write and the reused steps a retry
+  could run again.
 
 ### Fixed
 

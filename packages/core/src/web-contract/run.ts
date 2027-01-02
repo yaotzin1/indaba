@@ -37,11 +37,15 @@ export type ResumeRefusalCode =
   | 'inputs_required'
   | 'base_commit_missing'
   | 'landing_does_not_apply'
+  | 'records_unverified'
   | 'step_mismatch';
 
 export interface ResumeRefusal {
   readonly code: ResumeRefusalCode;
-  /** Plain words a person can act on. Never a path, a secret or file content. */
+  /**
+   * Plain words a person can act on. Never an absolute path, a secret or file content; a refusal about changed outputs
+   * names them as the workflow declares them.
+   */
   readonly message: string;
   /** The step the refusal is about, when it is about one. */
   readonly stepId?: string;
@@ -65,6 +69,18 @@ export interface ResumePlan {
   readonly baseMovedBy: number | undefined;
   /** The recorded base commit, abbreviated to 12 characters; empty when the run made no worktree. */
   readonly baseCommit: string;
+  /** The files the restored changes write, relative to the project. */
+  readonly restoredFiles?: readonly string[];
+  /** The runs that already continued this one. */
+  readonly resumedBefore?: readonly string[];
+  /** Reused steps that run again when a retry sends the work back, and the step whose failure does it. */
+  readonly retryReruns?: readonly RetryRerun[];
+}
+
+export interface RetryRerun {
+  readonly failing: string;
+  readonly target: string;
+  readonly steps: readonly string[];
 }
 
 export type ResumeAssessment =
